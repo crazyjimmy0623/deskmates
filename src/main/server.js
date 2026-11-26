@@ -6,7 +6,8 @@ const http = require('http');
 const MAX_BODY = 20 * 1024 * 1024;
 
 // gets: GET path -> async (query) => { type, body } | null (null = 404). Same browser rule as POSTs.
-function startServer(port, routes, gets = {}) {
+// calls: POST path -> async (json) => { type, body } — a POST that answers (the island app's buttons).
+function startServer(port, routes, gets = {}, calls = {}) {
   const server = http.createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/health') {
       res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
@@ -33,6 +34,25 @@ function startServer(port, routes, gets = {}) {
           else res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'no-store' }).end(out.body);
         })
         .catch(() => res.writeHead(500).end());
+      return;
+    }
+    const call = req.method === 'POST' && calls[req.url];
+    if (call) {
+      const parts = [];
+      let n = 0;
+      req.on('data', (c) => { n += c.length; if (n <= MAX_BODY) parts.push(c); });
+      req.on('end', () => {
+        let body;
+        try { body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { body = null; }
+        if (n > MAX_BODY || !body) { res.writeHead(400).end(); return; }
+        Promise.resolve()
+          .then(() => call(body))
+          .then((out) => {
+            if (!out) res.writeHead(404).end();
+            else res.writeHead(200, { 'Content-Type': out.type, 'Cache-Control': 'no-store' }).end(out.body);
+          })
+          .catch(() => res.writeHead(500).end());
+      });
       return;
     }
     const handler = req.method === 'POST' && routes[req.url];

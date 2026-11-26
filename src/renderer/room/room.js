@@ -64,7 +64,8 @@ function maxZoom() {
   const fitW = Math.floor(((lim ? lim.w : (window.screen.availWidth || 1280) * 0.6)) * DPR / S.w);
   return clamp(Math.min(fitH, fitW), 1, 4);
 }
-const Z = () => clamp(Math.round(state.zoom) || 2, 1, maxZoom());
+// In the island's card the room is as big as the card holds (the card sets the size, not the zoom buttons).
+const Z = () => (state.islandLimit ? maxZoom() : clamp(Math.round(state.zoom) || 2, 1, maxZoom()));
 const spotKey = (s) => s.cell;
 const cellOf = (id) => Iso.cells(state.room).list[id];
 
@@ -1046,9 +1047,58 @@ window.__islandSprite = (id) => {
   });
   return { w, h, poses, png: sheet.toDataURL('image/png').split(',')[1] };
 };
+// Any collectable as a picture, 1 fine pixel = 1 px (the island draws 1 px = 1 point).
+window.__islandIcon = (id) => {
+  const [type, key] = String(id).split(/:(.*)/s);
+  const col = Sprites.colorsFor(210);
+  const c = document.createElement('canvas');
+  const x = c.getContext('2d');
+  const size = (w, h) => { c.width = w; c.height = h; x.imageSmoothingEnabled = false; };
+  const character = (skin, opts) => { size(Sprites.W * 2, Sprites.H * 2); Sprites.drawCharacterAt(x, 2, 0, 0, skin, 'rest', 0, col, 1, opts); };
+  if (type === 'skin') character(key, {});
+  else if (type === 'acc' || type === 'accessory') character('office', { accessory: key });
+  else if (type === 'mix' || type === 'draw' || type === 'custom') character(id, { prop: false });
+  else if (type === 'obj') {
+    const sp = Iso.objectSprite(key, false, { frame: 0, active: true, now: Date.now(), hour: 12, meeting: true });
+    size(sp.canvas.width, sp.canvas.height);
+    x.drawImage(sp.canvas, 0, 0);
+  } else if (type === 'block' && Iso.BLOCKS[key]) {
+    const sp = Iso.blockSprite(key);
+    size(sp.canvas.width, sp.canvas.height);
+    x.drawImage(sp.canvas, 0, 0);
+  } else if (type === 'floor' || type === 'wall') {
+    const f = (type === 'floor' ? Iso.FLOORS : Iso.WALLS)[key];
+    size(32, 32);
+    x.fillStyle = f?.base || '#888';
+    if (type === 'floor') {
+      x.beginPath(); x.moveTo(16, 6); x.lineTo(31, 14); x.lineTo(16, 22); x.lineTo(1, 14); x.fill();
+    } else {
+      x.fillRect(4, 3, 24, 24);
+      x.fillStyle = f?.trim || '#444';
+      x.fillRect(4, 23, 24, 4);
+    }
+  } else return null;
+  return c.toDataURL('image/png').split(',')[1];
+};
+// A dress-up recipe as it would look, for the island's character studio.
+window.__islandRecipe = (recipe) => {
+  Sprites.SKINS['mix:__island'] = Sprites.skinFor(recipe || {});
+  return window.__islandIcon('mix:__island');
+};
+
 // The room as it looks right now (drawn fresh, so a hidden window still gives a current picture).
+let lastTick = 0; // when the window's own frame loop last ran (it stops while the window is hidden)
 window.__islandRoom = () => {
-  try { draw(Date.now()); } catch { /* the last frame stays */ }
+  const now = Date.now();
+  try {
+    // Hidden, the room's frame loop sleeps: move everyone along here so the picture is alive.
+    if (now - lastTick > 100) {
+      const dt = Math.min(0.25, (now - (window.__islandRoom.at || now)) / 1000);
+      for (const v of state.views.values()) updateView(v, dt, now);
+    }
+    window.__islandRoom.at = now;
+    draw(now);
+  } catch { /* the last frame stays */ }
   return canvas.toDataURL('image/png').split(',')[1];
 };
 
@@ -1060,6 +1110,7 @@ function tick(t) {
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   const now = Date.now();
+  lastTick = now;
   try {
     for (const v of state.views.values()) updateView(v, dt, now);
     draw(now);

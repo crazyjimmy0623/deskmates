@@ -738,4 +738,58 @@
   Common.onDprChange((dpr) => { DPR = dpr; refresh(); });
 
   window.RoomEditor = { refresh, setEditing };
+
+  // The island app's room page: it shows the room as a picture and builds with its own buttons.
+  // Points come as fractions of the room picture (0..1) and become mouse events on the canvas.
+  const SHELF_NAMES = { furniture: '家具', hang: '牆上', yard: '院子', plants: '植物' };
+  function islandPoint(fx, fy) {
+    const r = canvas.getBoundingClientRect();
+    return { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
+  }
+  function islandMouse(type, fx, fy, button = 0) {
+    canvas.dispatchEvent(new MouseEvent(type, { ...islandPoint(fx, fy), button, bubbles: true }));
+  }
+  function islandState() {
+    const shelves = Object.keys(SHELF_NAMES).map((id) => ({
+      id, name: SHELF_NAMES[id],
+      items: owned('obj').filter((t) => Iso.shelfOf(t) === id).map((t) => ({ type: t, name: itemName(`obj:${t}`), price: price(`obj:${t}`) })),
+    }));
+    return {
+      editing: !!state.editing, mode, tool: tool ? { type: tool.type, moving: !!tool.moving } : null,
+      hint: state.editing ? hint.textContent : '', coins: coins(), shelves,
+    };
+  }
+  window.__islandBuild = (op = {}) => {
+    const fx = Math.min(1, Math.max(0, Number(op.x) || 0));
+    const fy = Math.min(1, Math.max(0, Number(op.y) || 0));
+    switch (op.op) {
+      case 'edit': setEditing(!!op.on); break;
+      case 'pick':
+        if (!state.editing) setEditing(true);
+        mode = 'build';
+        cancelMove();
+        tool = Iso.OBJECTS[op.type] && owns(`obj:${op.type}`) ? { type: op.type, flip: false } : null;
+        if (tool) tab = Iso.shelfOf(op.type) || 'furniture';
+        break;
+      case 'flip': if (tool) tool.flip = !tool.flip; break;
+      case 'erase':
+        if (!state.editing) setEditing(true);
+        cancelMove();
+        tool = null;
+        mode = op.on ? 'erase' : 'build';
+        if (tab === 'terrain' || !SHELVES.has(tab)) tab = 'furniture';
+        break;
+      case 'hover': if (state.editing) islandMouse('mousemove', fx, fy); break;
+      case 'leave': canvas.dispatchEvent(new MouseEvent('mouseleave')); break;
+      case 'click':
+        if (!state.editing) break;
+        islandMouse('mousemove', fx, fy);
+        if (mode === 'erase') doomed = eraseHit(islandPoint(fx, fy)); // the hover pick waits a frame
+        islandMouse('mousedown', fx, fy, op.button === 2 ? 2 : 0);
+        break;
+      default: break;
+    }
+    refresh();
+    return islandState();
+  };
 })();

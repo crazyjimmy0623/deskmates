@@ -136,6 +136,9 @@ function boot() {
     return require('crypto').createHash('sha1').update(JSON.stringify([a.skin, a.accessory, a.hue, own || null, a.skin?.startsWith('custom:') ? assetsRev : 0])).digest('hex').slice(0, 12);
   };
   const json = (o) => ({ type: 'application/json', body: JSON.stringify(o) });
+  // Filled in further down (the 夥伴 page's data and buttons); the server looks routes up per request.
+  const islandCallRoutes = {};
+  const islandGetRoutes = {};
   startServer(PORT, {
     '/event': dispatchClaude,
     '/api/event': (p) => actors.api(p),
@@ -143,7 +146,7 @@ function boot() {
     '/api/island/room/toggle': (p) => windows.toggleIslandRoom(typeof p?.open === 'boolean' ? p.open : undefined, p?.seq),
     // The island's card grew a room-sized space: { x, y, w, h } in screen points (top-left origin).
     '/api/island/room/place': (p) => windows.placeIslandRoom(p),
-  }, {
+  }, Object.assign(islandGetRoutes, {
     '/api/island': () => json({
       mode: store.settings.mode,
       roomOpen: !!windows.islandOpen,
@@ -169,7 +172,80 @@ function boot() {
       const b64 = await windows.askRoom('window.__islandRoom()');
       return b64 ? { type: 'image/png', body: Buffer.from(b64, 'base64') } : null;
     },
+  }), islandCallRoutes);
+
+  // ---- The island app's 夥伴 page (KnightNotch draws it natively) ----------------
+  const { ITEMS, RARITY, ACHIEVEMENTS, PULL_COST, DUPLICATE_REFUND } = require('../shared/catalog');
+  const Sprites = require('../shared/sprites');
+  const icons = new Map(); // catalog item id -> PNG (home-made characters are drawn fresh)
+  const png = (b64) => (b64 ? { type: 'image/png', body: Buffer.from(b64, 'base64') } : null);
+  const collection = () => {
+    const snap = progress.snapshot();
+    const owned = new Set(snap.owned);
+    const stats = { ...snap.stats, owned: snap.owned.length, totalItems: ITEMS.length };
+    const chars = store.settings.characters;
+    const slot = (target, name, s) => ({ target, name, skin: s?.skin || '', accessory: s?.accessory || null });
+    return {
+      coins: snap.coins, level: snap.level, xp: snap.xp, levelFloor: snap.levelFloor, levelCeil: snap.levelCeil,
+      pullCost: PULL_COST, refund: DUPLICATE_REFUND,
+      rarity: Object.fromEntries(Object.entries(RARITY).map(([k, r]) => [k, { name: r.name, color: r.color }])),
+      items: ITEMS.map((i) => ({ id: i.id, type: i.type, rarity: i.rarity, name: i.name, desc: i.desc || '', owned: owned.has(i.id) })),
+      achievements: ACHIEVEMENTS.map((a) => ({
+        id: a.id, name: a.name, desc: a.desc, reward: a.reward, done: !!snap.achievements[a.id],
+        count: stats[a.count] || 0, goal: typeof a.goal === 'string' ? stats[a.goal] || 0 : a.goal,
+      })),
+      homemade: [
+        ...(chars.customs || []).map((m) => ({ id: `mix:${m.id}`, name: m.name })),
+        ...(chars.drawings || []).filter((d) => !d.friend).map((d) => ({ id: `draw:${d.id}`, name: d.name })),
+      ],
+      people: [
+        slot('user', store.settings.userName || '你', chars.user),
+        slot('ai', 'AI 夥伴', chars.ai),
+        ...(chars.residents || []).map((r) => slot(`resident:${r.id}`, r.name, r)),
+      ],
+      parts: Object.fromEntries(Object.entries(Sprites.PARTS).map(([kind, opts]) => [kind, Object.entries(opts).map(([key, name]) => {
+        const from = Sprites.PART_FROM[`${kind}:${key}`];
+        return { key, name, open: !from || owned.has(`skin:${from}`) };
+      })])),
+      swatches: Sprites.SWATCHES,
+    };
+  };
+  const islandGets = {
+    '/api/island/collection': () => json(collection()),
+    '/api/island/icon': async (q) => {
+      const id = String(q.get('id') || '');
+      const cacheable = !/^(mix|draw|custom):/.test(id);
+      if (cacheable && icons.has(id)) return icons.get(id);
+      const out = png(await windows.askRoom(`window.__islandIcon(${JSON.stringify(id)})`));
+      if (out && cacheable) icons.set(id, out);
+      return out;
+    },
+  };
+  const islandCalls = islandCallRoutes;
+  Object.assign(islandCalls, {
+    '/api/island/equip': (p) => {
+      if (typeof p?.target !== 'string') return json({ error: 'no target' });
+      equip({ target: p.target, skin: typeof p.skin === 'string' ? p.skin : undefined, accessory: p.accessory === null || typeof p.accessory === 'string' ? p.accessory : undefined });
+      return json(collection());
+    },
+    '/api/island/pull': (p) => json({ ...progress.pull(p?.count === 10 ? 10 : 1), collection: collection() }),
+    '/api/island/preview': async (p) => png(await windows.askRoom(`window.__islandRecipe(${JSON.stringify(cleanRecipe(p?.recipe))})`)),
+    // The room page: how big the card is (the room zooms to fit), and building with the island's buttons.
+    '/api/island/room/view': (p) => {
+      const n = (v) => (Number.isFinite(v) && v > 0 ? v : null);
+      if (windows.island) windows.setIslandArea(n(p?.maxW) && n(p?.maxH) ? { maxW: p.maxW, maxH: p.maxH } : null);
+      return json({ size: windows.roomSize() });
+    },
+    '/api/island/build': async (p) => json(await windows.askRoom(`window.__islandBuild(${JSON.stringify({
+      op: String(p?.op || ''), on: !!p?.on, type: String(p?.type || ''), x: Number(p?.x) || 0, y: Number(p?.y) || 0, button: p?.button === 2 ? 2 : 0,
+    })})`)),
+    '/api/island/custom': (p) => {
+      const out = saveCustom({ id: typeof p?.id === 'string' ? p.id : undefined, name: p?.name, recipe: p?.recipe });
+      if (out?.id && typeof p?.target === 'string') equip({ target: p.target, skin: `mix:${out.id}` });
+      return json({ ...(out || {}), collection: collection() });
+    },
   });
+  Object.assign(islandGetRoutes, islandGets);
 
   // ---- IPC --------------------------------------------------------------------
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => fn(...args, e));
@@ -194,7 +270,7 @@ function boot() {
     return out;
   };
   const removeResident = (id) => editCharacters((chars) => { chars.residents = (chars.residents || []).filter((x) => x.id !== id); });
-  handle('equip', ({ target, skin, accessory }) => editCharacters((chars) => {
+  const equip = ({ target, skin, accessory }) => editCharacters((chars) => {
     let slot;
     if (target === 'user' || target === 'ai') slot = chars[target];
     else if (target.startsWith('resident:')) slot = (chars.residents || []).find((r) => r.id === target.slice(9));
@@ -208,7 +284,8 @@ function boot() {
     if (!slot) return null;
     if (skin !== undefined) slot.skin = skin;
     if (accessory !== undefined) slot.accessory = accessory;
-  }));
+  });
+  handle('equip', equip);
   // Residents: invite one in (a starter look; change it like any other character), rename, see them out.
   handle('resident:add', (arg) => editCharacters((chars) => {
     const { name, skin } = typeof arg === 'object' && arg ? arg : { name: arg };
@@ -226,7 +303,7 @@ function boot() {
   }));
   handle('resident:remove', (id) => removeResident(id));
   // The character studio: save a home-made character (new or edited), or throw one away.
-  handle('custom:save', ({ id, name, recipe }) => editCharacters((chars) => {
+  const saveCustom = ({ id, name, recipe }) => editCharacters((chars) => {
     chars.customs ??= [];
     const clean = cleanRecipe(recipe);
     const n = String(name || '').trim().slice(0, 12) || '我的角色';
@@ -238,7 +315,8 @@ function boot() {
       chars.customs.push(m);
     }
     return { id: m.id };
-  }));
+  });
+  handle('custom:save', saveCustom);
   handle('custom:remove', (id) => editCharacters((chars) => { chars.customs = (chars.customs || []).filter((x) => x.id !== id); }));
   // Drawn characters, and friends who arrived on a character card.
   handle('drawing:save', ({ id, name, art, recipe, friend }) => editCharacters((chars) => {

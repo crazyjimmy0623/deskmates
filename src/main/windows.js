@@ -252,11 +252,6 @@ class Windows {
     const roomH = this.roomHeight || 560;
     // Island mode: hangs under the notch, centred, growing downwards.
     if (this.island) {
-      // Too tall for the card: step the zoom down, like a room too tall for the screen.
-      if (this.islandLimit && roomH > this.islandLimit.h && this.store.settings.roomZoom > 1) {
-        this.store.updateSettings({ roomZoom: this.store.settings.roomZoom - 1 });
-        return 0;
-      }
       const area = screen.getPrimaryDisplay().workArea;
       const height = Math.max(roomH, this.drawerH || 0);
       const r = this.islandRect;
