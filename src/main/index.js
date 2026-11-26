@@ -53,6 +53,7 @@ const PORT = Number(process.env.DESKMATES_PORT) || 47321;
 let ctx = null;
 
 function boot() {
+  if (process.platform === 'darwin') app.dock?.setIcon(require('./icon').buildIcon(16));
   // Only from the source tree: an installed copy never has a way to unlimited coins.
   const testMode = !app.isPackaged && process.argv.includes('--test-mode');
   const store = new Store({ test: testMode });
@@ -104,8 +105,8 @@ function boot() {
   });
 
   // ---- Inputs ---------------------------------------------------------------
-  activity.on('foreground', ({ app: name, fullscreen }) => {
-    actors.setForeground(name);
+  activity.on('foreground', ({ app: name, fullscreen, alias }) => {
+    actors.setForeground(name, alias);
     windows.setFullscreen(fullscreen && !/^(electron|deskmates)$/i.test(name));
   });
   activity.on('idle', (seconds) => actors.setIdle(seconds));
@@ -118,10 +119,43 @@ function boot() {
   setTimeout(() => progress.checkIn(), 4000);
   setInterval(() => { if (powerMonitor.getSystemIdleTime() < 300) progress.checkIn(); }, 5 * 60 * 1000);
 
+  // The macOS island app (KnightNotch) reads who lives here and what the room looks like.
+  const looks = new Map(); // actor id -> { key, sheet }
+  let assetsRev = 0; // bumped when custom sprite sheets are reloaded from disk
+  const islandMates = () => actors.list().filter((a) => a.kind === 'user' || a.kind === 'resident');
+  const lookKey = (a) => {
+    const chars = store.settings.characters;
+    const own = [...(chars.customs || []), ...(chars.drawings || [])].find((m) => a.skin === `mix:${m.id}` || a.skin === `draw:${m.id}`);
+    return require('crypto').createHash('sha1').update(JSON.stringify([a.skin, a.accessory, a.hue, own || null, a.skin?.startsWith('custom:') ? assetsRev : 0])).digest('hex').slice(0, 12);
+  };
+  const json = (o) => ({ type: 'application/json', body: JSON.stringify(o) });
   startServer(PORT, {
     '/event': dispatchClaude,
     '/api/event': (p) => actors.api(p),
     '/codex': (p) => actors.codex(p),
+    '/api/island/room/toggle': (p) => windows.toggleIslandRoom(typeof p?.open === 'boolean' ? p.open : undefined),
+  }, {
+    '/api/island': () => json({
+      mode: store.settings.mode,
+      roomOpen: !!windows.islandOpen,
+      mates: islandMates().map((a) => ({ id: a.id, kind: a.kind, name: a.name, state: a.state, label: a.label || '', say: a.say?.text || '', look: lookKey(a) })),
+    }),
+    // A sprite sheet, made once per look.
+    '/api/island/sprite': async (q) => {
+      const a = islandMates().find((m) => m.id === q.get('id'));
+      if (!a) return null;
+      const key = lookKey(a);
+      const hit = looks.get(a.id);
+      if (hit?.key === key) return json(hit.sheet);
+      const sheet = await windows.askRoom(`window.__islandSprite(${JSON.stringify(a.id)})`);
+      if (!sheet) return null;
+      looks.set(a.id, { key, sheet: { ...sheet, look: key } });
+      return json({ ...sheet, look: key });
+    },
+    '/api/island/room.png': async () => {
+      const b64 = await windows.askRoom('window.__islandRoom()');
+      return b64 ? { type: 'image/png', body: Buffer.from(b64, 'base64') } : null;
+    },
   });
 
   // ---- IPC --------------------------------------------------------------------
@@ -129,6 +163,7 @@ function boot() {
   handle('init', () => ({
     settings: store.settings, progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
+    platform: process.platform,
   }));
   handle('settings:set', (patch) => store.updateSettings(patch));
   handle('room:set', (room) => store.setRoom(room));
@@ -243,6 +278,7 @@ function boot() {
   handle('hooks:uninstall', () => hooks.uninstall());
   handle('assets:reload', () => {
     assets = loadCustomAssets();
+    assetsRev += 1;
     actors.customSkins = new Set(assets.characters.map((c) => c.id));
     windows.broadcast('assets', assets);
     actors.changed();
@@ -263,7 +299,8 @@ function boot() {
   ipcMain.on('mouse:ignore', (e, ignore) => {
     BrowserWindow.fromWebContents(e.sender)?.setIgnoreMouseEvents(!!ignore, { forward: true });
   });
-  ipcMain.on('room:hide', () => store.updateSettings({ mode: 'strip' }));
+  // The room's "switch to the strip" button; in island mode it puts the room back in the notch.
+  ipcMain.on('room:hide', () => (windows.island ? windows.toggleIslandRoom(false) : store.updateSettings({ mode: 'strip' })));
   ipcMain.on('room:drag', (_e, on) => windows.dragRoom(!!on));
   ipcMain.on('actor:pat', (_e, id) => {
     const a = actors.map.get(id);
@@ -288,7 +325,7 @@ function boot() {
     Menu.buildFromTemplate(items).popup({ window: BrowserWindow.fromWebContents(e.sender) });
   });
 
-  const modeArg = process.argv.find((arg) => /^--mode=(room|strip)$/.test(arg));
+  const modeArg = process.argv.find((arg) => /^--mode=(room|strip|island)$/.test(arg));
   if (modeArg) store.updateSettings({ mode: modeArg.slice(7) });
   windows.applyMode();
   if (testMode) setTimeout(() => windows.broadcast('fx', { type: 'toast', text: '🧪 測試模式：金幣無限、全部解鎖（玩的是存檔副本）' }), 2500);
@@ -305,6 +342,8 @@ function boot() {
 }
 
 app.on('second-instance', () => ctx?.windows.bringUp());
+// macOS: clicking the Dock icon is the taskbar button.
+app.on('activate', () => ctx?.windows.bringUp());
 // If starting up fails, say so and quit: a process with no windows still holds the single-instance
 // lock, so every later launch would quietly do nothing.
 app.whenReady().then(boot).catch((err) => {
@@ -312,7 +351,7 @@ app.whenReady().then(boot).catch((err) => {
   dialog.showErrorBox('Deskmates 開不起來', `${err?.message || err}\n\n詳細記錄在 ${path.join(app.getPath('userData'), 'deskmates.log')}`);
   app.exit(1);
 });
-// Keep running in the taskbar when panels close.
+// Keep running in the taskbar (the Dock on macOS) when panels close.
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => {
   ctx?.store.flush();

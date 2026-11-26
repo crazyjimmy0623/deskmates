@@ -300,8 +300,10 @@ class Actors extends EventEmitter {
 
   // ---- The user's own activity ---------------------------------------------
 
-  setForeground(app) {
+  // alias: the app's other name (macOS: its file name when the menu bar shows a localized one).
+  setForeground(app, alias = '') {
     this.foreground = app;
+    this.foregroundAlias = alias;
     this.updateUser();
   }
 
@@ -347,7 +349,7 @@ class Actors extends EventEmitter {
       this.setState(a, 'work', 'coffee');
       return;
     }
-    const station = stationForApp(this.foreground, s.appMap);
+    const station = stationForApp(this.foreground, s.appMap, this.foregroundAlias);
     if (station === 'ignore') {
       if (a.state === 'sleep') this.setState(a, 'idle');
       return;
@@ -386,7 +388,8 @@ class Actors extends EventEmitter {
   stationsHere() {
     const { OBJECTS } = require('../shared/iso');
     const room = this.store.room;
-    if (this.store.settings.mode !== 'room' || !room?.objects) return null;
+    // Island mode keeps the room too (hidden until the notch calls it).
+    if (!['room', 'island'].includes(this.store.settings.mode) || !room?.objects) return null;
     return new Set(room.objects.map((o) => OBJECTS[o.type]?.station).filter(Boolean));
   }
 

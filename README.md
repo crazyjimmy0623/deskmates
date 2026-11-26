@@ -25,6 +25,14 @@
 
 兩邊都有按鈕可以切換：工作列在右下角的小工具列，房間在右上角。
 
+## Mac
+
+- 角色站在 Dock 上面，每個桌面都看得到；Dock 上的圖示點一下會叫他出來
+- 下載 `Deskmates-<版本>-arm64.dmg`（M 系列晶片）或 `-x64.dmg`（Intel），拖進「應用程式」
+- 第一次打開會被擋（沒有付費簽名）：按「完成」關掉，到「系統設定 → 隱私權與安全性」拉到最下面，按 Deskmates 旁邊的「仍要打開」
+- 電腦活動不用給任何權限：只讀最前面是哪個 app
+- 設定的顯示模式多一個「動態島」：桌面上什麼都不留，角色住進螢幕上方的島（要搭配 KnightNotch 這類讀 `/api/island` 的島 app）。點島上的房子，房間會從島下面浮出來，可以蓋房子、抽卡
+
 ### 蓋房子
 
 編輯房間時有現成的房子可以選：街角小店、賽博公寓、湖畔溫室、熱帶海邊小屋、森林溫馨木屋。零件都解鎖、金幣也夠，就能一鍵蓋好。想自己來的話，就用方塊拼：
@@ -76,13 +84,14 @@ npm run test-mode      # 測試模式：金幣無限、全部解鎖，玩的是�
 npm run install-hooks  # 安裝 Claude Code hooks（設定視窗也有按鈕）
 npm run preview -- chars out.png   # 輸出角色/家具預覽圖（chars | lineup | minis | anim | fx | iso）
 npm run dist           # 打包成安裝檔 dist/Deskmates-Setup-<版本>.exe
+npm run dist:mac       # 在 Mac 上打包 dist/Deskmates-<版本>-arm64.dmg 和 -x64.dmg
 ```
 
 啟動參數：`--demo`、`--mode=room|strip`、`--open=settings|guild`。設 `DESKMATES_DEBUG=1` 會印出 hook 事件和視窗 console。
 
 ```
 src/main/        主程式：actors（角色狀態）、progress（金幣/成就/招募）、fx（隨機事件）、
-                 focus（番茄鐘）、activity（前景程式偵測）、server（HTTP）、windows（工作列視窗）、store
+                 focus（番茄鐘）、activity（前景程式偵測，Windows 用 foreground.ps1、Mac 用 foreground-mac.js）、server（HTTP）、windows（工作列視窗）、store
 src/shared/      主程式和畫面共用：catalog（物品/成就）、sprites（角色）、iso（等角房間與家具）
 src/renderer/    strip（工作列）、room（房間 + 編輯器）、settings、guild（夥伴手冊）
 ```

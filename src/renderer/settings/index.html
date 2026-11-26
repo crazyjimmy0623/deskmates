@@ -20,6 +20,7 @@
         <div class="segmented" id="mode">
           <button data-mode="strip">工作列<small>站在工作列上</small></button>
           <button data-mode="room">房間<small>桌角的一間小屋</small></button>
+          <button data-mode="island" id="mode-island" hidden>動態島<small>住進螢幕上方的島</small></button>
         </div>
       </div>
       <div class="field"><label class="name">一直在最上面</label><input type="checkbox" id="alwaysOnTop"><span class="help">不會被其他視窗蓋住</span></div>
@@ -58,7 +59,7 @@
 
     <section class="card">
       <h2>哪個程式做什麼</h2>
-      <p class="desc">你用什麼程式，角色就做什麼事。常用的程式都設好了，你在這裡加的會優先。程式名稱可以在工作管理員找到，不用打 .exe。</p>
+      <p class="desc">你用什麼程式，角色就做什麼事。常用的程式都設好了，你在這裡加的會優先。<span id="map-name-help">程式名稱可以在工作管理員找到，不用打 .exe。</span></p>
       <table class="map"><thead><tr><th>程式名稱</th><th>活動</th><th></th></tr></thead><tbody id="map-rows"></tbody></table>
       <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
         <button class="btn" id="map-add">＋ 加一個程式</button>

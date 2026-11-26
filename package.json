@@ -16,7 +16,9 @@
     "uninstall-hooks": "node scripts/install-hooks.js --uninstall",
     "icon": "node scripts/make-icon.js",
     "predist": "npm run icon",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "predist:mac": "npm run icon",
+    "dist:mac": "electron-builder --mac"
   },
   "devDependencies": {
     "electron": "^44.7.2",
@@ -29,7 +31,8 @@
       "package.json"
     ],
     "asarUnpack": [
-      "src/main/foreground.ps1"
+      "src/main/foreground.ps1",
+      "src/main/foreground-mac.js"
     ],
     "npmRebuild": false,
     "win": {
@@ -39,6 +42,24 @@
     "nsis": {
       "artifactName": "Deskmates-Setup-${version}.${ext}",
       "shortcutName": "Deskmates"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "Deskmates-${version}-${arch}.${ext}"
     }
   }
 }

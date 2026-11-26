@@ -1,4 +1,4 @@
-// Watches the foreground program (via a long-lived PowerShell helper) and keyboard/mouse idleness.
+// Watches the foreground program (via a long-lived PowerShell helper, osascript on macOS) and keyboard/mouse idleness.
 const { powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
@@ -12,7 +12,7 @@ class ActivityMonitor extends EventEmitter {
     this.respawn = null;
     this.quickExits = 0;
     this.idleTimer = null;
-    this.foreground = { app: '', fullscreen: false };
+    this.foreground = { app: '', fullscreen: false, alias: '' };
     this.idleSeconds = 0;
     this.stopped = true;
   }
@@ -30,22 +30,29 @@ class ActivityMonitor extends EventEmitter {
 
   spawnHelper() {
     // Packaged builds unpack the script next to app.asar.
-    const script = path.join(__dirname, 'foreground.ps1').replace('app.asar', 'app.asar.unpacked');
-    const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-ParentPid', String(process.pid)], {
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    const unpacked = (file) => path.join(__dirname, file).replace('app.asar', 'app.asar.unpacked');
+    const child = process.platform === 'darwin'
+      ? spawn('/usr/bin/osascript', ['-l', 'JavaScript', unpacked('foreground-mac.js')], { stdio: ['ignore', 'pipe', 'ignore'] })
+      : spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', unpacked('foreground.ps1'), '-ParentPid', String(process.pid)], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
     this.child = child;
     const born = Date.now();
     readline.createInterface({ input: child.stdout }).on('line', (line) => {
-      const [name, full] = line.trim().split('|');
-      this.foreground = { app: name || '', fullscreen: full === 'True' };
+      const [name, full, alias] = line.trim().split('|');
+      this.foreground = { app: name || '', fullscreen: full === 'True', alias: alias || '' };
       this.emit('foreground', this.foreground);
     });
     child.on('error', (err) => console.error(`[deskmates] foreground helper: ${err.message}`));
-    child.on('exit', () => {
+    child.on('exit', (code) => {
       if (this.child === child) this.child = null;
       if (this.stopped) return;
+      // The macOS helper's planned restart (see foreground-mac.js): straight back, not a failure.
+      if (code === 75) {
+        this.spawnHelper();
+        return;
+      }
       // A helper that dies straight away (a policy that blocks scripts, say) is tried less and less
       // often and then left alone, rather than a new PowerShell every five seconds for ever.
       this.quickExits = Date.now() - born < 30000 ? this.quickExits + 1 : 0;

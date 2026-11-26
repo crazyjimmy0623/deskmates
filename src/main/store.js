@@ -9,7 +9,7 @@ const STARTER_ITEMS = ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.i
 
 const DEFAULTS = {
   settings: {
-    mode: 'strip', // strip | room
+    mode: 'strip', // strip | room | island (macOS: everything lives in the notch app)
     layoutVersion: 10,
     alwaysOnTop: true,
     hideInFullscreen: true,
@@ -107,7 +107,7 @@ class Store extends EventEmitter {
       this.data.progress.coins = TEST_COINS;
     }
     const s = this.data.settings;
-    if (s.mode !== 'room') s.mode = 'strip';
+    if (s.mode !== 'room' && !(s.mode === 'island' && process.platform === 'darwin')) s.mode = 'strip';
     // v2 rooms match Pixel Crew's proportions (28x21 tiles, 12x16 people at 2x); older rooms are reset once.
     // v3 docks a long room above the taskbar; older room layouts are reset once.
     if ((raw.settings?.layoutVersion || 0) < 3) {

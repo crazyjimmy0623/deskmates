@@ -1012,6 +1012,33 @@ desk.invoke('init').then((init) => {
   window.RoomEditor?.refresh();
 });
 
+// ---- Island mode (macOS): the room is hidden; the island app reads characters and a picture of it.
+const ISLAND_POSES = [['rest', 8], ['walk', 4], ['sleep', 2], ['done', 2], ['wait', 2]];
+const ISLAND_SPEED = { rest: 160, walk: 110, sleep: 1400, done: 200, wait: 250 };
+// One actor as a sprite sheet: a row per pose, frames left to right, facing right, 1 fine pixel = 1 px.
+window.__islandSprite = (id) => {
+  const actor = state.views.get(id)?.actor;
+  if (!actor) return null;
+  const unit = 2;
+  const w = Sprites.W * unit;
+  const h = Sprites.H * unit;
+  const sheet = document.createElement('canvas');
+  sheet.width = w * Math.max(...ISLAND_POSES.map(([, n]) => n));
+  sheet.height = h * ISLAND_POSES.length;
+  const c = sheet.getContext('2d');
+  const poses = {};
+  ISLAND_POSES.forEach(([pose, frames], row) => {
+    poses[pose] = { row, frames, ms: ISLAND_SPEED[pose] };
+    for (let f = 0; f < frames; f++) Common.drawActorAt(c, unit, f * w, row * h, actor, pose, f, 1, { prop: false }, f * ISLAND_SPEED[pose]);
+  });
+  return { w, h, poses, png: sheet.toDataURL('image/png').split(',')[1] };
+};
+// The room as it looks right now (drawn fresh, so a hidden window still gives a current picture).
+window.__islandRoom = () => {
+  try { draw(Date.now()); } catch { /* the last frame stays */ }
+  return canvas.toDataURL('image/png').split(',')[1];
+};
+
 let last = performance.now();
 let tickError = '';
 function tick(t) {

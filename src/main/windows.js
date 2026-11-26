@@ -61,6 +61,8 @@ class Windows {
   broadcast(channel, data) {
     for (const w of this.overlays) {
       for (const f of w.webContents.mainFrame.framesInSubtree) {
+        // A drawer pane not opened yet is about:blank, with no bridge to hear it.
+        if (!f.url.startsWith('file:')) continue;
         try { f.send(channel, data); } catch { /* frame going away */ }
       }
     }
@@ -68,10 +70,16 @@ class Windows {
 
   // ---- Mode & visibility ----------------------------------------------------
 
+  get island() {
+    return this.store.settings.mode === 'island';
+  }
+
   applyMode() {
-    if (this.store.settings.mode === 'room') {
+    if (!this.island) this.islandOpen = false;
+    if (this.store.settings.mode === 'room' || this.island) {
       this.close('strip');
       this.openRoom();
+      this.placeRoom(); // room <-> island moves it between the corner and the notch
     } else {
       this.close('room');
       this.openStrip();
@@ -94,10 +102,12 @@ class Windows {
       title: 'Deskmates', icon: buildIcon(4), webPreferences: { preload: PRELOAD, nodeIntegrationInSubFrames: true }, ...opts,
     });
     w.on('close', () => { if (this.strip === w || this.room === w) app.quit(); });
+    this.applySpaces(w);
     return w;
   }
 
   bringUp() {
+    if (this.island) this.islandOpen = true;
     this.refreshVisibility();
     const w = this.overlays[0];
     if (!w) return;
@@ -111,10 +121,37 @@ class Windows {
   }
 
   shouldShow() {
+    // Island mode: the room only comes out when the island (or the Dock icon) calls it.
+    if (this.island && !this.islandOpen) return false;
     return !(this.fullscreen && this.store.settings.hideInFullscreen);
   }
 
+  // Island mode: bring the room out under the notch, or put it away.
+  toggleIslandRoom(open = !this.islandOpen) {
+    if (!this.island) return;
+    this.islandOpen = open;
+    if (open) {
+      this.placeRoom();
+      this.bringUp();
+    } else this.refreshVisibility();
+  }
+
+  // What the island app asks the room page for (null when there is no room page to ask).
+  async askRoom(js) {
+    const w = this.room;
+    if (!w || w.isDestroyed() || w.webContents.isLoading()) return null;
+    return w.webContents.executeJavaScript(js, true);
+  }
+
+  // macOS: on every desktop (Space), like the taskbar. A full-screen app gets a Space of its own;
+  // the characters only follow it there when they aren't meant to hide in full screen.
+  applySpaces(w) {
+    if (process.platform !== 'darwin') return;
+    w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: !this.store.settings.hideInFullscreen, skipTransformProcessType: true });
+  }
+
   refreshVisibility() {
+    for (const w of this.overlays) this.applySpaces(w);
     const show = this.shouldShow();
     for (const w of this.overlays) {
       if (show && !w.isVisible()) w.showInactive();
@@ -176,6 +213,14 @@ class Windows {
     if (!this.room || this.room.isDestroyed()) return 0;
     const width = this.roomWidth || 680;
     const roomH = this.roomHeight || 560;
+    // Island mode: hangs under the notch, centred, growing downwards.
+    if (this.island) {
+      const area = screen.getPrimaryDisplay().workArea;
+      const height = Math.max(roomH, this.drawerH || 0);
+      this.gap = 0;
+      this.room.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 6, width, height });
+      return 0;
+    }
     const pos = this.store.settings.roomPos;
     const area = pos ? screen.getDisplayNearestPoint({ x: pos.right, y: pos.bottom }).workArea : screen.getPrimaryDisplay().workArea;
     const right = pos ? Math.min(pos.right, area.x + area.width) : area.x + area.width - 8;
@@ -195,7 +240,7 @@ class Windows {
   // Drag the room window with the cursor until the renderer reports the mouse is up.
   dragRoom(on) {
     clearInterval(this.dragTimer);
-    if (!this.room || this.room.isDestroyed()) return;
+    if (!this.room || this.room.isDestroyed() || this.island) return;
     if (!on) {
       const b = this.room.getBounds();
       this.store.updateSettings({ roomPos: { right: b.x + b.width, bottom: b.y + b.height - (this.gap || 0) } });
@@ -220,6 +265,8 @@ class Windows {
     // Clicks pass through the empty corners around the diorama (the renderer flips this on hover).
     w.setIgnoreMouseEvents(true, { forward: true });
     w.loadFile(page('room', 'index.html'));
+    // Hidden in island mode, but the characters keep walking for the island's pictures.
+    w.webContents.setBackgroundThrottling(false);
     w.once('ready-to-show', () => this.shouldShow() && w.showInactive());
     w.on('closed', () => { if (this.room === w) this.room = null; });
     if (DEBUG) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes build/icon.ico from the helm pixel map: `npm run icon`.
+// Writes build/icon.ico (Windows) and build/icon.png (macOS) from the helm pixel map: `npm run icon`.
 // Every size is a whole-pixel scale of the 16x16 map, so nothing gets blurred.
 const fs = require('fs');
 const path = require('path');
@@ -71,3 +71,8 @@ const out = path.join(__dirname, '..', 'build', 'icon.ico');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, Buffer.concat([header, ...images]));
 console.log(`Wrote ${out}`);
+
+// macOS: electron-builder makes the .icns from one big PNG.
+const mac = path.join(__dirname, '..', 'build', 'icon.png');
+fs.writeFileSync(mac, png(64));
+console.log(`Wrote ${mac}`);

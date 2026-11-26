@@ -188,6 +188,8 @@ desk.invoke('init').then((init) => {
   renderHooks(init.hooks);
   renderAssets(init.assets);
   renderBuiltIn();
+  if (init.platform === 'darwin') $('mode-island').hidden = false;
+  if (init.platform === 'darwin') $('map-name-help').textContent = '程式名稱就是選單列最左邊那個粗體字，像 Google Chrome、Code。';
   const url = `http://127.0.0.1:${init.port}`;
   $('api-example').textContent = [
     `curl -X POST ${url}/api/event -H "Content-Type: application/json" \\`,
