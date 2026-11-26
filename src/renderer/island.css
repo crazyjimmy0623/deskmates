@@ -1,0 +1,108 @@
+/* Island mode (macOS): the room, guild book and settings live inside the notch app's card, so they
+   take the card's look instead of the paper handbook: black, soft white panels, white text, capsule
+   buttons (the chosen one white with black text), big round corners, no ink outlines or hard
+   shadows. Colours match the notch app's (yellow, green, red). Pages link this last and turn it on
+   with <html class="island">; the pixel art itself stays as it is. */
+:root.island {
+  --ink: rgba(255, 255, 255, 0.12);
+  --paper: #000;
+  --paper-2: #0d0d0d;
+  --paper-3: #1f1f1f;
+  --field: rgba(255, 255, 255, 0.1);
+  --text: rgba(255, 255, 255, 0.92);
+  --text-2: rgba(255, 255, 255, 0.62);
+  --text-3: rgba(255, 255, 255, 0.4);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --accent: rgba(255, 255, 255, 0.9);
+  --accent-hover: #fff;
+  --accent-ink: #000;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  --gold: #fbb954;
+  --danger: #e83b3b;
+  --danger-soft: rgba(232, 59, 59, 0.2);
+  --good: #91db69;
+  --good-soft: rgba(145, 219, 105, 0.18);
+  --stage: #000;
+  --bub: #1f1f1f;
+  --r-s: 8px;
+  --r: 13px;
+  --r-l: 22px;
+  --shadow: none;
+  --shadow-s: none;
+  --bevel: none;
+  --font: -apple-system, "SF Pro Rounded", ui-rounded, "PingFang TC", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+/* Buttons: capsules on a faint white, no outline, nothing that moves when pressed. */
+:root.island .btn, :root.island .ui button {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-weight: 600;
+}
+:root.island .btn:hover, :root.island .ui button:hover { background: rgba(255, 255, 255, 0.18); }
+:root.island .btn:active, :root.island .ui button:active { padding: 5px 13px; opacity: 0.8; }
+:root.island .btn.primary, :root.island .ui button.primary { color: #000; box-shadow: none; }
+:root.island .btn.primary:hover, :root.island .ui button.primary:hover { background: #fff; }
+:root.island .icon-btn { border: none; border-radius: 999px; }
+
+/* Joined choices: a capsule track, the chosen one white. */
+:root.island .seg { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); padding: 2px; }
+:root.island .seg > button { border-radius: 999px !important; }
+:root.island .seg > button + button { border-left: none !important; }
+:root.island .seg > button:hover { background: rgba(255, 255, 255, 0.12) !important; }
+:root.island .seg > button.active, :root.island .seg > button.on { background: rgba(255, 255, 255, 0.9) !important; color: #000 !important; }
+
+/* Side tabs: capsules down the left, the open one white. */
+:root.island .rail { border-right: none; background: transparent; gap: 4px; }
+:root.island .rail > button { border: none; border-radius: 999px; margin-right: 6px; }
+:root.island .rail > button.active { background: rgba(255, 255, 255, 0.9); color: #000; box-shadow: none; }
+:root.island .rail > button.active .px-icon { color: #000; }
+
+:root.island .meter { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+:root.island .meter > i { border-radius: 999px; }
+:root.island .pill, :root.island .badge { border: none; border-radius: 999px; }
+:root.island .badge.coin { background: rgba(255, 255, 255, 0.1); }
+
+:root.island ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border: none; border-radius: 999px; }
+:root.island ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.35); }
+
+/* Panels the room page draws: soft white on the card's black, big corners. */
+:root.island .card, :root.island .toast, :root.island .drawer {
+  border: none;
+  border-radius: var(--r-l);
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: none;
+}
+:root.island .drawer-tabs { background: transparent; }
+:root.island .drawer-tabs .seg > button { background: rgba(255, 255, 255, 0.1) !important; color: rgba(255, 255, 255, 0.75) !important; }
+:root.island .drawer-tabs .seg > button.active { background: rgba(255, 255, 255, 0.9) !important; color: #000 !important; }
+:root.island .drawer-tabs .close { border: none; border-radius: 999px; }
+:root.island .drawer-body { background: transparent; }
+:root.island .dockbar { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.07); padding: 3px 6px; }
+:root.island .dockbar button { border-radius: 999px; }
+:root.island .dockbar button:hover { background: rgba(255, 255, 255, 0.14); }
+:root.island .dockbar button.on { background: rgba(255, 255, 255, 0.9); color: #000; }
+
+/* Speech bubbles and name tags: dark capsules with a faint white rim, like the notch app's bubble. */
+:root.island .bubble { color: #fff; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 999px; }
+:root.island .bubble::before { border-top-color: rgba(255, 255, 255, 0.5); }
+:root.island .nameplate { border-radius: 999px; color: #fff; background: #1c1c1c; }
+:root.island .nameplate.user { color: #000; background: var(--gold); }
+:root.island .float-coin, :root.island .float-text { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+
+/* The drawer's top bar: white text and ✕ on the card's black (the paper look drew them in paper colour). */
+:root.island .drawer-tabs { color: rgba(255, 255, 255, 0.9); }
+:root.island .drawer-tabs .close { color: rgba(255, 255, 255, 0.9); border: none; }
+:root.island .drawer-tabs .close:hover { background: var(--danger); color: #fff; }
+:root.island .segmented { border: none; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+:root.island .segmented button { border-radius: 999px; }
+:root.island .segmented button + button { border-left: none; }
+:root.island .segmented button.active { background: rgba(255, 255, 255, 0.9); color: #000; }
+:root.island .segmented button.active small { color: rgba(0, 0, 0, 0.55); }
+
+/* Island mode keeps to the essentials: the pomodoro, friends' cards and visits, and random events
+   are put away there (still there in strip and room mode). */
+:root.island .not-island { display: none !important; }

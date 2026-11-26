@@ -58,8 +58,10 @@ const state = {
 // taskbar and sit over everything behind it.
 function maxZoom() {
   const S = Iso.size(state.room);
-  const fitH = Math.floor(((window.screen.availHeight || 800) - TOOLBAR_H - 12) * DPR / S.h);
-  const fitW = Math.floor(((window.screen.availWidth || 1280) * 0.6) * DPR / S.w);
+  // Inside the island's card: as big as the card can hold, not the screen.
+  const lim = state.islandLimit;
+  const fitH = Math.floor(((lim ? lim.h : window.screen.availHeight || 800) - TOOLBAR_H - (lim ? 0 : 12)) * DPR / S.h);
+  const fitW = Math.floor(((lim ? lim.w : (window.screen.availWidth || 1280) * 0.6)) * DPR / S.w);
   return clamp(Math.min(fitH, fitW), 1, 4);
 }
 const Z = () => clamp(Math.round(state.zoom) || 2, 1, maxZoom());
@@ -103,7 +105,8 @@ function layout() {
   viewport.style.width = `${w}px`;
   viewport.style.height = `${h}px`;
   ctx.imageSmoothingEnabled = false;
-  const dw = drawer.current ? Drawer.widthBeside(w) : 0;
+  const lim = state.islandLimit;
+  const dw = drawer.current ? (lim ? Math.max(0, Math.min(1040, lim.w - w - 6)) : Drawer.widthBeside(w)) : 0;
   drawer.el.style.width = `${dw}px`;
   drawer.el.style.height = `${DRAWER_H}px`;
   desk.invoke('room:resize', { width: w + (dw ? dw + 6 : 0), height: h + TOOLBAR_H, drawerH: dw ? DRAWER_H : 0 })
@@ -965,6 +968,9 @@ document.getElementById('btn-quit').addEventListener('click', () => desk.invoke(
 
 function applySettings(s) {
   state.settings = s;
+  // Island mode: the room lives in the notch app's card, which places it; no dragging it around.
+  document.getElementById('grip').hidden = s.mode === 'island';
+  document.getElementById('btn-strip').hidden = s.mode === 'island';   // the island's card puts it away
   Sprites.useCustoms(s.characters?.customs); Sprites.useDrawings(s.characters?.drawings);
   if (s.roomZoom !== state.zoom) {
     state.zoom = s.roomZoom;
@@ -979,6 +985,10 @@ function applyProgress(p) {
 }
 
 desk.on('actors', syncActors);
+desk.on('island', ({ limit }) => {
+  state.islandLimit = limit || null;
+  layout();
+});
 desk.on('settings', applySettings);
 desk.on('progress', applyProgress);
 desk.on('fx', onFx);
@@ -998,6 +1008,9 @@ window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, 
 
 desk.invoke('init').then((init) => {
   state.settings = init.settings;
+  document.getElementById('grip').hidden = init.settings.mode === 'island';
+  document.getElementById('btn-strip').hidden = init.settings.mode === 'island';
+  state.islandLimit = init.island?.limit || null;
   Sprites.useCustoms(init.settings.characters?.customs); Sprites.useDrawings(init.settings.characters?.drawings);
   state.zoom = init.settings.roomZoom;
   state.assets = init.assets;

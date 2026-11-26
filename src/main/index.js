@@ -122,7 +122,14 @@ function boot() {
   // The macOS island app (KnightNotch) reads who lives here and what the room looks like.
   const looks = new Map(); // actor id -> { key, sheet }
   let assetsRev = 0; // bumped when custom sprite sheets are reloaded from disk
-  const islandMates = () => actors.list().filter((a) => a.kind === 'user' || a.kind === 'resident');
+  // Everyone the island shows: you, the residents, then the AI partners (Claude, GPT, Gemini...), at most 8 of those.
+  const ISLAND_AI = 8;
+  const islandMates = () => {
+    const all = actors.list();
+    const people = all.filter((a) => a.kind === 'user' || a.kind === 'resident');
+    const ai = all.filter((a) => a.kind === 'ai').slice(0, ISLAND_AI);
+    return [...people, ...ai];
+  };
   const lookKey = (a) => {
     const chars = store.settings.characters;
     const own = [...(chars.customs || []), ...(chars.drawings || [])].find((m) => a.skin === `mix:${m.id}` || a.skin === `draw:${m.id}`);
@@ -133,12 +140,18 @@ function boot() {
     '/event': dispatchClaude,
     '/api/event': (p) => actors.api(p),
     '/codex': (p) => actors.codex(p),
-    '/api/island/room/toggle': (p) => windows.toggleIslandRoom(typeof p?.open === 'boolean' ? p.open : undefined),
+    '/api/island/room/toggle': (p) => windows.toggleIslandRoom(typeof p?.open === 'boolean' ? p.open : undefined, p?.seq),
+    // The island's card grew a room-sized space: { x, y, w, h } in screen points (top-left origin).
+    '/api/island/room/place': (p) => windows.placeIslandRoom(p),
   }, {
     '/api/island': () => json({
       mode: store.settings.mode,
       roomOpen: !!windows.islandOpen,
-      mates: islandMates().map((a) => ({ id: a.id, kind: a.kind, name: a.name, state: a.state, label: a.label || '', say: a.say?.text || '', look: lookKey(a) })),
+      roomSize: windows.roomSize(),
+      mates: islandMates().map((a) => ({
+        id: a.id, kind: a.kind, source: a.source || '', name: a.name, state: a.state, label: a.label || '', icon: a.icon || '',
+        say: a.say?.text || '', look: lookKey(a),
+      })),
     }),
     // A sprite sheet, made once per look.
     '/api/island/sprite': async (q) => {
@@ -163,7 +176,7 @@ function boot() {
   handle('init', () => ({
     settings: store.settings, progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
-    platform: process.platform,
+    platform: process.platform, island: { limit: windows.islandLimit || null },
   }));
   handle('settings:set', (patch) => store.updateSettings(patch));
   handle('room:set', (room) => store.setRoom(room));
@@ -315,7 +328,9 @@ function boot() {
     if (isFolder(a.cwd)) items.push({ label: '開啟專案資料夾', click: () => shell.openPath(a.cwd) });
     const equip = a.kind === 'user' ? 'equip:user' : a.kind === 'resident' ? `equip:${a.id}` : `equip:project:${a.name}`;
     items.push({ label: '換角色…', click: () => windows.openGuild(equip) });
-    if (a.kind === 'user') {
+    if (a.kind === 'user' && windows.island) {
+      // Island mode keeps to the essentials: no pomodoro there.
+    } else if (a.kind === 'user') {
       items.push(focus.state ? { label: '🍅 停止番茄鐘', click: () => focus.stop() } : { label: '🍅 開始專注', click: () => focus.start() });
     } else if (a.kind === 'resident') {
       items.push({ label: '請他搬走', click: () => removeResident(a.id.slice('resident:'.length)) });

@@ -6,6 +6,8 @@
   <title>Deskmates 設定</title>
   <link rel="stylesheet" href="../theme.css">
   <link rel="stylesheet" href="../panel.css">
+  <link rel="stylesheet" href="../island.css">
+  <script src="../island-mode.js"></script>
 </head>
 <body class="settings">
   <header class="top">
@@ -37,7 +39,7 @@
       <div class="field"><label class="name">天氣</label>
         <select id="weather"><option value="auto">自動（隨季節）</option><option value="clear">晴天</option><option value="rain">下雨</option><option value="snow">下雪</option><option value="petals">櫻花</option><option value="leaves">落葉</option></select>
       </div>
-      <div class="field"><label class="name">隨機事件</label><input type="checkbox" id="ambient"><span class="help">bug、包裹、UFO、蝴蝶</span></div>
+      <div class="field not-island"><label class="name">隨機事件</label><input type="checkbox" id="ambient"><span class="help">bug、包裹、UFO、蝴蝶</span></div>
     </section>
 
     <section class="card">
@@ -68,7 +70,7 @@
       <details style="margin-top:10px;"><summary>看看已經設好的</summary><div id="builtin"></div></details>
     </section>
 
-    <section class="card">
+    <section class="card not-island">
       <h2>番茄鐘與提醒</h2>
       <div class="field"><label class="name">專注（分鐘）</label><input type="number" id="pomo-focus" min="1" max="180"></div>
       <div class="field"><label class="name">休息（分鐘）</label><input type="number" id="pomo-break" min="1" max="60"></div>

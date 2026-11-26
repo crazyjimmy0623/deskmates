@@ -20,7 +20,8 @@ class Fx extends EventEmitter {
     actors.on('compact', (a) => this.ufo(a));
   }
 
-  get enabled() { return this.store.settings.ambient; }
+  // Island mode keeps to the essentials: no random events there.
+  get enabled() { return this.store.settings.ambient && this.store.settings.mode !== 'island'; }
 
   nextId(kind) { return `${kind}-${Date.now()}-${++this.seq}`; }
 

@@ -126,14 +126,51 @@ class Windows {
     return !(this.fullscreen && this.store.settings.hideInFullscreen);
   }
 
-  // Island mode: bring the room out under the notch, or put it away.
-  toggleIslandRoom(open = !this.islandOpen) {
-    if (!this.island) return;
+  // Island mode: bring the room out under the notch, or put it away. Never takes focus (the island
+  // calls this while you work elsewhere) and still hides in full screen. `seq`: the island numbers its
+  // requests, so one that arrives late can't undo a newer one.
+  toggleIslandRoom(open = !this.islandOpen, seq) {
+    if (!this.island || !this.freshSeq(seq)) return;
     this.islandOpen = open;
-    if (open) {
-      this.placeRoom();
-      this.bringUp();
-    } else this.refreshVisibility();
+    if (!open) this.setIslandArea(null);   // next time: wherever the island says
+    if (open) this.placeRoom();
+    this.refreshVisibility();
+  }
+
+  freshSeq(seq) {
+    if (!Number.isFinite(seq)) return true;
+    if (seq < (this.islandSeq || 0)) return false;
+    this.islandSeq = seq;
+    return true;
+  }
+
+  // Island mode: the card has a space for the room; sit in it (centred, top-aligned) until told to go.
+  // { x, y, w, h }: where, in screen points; maxW / maxH: the most the card can grow to hold it.
+  placeIslandRoom(p) {
+    if (!this.island) return;
+    const n = (v) => (Number.isFinite(v) ? v : null);
+    const r = p && { x: n(p.x), y: n(p.y), w: n(p.w), h: n(p.h), maxW: n(p.maxW) ?? n(p.w), maxH: n(p.maxH) ?? n(p.h) };
+    if (!r || [r.x, r.y, r.w, r.h].some((v) => v === null) || !this.freshSeq(p.seq)) return;
+    this.setIslandArea(r);
+    this.toggleIslandRoom(true);
+  }
+
+  // The room page sizes its zoom and drawer to fit the card (null: the whole screen, as usual).
+  setIslandArea(r) {
+    const limit = r ? { w: r.maxW, h: r.maxH } : null;
+    if (JSON.stringify(limit) !== JSON.stringify(this.islandLimit || null)) {
+      this.islandLimit = limit;
+      this.broadcast('island', { limit });
+    }
+    this.islandRect = r;
+  }
+
+  // The room window's size, for the island to make room for it.
+  roomSize() {
+    const w = this.room;
+    if (!w || w.isDestroyed()) return null;
+    const b = w.getBounds();
+    return { w: b.width, h: b.height };
   }
 
   // What the island app asks the room page for (null when there is no room page to ask).
@@ -215,10 +252,18 @@ class Windows {
     const roomH = this.roomHeight || 560;
     // Island mode: hangs under the notch, centred, growing downwards.
     if (this.island) {
+      // Too tall for the card: step the zoom down, like a room too tall for the screen.
+      if (this.islandLimit && roomH > this.islandLimit.h && this.store.settings.roomZoom > 1) {
+        this.store.updateSettings({ roomZoom: this.store.settings.roomZoom - 1 });
+        return 0;
+      }
       const area = screen.getPrimaryDisplay().workArea;
       const height = Math.max(roomH, this.drawerH || 0);
+      const r = this.islandRect;
       this.gap = 0;
-      this.room.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y + 6, width, height });
+      // In the card's space when the island gave one, else just under the menu bar.
+      const x = r ? r.x + (r.w - width) / 2 : area.x + (area.width - width) / 2;
+      this.room.setBounds({ x: Math.round(x), y: Math.round(r ? r.y : area.y + 6), width, height });
       return 0;
     }
     const pos = this.store.settings.roomPos;
