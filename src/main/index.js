@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -471,8 +471,13 @@ function boot() {
   handle('actors:clear', () => actors.clearAll());
   handle('actors:regroup', () => windows.broadcast('command', { type: 'regroup' }));
   handle('share:save', (dataUrl) => savePicture(`deskmates-${dayKey()}`, dataUrl));
-  handle('share:copy', (dataUrl) => {
-    clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
+  handle('share:copy', async (dataUrl) => {
+    // Electron 44's clipboard only has the promise API (write with ClipboardItems); older ones writeImage.
+    if (clipboard.writeImage) clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
+    else {
+      const png = nativeImage.createFromDataURL(dataUrl).toPNG();
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    }
     return true;
   });
 
@@ -511,7 +516,7 @@ function boot() {
   // Island elements with a main-process side of their own (src/main/<name>.js setup()).
   const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note };
   const islandModules = [];
-  for (const name of ['git', 'media']) {
+  for (const name of ['git', 'media', 'tray']) {
     try { islandModules.push(require(`./${name}`).setup(moduleCtx)); } catch (e) { note(`${name}: ${e.stack || e}`); }
   }
   ctx.islandModules = islandModules;
