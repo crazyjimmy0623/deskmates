@@ -1,0 +1,166 @@
+/* Our own island's room window (window.js): the Mac's room window, RoomWindow.swift and RoomStage.swift.
+   Sizes and colours are the Swift's; the glass is a dark sheet (a see-through window can't blur the
+   desktop behind it). Only on <html class="roomwin">. */
+@font-face { font-family: "Round"; src: url("../fonts/GenSenRounded-R.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Round"; src: url("../fonts/GenSenRounded-M.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "Round"; src: url("../fonts/GenSenRounded-B.woff2") format("woff2"); font-weight: 600 900; }
+
+:root.roomwin {
+  --rw-m: 28px;
+  --rw-accent: #FBB954;
+  --rw-yellow: #FBB954; --rw-orange: #E6904E; --rw-green: #91DB69;
+  --rw-font: "Round", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+}
+/* The handbook's toolbar, drawer and editor make way for the window's own. */
+.roomwin #frame, .roomwin #toast, .roomwin .float-coin, .roomwin .float-text, .roomwin .float-heart, .roomwin .chest-hit, .roomwin #visit { display: none !important; }
+
+#rw {
+  position: fixed; inset: var(--rw-m); font-family: var(--rw-font); color: #fff; user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+#rw button { font-family: inherit; border: none; outline: none; cursor: default; -webkit-app-region: no-drag; }
+
+/* The glass: the Mac's glass plus black 0.16, here a dark sheet with a faint rim and the window's
+   shadow. Fades in 0.16 s, out 0.3 s (after the 0.3 s the window waits to be sure the mouse left). */
+.rw-sheet {
+  position: absolute; inset: 0; border-radius: 16px; background: rgba(18, 18, 22, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.55), 0 8px 20px rgba(0, 0, 0, 0.42);
+  opacity: 0; transition: opacity 0.3s ease-in-out;
+}
+.rw.chrome .rw-sheet, .rw.editing .rw-sheet { opacity: 1; transition-duration: 0.16s; }
+
+/* The title bar: 28 high, drags the window; the traffic lights in it. */
+.rw-bar { position: absolute; left: 0; right: 0; top: 0; height: 28px; -webkit-app-region: drag; }
+.rw-lights {
+  position: absolute; left: 8px; top: 8px; display: flex; gap: 8px; -webkit-app-region: no-drag;
+  opacity: 0; transition: opacity 0.3s ease-in-out;
+}
+.rw.chrome .rw-lights { opacity: 1; transition-duration: 0.16s; }
+.rw-light { width: 12px; height: 12px; padding: 0; border-radius: 50%; display: block; position: relative; }
+.rw-light.close { background: #FF5F57; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2); }
+.rw-light.min { background: #FEBC2E; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2); }
+.rw-light.zoom { background: #28C840; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2); }
+.rw-light svg { position: absolute; inset: 0; width: 12px; height: 12px; opacity: 0; }
+.rw-lights:hover .rw-light svg { opacity: 1; }
+.rw-light:active { filter: brightness(0.82); }
+
+/* Where the room lives: inside the title bar and the 4-point sides. */
+.rw-box { position: absolute; top: 28px; left: 4px; right: 4px; bottom: 4px; overflow: hidden; }
+.roomwin #viewport { position: absolute; inset: 0; width: auto !important; height: auto !important; }
+/* The room floats with no frame; its edges fade over 5% (2% at the bottom) so drifting lights aren't cut off in a line. */
+.roomwin #viewport canvas {
+  position: absolute; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent), linear-gradient(to bottom, transparent, #000 5%, #000 98%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+.roomwin #overlay { inset: 0; }
+
+/* Name tags: 10 semibold on a dark see-through capsule. Bubbles: 11 medium black on yellow (waiting
+   for you), green (done) or white, with a soft shadow. Both centred on their spot. */
+.roomwin #overlay .nameplate {
+  transform: translate(-50%, -50%); margin: 0; max-width: none; padding: 2.5px 7px; font: 600 10px/12px var(--rw-font);
+  color: rgba(255, 255, 255, 0.85); background: rgba(58, 58, 62, 0.42); backdrop-filter: blur(12px) saturate(1.6);
+  border-radius: 999px; box-shadow: none; overflow: visible;
+}
+.roomwin #overlay .nameplate.user { color: #fff; background: rgba(58, 58, 62, 0.42); }
+.roomwin #overlay .nameplate.rw-off { display: none; }
+.roomwin #overlay .bubble {
+  transform: translate(-50%, -50%); max-width: none; padding: 4px 9px; font: 500 11px/14px var(--rw-font); color: rgba(0, 0, 0, 0.85);
+  background: rgba(255, 255, 255, 0.94); border: none; border-radius: 999px; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); animation: none; overflow: visible;
+}
+.roomwin #overlay .bubble.alert { background: rgba(251, 185, 84, 0.94); }
+.roomwin #overlay .bubble.success { background: rgba(145, 219, 105, 0.94); }
+.roomwin #overlay .bubble::before, .roomwin #overlay .bubble::after { display: none; }
+
+/* Up top: the zoom-out pill (left, when zoomed in) and 「編輯」 (right); building, a hint in the middle.
+   Hidden with the glass. */
+.rw-controls {
+  position: absolute; left: 6px; right: 6px; top: 2px; height: 26px; display: flex; align-items: center; z-index: 2;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s ease-in-out;
+}
+.rw.chrome .rw-controls, .rw.editing .rw-controls { opacity: 1; pointer-events: auto; transition-duration: 0.16s; }
+.rw-gap { flex: 1; }
+.rw-pill {
+  height: 26px; min-width: 26px; padding: 0 13px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.13); white-space: nowrap; flex: none;
+  transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s;
+}
+.rw-pill.icon { padding: 0 8px; }
+.rw-pill svg { display: block; }
+.rw-pill.strong { color: #000; background: rgba(255, 255, 255, 0.92); }
+.rw-pill[hidden] { display: none; }
+.rw-pill:active, .rw-chip:active, .rw-tile:active, .rw-done:active { transform: scale(0.94); opacity: 0.8; }
+.rw-out { opacity: 0; pointer-events: none; transition: opacity 0.2s ease-in-out; }
+.rw-out.on { opacity: 1; pointer-events: auto; }
+.rw-hint {
+  display: none; height: 26px; padding: 0 12px; border-radius: 999px; align-items: center; max-width: calc(100% - 12px);
+  font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.85); background: rgba(46, 46, 50, 0.66); backdrop-filter: blur(12px) saturate(1.6);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rw.editing .rw-controls .rw-pill { display: none; }
+.rw.editing .rw-hint { display: flex; }
+.rw.editing .rw-controls { justify-content: center; }
+.rw.editing .rw-gap { display: none; }
+
+/* The build bar: 132 high, black 0.38 with a faint white rim, slides up from the bottom. */
+.rw-edit {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 132px; padding: 10px 8px 6px; z-index: 3;
+  display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  border-radius: 22px; background: rgba(0, 0, 0, 0.38); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transform: translateY(calc(100% + 6px)); opacity: 0; pointer-events: none;
+  transition: transform 0.38s cubic-bezier(0.25, 1.05, 0.35, 1), opacity 0.38s ease-out;
+}
+.rw.editing .rw-edit { transform: none; opacity: 1; pointer-events: auto; }
+.rw-row { display: flex; align-items: center; gap: 6px; height: 26px; flex: none; }
+.rw-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.rw-scroll::-webkit-scrollbar { display: none; }
+.rw-chips { flex: 1; min-width: 0; display: flex; gap: 4px; align-items: center; }
+.rw-chip {
+  height: 24px; padding: 0 11px; border-radius: 999px; flex: none; font-size: 12px; font-weight: 600;
+  color: rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.08); white-space: nowrap;
+  transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s;
+}
+.rw-chip.on { color: #000; background: rgba(255, 255, 255, 0.92); }
+.rw-coin { display: flex; align-items: center; gap: 4px; flex: none; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.85); font-variant-numeric: tabular-nums; }
+.rw-coin svg, .rw-price svg { display: block; }
+.rw-done {
+  height: 26px; padding: 0 14px; border-radius: 999px; flex: none; font-size: 13px; font-weight: 700; color: #000; background: var(--rw-accent);
+  transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s;
+}
+
+/* The pieces: 76 x 84 tiles (blueprints 112 wide), white when chosen, dim when out of reach. */
+.rw-tiles { height: 86px; flex: none; display: flex; gap: 6px; align-items: center; padding: 0 2px; }
+.rw-tile {
+  height: 84px; flex: none; border-radius: 14px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  transition: transform 0.18s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.18s;
+}
+.rw-tile.on { background: rgba(255, 255, 255, 0.92); box-shadow: none; }
+.rw-tile.dim { opacity: 0.45; }
+.rw-tile.asking { background: rgba(255, 255, 255, 0.18); } /* white 0.12 under the tile's own 0.07 */
+.rw-thumb { display: flex; align-items: center; justify-content: center; flex: none; }
+.rw-thumb img { display: block; }
+.rw-price { display: flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.85); }
+.rw-price.on { color: rgba(0, 0, 0, 0.65); }
+.rw-n { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.8); }
+.rw-tile.on .rw-n { color: rgba(0, 0, 0, 0.7); }
+.rw-name { font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.9); max-width: 104px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rw-tile.on .rw-name { color: rgba(0, 0, 0, 0.75); }
+.rw-line { font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; max-width: 104px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 255, 255, 0.5); }
+.rw-line.ok { color: var(--rw-yellow); }
+.rw-line.asking { color: var(--rw-orange); }
+.rw-tile.on .rw-line { color: rgba(0, 0, 0, 0.5); }
+
+/* Resize handles: a few points either side of each edge, bigger at the corners. */
+.rw-edge { position: absolute; z-index: 5; -webkit-app-region: no-drag; }
+.rw-edge.n, .rw-edge.s { left: 12px; right: 12px; height: 9px; cursor: ns-resize; }
+.rw-edge.n { top: -5px; }
+.rw-edge.s { bottom: -5px; }
+.rw-edge.e, .rw-edge.w { top: 12px; bottom: 12px; width: 9px; cursor: ew-resize; }
+.rw-edge.e { right: -5px; }
+.rw-edge.w { left: -5px; }
+.rw-edge.ne, .rw-edge.nw, .rw-edge.se, .rw-edge.sw { width: 13px; height: 13px; }
+.rw-edge.ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.rw-edge.sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.rw-edge.nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.rw-edge.se { bottom: -5px; right: -5px; cursor: nwse-resize; }

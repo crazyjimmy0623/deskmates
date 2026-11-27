@@ -180,6 +180,8 @@
   }
 
   function refresh() {
+    // The room window has its own build bar (window.js, the Mac's): it redraws from islandState().
+    if (state.roomwin) { window.RoomWin?.changed(); return; }
     if (!state.editing) return;
     if (coinsEl) {
       coinsEl.innerHTML = window.Icons?.svg('coin') || '';
@@ -737,7 +739,7 @@
 
   Common.onDprChange((dpr) => { DPR = dpr; refresh(); });
 
-  window.RoomEditor = { refresh, setEditing };
+  window.RoomEditor = { refresh, setEditing, state: () => islandState(), op: (o) => window.__islandBuild(o) };
 
   // The island app's room page: it shows the room as a picture and builds with its own buttons.
   // Points come as fractions of the room picture (0..1) and become mouse events on the canvas.

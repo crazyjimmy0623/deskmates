@@ -1,0 +1,827 @@
+/* global desk, RoomApp, RoomEditor, Common */
+// Our own island's room window (Windows): a copy of the Mac's. RoomWindow.swift is the window (glass,
+// traffic lights, the glass fading away when the mouse leaves so only the room stands on the desktop,
+// the window hugging the picture); RoomStage.swift EngineRoomView is the room floating in it (zoom in
+// whole steps, pan, carry a character, double-click to follow, name tags, bubbles, the 編輯 pill and
+// the build bar that slides up). Sizes, colours and timings are the Swift's: keep them in step.
+// windows.js moves the window (tellRoom / roomWin); room.js draws the room and calls the hooks here.
+(function () {
+  const { state, canvas, viewport } = RoomApp;
+  const TITLE = 28; // RoomWindowView.titleBar: the traffic lights' strip, for dragging the window
+  const SIDE = 4; // RoomWindowView.side
+  const EDIT_H = 132; // EngineRoomView.editBarH
+  const MAX_SCALE = 4;
+  const MIN = { w: 280, h: 220 }; // RoomWindow.minSize
+  const html = document.documentElement;
+  let DPR = RoomApp.dpr();
+
+  let own = false; // this page is our own island's room window (windows.js says)
+  let margin = 28; // see-through margin round the window, for its shadow (windows.js ROOM_SHADOW)
+  let open = false;
+  let growing = false; // opening (or zooming): fitting waits until it is done
+  let zoomed = false; // green light: the whole desktop; the window doesn't hug the picture then
+  let resizing = false; // dragging an edge: hugging waits until it is let go
+  let pressing = false;
+  let chrome = true; // glass, traffic lights and buttons showing (mouse over it, building, just opened)
+  let hovering = false;
+  let hideTimer = null;
+  let showUntil = 0;
+  let editing = false;
+  let lang = 'zh';
+  let sysLang = 'zh';
+  let accent = '#FBB954';
+  const L = (zh, en) => (lang === 'en' ? en : zh);
+
+  // ---- The window's pieces ----
+
+  const SVG = (body, w = 12) => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  // SF Symbols the Mac uses: minus.magnifyingglass, arrow.triangle.2.circlepath, trash, circle.fill.
+  const ICON = {
+    zoomOut: SVG('<circle cx="6.8" cy="6.8" r="4.8"/><path d="M10.3 10.3 14 14M4.6 6.8h4.4"/>'),
+    turn: SVG('<path d="M2.6 7.2A5.4 5.4 0 0 1 12.4 4.3"/><path d="M13.4 8.8A5.4 5.4 0 0 1 3.6 11.7"/><path d="M12.9 1.6v3.1H9.8" fill="currentColor" stroke-width="1.2"/><path d="M3.1 14.4v-3.1h3.1" fill="currentColor" stroke-width="1.2"/>'),
+    trash: SVG('<path d="M2.5 4h11M6 4V2.6h4V4M4 4l.7 9.6h6.6L12 4M6.6 6.6v4.6M9.4 6.6v4.6"/>'),
+    coin: (s) => `<svg viewBox="0 0 10 10" width="${s}" height="${s}"><circle cx="5" cy="5" r="5" fill="#FBB954"/></svg>`,
+  };
+  const LIGHT = {
+    close: '<svg viewBox="0 0 12 12"><path d="M3.6 3.6l4.8 4.8M8.4 3.6 3.6 8.4" stroke="rgba(0,0,0,.55)" stroke-width="1.3" stroke-linecap="round"/></svg>',
+    min: '<svg viewBox="0 0 12 12"><path d="M3.2 6h5.6" stroke="rgba(0,0,0,.55)" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    zoom: '<svg viewBox="0 0 12 12"><path d="M6 3.1v5.8M3.1 6h5.8" stroke="rgba(0,0,0,.55)" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  };
+  const el = (tag, cls, parent) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    parent?.append(e);
+    return e;
+  };
+  const root = el('div', 'rw');
+  root.id = 'rw';
+  el('div', 'rw-sheet', root);
+  const bar = el('div', 'rw-bar', root);
+  const lights = el('div', 'rw-lights', bar);
+  const [btnClose, btnMin, btnZoom] = ['close', 'min', 'zoom'].map((k) => {
+    const b = el('button', `rw-light ${k}`, lights);
+    b.innerHTML = LIGHT[k];
+    return b;
+  });
+  const box = el('div', 'rw-box', root);
+  // Up top: a zoom-out pill when zoomed in and 「編輯」; while building, a line saying what to do.
+  const controls = el('div', 'rw-controls', box);
+  const btnOut = pill(null, ICON.zoomOut, controls);
+  btnOut.classList.add('rw-out');
+  el('span', 'rw-gap', controls);
+  const hintEl = el('div', 'rw-hint', controls);
+  const btnEdit = pill('編輯', null, controls);
+  // The build bar, sliding up from the bottom.
+  const editBar = el('div', 'rw-edit', box);
+  const row = el('div', 'rw-row', editBar);
+  const chips = el('div', 'rw-chips rw-scroll', row);
+  const coinEl = el('div', 'rw-coin', row);
+  const btnFlip = pill(null, ICON.turn, row);
+  const btnTrash = pill(null, ICON.trash, row);
+  const btnDone = el('button', 'rw-done', row);
+  const tiles = el('div', 'rw-tiles rw-scroll', editBar);
+  // Resize handles round the edges (a see-through frameless window has no border to grab).
+  for (const edge of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) el('div', `rw-edge ${edge}`, root).dataset.edge = edge;
+
+  function pill(title, icon, parent) {
+    const b = el('button', `rw-pill${title ? '' : ' icon'}`, parent);
+    b.innerHTML = `${icon || ''}${title ? `<span>${title}</span>` : ''}`;
+    return b;
+  }
+
+  // The window ops (windows.js roomWin, over 'room:win'); null when they can't be done.
+  const win = (op, arg = {}) => desk.invoke('room:win', op, arg).catch(() => null);
+
+  // ---- From windows.js ----
+
+  function message(m) {
+    if ('own' in m) setOwn(!!m.own, m.margin);
+    if (!own) return;
+    if ('zoomed' in m) zoomed = !!m.zoomed;
+    if ('open' in m && !!m.open !== open) {
+      open = !!m.open;
+      if (!open) closed();
+    }
+    if ('growing' in m) {
+      growing = !!m.growing;
+      if (!growing) refit(); // grown (or zoomed): fit the room to the size it came out
+    }
+    if (m.show) {
+      showUntil = Date.now() + 1600; // just opened: seen for a moment, so you know where it is
+      setChrome(true);
+    }
+    if ('inside' in m) {
+      hover(!!m.inside);
+      if (!m.inside && !pressing && !resizing) RoomApp.setIgnore(true);
+    }
+    if (m.fade) fade(m.fade);
+  }
+
+  function setOwn(on, m) {
+    if (Number.isFinite(m)) margin = m;
+    html.style.setProperty('--rw-m', `${margin}px`);
+    if (on === own) return;
+    own = on;
+    state.roomwin = on;
+    html.classList.toggle('roomwin', on);
+    if (on) {
+      document.body.append(root);
+      box.prepend(viewport);
+      Object.assign(state, { toView, placeTag, onFrame: frame, onLayout: laidOut });
+      for (const v of state.views.values()) { v.card?.remove(); v.card = null; }
+      // Hidden until the 房間 button opens it (it fades in then).
+      html.style.transition = 'none';
+      html.style.opacity = open ? '1' : '0';
+      RoomApp.setIgnore(true);
+      measure();
+      refit();
+    } else {
+      root.remove();
+      document.getElementById('roomcol').append(viewport);
+      for (const k of ['toView', 'placeTag', 'onFrame', 'onLayout']) delete state[k];
+      state.islandLimit = null;
+      html.style.opacity = '';
+      canvas.style.left = '';
+      canvas.style.top = '';
+      open = false;
+      RoomApp.layout();
+    }
+  }
+
+  // Opening fades in along the grow curve (0.32 s); closing and minimizing fade out in 0.16 s.
+  function fade(kind) {
+    if (kind === 'in') {
+      if (html.style.opacity !== '0') { html.style.transition = 'none'; html.style.opacity = '0'; }
+      void html.offsetWidth;
+      html.style.transition = 'opacity 0.32s cubic-bezier(0.2, 0.9, 0.3, 1)';
+      html.style.opacity = '1';
+    } else {
+      html.style.transition = 'opacity 0.16s ease-in-out';
+      html.style.opacity = '0';
+    }
+  }
+
+  // Closed: building stops, whoever is carried lands, the blueprint question is forgotten.
+  function closed() {
+    if (drag?.carrying) RoomApp.dropAt(drag.carrying, drag.carrying.dragX || 0, drag.carrying.dragY || 0);
+    drag = null;
+    confirm = null;
+    if (state.editing) RoomEditor.op({ op: 'edit', on: false });
+    hovering = false;
+    clearTimeout(hideTimer);
+    hideTimer = null;
+    RoomApp.setIgnore(true);
+  }
+
+  // ---- The glass comes and goes (RoomWindow.hover / syncChrome / setChrome) ----
+
+  // In: at once. Out: a moment later, if it really is out (0.3 s).
+  function hover(inside) {
+    if (inside === hovering) return;
+    hovering = inside;
+    clearTimeout(hideTimer);
+    hideTimer = null;
+    if (inside) return setChrome(true);
+    hideTimer = setTimeout(() => { hideTimer = null; sync(); }, 300);
+  }
+
+  // Seen while the mouse is on it, while building, while a button is held, and just after opening.
+  function sync() {
+    if (hideTimer || !open || !own) return;
+    const busy = editing || growing || Date.now() < showUntil;
+    if (hovering || busy) setChrome(true);
+    else if (!pressing && !resizing) setChrome(false);
+  }
+  setInterval(sync, 200);
+
+  function setChrome(on) {
+    if (chrome === on) return;
+    chrome = on;
+    root.classList.toggle('chrome', on);
+  }
+  root.classList.add('chrome');
+
+  // Where clicks go: the window (glass, edges) takes them; the shadow margin lets them through.
+  const inFrame = (x, y, pad) => x >= margin - pad && y >= margin - pad && x < window.innerWidth - margin + pad && y < window.innerHeight - margin + pad;
+  window.addEventListener('mousemove', (e) => {
+    if (!own) return;
+    hover(inFrame(e.clientX, e.clientY, 0));
+    if (!pressing && !resizing) RoomApp.setIgnore(!inFrame(e.clientX, e.clientY, 5));
+  }, true);
+  document.addEventListener('mouseleave', () => {
+    if (!own || pressing || resizing) return;
+    hover(false);
+    RoomApp.setIgnore(true);
+  });
+  window.addEventListener('pointerdown', () => { pressing = true; }, true);
+  window.addEventListener('pointerup', () => { pressing = false; }, true);
+
+  // ---- Traffic lights and edges ----
+
+  btnClose.addEventListener('click', () => desk.send('room:hide')); // like the island's 房間 button
+  btnMin.addEventListener('click', () => win('min'));
+  btnZoom.addEventListener('click', () => win('zoom'));
+
+  for (const h of root.querySelectorAll('.rw-edge')) {
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try { h.setPointerCapture(e.pointerId); } catch { /* a made-up event */ }
+      resizing = true;
+      RoomApp.setIgnore(false);
+      win('resize', { edge: h.dataset.edge, on: true });
+    });
+    const end = () => {
+      if (!resizing) return;
+      resizing = false;
+      win('resize', { on: false }).then(() => {
+        // Let go: measure once more for the last size, and wrap the window round the room.
+        if (lastFit) ask(boxSize(), editing, false);
+      });
+    };
+    h.addEventListener('pointerup', end);
+    h.addEventListener('lostpointercapture', end);
+  }
+
+  // ---- Fitting the room to the window, and the window to the room (RoomWindow.fit / ask / hug) ----
+
+  let boxW = 0;
+  let boxH = 0;
+  let lastFit = null; // { size, editing }: the space last measured for the room
+  let roomSize = null; // the picture, in points, as last laid out
+  let askTimer = null;
+  let asking = false;
+  const FRAME_EXTRA = { w: SIDE * 2, h: TITLE + SIDE };
+  // Room left round the picture in the box: 4 each side; 30 below for the name tags (the build bar when building).
+  const extra = (ed) => ({ w: 8, h: ed ? EDIT_H + 24 : 30 });
+  const frameSize = () => ({ w: window.innerWidth - 2 * margin, h: window.innerHeight - 2 * margin });
+  const boxSize = () => ({ w: boxW, h: boxH });
+  // The window that just holds this picture (one point more, so the zoom never drops a step); 520 wide when building.
+  function hugSize(pic, ed) {
+    const c = extra(ed);
+    return {
+      w: Math.max(ed ? 520 : MIN.w, Math.ceil(pic.w) + c.w + FRAME_EXTRA.w + 1),
+      h: Math.max(MIN.h, Math.ceil(pic.h) + c.h + FRAME_EXTRA.h + 1),
+    };
+  }
+
+  function measure() {
+    boxW = box.clientWidth;
+    boxH = box.clientHeight;
+  }
+  new ResizeObserver(() => {
+    if (!own) return;
+    measure();
+    settle(false);
+    refit();
+  }).observe(box);
+  const refit = () => own && boxW > 0 && fit(boxSize(), editing);
+
+  // Building on or off: the window becomes the size that holds this picture plus (or less) the bar,
+  // top edge staying put, so the room doesn't shrink a step to make room for it.
+  async function fit(size, ed) {
+    if (lastFit && lastFit.editing !== ed && roomSize && open && !growing && !zoomed && !resizing) {
+      lastFit = { size, editing: ed };
+      const t = hugSize(roomSize, ed);
+      const got = await win('hug', { w: t.w, h: t.h, keepTop: true });
+      if (got) size = { w: got.w - FRAME_EXTRA.w, h: got.h - FRAME_EXTRA.h };
+    }
+    lastFit = { size, editing: ed };
+    ask(size, ed, false);
+  }
+
+  // How big the room comes out in this space (whole zoom steps), then the window wraps round it.
+  function ask(size, ed, force) {
+    clearTimeout(askTimer);
+    const go = () => {
+      if (!own) return;
+      const c = extra(ed);
+      // The room page takes off a toolbar's height of its own (TOOLBAR_H): add it back.
+      const lim = { w: Math.round(Math.max(200, size.w - c.w)), h: Math.round(Math.max(140, size.h - c.h + 34)) };
+      const now = state.islandLimit;
+      if (force || !now || now.w !== lim.w || now.h !== lim.h) {
+        state.islandLimit = lim;
+        asking = true;
+        RoomApp.layout();
+        asking = false;
+      }
+      roomSize = { w: canvas.width / DPR, h: canvas.height / DPR };
+      hug(roomSize);
+    };
+    // While it grows: wait until it has (fitting halfway would pick a zoom for a size it won't stay).
+    if (growing) askTimer = setTimeout(go, 360);
+    else go();
+  }
+
+  // The picture changed size by itself (another plot, a blueprint): measure again for this window.
+  function laidOut() {
+    if (asking || !lastFit || !roomSize) return;
+    if (Math.abs(canvas.width - roomSize.w * DPR) > 1 || Math.abs(canvas.height - roomSize.h * DPR) > 1) ask(lastFit.size, lastFit.editing, true);
+  }
+
+  // The window just round the picture, about its middle. Not while resizing (on letting go), zoomed or growing.
+  function hug(pic) {
+    if (!lastFit || !open || growing || resizing || zoomed || pic.w <= 0) return;
+    const s = hugSize(pic, lastFit.editing);
+    const f = frameSize();
+    if (Math.abs(f.w - s.w) <= 1 && Math.abs(f.h - s.h) <= 1) return;
+    win('hug', { w: s.w, h: s.h });
+  }
+
+  Common.onDprChange((d) => {
+    DPR = d;
+    thumbs.clear();
+    if (own && lastFit) ask(lastFit.size, lastFit.editing, true);
+  });
+
+  // ---- The camera: zoom 1-4x in whole steps, pan, follow (EngineRoomView) ----
+
+  const cam = { s: 1, x: 0, y: 0, follow: null };
+  let spring = null; // { to: { s, x, y }, v: { s, x, y }, k, c }
+  let drag = null; // { start, from, panned, carrying }
+  let pinch = null; // { s, x, y, at, timer }
+  let pointer = null;
+
+  // SwiftUI's spring(response:dampingFraction:), stepped by the frame loop.
+  function animate(to, response, damping) {
+    spring = { to: { ...cam, ...to }, v: spring?.v || { s: 0, x: 0, y: 0 }, k: (2 * Math.PI / response) ** 2, c: (4 * Math.PI * damping) / response };
+    delete spring.to.follow;
+  }
+  function stepSpring(dt) {
+    if (!spring) return;
+    const { to, v, k, c } = spring;
+    for (let t = 0; t < dt; t += 0.004) {
+      const h = Math.min(0.004, dt - t);
+      for (const key of ['s', 'x', 'y']) {
+        v[key] += (-k * (cam[key] - to[key]) - c * v[key]) * h;
+        cam[key] += v[key] * h;
+      }
+    }
+    const still = Math.abs(cam.s - to.s) < 0.001 && Math.abs(cam.x - to.x) < 0.05 && Math.abs(cam.y - to.y) < 0.05
+      && Math.abs(v.s) < 0.01 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+    if (still) {
+      Object.assign(cam, { s: to.s, x: to.x, y: to.y });
+      spring = null;
+    }
+  }
+
+  // Sizes this frame: the stage (the box less the build bar), points per picture pixel, the picture.
+  let G = null;
+  function geom() {
+    const z = RoomApp.Z();
+    const pw = canvas.width;
+    const ph = canvas.height;
+    const st = { w: boxW, h: Math.max(0, boxH - (editing ? EDIT_H : 0)) };
+    let ppx = 1 / DPR;
+    // The room is drawn at most 4 screen pixels a tile pixel; a bigger window takes it up more whole
+    // steps here (still whole screen pixels), so no wide empty ring round it.
+    if (pw > 0 && ph > 0 && st.w > 0 && st.h > 0) {
+      const k = Math.floor(Math.min(((st.w - 8) * DPR) / (pw / z), ((st.h - 8) * DPR) / (ph / z)));
+      ppx = Math.max(z, k) / z / DPR;
+    }
+    return { z, st, ppx, pic: { w: pw * ppx, h: ph * ppx } };
+  }
+  const snap = (v) => Math.round(v * DPR) / DPR;
+  const centre = (g = G) => ({ x: snap(g.st.w / 2 + cam.x), y: snap(g.st.h / 2 + cam.y) });
+  // A point on the canvas (room.js units: canvas pixels / DPR) -> where it is in the box.
+  function toView(x, y) {
+    const g = G || geom();
+    const c = centre(g);
+    const k = DPR * g.ppx * cam.s;
+    return { x: c.x + x * k - (g.pic.w * cam.s) / 2, y: c.y + y * k - (g.pic.h * cam.s) / 2 };
+  }
+  // A point in the box -> 0...1 of the picture (null outside it), or pinned to its edge.
+  function fraction(p, pin = false) {
+    const g = G || geom();
+    if (g.pic.w <= 0 || g.pic.h <= 0) return null;
+    const c = centre(g);
+    let fx = ((p.x - c.x) / cam.s + g.pic.w / 2) / g.pic.w;
+    let fy = ((p.y - c.y) / cam.s + g.pic.h / 2) / g.pic.h;
+    if (pin) return { x: Math.min(1, Math.max(0, fx)), y: Math.min(1, Math.max(0, fy)) };
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+    fx = Math.min(1, fx);
+    fy = Math.min(1, fy);
+    return { x: fx, y: fy };
+  }
+  // The room can't be dragged out of sight: only the side bigger than the stage moves, up to its edge.
+  function clamp(o, s, g = G || geom()) {
+    const mx = Math.max(0, (g.pic.w * s - g.st.w) / 2);
+    const my = Math.max(0, (g.pic.h * s - g.st.h) / 2);
+    return { x: Math.min(mx, Math.max(-mx, o.x)), y: Math.min(my, Math.max(-my, o.y)) };
+  }
+  function settle(animated) {
+    const o = clamp(spring ? spring.to : cam, spring ? spring.to.s : cam.s);
+    const at = spring ? spring.to : cam;
+    if (o.x === at.x && o.y === at.y) return;
+    if (animated || spring) animate(o, 0.38, 0.86);
+    else Object.assign(cam, o);
+  }
+  // Zoom keeping the point under the mouse where it is.
+  function zoom(s, from, at, animated) {
+    const g = G || geom();
+    const ax = at.x - g.st.w / 2;
+    const ay = at.y - g.st.h / 2;
+    const k = s / from.s;
+    const o = clamp({ x: ax - (ax - from.x) * k, y: ay - (ay - from.y) * k }, s, g);
+    if (animated) animate({ s, ...o }, 0.35, 0.85);
+    else { spring = null; Object.assign(cam, { s, ...o }); }
+  }
+  function zoomOut() {
+    cam.follow = null;
+    animate({ s: 1, ...clamp({ x: 0, y: 0 }, 1) }, 0.45, 0.88);
+  }
+
+  // Who is under the mouse (feet to above the head, half a body either side).
+  function hit(p) {
+    const g = G || geom();
+    const half = 14 * g.z * g.ppx * cam.s;
+    let best = null;
+    for (const v of state.views.values()) {
+      if (!v.pos) continue;
+      const foot = toView(v.pos.x, v.pos.bottom);
+      const head = toView(v.pos.x, v.pos.top);
+      if (Math.abs(p.x - foot.x) < half && p.y > head.y - 6 && p.y < foot.y + 6 && (!best || Math.abs(foot.x - p.x) < best.d)) best = { v, d: Math.abs(foot.x - p.x) };
+    }
+    return best?.v || null;
+  }
+  // The offset that puts a character in the middle of the stage.
+  function aim(v, s) {
+    const g = G || geom();
+    const mid = (v.pos.top + v.pos.bottom) / 2;
+    const dx = (v.pos.x * DPR * g.ppx - g.pic.w / 2) * s;
+    const dy = (mid * DPR * g.ppx - g.pic.h / 2) * s;
+    return clamp({ x: -dx, y: -dy }, s, g);
+  }
+
+  // Double-click: a character = the camera flies over and follows them; empty ground = back out
+  // (already at 1x: in to 2x).
+  function doubleClick(p) {
+    const v = hit(p);
+    if (v) {
+      cam.follow = v.id;
+      const s = Math.min(MAX_SCALE, Math.max(3, cam.s + 1));
+      animate({ s, ...aim(v, s) }, 0.5, 0.82);
+    } else if (cam.s > 1) {
+      zoomOut();
+    } else {
+      cam.follow = null;
+      zoom(2, { s: 1, x: cam.x, y: cam.y }, p, true);
+    }
+  }
+
+  // Every frame, before the name tags are placed: follow, spring, and put the picture where the camera says.
+  let lastStyle = '';
+  function frame(dt) {
+    if (!own) return;
+    G = geom();
+    const v = cam.follow && state.views.get(cam.follow);
+    if (cam.follow && !v) cam.follow = null;
+    if (v?.pos && !pinch && !drag) {
+      const o = aim(v, spring ? spring.to.s : cam.s);
+      const at = spring ? spring.to : cam;
+      if (Math.hypot(o.x - at.x, o.y - at.y) > 0.5) {
+        if (spring) Object.assign(spring.to, o);
+        else animate(o, 0.3, 1);
+      }
+    }
+    stepSpring(dt);
+    const c = centre();
+    const w = G.pic.w * cam.s;
+    const h = G.pic.h * cam.s;
+    const style = `${snap(c.x - w / 2)}|${snap(c.y - h / 2)}|${w}|${h}`;
+    if (style !== lastStyle) {
+      lastStyle = style;
+      canvas.style.left = `${snap(c.x - w / 2)}px`;
+      canvas.style.top = `${snap(c.y - h / 2)}px`;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+    }
+    btnOut.classList.toggle('on', cam.s > 1.001 && !editing);
+  }
+
+  // Name tags under the feet and bubbles over the heads, the same size at any zoom (not drawn into the room).
+  function placeTag(v, pos, b) {
+    const g = G || geom();
+    const foot = toView(pos.x, pos.bottom);
+    const head = toView(pos.x, pos.top);
+    const seen = foot.x > -40 && foot.x < boxW + 40 && foot.y > 0 && head.y < g.st.h + 20;
+    v.plate.classList.toggle('rw-off', !seen);
+    v.plate.style.left = `${foot.x}px`;
+    v.plate.style.top = `${foot.y + 9}px`;
+    const show = !!b && seen;
+    v.bubble.classList.toggle('hidden', !show);
+    if (!show) return;
+    if (v.bubble.textContent !== b.text) v.bubble.textContent = b.text;
+    const cls = `tag bubble ${b.cls === 'alert' || b.cls === 'success' ? b.cls : ''}`.trim();
+    if (v.bubble.className !== cls) v.bubble.className = cls;
+    v.bubble.style.left = `${head.x}px`;
+    v.bubble.style.top = `${head.y - 10}px`;
+  }
+
+  // ---- Mouse on the room ----
+
+  const local = (e) => {
+    const r = box.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const onUi = (e) => !!e.target.closest?.('.rw-controls button, .rw-edit');
+  // Open hand over someone you can pick up, closed while dragging.
+  function cursorAt(p) {
+    box.style.cursor = drag?.panned ? 'grabbing' : !editing && hit(p) ? 'grab' : '';
+  }
+
+  // Drag a little = pan (or carry the character it started on); let go without moving = a click
+  // (building: put the piece down, pick one up, take it away).
+  box.addEventListener('pointerdown', (e) => {
+    if (!own || e.button !== 0 || onUi(e)) return;
+    try { box.setPointerCapture(e.pointerId); } catch { /* a made-up event */ }
+    const p = local(e);
+    drag = { start: p, from: { x: cam.x, y: cam.y }, panned: false, carrying: null };
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!own) return;
+    const p = local(e);
+    pointer = p;
+    const g = G || geom();
+    if (drag) {
+      if (!drag.panned && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 4) {
+        drag.panned = true;
+        cam.follow = null;
+        // Started on a character: pick them up (not pan).
+        const v = !editing && hit(drag.start);
+        if (v) {
+          drag.carrying = v;
+          RoomApp.grab(v);
+        }
+      }
+      if (drag.carrying) {
+        const f = fraction(p, true);
+        RoomApp.carry(drag.carrying, f.x * canvas.width, f.y * canvas.height);
+      } else if (drag.panned) {
+        spring = null;
+        Object.assign(cam, clamp({ x: drag.from.x + p.x - drag.start.x, y: drag.from.y + p.y - drag.start.y }, cam.s));
+      }
+      cursorAt(p);
+      return;
+    }
+    cursorAt(p);
+    if (!editing || onUi(e)) return;
+    const f = p.y < g.st.h ? fraction(p) : null;
+    if (f) RoomEditor.op({ op: 'hover', x: f.x, y: f.y });
+    else RoomEditor.op({ op: 'leave' });
+  });
+  const letGo = (e) => {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    const p = local(e);
+    cursorAt(p);
+    if (d.carrying) {
+      const f = fraction(p, true);
+      RoomApp.dropAt(d.carrying, f.x * canvas.width, f.y * canvas.height);
+      return;
+    }
+    const g = G || geom();
+    const f = !d.panned && editing && p.y < g.st.h ? fraction(p) : null;
+    if (f) RoomEditor.op({ op: 'click', x: f.x, y: f.y });
+  };
+  box.addEventListener('pointerup', letGo);
+  box.addEventListener('pointercancel', letGo);
+  box.addEventListener('pointerleave', () => {
+    pointer = null;
+    if (editing && !drag) RoomEditor.op({ op: 'leave' });
+  });
+  box.addEventListener('dblclick', (e) => {
+    if (!own || editing || onUi(e)) return;
+    doubleClick(local(e));
+  });
+  box.addEventListener('contextmenu', (e) => {
+    if (!own) return;
+    e.preventDefault();
+    const v = !editing && !onUi(e) && hit(local(e));
+    if (v) desk.send('actor:menu', v.id);
+  });
+
+  // Wheel: a mouse wheel notch zooms one step in or out; a touchpad's two fingers pan, its pinch zooms.
+  box.addEventListener('wheel', (e) => {
+    if (!own || e.target.closest('.rw-edit')) return;
+    const p = local(e);
+    const g = G || geom();
+    if (p.y >= g.st.h) return;
+    e.preventDefault();
+    if (e.ctrlKey) {
+      // Pinch: follows the fingers, then settles on the nearest whole step.
+      if (!pinch) pinch = { s: cam.s, x: cam.x, y: cam.y, at: p };
+      cam.follow = null;
+      const s = Math.min(MAX_SCALE, Math.max(1, cam.s * Math.exp(-e.deltaY / 100)));
+      zoom(s, pinch, pinch.at, false);
+      clearTimeout(pinch.timer);
+      pinch.timer = setTimeout(() => {
+        const from = pinch;
+        pinch = null;
+        zoom(Math.round(cam.s), from, from.at, true);
+      }, 180);
+      return;
+    }
+    const notch = e.deltaMode === 1 || (e.wheelDeltaY && e.wheelDeltaY % 120 === 0 && !e.deltaX);
+    if (notch) {
+      const s = Math.min(MAX_SCALE, Math.max(1, Math.round(spring ? spring.to.s : cam.s) + (e.deltaY < 0 ? 1 : -1)));
+      if (s === Math.round(spring ? spring.to.s : cam.s)) return;
+      cam.follow = null;
+      zoom(s, spring ? { ...spring.to } : { s: cam.s, x: cam.x, y: cam.y }, p, true);
+      return;
+    }
+    if (!(cam.s > 1 || g.pic.h > g.st.h || g.pic.w > g.st.w)) return;
+    cam.follow = null;
+    spring = null;
+    Object.assign(cam, clamp({ x: cam.x - e.deltaX, y: cam.y - e.deltaY }, cam.s));
+  }, { passive: false });
+
+  btnOut.addEventListener('click', zoomOut);
+  btnEdit.addEventListener('click', () => RoomEditor.op({ op: 'edit', on: true }));
+
+  // ---- Building: the hint up top and the bar at the bottom (EngineRoomView.controls / editBar) ----
+
+  let shelf = 'furniture'; // which shelf's pieces show; 'house' = plots and blueprints
+  let confirm = null; // the blueprint clicked once, waiting for the second click
+  let shown = '';
+
+  function hint(b) {
+    if (b.note) return b.note;
+    if (b.mode === 'erase') return L('指到的東西變紅，點一下拆掉，退一半金幣', 'What you point at turns red. Click to remove it for half its coins back');
+    if (shelf === 'house') return L('換大一點的地，或點藍圖整間蓋好', 'Pick a bigger plot, or click a blueprint to build the whole house');
+    return b.tool ? L('點房子放下去，點房子裡的東西可以搬', 'Click the house to place it. Click something in the house to move it') : L('選一樣下面的零件，再點房子放下去', 'Pick a piece below, then click the house to place it');
+  }
+
+  // The editor changed something (editor.js refresh): building on or off, and the bar redrawn if it shows something new.
+  function changed() {
+    if (!own) return;
+    const b = RoomEditor.state();
+    if (b.editing !== editing) {
+      editing = b.editing;
+      root.classList.toggle('editing', editing);
+      if (editing) cam.follow = null;
+      G = geom();
+      settle(true);
+      refit();
+    }
+    if (!editing) return;
+    const key = JSON.stringify([b, shelf, confirm, lang, accent]);
+    if (key === shown) return;
+    shown = key;
+    render(b);
+  }
+
+  const SHELF_EN = { furniture: 'Furniture', hang: 'Walls', yard: 'Yard', plants: 'Plants' };
+  function render(b) {
+    const cur = b.shelves.find((s) => s.id === shelf) || b.shelves[0];
+    hintEl.textContent = hint(b);
+    // Shelves, then 房子 (plots and blueprints).
+    const chipsAt = chips.scrollLeft;
+    chips.replaceChildren();
+    for (const s of b.shelves) chip(lang === 'en' ? SHELF_EN[s.id] || s.name : s.name, s.id === cur?.id && shelf !== 'house', () => { shelf = s.id; confirm = null; changed(); });
+    if (b.house) chip(L('房子', 'House'), shelf === 'house', () => { shelf = 'house'; confirm = null; changed(); });
+    chips.scrollLeft = chipsAt;
+    coinEl.innerHTML = `${ICON.coin(9)}<span>${b.coins}</span>`;
+    btnFlip.hidden = !(b.tool && b.mode !== 'erase');
+    btnFlip.title = L('轉向', 'Turn');
+    btnTrash.classList.toggle('strong', b.mode === 'erase');
+    btnTrash.title = L('拆除', 'Remove');
+    btnDone.textContent = L('完成', 'Done');
+    // The pieces on this shelf, or the plots and blueprints.
+    const tilesAt = tiles.scrollLeft;
+    tiles.replaceChildren();
+    if (shelf === 'house' && b.house) {
+      for (const l of b.house.lands) landTile(l);
+      for (const p of b.house.plans) planTile(p);
+    } else {
+      for (const i of cur?.items || []) partTile(i, b);
+    }
+    if (tiles.dataset.shelf === shelf) tiles.scrollLeft = tilesAt;
+    tiles.dataset.shelf = shelf;
+  }
+
+  function chip(title, on, click) {
+    const c = el('button', `rw-chip${on ? ' on' : ''}`, chips);
+    c.textContent = title;
+    c.addEventListener('click', click);
+  }
+
+  function tile({ on, dim = false, width = 76, help, click }) {
+    const t = el('button', `rw-tile${on ? ' on' : ''}${dim ? ' dim' : ''}`, tiles);
+    t.style.width = `${width}px`;
+    t.title = help;
+    t.addEventListener('click', click);
+    return t;
+  }
+  function price(n, on, parent) {
+    const p = el('div', `rw-price${on ? ' on' : ''}`, parent);
+    p.innerHTML = `${ICON.coin(7)}<span>${n}</span>`;
+  }
+  function partTile(i, b) {
+    const on = b.tool?.type === i.type && b.mode !== 'erase';
+    const t = tile({ on, help: i.name, click: () => { confirm = null; RoomEditor.op({ op: 'pick', type: i.type }); } });
+    t.append(thumb(`obj:${i.type}`, 64, 54));
+    price(i.price, on, t);
+  }
+  function landTile(l) {
+    const t = tile({
+      on: l.on, dim: !l.have,
+      help: l.have ? L(`換成 ${l.n}×${l.n} 的地`, `Switch to a ${l.n}×${l.n} plot`) : L('還沒解鎖，到招募抽抽看', 'Not unlocked yet. Try Recruit'),
+      click: () => { confirm = null; RoomEditor.op({ op: 'land', n: l.n }); },
+    });
+    t.append(thumb(`land:${l.n}`, 64, 54, true));
+    el('div', 'rw-n', t).textContent = `${l.n}×${l.n}`;
+  }
+  // A blueprint: one click asks what it costs, a second click builds the whole house (with the price
+  // seen; if it changed meanwhile the editor says the new one).
+  function planTile(p) {
+    const ok = p.fits && p.missing === 0;
+    const asking = confirm === p.id;
+    const line = asking ? (p.pay > 0 ? L(`再點一下：付 ${p.pay}`, `Click again: pay ${p.pay}`) : p.pay < 0 ? L(`再點一下：退 ${-p.pay}`, `Click again: ${-p.pay} back`) : L('再點一下蓋', 'Click again to build'))
+      : !p.fits ? L(`要 ${p.need}×${p.need} 的地`, `Needs a ${p.need}×${p.need} plot`) : p.missing > 0 ? L(`還缺 ${p.missing} 樣`, `${p.missing} missing`) : p.on ? L('現在住這間', 'Living here') : L(`${p.total} 金幣`, `${p.total} coins`);
+    const t = tile({
+      on: p.on, dim: !ok, width: 112, help: p.desc,
+      click: () => {
+        if (!ok) { confirm = null; RoomEditor.op({ op: 'plan', id: p.id, dry: true }); return; }
+        if (asking) { confirm = null; RoomEditor.op({ op: 'plan', id: p.id, pay: p.pay }); } else { confirm = p.id; changed(); }
+      },
+    });
+    t.classList.toggle('asking', asking);
+    t.append(thumb(`bp:${p.id}`, 100, 46, true));
+    el('div', 'rw-name', t).textContent = p.name;
+    el('div', `rw-line ${asking ? 'asking' : p.on ? '' : ok ? 'ok' : 'no'}`, t).textContent = line;
+  }
+
+  // Pictures of the pieces (the room page's own, 1 tile pixel = 1 px): whole screen pixels when they fit
+  // bigger, scaled down smoothly otherwise (whole houses, plots).
+  const thumbs = new Map(); // id -> { url, w, h }
+  function thumb(id, W, H, smooth = false) {
+    const wrap = el('div', 'rw-thumb');
+    wrap.style.width = `${W}px`;
+    wrap.style.height = `${H}px`;
+    let t = thumbs.get(id);
+    if (t === undefined) {
+      const b64 = window.__islandIcon?.(id);
+      t = b64 ? { url: `data:image/png;base64,${b64}`, w: 0, h: 0 } : null;
+      thumbs.set(id, t);
+    }
+    if (!t) return wrap;
+    const img = el('img', '', wrap);
+    img.draggable = false;
+    const size = () => {
+      t.w = img.naturalWidth;
+      t.h = img.naturalHeight;
+      const k = Math.floor(Math.min((W * DPR) / t.w, (H * DPR) / t.h));
+      if (!smooth && k >= 1) {
+        img.style.width = `${(t.w * k) / DPR}px`;
+        img.style.height = `${(t.h * k) / DPR}px`;
+        img.style.imageRendering = 'pixelated';
+      } else {
+        const k0 = Math.min(W / t.w, H / t.h);
+        img.style.width = `${t.w * k0}px`;
+        img.style.height = `${t.h * k0}px`;
+      }
+    };
+    img.src = t.url;
+    if (t.w) size();
+    else img.addEventListener('load', size, { once: true });
+    return wrap;
+  }
+
+  btnFlip.addEventListener('click', () => RoomEditor.op({ op: 'flip' }));
+  btnTrash.addEventListener('click', () => RoomEditor.op({ op: 'erase', on: RoomEditor.state().mode !== 'erase' }));
+  btnDone.addEventListener('click', () => { confirm = null; RoomEditor.op({ op: 'edit', on: false }); });
+  // A mouse wheel scrolls the shelves sideways.
+  for (const s of [chips, tiles]) {
+    s.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      e.preventDefault();
+      s.scrollLeft += e.deltaY;
+    }, { passive: false });
+  }
+
+  // ---- Language and theme colour (the island's settings) ----
+
+  const THEMES = { amber: '#FBB954', rose: '#F68181', sky: '#8FD3FF', mint: '#8FF8E2', violet: '#C9A8FF', mono: '#FFFFFF' };
+  function applySettings(s) {
+    if (!s) return;
+    const l = s.language || 'system';
+    lang = l === 'system' ? sysLang : l;
+    accent = THEMES[s.island?.theme] || THEMES.amber;
+    html.style.setProperty('--rw-accent', accent);
+    btnEdit.querySelector('span').textContent = L('編輯', 'Edit');
+    btnOut.title = L('縮小', 'Zoom out');
+    btnClose.title = L('關閉', 'Close');
+    btnMin.title = L('縮到最小', 'Minimize');
+    btnZoom.title = L('放大到整個桌面', 'Fill the desktop');
+    if (own && editing) changed();
+  }
+  desk.on('settings', applySettings);
+  desk.invoke('init').then((init) => {
+    sysLang = init.systemLang === 'en' ? 'en' : 'zh';
+    applySettings(init.settings);
+  });
+
+  window.RoomWin = { message, changed, cam, geom: () => geom(), fit: refit, chrome: () => chrome };
+})();

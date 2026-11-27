@@ -99,6 +99,13 @@ function layout() {
   const z = Z();
   canvas.width = S.w * z;
   canvas.height = S.h * z;
+  ctx.imageSmoothingEnabled = false;
+  // Our own island's room window (window.js) places and sizes the picture itself, and the window.
+  if (state.roomwin) {
+    rebuildNav();
+    state.onLayout?.();
+    return;
+  }
   const w = canvas.width / DPR;
   const h = canvas.height / DPR;
   canvas.style.width = `${w}px`;
@@ -395,9 +402,16 @@ function drawView(v, now) {
 }
 
 function placeTags(v, pos, now) {
+  let b = state.editing || v.card ? null : Common.bubbleFor(v.actor, now);
+  // What they said when dropped (the room window shows it as a bubble, like the Mac).
+  if (v.shout && now < v.shoutUntil) b = { text: v.shout, cls: '' };
+  if (state.placeTag) {
+    v.pos = pos;
+    state.placeTag(v, pos, b);
+    return;
+  }
   v.plate.style.left = `${pos.x}px`;
   v.plate.style.top = `${pos.bottom + 2}px`;
-  const b = state.editing || v.card ? null : Common.bubbleFor(v.actor, now);
   v.bubble.classList.toggle('hidden', !b);
   if (b) {
     if (v.bubble.textContent !== b.text) v.bubble.textContent = b.text;
@@ -621,8 +635,11 @@ function drawOrbs(now, z) {
 // ---- Mouse --------------------------------------------------------------------------
 
 function canvasPoint(e) {
+  // The room window shows the canvas bigger or smaller than its pixels (zoomed in, or whole steps up).
   const r = canvas.getBoundingClientRect();
-  return { x: (e.clientX - r.left) * DPR, y: (e.clientY - r.top) * DPR };
+  const kx = r.width ? canvas.width / r.width : DPR;
+  const ky = r.height ? canvas.height / r.height : DPR;
+  return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky };
 }
 
 // Fine-pixel point on the room canvas.
@@ -863,6 +880,7 @@ function showBanner() {
   viewport.append(banner);
 }
 window.addEventListener('mousemove', (e) => {
+  if (state.roomwin) return; // the room window says where clicks go (window.js)
   if (state.drag || winDrag) return setIgnore(false);
   const el = document.elementFromPoint(e.clientX, e.clientY);
   const onRoom = el === canvas || el === viewport || el === overlay;
@@ -872,10 +890,34 @@ window.addEventListener('mousemove', (e) => {
   setIgnore(!(Iso.solidAt(state.room, p.x, p.y) || actorAt(e)));
 });
 // Moving into one of the drawer's frames also counts as leaving this document.
-document.addEventListener('mouseleave', (e) => { if (!state.drag && !winDrag && !drawer.contains(e.clientX, e.clientY)) setIgnore(true); });
+document.addEventListener('mouseleave', (e) => { if (!state.roomwin && !state.drag && !winDrag && !drawer.contains(e.clientX, e.clientY)) setIgnore(true); });
+
+// Picking a character up, carrying them (device pixels on the canvas) and letting go.
+function grab(v) {
+  v.dragging = true;
+  v.path = [];
+  releaseSpot(v);
+  closeCard(v);
+}
+function carry(v, x, y) {
+  v.dragX = x;
+  v.dragY = y;
+}
+function dropAt(v, x, y) {
+  const t = Iso.tileAt(state.room, x / Z(), y / Z());
+  const c = t && Iso.cellAt(state.room, t.x, t.y, t.f);
+  const spot = c && walkable(c.id) ? c : nearestWalkable(t?.x ?? 0, t?.y ?? 0, t ? Iso.floorZ(state.room, t.f) : 0);
+  if (spot) place(v, spot);
+  v.path = [];
+  v.dragging = false;
+  v.drop = 16;
+  v.nextWander = Date.now() + 6000;
+  const said = ['唉唷！', '咚！', '頭好暈…'][Math.floor(Math.random() * 3)];
+  if (state.roomwin) { v.shout = said; v.shoutUntil = Date.now() + 1600; } else floatAt(v, said, 'float-text');
+}
 
 canvas.addEventListener('mousedown', (e) => {
-  if (state.editing || e.button !== 0) return;
+  if (state.roomwin || state.editing || e.button !== 0) return;
   const v = actorAt(e);
   if (v) state.drag = { v, sx: e.clientX, sy: e.clientY, moved: false };
 });
@@ -886,15 +928,11 @@ window.addEventListener('mousemove', (e) => {
   if (d) {
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4) {
       d.moved = true;
-      d.v.dragging = true;
-      d.v.path = [];
-      releaseSpot(d.v);
-      closeCard(d.v);
+      grab(d.v);
     }
     if (d.moved) {
       const p = canvasPoint(e);
-      d.v.dragX = p.x;
-      d.v.dragY = p.y;
+      carry(d.v, p.x, p.y);
     }
     return;
   }
@@ -906,15 +944,8 @@ window.addEventListener('mouseup', (e) => {
   if (!d) return;
   state.drag = null;
   if (d.moved) {
-    const t = tileAt(e);
-    const c = t && Iso.cellAt(state.room, t.x, t.y, t.f);
-    const spot = c && walkable(c.id) ? c : nearestWalkable(t?.x ?? 0, t?.y ?? 0, t ? Iso.floorZ(state.room, t.f) : 0);
-    if (spot) place(d.v, spot);
-    d.v.path = [];
-    d.v.dragging = false;
-    d.v.drop = 16;
-    d.v.nextWander = Date.now() + 6000;
-    floatAt(d.v, ['唉唷！', '咚！', '頭好暈…'][Math.floor(Math.random() * 3)], 'float-text');
+    const p = canvasPoint(e);
+    dropAt(d.v, p.x, p.y);
   } else if (d.v.card) {
     closeCard(d.v);
   } else {
@@ -923,7 +954,7 @@ window.addEventListener('mouseup', (e) => {
 });
 
 canvas.addEventListener('dblclick', (e) => {
-  if (state.editing) return;
+  if (state.roomwin || state.editing) return;
   const v = actorAt(e);
   if (v) desk.send('actor:pat', v.id);
 });
@@ -989,7 +1020,10 @@ function applyProgress(p) {
 }
 
 desk.on('actors', syncActors);
-desk.on('island', ({ limit }) => {
+desk.on('island', ({ limit, win }) => {
+  // { win }: our own island's room window (windows.js tellRoom), for window.js.
+  if (win) return window.RoomWin?.message(win);
+  if (state.roomwin) return; // the room window sizes the room itself
   state.islandLimit = limit || null;
   layout();
 });
@@ -1008,13 +1042,14 @@ desk.on('assets', (assets) => {
 
 Common.onDprChange((dpr) => { DPR = dpr; layout(); });
 
-window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, tileAt, finePoint, Z, clone, rebuildNav, toolbar, editorEl, drawer };
+window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, tileAt, finePoint, Z, clone, rebuildNav, toolbar, editorEl, drawer,
+  canvas, viewport, setIgnore, grab, carry, dropAt, dpr: () => DPR };
 
 desk.invoke('init').then((init) => {
   state.settings = init.settings;
   document.getElementById('grip').hidden = inNotchApp(init.settings);
   document.getElementById('btn-strip').hidden = inNotchApp(init.settings);
-  state.islandLimit = init.island?.limit || null;
+  if (!state.roomwin) state.islandLimit = init.island?.limit || null;
   Sprites.useCustoms(init.settings.characters?.customs); Sprites.useDrawings(init.settings.characters?.drawings);
   state.zoom = init.settings.roomZoom;
   state.assets = init.assets;
@@ -1129,6 +1164,7 @@ function tick(t) {
   const now = Date.now();
   lastTick = now;
   try {
+    state.onFrame?.(dt, now); // the room window's camera, before the name tags are placed
     for (const v of state.views.values()) updateView(v, dt, now);
     draw(now);
   } catch (err) {
