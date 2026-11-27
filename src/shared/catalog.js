@@ -27,16 +27,18 @@
     rare: { name: '稀有', color: '#5aa7ff', weight: 30 },
     epic: { name: '史詩', color: '#c27bff', weight: 10 },
     legend: { name: '傳說', color: '#ffc83d', weight: 3 },
+    // Never pulled and not listed until owned: it arrives through a secret name (secretSkin).
+    secret: { name: '秘密', color: '#ffc83d', weight: 0 },
   };
 
   const ITEMS = [
     // Characters
-    { id: 'skin:office', type: 'skin', rarity: 'common', name: '上班族', desc: '準時打卡，偶爾摸魚' },
+    { id: 'skin:office', type: 'skin', rarity: 'starter', name: '上班族', desc: '準時打卡，偶爾摸魚' },
     { id: 'skin:scientist', type: 'skin', rarity: 'common', name: '研究員', desc: '把 bug 變成 feature' },
     { id: 'skin:cat', type: 'skin', rarity: 'rare', name: '貓貓', desc: '會踩鍵盤' },
     { id: 'skin:robot', type: 'skin', rarity: 'rare', name: '機器人', desc: '嗶嗶，任務完成' },
     { id: 'skin:droid', type: 'skin', rarity: 'epic', name: '暴走機器人', desc: '不要惹它' },
-    { id: 'skin:knight', type: 'skin', rarity: 'starter', name: '小騎士', desc: '數字地下城來的，白盔 T 面罩' },
+    { id: 'skin:knight', type: 'skin', rarity: 'secret', name: '小騎士', desc: '數字地下城來的，白盔 T 面罩' },
     { id: 'skin:ninja', type: 'skin', rarity: 'epic', name: '忍者', desc: '悄悄地 commit' },
     { id: 'skin:chef', type: 'skin', rarity: 'epic', name: '廚師', desc: '義大利麵程式碼專家' },
     { id: 'skin:astronaut', type: 'skin', rarity: 'epic', name: '太空人', desc: '在雲端工作' },
@@ -245,5 +247,8 @@
   const PULL_COST = 10;
   const DUPLICATE_REFUND = 3;
 
-  return { STATIONS, RARITY, ITEMS, ACHIEVEMENTS, PULL_COST, DUPLICATE_REFUND, priceOf };
+  // The character a secret name brings along (a new resident's name): the little knight answers to his game's name.
+  const secretSkin = (name) => (['數字地下城', 'numberdungeon', 'numericdungeon'].includes(String(name || '').toLowerCase().replace(/\s/g, '')) ? 'knight' : null);
+
+  return { STATIONS, RARITY, ITEMS, ACHIEVEMENTS, PULL_COST, DUPLICATE_REFUND, priceOf, secretSkin };
 });

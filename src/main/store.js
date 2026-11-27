@@ -23,8 +23,8 @@ const DEFAULTS = {
     idleMinutes: 5,
     appMap: {}, // process name (lower case) -> station id or 'ignore'; overrides the built-in table
     characters: {
-      user: { skin: 'knight', accessory: null },
-      ai: { skin: 'knight', accessory: null }, // 'auto' = a different owned character per session
+      user: { skin: 'office', accessory: null },
+      ai: { skin: 'office', accessory: null }, // 'auto' = a different owned character per session
       projects: {}, // project name -> { skin, accessory }
       residents: [], // characters who simply live in the room: { id, name, skin, accessory }
       customs: [], // characters made in the studio: { id, name, recipe } - worn as skin 'mix:<id>'
@@ -98,8 +98,8 @@ class Store extends EventEmitter {
     this.data.progress.owned = this.data.progress.owned.filter((id) => known.has(id));
     const wearable = (skin) => typeof skin !== 'string' || skin === 'auto' || /^(mix|draw|custom):/.test(skin) || known.has(`skin:${skin}`);
     const chars = this.data.settings.characters;
-    for (const [slot, usual] of [[chars.user, 'knight'], [chars.ai, 'knight'], ...Object.values(chars.projects || {}).map((x) => [x, 'knight']),
-      ...(chars.residents || []).map((x) => [x, 'knight'])]) {
+    for (const [slot, usual] of [[chars.user, 'office'], [chars.ai, 'office'], ...Object.values(chars.projects || {}).map((x) => [x, 'office']),
+      ...(chars.residents || []).map((x) => [x, 'office'])]) {
       if (slot && !wearable(slot.skin)) slot.skin = usual;
     }
     const s = this.data.settings;
@@ -154,28 +154,28 @@ class Store extends EventEmitter {
       this.data.room = null;
       s.roomZoom = 2;
     }
-    // v11: only the little knight (Number Dungeon's) comes free (Clawd did too, until it was taken out); the other characters are pulled. The ones
-    // that used to come free leave the collection, and whoever wore one changes to the free pair.
+    // v11: only the office worker comes free; the other characters are pulled. The ones that used to come
+    // free leave the collection, and whoever wore one changes to the office worker.
     if ((raw.settings?.layoutVersion || 0) < 11) {
       s.layoutVersion = 11;
-      const gone = new Set(['office', 'scientist', 'cat', 'robot', 'droid']);
+      const gone = new Set(['scientist', 'cat', 'robot', 'droid']);
       this.data.progress.owned = this.data.progress.owned.filter((id) => !(id.startsWith('skin:') && gone.has(id.slice(5))));
-      for (const [slot, usual] of [[chars.user, 'knight'], [chars.ai, 'knight'], ...Object.values(chars.projects || {}).map((x) => [x, 'knight']),
-        ...(chars.residents || []).map((x) => [x, 'knight'])]) {
+      for (const [slot, usual] of [[chars.user, 'office'], [chars.ai, 'office'], ...Object.values(chars.projects || {}).map((x) => [x, 'office']),
+        ...(chars.residents || []).map((x) => [x, 'office'])]) {
         if (slot && gone.has(slot.skin)) slot.skin = usual;
       }
     }
-    // v12: the free knight is the original Number Dungeon one; the white-helm commander that v11 gave
-    // away goes back to being pulled, and whoever wore it changes to the knight.
+    // v12: the white-helm commander that v11 gave away goes back to being pulled, and whoever wore it
+    // changes to the office worker.
     if ((raw.settings?.layoutVersion || 0) < 12) {
       if (raw.settings?.layoutVersion === 11) this.data.progress.owned = this.data.progress.owned.filter((id) => id !== 'skin:commander');
       s.layoutVersion = 12;
       if (!this.data.progress.owned.includes('skin:commander')) {
-        for (const [slot, usual] of [[chars.user, 'knight'], [chars.ai, 'knight'], ...Object.values(chars.projects || {}).map((x) => [x, 'knight']),
-          ...(chars.residents || []).map((x) => [x, 'knight'])]) if (slot?.skin === 'commander') slot.skin = usual;
+        for (const [slot, usual] of [[chars.user, 'office'], [chars.ai, 'office'], ...Object.values(chars.projects || {}).map((x) => [x, 'office']),
+          ...(chars.residents || []).map((x) => [x, 'office'])]) if (slot?.skin === 'commander') slot.skin = usual;
       }
     }
-    // The starters again: an old save's 'knight' became the commander in v5, and the knight is free now.
+    // The starters again, for whatever a migration above took out.
     for (const id of STARTER_ITEMS) if (!this.data.progress.owned.includes(id)) this.data.progress.owned.push(id);
     // After the migrations, so none of them takes back what test mode unlocks.
     if (test) {

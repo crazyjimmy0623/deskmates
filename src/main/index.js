@@ -184,14 +184,15 @@ function boot() {
   const collection = () => {
     const snap = progress.snapshot();
     const owned = new Set(snap.owned);
-    const stats = { ...snap.stats, owned: snap.owned.length, totalItems: ITEMS.length };
+    const listed = ITEMS.filter((i) => i.rarity !== 'secret' || owned.has(i.id)); // a secret one shows up once owned
+    const stats = { ...snap.stats, owned: snap.owned.length, totalItems: listed.length };
     const chars = store.settings.characters;
     const slot = (target, name, s) => ({ target, name, skin: s?.skin || '', accessory: s?.accessory || null });
     return {
       coins: snap.coins, level: snap.level, xp: snap.xp, levelFloor: snap.levelFloor, levelCeil: snap.levelCeil,
       pullCost: PULL_COST, refund: DUPLICATE_REFUND,
       rarity: Object.fromEntries(Object.entries(RARITY).map(([k, r]) => [k, { name: r.name, color: r.color }])),
-      items: ITEMS.map((i) => ({ id: i.id, type: i.type, rarity: i.rarity, name: i.name, desc: i.desc || '', owned: owned.has(i.id) })),
+      items: listed.map((i) => ({ id: i.id, type: i.type, rarity: i.rarity, name: i.name, desc: i.desc || '', owned: owned.has(i.id) })),
       achievements: ACHIEVEMENTS.map((a) => ({
         id: a.id, name: a.name, desc: a.desc, reward: a.reward, done: !!snap.achievements[a.id],
         count: stats[a.count] || 0, goal: typeof a.goal === 'string' ? stats[a.goal] || 0 : a.goal,
@@ -318,7 +319,10 @@ function boot() {
     if (chars.residents.length >= MAX_RESIDENTS) return { error: `房間最多住 ${MAX_RESIDENTS} 位居民` };
     const id = Date.now().toString(36);
     const n = String(name || '').trim().slice(0, 12) || `居民 ${chars.residents.length + 1}`;
-    chars.residents.push({ id, name: n, skin: typeof skin === 'string' ? skin.slice(0, 40) : 'knight', accessory: null });
+    // A resident with a secret name arrives as that character, and it joins the collection.
+    const secret = require('../shared/catalog').secretSkin(name); // the whole name, before it was cut to 12
+    if (secret && !store.progress.owned.includes(`skin:${secret}`)) { store.progress.owned.push(`skin:${secret}`); progress.commit(); store.save(); }
+    chars.residents.push({ id, name: n, skin: secret || (typeof skin === 'string' ? skin.slice(0, 40) : 'office'), accessory: null });
     return { id };
   }));
   handle('resident:rename', ({ id, name }) => editCharacters((chars) => {

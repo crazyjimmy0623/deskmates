@@ -72,7 +72,7 @@ class Progress extends EventEmitter {
   commit() {
     const s = this.p.stats;
     s.owned = this.p.owned.length;
-    s.totalItems = ITEMS.length;
+    s.totalItems = ITEMS.filter((i) => i.rarity !== 'secret' || this.p.owned.includes(i.id)).length; // a secret one counts once owned
     for (const a of ACHIEVEMENTS) {
       if (this.p.achievements[a.id] || !a.test(s)) continue;
       this.p.achievements[a.id] = Date.now();
