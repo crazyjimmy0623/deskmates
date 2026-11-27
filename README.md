@@ -28,13 +28,11 @@
 
 ## Mac
 
-- 角色站在 Dock 上面，每個桌面都看得到；Dock 上的圖示點一下會叫他出來
-- 下載 `Deskmates-<版本>-arm64.dmg`（M 系列晶片）或 `-x64.dmg`（Intel），拖進「應用程式」
-- 第一次打開會被擋（沒有付費簽名）：按「完成」關掉，到「系統設定 → 隱私權與安全性」拉到最下面，按 Deskmates 旁邊的「仍要打開」
-- 電腦活動不用給任何權限：只讀最前面是哪個 app
-- 設定的顯示模式多一個「動態島」：桌面上什麼都不留，角色住進螢幕上方的島（要搭配 KnightNotch 這類讀 `/api/island` 的島 app）。點島上的房子，房間會從島下面浮出來，可以蓋房子、抽卡
+Mac 上的 Deskmates 是住在瀏海裡的島（Swift 寫的，程式在 `mac/`）：角色在島兩邊走，滑鼠碰到島長成卡片，房間、夥伴、番茄鐘、桌布都在卡片裡。怎麼編譯、怎麼設定看 `mac/README.md`。
 
-### 蓋房子
+跟 Windows 讀寫同一種存檔（`~/Library/Application Support/Deskmates/deskmates.json`），物品、角色、規則都是同一套。
+
+## 蓋房子
 
 編輯房間時有現成的房子可以選：街角小店、賽博公寓、湖畔溫室、熱帶海邊小屋、森林溫馨木屋。零件都解鎖、金幣也夠，就能一鍵蓋好。想自己來的話，就用方塊拼：
 
@@ -85,7 +83,6 @@ npm run test-mode      # 測試模式：金幣無限、全部解鎖，玩的是�
 npm run install-hooks  # 安裝 Claude Code hooks（設定視窗也有按鈕）
 npm run preview -- chars out.png   # 輸出角色/家具預覽圖（chars | lineup | minis | anim | fx | iso）
 npm run dist           # 打包成安裝檔 dist/Deskmates-Setup-<版本>.exe
-npm run dist:mac       # 在 Mac 上打包 dist/Deskmates-<版本>-arm64.dmg 和 -x64.dmg
 ```
 
 啟動參數：`--demo`、`--mode=room|strip`、`--open=settings|guild`。設 `DESKMATES_DEBUG=1` 會印出 hook 事件和視窗 console。
