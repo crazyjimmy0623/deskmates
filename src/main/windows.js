@@ -114,7 +114,7 @@ class Windows {
     const w = new BrowserWindow({
       show: false, transparent: true, backgroundColor: '#00000000', frame: false, resizable: false, movable: false,
       minimizable: true, maximizable: false, fullscreenable: false, hasShadow: false, alwaysOnTop: this.store.settings.alwaysOnTop,
-      title: 'Deskmates', icon: buildIcon(4), webPreferences: { preload: PRELOAD, nodeIntegrationInSubFrames: true }, ...opts,
+      title: 'Deskmates', icon: buildIcon(32), webPreferences: { preload: PRELOAD, nodeIntegrationInSubFrames: true }, ...opts,
     });
     w.on('close', () => { if (this.strip === w || this.room === w || this.isle === w) app.quit(); });
     this.applySpaces(w);

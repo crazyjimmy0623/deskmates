@@ -9,7 +9,7 @@ const STARTER_ITEMS = ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.i
 
 const DEFAULTS = {
   settings: {
-    mode: 'strip', // strip | room | island (macOS: everything lives in the notch app)
+    mode: process.platform === 'win32' ? 'island' : 'strip', // strip | room | island (Windows: island only)
     layoutVersion: 12,
     alwaysOnTop: true,
     hideInFullscreen: true,
@@ -60,6 +60,13 @@ function mergeDefaults(defaults, value) {
   return value === undefined ? defaults : value;
 }
 
+// Windows has only the island (our own window at the top of the screen). macOS has the strip, the
+// room, or the island drawn by the notch app.
+function fixMode(mode) {
+  if (process.platform === 'win32') return 'island';
+  return mode === 'room' || (mode === 'island' && process.platform === 'darwin') ? mode : 'strip';
+}
+
 // Test mode (`npm run test-mode`): coins never run out and everything is unlocked, played
 // on a copy of the real save so nothing done while testing reaches it.
 const TEST_COINS = 999999;
@@ -103,7 +110,7 @@ class Store extends EventEmitter {
       if (slot && !wearable(slot.skin)) slot.skin = usual;
     }
     const s = this.data.settings;
-    if (s.mode !== 'room' && !(s.mode === 'island' && process.platform === 'darwin')) s.mode = 'strip';
+    s.mode = fixMode(s.mode);
     // v2 rooms match Pixel Crew's proportions (28x21 tiles, 12x16 people at 2x); older rooms are reset once.
     // v3 docks a long room above the taskbar; older room layouts are reset once.
     if ((raw.settings?.layoutVersion || 0) < 3) {
@@ -193,6 +200,7 @@ class Store extends EventEmitter {
     // Against the real defaults: with the current settings as defaults, a key the patch dropped
     // (a deleted app-map row, a forgotten project) would be copied straight back.
     this.data.settings = mergeDefaults(DEFAULTS.settings, { ...this.data.settings, ...patch });
+    this.data.settings.mode = fixMode(this.data.settings.mode);
     this.save();
     this.emit('settings', this.data.settings);
   }

@@ -53,7 +53,7 @@ const PORT = Number(process.env.DESKMATES_PORT) || 47321;
 let ctx = null;
 
 function boot() {
-  if (process.platform === 'darwin') app.dock?.setIcon(require('./icon').buildIcon(16));
+  if (process.platform === 'darwin') app.dock?.setIcon(require('./icon').buildIcon(256));
   // Only from the source tree: an installed copy never has a way to unlimited coins.
   const testMode = !app.isPackaged && process.argv.includes('--test-mode');
   const store = new Store({ test: testMode });
