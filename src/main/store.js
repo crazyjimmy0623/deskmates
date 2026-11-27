@@ -33,6 +33,19 @@ const DEFAULTS = {
     pomodoro: { focus: 25, break: 5 },
     reminders: { water: 0, stretch: 0 }, // minutes between reminders, 0 = off
     ambient: true,
+    language: 'system', // system | zh | en (the island's 語言)
+    // The island's own settings, the same ones the macOS app keeps in ~/.knightnotch/config.json.
+    // Patch the whole object (updateSettings merges one level deep).
+    island: {
+      screenshotsToTray: true,
+      clipboardHistory: 8, // how many copied texts to remember, 0 = off
+      pomodoroQuiet: true, // mates stand still while focusing
+      theme: null, // null = amber, or rose | sky | mint | violet | mono
+      islandStyle: null, // null = a capsule, 'notch' = flush with the top edge
+      hotkey: 'ctrl+alt+space', // '' = none
+      layout: null, // the card's pages: [[element, ...], ...], null = the default
+      gitRoots: null, // folders to look for repos in, null = the usual places
+    },
   },
   progress: {
     coins: 20,

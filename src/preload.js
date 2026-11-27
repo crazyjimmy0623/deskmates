@@ -7,10 +7,10 @@ const INVOKE = new Set([
   'assets:open-folder', 'demo', 'share:save', 'share:copy',
   'autostart:get', 'autostart:set', 'actors:clear', 'actors:regroup', 'app:quit', 'focus:toggle',
   'coins:spend', 'resident:add', 'resident:rename', 'resident:remove', 'custom:save', 'custom:remove',
-  'drawing:save', 'drawing:remove', 'card:save', 'isle:cursor', 'isle:terminal',
+  'drawing:save', 'drawing:remove', 'card:save', 'isle:cursor', 'isle:terminal', 'git:list', 'git:refresh', 'git:open', 'git:menu',
 ]);
 const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:pat', 'actor:menu', 'isle:room']);
-const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'assets', 'command', 'dock:open', 'island', 'isle', 'power']);
+const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'assets', 'command', 'dock:open', 'island', 'isle', 'power', 'git']);
 
 contextBridge.exposeInMainWorld('desk', {
   invoke: (channel, ...args) => (INVOKE.has(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error(`blocked: ${channel}`))),

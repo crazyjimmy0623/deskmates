@@ -39,6 +39,23 @@
     stop: '<rect x="5" y="5" width="14" height="14" rx="2.4"/>',
     bang: `<path d="M12 4.5v10M12 19.4v.1" ${S} stroke-width="3.4"/>`,
     battery0: batteryIcon(0), battery25: batteryIcon(25), battery50: batteryIcon(50), battery75: batteryIcon(75), battery100: batteryIcon(100), batteryBolt: batteryIcon(100, true),
+    checkFill: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM10.6 16.4l6.5-6.6-1.5-1.5-5 5-2.3-2.3-1.5 1.5z"/>',
+    ring: `<circle cx="12" cy="12" r="9" ${S} stroke-width="1.8"/>`,
+    grid: '<rect x="3" y="3" width="7.8" height="7.8" rx="2"/><rect x="13.2" y="3" width="7.8" height="7.8" rx="2"/><rect x="3" y="13.2" width="7.8" height="7.8" rx="2"/><rect x="13.2" y="13.2" width="7.8" height="7.8" rx="2"/>',
+    layers: `<rect x="3" y="3" width="18" height="7" rx="2" ${S} stroke-width="1.9"/><rect x="3" y="13" width="7.5" height="8" rx="2" ${S} stroke-width="1.9"/><rect x="13.5" y="13" width="7.5" height="8" rx="2" ${S} stroke-width="1.9"/>`,
+    palette: '<path fill-rule="evenodd" d="M12 2.2c5.5 0 9.8 3.9 9.8 8.6 0 3-2.4 5.2-5.3 5.2h-1.8c-.9 0-1.5.7-1.5 1.5 0 .4.2.7.4 1 .3.3.4.7.4 1.1 0 .9-.7 1.6-1.7 1.6C6.6 21.2 2.2 16.9 2.2 11.7 2.2 6.4 6.6 2.2 12 2.2zM7 13.2a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2zM9.4 8.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2zM14.6 8.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2zM17.4 12.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2z"/>',
+    globe: `<circle cx="12" cy="12" r="9.2" ${S} stroke-width="1.8"/><path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.8 5.6 3.8 9.2s-1.2 6.6-3.8 9.2c-2.6-2.6-3.8-5.6-3.8-9.2S9.4 5.4 12 2.8z" ${S} stroke-width="1.8"/>`,
+    capsule: '<rect x="2" y="7" width="20" height="10" rx="5"/>',
+    command: `<path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H17.5A2.5 2.5 0 1 0 15 6.5V17.5A2.5 2.5 0 1 0 17.5 15H6.5A2.5 2.5 0 1 0 9 17.5z" ${S} stroke-width="1.8"/>`,
+    camera: `<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16" ${S} stroke-width="1.9"/><circle cx="12" cy="12" r="3.4"/>`,
+    clipboard: `<rect x="5" y="4" width="14" height="17" rx="2.5" ${S} stroke-width="1.8"/><rect x="8.5" y="2.5" width="7" height="3.5" rx="1.2"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4" ${S} stroke-width="1.6"/>`,
+    moon: '<path d="M14.5 3.2A8.6 8.6 0 1 0 20.8 15 7 7 0 0 1 14.5 3.2z"/><path d="M16 4h3.5L16 8h3.5M20 9.5h2.5L20 12.5h2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>',
+    display: `<rect x="2.5" y="4" width="19" height="12.5" rx="2" ${S} stroke-width="1.8"/><path d="M8.5 20.5h7M12 16.5v4" ${S} stroke-width="1.8"/>`,
+    activity: `<path d="M3 12h4l2.5-6 5 12 2.5-6h4" ${S} stroke-width="2"/>`,
+    power: `<path d="M12 3v8.5M7.2 6.2a7.5 7.5 0 1 0 9.6 0" ${S} stroke-width="2"/>`,
+    sun: `<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" ${S} stroke-width="1.9"/>`,
+    cloud: '<path d="M7 19.5a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 18.8 9.6 4.9 4.9 0 0 1 17.6 19.5z"/>',
+    person: '<circle cx="12" cy="7.5" r="4"/><path d="M4 20c0-4.2 3.6-7 8-7s8 2.8 8 7c0 .6-.4 1-1 1H5c-.6 0-1-.4-1-1z"/>',
     music: '<path d="M9 17.6V5.4c0-.6.4-1.1 1-1.2l8.6-1.8c.7-.1 1.4.4 1.4 1.2v11.8"/><ellipse cx="6.4" cy="17.8" rx="3" ry="2.4"/><ellipse cx="17.4" cy="15.6" rx="3" ry="2.4"/><path d="M9 8.2l11-2.3V3.6L9 5.9z"/>',
     tray: '<path d="M3 13.2 5.4 5.6C5.7 4.6 6.6 4 7.6 4h8.8c1 0 1.9.6 2.2 1.6l2.4 7.6V18c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2zm2.2-.2h4.1a2.7 2.7 0 0 0 5.4 0h4.1L16.7 6.4H7.3z"/><rect x="8" y="7.5" width="8" height="1.6" rx=".8"/><rect x="7.4" y="10" width="9.2" height="1.6" rx=".8"/>',
     photo: `<rect x="6" y="2.8" width="15.4" height="12.4" rx="2.2" ${S} stroke-width="1.7"/><path d="M3.8 7.2v10.6c0 1.2 1 2.2 2.2 2.2h12.4" ${S} stroke-width="1.7"/><path d="M8.4 13.2l3.4-3.8 2.4 2.4 1.7-1.6 3.1 3"/><circle cx="16.6" cy="6.6" r="1.4"/>`,
@@ -61,7 +78,8 @@
   // The row under the tabs: 176 high, 330 on the mates page, 230 for settings.
   const BODY = { mates: 330, settings: 230 };
   const WALK = 22; // px a second
-  const FRAME = { mates: 'guild', settings: 'settings' };
+  // Pages still shown as the old handbook page (until their own element is there).
+  const FRAME = { mates: 'guild' };
   // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
   // and a page left empty has no tab.
   const LAYOUT = [
@@ -98,6 +116,7 @@
   let roomOpen = false;
   let open = false;
   let sticky = false; // opened from a menu: stays until the mouse has been in and out
+  let pinned = false; // opened by the shortcut: stays until it is pressed again or the window loses focus
   let entered = false;
   let closedAt = 0;
   let page = 'home';
@@ -663,6 +682,142 @@
     },
   };
 
+  // ---- Settings (Settings.swift SettingsPage) ------------------------------------------
+  const L = (zh, en) => kit.L(zh, en);
+  // Two columns in one plate: features, layout, theme colour | language, screens without a notch,
+  // the shortcut, Done. Every change is saved at once. 「更多設定…」 turns the card to what Deskmates
+  // itself has and the Mac keeps out of its card (full screen, the room, your name...).
+
+  const THEMES = [
+    ['amber', '暖黃', 'Amber', '#FBB954', '#E6904E'], ['rose', '玫瑰', 'Rose', '#F68181', '#F04F78'], ['sky', '天藍', 'Sky', '#8FD3FF', '#4D9BE6'],
+    ['mint', '薄荷', 'Mint', '#8FF8E2', '#30E1B9'], ['violet', '紫', 'Violet', '#C9A8FF', '#A884F3'], ['mono', '白', 'Mono', '#FFFFFF', '#C7DCD0'],
+  ];
+  const theme = () => THEMES.find((t) => t[0] === settings?.island?.theme) || THEMES[0];
+  function applyLook() {
+    const t = theme();
+    document.documentElement.style.setProperty('--accent', t[3]);
+    document.documentElement.style.setProperty('--accent-deep', t[4]);
+    shell.classList.toggle('notch', settings?.island?.islandStyle === 'notch');
+  }
+  const setIsland = (patch) => desk.invoke('settings:set', { island: { ...settings.island, ...patch } });
+  // 'ctrl+alt+space' -> 'Ctrl+Alt+Space'.
+  const prettyKey = (s) => s.split('+').map((k) => ({ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win', space: 'Space' }[k] || k.toUpperCase())).join('+');
+  let recording = false;
+  let hookOn = false;
+  let hookError = '';
+  let more = 0; // 0 = the Mac's card, 1 = 更多設定, 2 = the full Deskmates settings page
+
+  function makeSettings(w) {
+    const el = plate('settings', w);
+    let key = '';
+    const title = (icon, zh, en) => `<div class="stitle">${ic(icon)}<span>${L(zh, en)}</span></div>`;
+    const pill = (text, on, attrs) => `<div class="cap pill${on ? ' on' : ''}" ${attrs}>${text}</div>`;
+    const toggle = (zh, en, icon, on, attrs) => `<div class="stoggle${on ? ' on' : ''}" ${attrs}>${ic(on ? 'checkFill' : 'ring', on ? 'color:var(--green)' : 'color:rgba(255,255,255,.5)')}`
+      + `<i>${ic(icon)}</i><span>${L(zh, en)}</span></div>`;
+    function render() {
+      const s = settings;
+      const isl = s.island || {};
+      if (more === 2) {
+        el.innerHTML = `<div class="sback">${pill(`‹ ${L('返回', 'Back')}`, false, 'data-more="1"')}</div><iframe src="../settings/index.html?docked=1"></iframe>`;
+        el.classList.add('full');
+        return;
+      }
+      el.classList.remove('full');
+      if (more === 1) {
+        const opt = (k, list, cur) => list.map(([v, zh, en]) => pill(L(zh, en), cur === v, `data-set="${k}" data-v="${v}"`)).join('');
+        el.innerHTML = `<div class="scols"><div class="scol">`
+          + `${title('display', '顯示', 'Display')}<div class="sgrid">`
+          + `${toggle('全螢幕時隱藏', 'Hide in full screen', 'display', s.hideInFullscreen, 'data-flip="hideInFullscreen"')}`
+          + `${toggle('電腦活動', 'Computer activity', 'activity', s.sources?.activity, 'data-flip="activity"')}`
+          + `${toggle('開機時打開', 'Open at login', 'power', autostart, 'data-flip="autostart"')}</div>`
+          + `${title('sun', '房間時間', 'Room time')}<div class="srow">${opt('timeOfDay', [['clock', '跟著時鐘', 'Clock'], ['day', '白天', 'Day'], ['dusk', '傍晚', 'Dusk'], ['night', '夜晚', 'Night']], s.timeOfDay)}</div>`
+          + `${title('cloud', '天氣', 'Weather')}<div class="srow">${opt('weather', [['auto', '自動', 'Auto'], ['clear', '晴', 'Clear'], ['rain', '雨', 'Rain'], ['snow', '雪', 'Snow'], ['petals', '櫻花', 'Petals'], ['leaves', '落葉', 'Leaves']], s.weather)}</div>`
+          + `</div><div class="scol right">`
+          + `${title('person', '你的名字', 'Your name')}<div class="srow"><input class="sinput" data-input="userName" maxlength="16" value="${esc(s.userName)}"></div>`
+          + `${title('moon', '幾分鐘沒動就算離開', 'Away after (minutes)')}<div class="srow"><input class="sinput short" data-input="idleMinutes" type="number" min="1" max="120" value="${esc(s.idleMinutes)}"></div>`
+          + `<div class="sp"></div><div class="sfoot">${pill(`‹ ${L('返回', 'Back')}`, false, 'data-more="0"')}`
+          + `<span class="slink" data-more="2">${L('程式對照、自訂角色、API…', 'App map, custom art, API…')}</span></div></div></div>`;
+        return;
+      }
+      el.innerHTML = `<div class="scols"><div class="scol">`
+        + `${title('grid', '要哪些功能', 'Features')}<div class="sgrid">`
+        + `${toggle('截圖進托盤', 'Screenshots to tray', 'camera', isl.screenshotsToTray ?? true, 'data-flip="screenshotsToTray"')}`
+        + `${toggle('剪貼簿紀錄', 'Clipboard history', 'clipboard', (isl.clipboardHistory ?? 8) > 0, 'data-flip="clipboardHistory"')}`
+        + `${toggle('專注時小人安靜', 'Quiet while focusing', 'moon', isl.pomodoroQuiet ?? true, 'data-flip="pomodoroQuiet"')}`
+        + `${toggle('Claude 狀態', 'Claude status', 'sparkle', hookOn, 'data-flip="hook"')}</div>`
+        + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
+        + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t === theme() ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}</div>`
+        + `${hookError ? `<div class="serr">${esc(hookError)}</div>` : ''}`
+        + `</div><div class="scol right">`
+        + `${title('globe', '語言', 'Language')}<div class="srow">${pill(L('跟系統', 'System'), (s.language || 'system') === 'system', 'data-lang="system"')}${pill('中文', s.language === 'zh', 'data-lang="zh"')}${pill('English', s.language === 'en', 'data-lang="en"')}</div>`
+        + `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>`
+        + `${title('command', '打開卡片的快捷鍵', 'Shortcut to open the card')}<div class="srow">${pill(recording ? L('按下新的組合鍵…', 'Press a new shortcut…') : prettyKey(isl.hotkey ?? 'ctrl+alt+space') || L('沒有', 'None'), recording, 'data-rec="1"')}`
+        + `${(isl.hotkey ?? 'x') ? pill(L('關掉', 'Off'), false, 'data-keyoff="1"') : ''}</div>`
+        + `<div class="sp"></div><div class="sfoot"><span class="slink" data-more="1">${L('更多設定…', 'More settings…')}</span><div class="sdone" data-done="1">${L('完成', 'Done')}</div></div>`
+        + `</div></div>`;
+    }
+    let autostart = false;
+    desk.invoke('autostart:get').then((on) => { autostart = !!on; key = ''; }).catch(() => {});
+    el.addEventListener('click', async (e) => {
+      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-more],[data-edit],[data-set]');
+      if (!t) return;
+      const d = t.dataset;
+      const isl = settings.island || {};
+      if (d.rec) { recording = !recording; key = ''; return; }
+      recording = false;
+      if (d.flip === 'hook') {
+        const st = await desk.invoke(hookOn ? 'hooks:uninstall' : 'hooks:install').catch((err) => ({ error: String(err) }));
+        hookError = st?.error || '';
+        if (!st?.error) hookOn = !!st?.installed;
+      } else if (d.flip === 'clipboardHistory') setIsland({ clipboardHistory: (isl.clipboardHistory ?? 8) > 0 ? 0 : 8 });
+      else if (d.flip === 'hideInFullscreen') desk.invoke('settings:set', { hideInFullscreen: !settings.hideInFullscreen });
+      else if (d.flip === 'activity') desk.invoke('settings:set', { sources: { ...settings.sources, activity: !settings.sources?.activity } });
+      else if (d.flip === 'autostart') { autostart = !autostart; desk.invoke('autostart:set', autostart); }
+      else if (d.flip) setIsland({ [d.flip]: !(isl[d.flip] ?? true) });
+      else if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
+      else if (d.lang) desk.invoke('settings:set', { language: d.lang });
+      else if (d.style !== undefined) setIsland({ islandStyle: d.style || null });
+      else if (d.keyoff) setIsland({ hotkey: '' });
+      else if (d.set) desk.invoke('settings:set', { [d.set]: d.v });
+      else if (d.more) { more = Number(d.more); layout(); }
+      else if (d.edit) editLayout();
+      else if (d.done) { sticky = false; message = null; setOpen(false); }
+      key = '';
+    });
+    el.addEventListener('change', (e) => {
+      const f = e.target.closest('[data-input]');
+      if (!f) return;
+      const v = f.dataset.input === 'idleMinutes' ? Math.max(1, Math.min(120, Number(f.value) || 5)) : f.value.trim() || '你';
+      desk.invoke('settings:set', { [f.dataset.input]: v });
+    });
+    return {
+      el,
+      update() {
+        const k = [JSON.stringify(settings.island), settings.language, settings.hideInFullscreen, settings.sources?.activity, settings.timeOfDay, settings.weather,
+          recording, hookOn, hookError, more, autostart, lang()].join('|');
+        if (k === key || el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+        key = k;
+        render();
+      },
+      reset() { recording = false; if (more === 2) more = 0; key = ''; },
+    };
+  }
+  // 編輯版面 (Layout.swift): see the layout editor below.
+  function editLayout() { if (typeof startEdit === 'function') startEdit(); }
+
+  // Recording a shortcut: the next key with at least one of Ctrl / Alt / Win becomes it.
+  window.addEventListener('keydown', (e) => {
+    if (!recording) return;
+    e.preventDefault();
+    if (e.key === 'Escape') { recording = false; return; }
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+    const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'win'].filter(Boolean);
+    if (!mods.some((m) => m !== 'shift')) return;
+    const k = e.code === 'Space' ? 'space' : e.code.replace(/^Key|^Digit/, '').toLowerCase();
+    recording = false;
+    setIsland({ hotkey: [...mods, k].join('+') });
+  }, true);
+
   // Element.widths: everyone at their narrowest; the clock goes wide (330) with 90 to spare; the
   // growers share the rest like water, the narrow ones filling up to the wider ones first.
   function widths(els, total) {
@@ -746,6 +901,14 @@
       }
       bodyEl.prepend(pg);
     }
+    // Settings: its own page, the whole width.
+    const sp = document.createElement('div');
+    sp.className = 'page made';
+    sp.dataset.id = 'settings';
+    const set = makeSettings(total);
+    sp.append(set.el);
+    parts.push({ page: 'settings', ...set });
+    bodyEl.append(sp);
     for (const id of Object.keys(FRAME)) {
       if (bodyEl.querySelector(`.page[data-id="${id}"]`)) continue;
       const pg = document.createElement('div');
@@ -854,8 +1017,10 @@
     if (on) poll();
     else {
       sticky = false;
+      pinned = false;
       entered = false;
       closedAt = Date.now();
+      for (const p of parts) p.reset?.();
     }
   }
   // Clicks reach the card only while it is open and the pointer is on it; everything else passes
@@ -890,7 +1055,7 @@
     if (open) {
       const inside = inCard(x, y);
       if (inside) entered = true;
-      const held = (message && message.until > now) || (sticky && !entered);
+      const held = (message && message.until > now) || (sticky && !entered) || pinned;
       if (!inside && !held) setOpen(false);
       setIgnore(!(open && inside));
     } else {
@@ -971,8 +1136,11 @@
     rev += 1;
   };
   desk.on('settings', (s) => {
+    const relang = s.language !== settings?.language;
     settings = s;
     useLooks(s);
+    applyLook();
+    if (relang) { tabsKey = ''; build(); }
   });
   desk.on('assets', (a) => {
     Common.loadSheets(a);
@@ -990,8 +1158,18 @@
   });
   desk.on('power', (p) => { hasBattery = p.hasBattery; });
   desk.on('isle', (s) => {
+    // The shortcut: open and stay open until it is pressed again or you click somewhere else.
+    if (s.hotkey) {
+      if (open && pinned) { pinned = false; setOpen(false); } else { pinned = true; setOpen(true); setIgnore(false); }
+      return;
+    }
     roomOpen = !!s.roomOpen;
     drawTabs();
+  });
+  window.addEventListener('blur', () => {
+    if (!pinned) return;
+    pinned = false;
+    setOpen(false);
   });
   // "Change character…" and friends: the card opens on that page and waits for the mouse.
   desk.on('dock:open', ({ pane, tab }) => {
@@ -1017,6 +1195,8 @@
     progress = init.progress;
     actors = init.actors;
     hasBattery = init.power?.hasBattery ?? null;
+    hookOn = !!init.hooks?.installed;
+    applyLook();
     sysLang = init.systemLang || 'zh';
     useLooks(settings);
     Common.loadSheets(init.assets);

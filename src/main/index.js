@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -55,6 +55,9 @@ let ctx = null;
 // Whether this computer has a battery at all. Without one (a desktop PC) Chromium still reports a
 // full battery on charge, so on Windows ask the system once; elsewhere the page's own reading stands.
 let hasBattery = null;
+
+// 'ctrl+alt+space' (how the island writes it, like the macOS config) -> 'Control+Alt+Space'.
+const accelerator = (s) => String(s).split('+').map((k) => ({ ctrl: 'Control', alt: 'Alt', option: 'Alt', shift: 'Shift', cmd: 'Super', win: 'Super', space: 'Space' }[k.toLowerCase()] || (k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1)))).join('+');
 
 // 跟系統: Chinese when any of the system's languages, or its region, is Chinese (an English Windows set
 // to Taiwan still gets Chinese), else English.
@@ -113,7 +116,26 @@ function boot() {
   checkBattery((has) => windows.broadcast('power', { hasBattery: has }));
   store.on('progress',() => windows.broadcast('progress', progress.snapshot()));
   store.on('room', (room) => windows.broadcast('room', room));
+  // The shortcut that opens the island's card (and keeps it open until pressed again).
+  let hotkey = null;
+  const applyHotkey = () => {
+    const want = store.settings.island?.hotkey || '';
+    if (want === hotkey) return;
+    if (hotkey) globalShortcut.unregister(accelerator(hotkey));
+    hotkey = want;
+    if (!want) return;
+    try {
+      const fire = () => {
+        windows.broadcast('isle', { hotkey: true });
+        // Focused, so clicking anywhere else (the window losing focus) closes it again.
+        if (windows.isle && !windows.isle.isDestroyed()) windows.isle.focus();
+      };
+      if (!globalShortcut.register(accelerator(want), fire)) note(`shortcut ${want} is taken`);
+    } catch (e) { note(`shortcut ${want}: ${e.message}`); }
+  };
+  applyHotkey();
   store.on('settings', (s) => {
+    applyHotkey();
     windows.broadcast('settings', s);
     windows.applyMode();
     windows.refreshVisibility();
@@ -474,6 +496,14 @@ function boot() {
     run('wt.exe', []).on('error', () => run('cmd.exe', ['/c', 'start', 'cmd.exe']));
   });
 
+  // Island elements with a main-process side of their own (src/main/<name>.js setup()).
+  const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note };
+  const islandModules = [];
+  for (const name of ['git']) {
+    try { islandModules.push(require(`./${name}`).setup(moduleCtx)); } catch (e) { note(`${name}: ${e.stack || e}`); }
+  }
+  ctx.islandModules = islandModules;
+
   ipcMain.on('mouse:ignore', (e, ignore) => {
     BrowserWindow.fromWebContents(e.sender)?.setIgnoreMouseEvents(!!ignore, { forward: true });
   });
@@ -554,4 +584,6 @@ app.on('window-all-closed', () => {});
 app.on('before-quit', () => {
   ctx?.store.flush();
   ctx?.activity.stop();
+  globalShortcut.unregisterAll();
+  for (const m of ctx?.islandModules || []) { try { m?.stop?.(); } catch { /* quitting anyway */ } }
 });

@@ -190,3 +190,49 @@ canvas { image-rendering: pixelated; display: block; }
   font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
 }
 .badge { position: absolute; left: 0; top: 0; }
+
+/* ---- Settings (Settings.swift): two columns, the right one 330 wide ---- */
+.settings .scols { display: flex; gap: 22px; height: 100%; }
+.settings .scol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+/* The Mac's 8 / 10 apart don't fit 198 high with these line heights; 6 does, and keeps the footer in. */
+.settings .scol.right { flex: none; width: 330px; gap: 6px; }
+.stitle { display: flex; align-items: center; gap: 6px; height: 16px; font-size: 13px; font-weight: 600; color: var(--dim); }
+.stitle svg.ic { width: 13px; height: 13px; color: var(--accent-deep); }
+.sgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+/* A toggle: check-circle, icon, words, on a small plate that lights when on. */
+.stoggle {
+  display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 9px; font-size: 13px; font-weight: 500;
+  background: rgba(0, 0, 0, 0.34); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.5); white-space: nowrap; overflow: hidden;
+}
+.stoggle.on { background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)), rgba(0, 0, 0, 0.26); color: rgba(255, 255, 255, 0.95); }
+.stoggle svg.ic { width: 14px; height: 14px; }
+.stoggle i { width: 18px; display: grid; place-items: center; color: rgba(255, 255, 255, 0.4); }
+.stoggle.on i { color: rgba(255, 255, 255, 0.9); }
+.srow { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.pill.on { background: rgba(255, 255, 255, 0.9); color: #000; }
+.shint { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+.themes { gap: 0; }
+.swatch { width: 30px; height: 28px; display: grid; place-items: center; transition: transform 0.2s var(--press); }
+.swatch:active { transform: scale(0.88); }
+.swatch i { width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 0 #fff; transition: box-shadow 0.28s var(--snap); }
+.swatch.on i { box-shadow: 0 0 0 2px #000, 0 0 0 4px #fff; }
+.serr { font-size: 11px; color: var(--red); }
+.settings .sp { flex: 1; }
+.sfoot { display: flex; align-items: center; gap: 8px; }
+.slink { font-size: 11px; color: var(--dim); flex: 1; cursor: pointer; }
+.slink:hover { color: #fff; }
+.sdone { height: 30px; padding: 0 18px; border-radius: 15px; background: var(--accent-deep); color: #000; font-size: 14px; font-weight: 700; display: grid; place-items: center; transition: transform 0.2s var(--press); }
+.sdone:active { transform: scale(0.94); }
+.sinput {
+  height: 26px; width: 200px; padding: 0 12px; border-radius: 13px; border: none; outline: none; background: var(--chip); color: #fff;
+  font: 600 13px "Round", sans-serif; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.sinput.short { width: 80px; }
+.sinput:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.settings.full { padding: 0; display: flex; flex-direction: column; }
+.settings.full .sback { padding: 10px 12px 0; }
+.settings.full iframe { flex: 1; width: 100%; border: none; background: transparent; }
+/* "Screens without a notch: 瀏海": the bar sits flush with the top, its lower corners rounded. */
+.shell.notch:not(.open) { top: 0; height: 39.5px; border-radius: 0 0 14px 14px; }
+.shell.notch.lift:not(.open) { height: 43px; width: 345px; }
+.shell.notch:not(.open) .lobes { top: 2px; }
