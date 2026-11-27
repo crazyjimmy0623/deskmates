@@ -39,6 +39,10 @@
     stop: '<rect x="5" y="5" width="14" height="14" rx="2.4"/>',
     bang: `<path d="M12 4.5v10M12 19.4v.1" ${S} stroke-width="3.4"/>`,
     battery0: batteryIcon(0), battery25: batteryIcon(25), battery50: batteryIcon(50), battery75: batteryIcon(75), battery100: batteryIcon(100), batteryBolt: batteryIcon(100, true),
+    music: '<path d="M9 17.6V5.4c0-.6.4-1.1 1-1.2l8.6-1.8c.7-.1 1.4.4 1.4 1.2v11.8"/><ellipse cx="6.4" cy="17.8" rx="3" ry="2.4"/><ellipse cx="17.4" cy="15.6" rx="3" ry="2.4"/><path d="M9 8.2l11-2.3V3.6L9 5.9z"/>',
+    tray: '<path d="M3 13.2 5.4 5.6C5.7 4.6 6.6 4 7.6 4h8.8c1 0 1.9.6 2.2 1.6l2.4 7.6V18c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2zm2.2-.2h4.1a2.7 2.7 0 0 0 5.4 0h4.1L16.7 6.4H7.3z"/><rect x="8" y="7.5" width="8" height="1.6" rx=".8"/><rect x="7.4" y="10" width="9.2" height="1.6" rx=".8"/>',
+    photo: `<rect x="6" y="2.8" width="15.4" height="12.4" rx="2.2" ${S} stroke-width="1.7"/><path d="M3.8 7.2v10.6c0 1.2 1 2.2 2.2 2.2h12.4" ${S} stroke-width="1.7"/><path d="M8.4 13.2l3.4-3.8 2.4 2.4 1.7-1.6 3.1 3"/><circle cx="16.6" cy="6.6" r="1.4"/>`,
+    branch: `<circle cx="6.5" cy="5" r="2.3" ${S} stroke-width="1.9"/><circle cx="6.5" cy="19" r="2.3" ${S} stroke-width="1.9"/><circle cx="17.5" cy="7.5" r="2.3" ${S} stroke-width="1.9"/><path d="M6.5 7.3v9.4M17.5 9.8c0 4.2-11 2.6-11 6.6" ${S} stroke-width="1.9"/>`,
   };
   const ic = (n, style = '') => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor"${style ? ` style="${style}"` : ''}>${SYM[n]}</svg>`;
   // battery.0/25/50/75/100percent, or with the bolt when plugged in (Status.swift Battery.symbol).
@@ -58,11 +62,23 @@
   const BODY = { mates: 330, settings: 230 };
   const WALK = 22; // px a second
   const FRAME = { mates: 'guild', settings: 'settings' };
-  // What each page holds (Extras.swift's default layout, without what Windows can't show yet).
-  const PAGES = [
-    { id: 'home', icons: ['clock', 'battery75', 'sparkle'], els: ['clock', 'battery', 'ai'] },
-    { id: 'pomo', icons: ['timer'], els: ['pomodoro'] },
+  // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
+  // and a page left empty has no tab.
+  const LAYOUT = [
+    { id: 'home', items: ['music', 'clock', 'battery', 'ai'] },
+    { id: 'tray', items: ['tray'] },
+    { id: 'wallpaper', items: ['wallpaper'] },
+    { id: 'pomo', items: ['pomodoro'] },
+    { id: 'git', items: ['git'] },
   ];
+  // Element.info: each one's icon and name.
+  const INFO = {
+    music: ['music', '音樂'], clock: ['clock', '時鐘'], battery: ['battery75', '電量'], ai: ['sparkle', 'AI'], tray: ['tray', '托盤'],
+    wallpaper: ['photo', '桌布'], pomodoro: ['timer', '番茄鐘'], git: ['branch', 'Git'], mates: ['people', '夥伴'],
+  };
+  const ext = (e) => window.IsleElements?.[e];
+  const PAGES = [];
+  const pagesNow = () => LAYOUT.map((p) => ({ ...p, els: p.items.filter((e) => MAKE[e] || ext(e)?.make) })).filter((p) => p.els.length);
   // Element.min, Element.grow, Element.spare.
   const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, ai: 250, wallpaper: 250 };
   const GROW = ['mates', 'git', 'ai', 'tray'];
@@ -504,6 +520,27 @@
     return w;
   }
 
+  // What an element in a file of its own gets (window.IsleElements[name].make(width, kit) returns
+  // { el, update(now), destroy?() }; optional shown() and title() too).
+  const kit = {
+    ic, esc, mss, plate, ring, desk,
+    addIcons: (map) => Object.assign(SYM, map),
+    settings: () => settings,
+    progress: () => progress,
+    actors: () => actors,
+    user,
+    page: () => page,
+    isOpen: () => open,
+    go: (id) => go(id),
+    refresh: () => setTimeout(build, 0),
+    // The card opens on this element's page and stays while the mouse is on it (dropping files).
+    show: (id) => { if (PAGES.some((p) => p.id === id)) go(id); setOpen(true); },
+    // Clicks inside an element: not while the layout is being edited (Island.swift live()).
+    live: (fn) => fn(),
+    body: () => bodyH(),
+  };
+  let slotKey = '';
+
   function layout() {
     const s = document.documentElement.style;
     s.setProperty('--card-w', `${half() * 2}px`);
@@ -515,18 +552,22 @@
   function build() {
     layout();
     bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
+    for (const p of parts) p.destroy?.();
     parts = [];
+    PAGES.splice(0, PAGES.length, ...pagesNow());
+    if (!PAGES.some((p) => p.id === page) && !FRAME[page]) page = PAGES[0]?.id || 'mates';
     const total = bodyW();
-    for (const p of PAGES) {
+    for (const p of [...PAGES].reverse()) {
+      // Music takes a place only while something plays, or when it is alone on its page.
+      const els = p.els.filter((e) => e !== 'music' || musicSlot(p));
       // Too many for the width: the last ones wait (Element.fitting).
-      const els = [...p.els];
       while (els.length > 1 && els.reduce((sum, e) => sum + MIN[e], 0) + CARD.gap * (els.length - 1) > total) els.pop();
       const w = widths(els, total);
       const pg = document.createElement('div');
       pg.className = 'page made';
       pg.dataset.id = p.id;
       for (const e of els) {
-        const part = MAKE[e](w[e]);
+        const part = MAKE[e] ? MAKE[e](w[e]) : ext(e).make(w[e], kit);
         pg.append(part.el);
         parts.push({ page: p.id, ...part });
       }
@@ -545,30 +586,37 @@
 
   // ---- Tabs: one per page; [房間 | 夥伴] share a capsule; the gear last ------------------
 
-  // A page of one element is called by it; the pomodoro's says whether it is running.
+  const musicSlot = (p) => !!ext('music')?.shown?.() || p.els.every((e) => e === 'music');
+  // A page of one element is called by it (the pomodoro's says whether it runs, the tray how full it
+  // is, Git how many repos have changes); a page of several shows their icons, up to four.
   const tabTitle = (p) => {
     if (p.els.length !== 1) return null;
-    if (p.els[0] === 'pomodoro') {
+    const e = p.els[0];
+    if (e === 'pomodoro') {
       const f = user()?.focus;
       return f ? (f.phase === 'break' ? '番茄 休' : '番茄 專') : '番茄鐘';
     }
-    return null;
+    return ext(e)?.title?.() || INFO[e]?.[1] || null;
+  };
+  const tabIcons = (p) => {
+    const icons = p.els.map((e) => INFO[e]?.[0] || 'sparkle');
+    return icons.length > 4 ? [...icons.slice(0, 3), `+${icons.length - 3}`] : icons;
   };
   // full: every one-element tab says its name; compact: only the chosen one; tight: none, packed.
   function tabRow(mode) {
     const compact = mode !== 'full';
     const tight = mode === 'tight';
     const t = tight ? ' tight' : '';
-    const button = (on, icons, title, attrs, seg = '') => `<div class="tab${seg}${t}${on ? ' sel' : ''}" ${attrs}>${icons.map((i) => ic(i)).join('')}`
+    const button = (on, icons, title, attrs, seg = '') => `<div class="tab${seg}${t}${on ? ' sel' : ''}" ${attrs}>${icons.map((i) => (i[0] === '+' ? `<span>${i}</span>` : ic(i))).join('')}`
       + `${title && !tight && (!compact || on) ? `<span class="t">${title}</span>` : ''}</div>`;
-    return `<div class="row${t}">${PAGES.map((p) => button(page === p.id, p.icons, tabTitle(p), `data-p="${p.id}"`)).join('')}`
+    return `<div class="row${t}">${PAGES.map((p) => button(page === p.id, tabIcons(p), tabTitle(p), `data-p="${p.id}"`)).join('')}`
       + `<div class="pair">${button(roomOpen, ['house'], compact ? null : '房間', 'data-room="1"', ' seg-l')}`
       + `${button(page === 'mates', ['people'], '夥伴', 'data-p="mates"', ' seg-r')}</div>`
       + `${button(page === 'settings', ['gear'], null, 'data-p="settings"')}</div>`;
   }
   let tabsKey = '';
   function drawTabs() {
-    const k = [page, roomOpen, tabTitle(PAGES[1]), tabsW()].join('|');
+    const k = [page, roomOpen, tabsW(), ...PAGES.map(tabTitle)].join('|');
     if (k === tabsKey) return;
     tabsKey = k;
     for (const mode of ['full', 'compact', 'tight']) {
@@ -715,6 +763,12 @@
     for (const v of views.values()) stepWalker(v, dt, now);
     arrangeBubbles();
     if (open) for (const p of parts) if (p.page === page) p.update(now);
+    // Music starting or stopping changes what the home page holds.
+    const slots = PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
+    if (slots !== slotKey) {
+      if (slotKey) build();
+      slotKey = slots;
+    }
     drawTabs();
 
     // The lobes: battery left, clock right (the pomodoro's countdown while it runs).
