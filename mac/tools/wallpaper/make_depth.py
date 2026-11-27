@@ -1,4 +1,4 @@
-"""循環桌布影片 → 深度圖（給 KnightNotch 的滑鼠視差用），存成 影片名.depth.png 放在影片旁邊。
+"""循環桌布影片 → 深度圖（給 Deskmates 的滑鼠視差用），存成 影片名.depth.png 放在影片旁邊。
 抽十幾張平均分佈的畫面取中位數（雪、粒子、螢火蟲會動，中位數就把它們去掉），丟給 Depth Anything V2。
 近＝白、遠＝黑；人物的邊往外撐一點再模糊，視差時背景才不會被拉進人物的輪廓裡。
 用法：uv run --with torch --with transformers --with pillow --with opencv-python-headless python -I tools/wallpaper/make_depth.py 影片.mp4 [--frames 15]

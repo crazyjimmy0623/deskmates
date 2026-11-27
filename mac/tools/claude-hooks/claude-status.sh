@@ -1,22 +1,22 @@
 #!/bin/bash
-# Claude Code hook：記下這個 session 現在是 working／waiting／done、在做什麼，給 KnightNotch 看（島兩邊走的小騎士、卡片裡的清單）
-# 做超過 30 秒才做完、或在等你按允許時，叫小騎士（KnightNotch）從動態島下面跳出來說
+# Claude Code hook：記下這個 session 現在是 working／waiting／done、在做什麼，給 Deskmates 看（島兩邊走的小騎士、卡片裡的清單）
+# 做超過 30 秒才做完、或在等你按允許時，叫小騎士（Deskmates）從動態島下面跳出來說
 # 用法（settings.json 的 hooks）：claude-status.sh working|waiting|done|end   stdin＝hook 的 JSON
 # 寫的檔：~/.cache/claude-status/<session>＝「狀態<TAB>時間<TAB>資料夾<TAB>在做什麼<TAB>標題來源<TAB>tty<TAB>終端機 app<TAB>在問什麼」，
-#   來源 t＝transcript 裡的標題；tty、app 給 KnightNotch 點清單時跳到那個視窗；在問什麼＝等你時 Notification hook 的那句（不知道寫 -）
+#   來源 t＝transcript 裡的標題；tty、app 給 Deskmates 點清單時跳到那個視窗；在問什麼＝等你時 Notification hook 的那句（不知道寫 -）
 # 裝法：settings.json 的 hooks 指到這支（README「Claude 狀態」）
 
 state="$1"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"   # Claude 帶來的 PATH 可能沒有 Homebrew 的 jq
 dir="$HOME/.cache/claude-status"
-# 這支在 repo 的 tools/claude-hooks/ 裡（可能經過連結），KnightNotch 在 repo 的 build/
+# 這支在 repo 的 tools/claude-hooks/ 裡（可能經過連結），Deskmates 在 repo 的 build/
 src="$0"
 while [ -L "$src" ]; do l=$(readlink "$src"); case "$l" in /*) src="$l" ;; *) src="$(dirname "$src")/$l" ;; esac; done
 here=$(cd "$(dirname "$src")" && pwd)
-# 在 app 裡（Contents/Resources）就叫旁邊的 MacOS/KnightNotch；在 repo 裡就叫 build/ 的
-bunbun="$here/../MacOS/KnightNotch"
-[ -x "$bunbun" ] || bunbun="$here/../../build/KnightNotch.app/Contents/MacOS/KnightNotch"
-[ -n "$KNIGHTNOTCH_BIN" ] && bunbun="$KNIGHTNOTCH_BIN"
+# 在 app 裡（Contents/Resources）就叫旁邊的 MacOS/Deskmates；在 repo 裡就叫 build/ 的
+bunbun="$here/../MacOS/Deskmates"
+[ -x "$bunbun" ] || bunbun="$here/../../build/Deskmates.app/Contents/MacOS/Deskmates"
+[ -n "$DESKMATES_BIN" ] && bunbun="$DESKMATES_BIN"
 mkdir -p "$dir/.tmp"
 
 input=$(cat)
@@ -32,7 +32,7 @@ fi
 
 clean() { printf '%s' "$1" | tr '\t\r\n' '   '; }
 
-# 先寫到旁邊再換過去，KnightNotch 不會讀到寫一半的檔（.tmp 是資料夾，它會跳過）
+# 先寫到旁邊再換過去，Deskmates 不會讀到寫一半的檔（.tmp 是資料夾，它會跳過）
 save() {
   local tmp
   tmp=$(mktemp "$dir/.tmp/$sid.XXXXXX") || return 1
@@ -124,8 +124,8 @@ title=$(clean "$title")
 [ -z "${title// /}" ] && src=p && title="$proj"     # 只有空白也算沒有（空欄會讓下次讀錯位）
 save "$state" "$now" "$proj" "$title" "$src" || exit 0   # 沒寫成就別通知
 
-# 通知用哪種語言：跟 KnightNotch 一樣（~/.knightnotch/config.json 的 language，不寫跟系統）
-lang=$(jq -r '.language // empty' "$HOME/.knightnotch/config.json" 2>/dev/null)
+# 通知用哪種語言：跟 Deskmates 一樣（~/.deskmates/config.json 的 language，不寫跟系統）
+lang=$(jq -r '.language // empty' "$HOME/.deskmates/config.json" 2>/dev/null)
 [ -z "$lang" ] && lang=$(defaults read -g AppleLanguages 2>/dev/null | sed -n '2p' | tr -d ' "(,')
 case "$lang" in zh*) done_t="${title} 做完了！" wait_t="${title} 在等你" sep="：" ;; *) done_t="${title} is done!" wait_t="${title} is waiting for you" sep=": " ;; esac
 

@@ -2,14 +2,14 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-let notifyName = Notification.Name("com.knightnotch.notify")
+let notifyName = Notification.Name("com.crazyjimmy0623.deskmates.notify")
 
 extension Notification.Name {
     static let chooseVideo = Notification.Name("chooseVideo")
     static let pixelWallpaper = Notification.Name("pixelWallpaper")
 }
 
-// `KnightNotch notify 訊息`：叫已經開著的邦邦跳出來說話，然後結束
+// `Deskmates notify 訊息`：叫已經開著的邦邦跳出來說話，然後結束
 if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "notify" {
     let msg = CommandLine.arguments[2...].joined(separator: " ")
     DistributedNotificationCenter.default().postNotificationName(
@@ -17,9 +17,9 @@ if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "notify" {
     exit(0)
 }
 
-// `KnightNotch depth 影片…`：幫影片做深度圖（影片旁邊的 .depth.png），不用 Python
+// `Deskmates depth 影片…`：幫影片做深度圖（影片旁邊的 .depth.png），不用 Python
 if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "depth" {
-    if CommandLine.arguments.count < 3 { FileHandle.standardError.write(L("用法：KnightNotch depth 影片.mp4 [更多影片…]\n", "Usage: KnightNotch depth video.mp4 [more videos…]\n").data(using: .utf8)!); exit(2) }
+    if CommandLine.arguments.count < 3 { FileHandle.standardError.write(L("用法：Deskmates depth 影片.mp4 [更多影片…]\n", "Usage: Deskmates depth video.mp4 [more videos…]\n").data(using: .utf8)!); exit(2) }
     var bad = false
     for path in CommandLine.arguments[2...] {
         let url = URL(fileURLWithPath: path)
@@ -29,7 +29,7 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "depth" {
     exit(bad ? 1 : 0)
 }
 
-// `KnightNotch status <名字> working|waiting|done|end [在做什麼…]`：任何 AI 或腳本回報狀態，跟 Claude 列在同一張清單
+// `Deskmates status <名字> working|waiting|done|end [在做什麼…]`：任何 AI 或腳本回報狀態，跟 Claude 列在同一張清單
 // （寫進 ~/.cache/claude-status/，格式跟 tools/claude-hooks/claude-status.sh 一樣，多一欄是哪個 AI）
 if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "status" {
     let a = CommandLine.arguments
@@ -38,12 +38,12 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "status" {
     let safe = name.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }.trimmingCharacters(in: CharacterSet(charactersIn: "."))
     let states = ["working", "waiting", "done", "end"]
     guard !safe.isEmpty, states.contains(state) else {
-        FileHandle.standardError.write(L("用法：KnightNotch status <名字> working|waiting|done|end [在做什麼]\n", "Usage: KnightNotch status <name> working|waiting|done|end [what it is doing]\n").data(using: .utf8)!)
+        FileHandle.standardError.write(L("用法：Deskmates status <名字> working|waiting|done|end [在做什麼]\n", "Usage: Deskmates status <name> working|waiting|done|end [what it is doing]\n").data(using: .utf8)!)
         exit(2)
     }
     let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/claude-status")
     let file = dir.appendingPathComponent("ai-" + safe)
-    let fail = { (why: String) -> Never in FileHandle.standardError.write(L("KnightNotch status：\(why)\n", "KnightNotch status: \(why)\n").data(using: .utf8)!); exit(1) }
+    let fail = { (why: String) -> Never in FileHandle.standardError.write(L("Deskmates status：\(why)\n", "Deskmates status: \(why)\n").data(using: .utf8)!); exit(1) }
     if state == "end" {
         if FileManager.default.fileExists(atPath: file.path) { do { try FileManager.default.removeItem(at: file) } catch { fail(L("刪不掉 \(file.path)", "Couldn't delete \(file.path)")) } }
         exit(0)
@@ -61,21 +61,32 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "status" {
 // 已經有一隻開著就結束（開機自動啟動之後又手動點開）。用檔案鎖：同時開兩隻也只會留一隻。
 // exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
 let instanceLock: Int32 = {
-    let fd = open(NSTemporaryDirectory() + "com.knightnotch.app.lock", O_CREAT | O_RDWR, 0o600)
+    let fd = open(NSTemporaryDirectory() + "com.crazyjimmy0623.deskmates.lock", O_CREAT | O_RDWR, 0o600)
     if fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0 { exit(0) }
     return fd
 }()
 
+// 以前叫 KnightNotch。那一隻還開著就讓它（exit(0)，launchd 不會一直重開）：跑一次 tools/login-item.sh 會把它換掉。
+// 它沒在跑：握住它的鎖，把它留下的資料夾和設定搬過來（在讀任何設定之前）
+let oldInstanceLock: Int32 = {
+    guard let fd = Migration.holdOldLock() else {
+        NSLog("Deskmates: 舊名字的 KnightNotch 還開著，這次不開。跑一次 tools/login-item.sh 換成新的")
+        exit(0)
+    }
+    return fd
+}()
+Migration.fromKnightNotch()
+
 // MARK: - 圖
 
 enum Art {
-    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".knightnotch")
+    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates")
     static let bunbun = Mascot(Mascot.standard)   // 桌布營火旁那隻固定是邦邦
     static var idle: Anim? { bunbun.idle }
 }
 
 // 角色：每個一個資料夾，裡面 idle＝平常、walk＝走路（沒有就用 idle）、pet＝被摸、rest＝深夜休息（tools/import_frames.py 產）。
-// 邦邦在 ~/.knightnotch/frames/，其他角色在 ~/.knightnotch/characters/<名字>/。沒有圖就畫一團代替
+// 邦邦在 ~/.deskmates/frames/，其他角色在 ~/.deskmates/characters/<名字>/。沒有圖就畫一團代替
 struct Mascot {
     static let standard = "邦邦"
     /// 選單上的名字

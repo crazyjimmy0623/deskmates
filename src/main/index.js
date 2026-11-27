@@ -119,7 +119,7 @@ function boot() {
   setTimeout(() => progress.checkIn(), 4000);
   setInterval(() => { if (powerMonitor.getSystemIdleTime() < 300) progress.checkIn(); }, 5 * 60 * 1000);
 
-  // The macOS island app (KnightNotch) reads who lives here and what the room looks like.
+  // The macOS island app (mac/) reads who lives here and what the room looks like.
   const looks = new Map(); // actor id -> { key, sheet }
   let assetsRev = 0; // bumped when custom sprite sheets are reloaded from disk
   // Everyone the island shows: you, the residents, then the AI partners (Claude, GPT, Gemini...), at most 8 of those.
@@ -139,8 +139,8 @@ function boot() {
   // Filled in further down (the 夥伴 page's data and buttons); the server looks routes up per request.
   const islandCallRoutes = {};
   const islandGetRoutes = {};
-  // Lost the port to KnightNotch starting at the same moment: quit without saving (app.exit skips before-quit).
-  startServer.onBusy = () => { note('port taken: KnightNotch runs the cast'); app.exit(0); };
+  // Lost the port to the island app starting at the same moment: quit without saving (app.exit skips before-quit).
+  startServer.onBusy = () => { note('port taken: the island app runs the cast'); app.exit(0); };
   startServer(PORT, {
     '/event': dispatchClaude,
     '/api/event': (p) => actors.api(p),
@@ -176,7 +176,7 @@ function boot() {
     },
   }), islandCallRoutes);
 
-  // ---- The island app's 夥伴 page (KnightNotch draws it natively) ----------------
+  // ---- The island app's 夥伴 page (it draws it natively) ----------------
   const { ITEMS, RARITY, ACHIEVEMENTS, PULL_COST, DUPLICATE_REFUND } = require('../shared/catalog');
   const Sprites = require('../shared/sprites');
   const icons = new Map(); // catalog item id -> PNG (home-made characters are drawn fresh)
@@ -487,7 +487,7 @@ app.on('second-instance', () => ctx?.windows.bringUp());
 app.on('activate', () => ctx?.windows.bringUp());
 // If starting up fails, say so and quit: a process with no windows still holds the single-instance
 // lock, so every later launch would quietly do nothing.
-// KnightNotch now runs the cast itself on the same save and port: if it is already answering,
+// The macOS island app now runs the cast itself on the same save and port: if it is already answering,
 // say so and quit instead of two apps writing one save.
 function islandRunning() {
   return new Promise((resolve) => {

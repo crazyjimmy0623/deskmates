@@ -50,7 +50,7 @@ struct ClaudeSession: Equatable, Identifiable {
     var tty = ""               // 跑在哪個終端機（/dev/ttys001），點清單時跳過去
     var app = ""               // 終端機 app 的 bundle id
     var note = ""              // 等你時在問什麼（Notification hook 的那句）
-    var agent = ""             // 哪個 AI（KnightNotch status 回報的；Claude 的 hook 不寫＝Claude）
+    var agent = ""             // 哪個 AI（Deskmates status 回報的；Claude 的 hook 不寫＝Claude）
 
     var rank: Int {
         switch state {
@@ -204,7 +204,7 @@ struct DeviceBattery: Equatable, Identifiable {
 // MARK: - 跳到那個 Claude 的視窗
 
 // Ghostty 1.4 的 AppleScript 每個 terminal 有 tty、可以 focus（連分頁一起切過去）；Terminal 的分頁也有 tty；
-// 別的 app 只能叫到前面。第一次系統會問要不要讓 KnightNotch 控制那個 app。背景佇列上叫
+// 別的 app 只能叫到前面。第一次系統會問要不要讓 Deskmates 控制那個 app。背景佇列上叫
 enum SessionFocus {
     static let ghostty = "com.mitchellh.ghostty", terminal = "com.apple.Terminal"
 
@@ -285,7 +285,7 @@ enum NewTerminal {
 
     // 在背景執行緒跑；開不了新桌面就不開終端，回傳原因
     static func open(on display: CGDirectDisplayID) -> String? {
-        guard AXIsProcessTrusted() else { return L("要先給 KnightNotch 輔助使用權限", "KnightNotch needs Accessibility permission first") }
+        guard AXIsProcessTrusted() else { return L("要先給 Deskmates 輔助使用權限", "Deskmates needs Accessibility permission first") }
         guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: SessionFocus.ghostty) != nil else { return L("找不到 Ghostty", "Ghostty isn't installed") }
         let origin = CGDisplayBounds(display).origin
         guard newDesktop(at: origin) else { return L("開不了新桌面（指揮中心沒找到那個螢幕的「＋」）", "Couldn't add a desktop (no + button for that display in Mission Control)") }

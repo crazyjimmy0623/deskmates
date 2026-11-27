@@ -5,7 +5,7 @@ import SwiftUI
 
 // MARK: - 設定檔
 
-// ~/.knightnotch/config.json（沒有就全用預設；範例在 repo 的 config.example.json）。
+// ~/.deskmates/config.json（沒有就全用預設；範例在 repo 的 config.example.json）。
 // 第一次打開時島上長出設定卡，改了就存、馬上生效；之後從分頁最右邊的齒輪進去改
 struct Config: Codable, Equatable {
     var layout: [[String]]? = nil             // 版面：一頁一個陣列，裡面是那一頁放的元素、照順序。能放的：music clock battery ai tray wallpaper pomodoro git mates
@@ -24,7 +24,7 @@ struct Config: Codable, Equatable {
     var theme: String? = nil                  // 主題色：amber（預設）、rose、sky、mint、violet、mono
     var name: String? = nil                   // 你的名字（房間裡你頭上那塊牌子）；不寫＝「你」
 
-    static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".knightnotch/config.json")
+    static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates/config.json")
     static var shared: Config { ConfigStore.shared.c }
     static let allElements = ["music", "clock", "battery", "ai", "tray", "wallpaper", "pomodoro", "git", "mates"]
 
@@ -64,7 +64,7 @@ final class ConfigStore: ObservableObject {
         if let d = try? Data(contentsOf: Config.file) {
             firstRun = false
             do { c = try JSONDecoder().decode(Config.self, from: d) } catch {
-                NSLog("KnightNotch: config.json 讀不懂，全用預設：\(error)")
+                NSLog("Deskmates: config.json 讀不懂，全用預設：\(error)")
                 c = Config()
                 broken = true
             }
@@ -142,7 +142,7 @@ struct RepoStatus: Identifiable, Equatable {
 final class GitWatch: ObservableObject {
     @Published private(set) var repos: [RepoStatus] = []
     @Published private(set) var loaded = false
-    private let queue = DispatchQueue(label: "com.knightnotch.git", qos: .utility)
+    private let queue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.git", qos: .utility)
     private var reading = false
     private var last = Date.distantPast
 
@@ -466,7 +466,7 @@ final class HotKey {
 
     init?(_ spec: String, action: @escaping () -> Void) {
         guard let (code, mods) = Self.parse(spec) else {
-            if !spec.isEmpty { NSLog("KnightNotch: 快捷鍵看不懂：\(spec)") }
+            if !spec.isEmpty { NSLog("Deskmates: 快捷鍵看不懂：\(spec)") }
             return nil
         }
         Self.action = action
@@ -478,7 +478,7 @@ final class HotKey {
         let id = EventHotKeyID(signature: OSType(0x4B4E4F54), id: 1)   // 'KNOT'
         guard RegisterEventHotKey(code, mods, id, GetApplicationEventTarget(), 0, &ref) == noErr else {
             // 接事件的那個由 deinit 拿掉（這裡回 nil 之後 deinit 還是會跑，自己先拿一次就變成拿兩次）
-            NSLog("KnightNotch: 快捷鍵 \(spec) 被別的程式用了")
+            NSLog("Deskmates: 快捷鍵 \(spec) 被別的程式用了")
             return nil
         }
     }

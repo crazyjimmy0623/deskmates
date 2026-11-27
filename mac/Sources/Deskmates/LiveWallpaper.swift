@@ -10,7 +10,7 @@ import MetalKit
 // - 點桌面：從點的地方起一圈漣漪
 // - 滑鼠旁邊一團淡淡的暖光（暗的畫面才看得出來）
 // 被視窗全部蓋住時影片和繪製都停。每張可以放「同名.live.json」調：{"parallax":0.025,"focus":0.5,"glow":0.1,"ripple":1,"drift":1}
-// 關掉：defaults write com.knightnotch.app live -bool false
+// 關掉：defaults write com.crazyjimmy0623.deskmates live -bool false
 final class LiveWallpaper: DesktopWallpaper {
     struct Config: Decodable {
         var parallax: Float = 0.025  // 滑鼠到螢幕邊時，最近和最遠的東西差幾個畫面寬
@@ -42,7 +42,7 @@ final class LiveWallpaper: DesktopWallpaper {
     let pipeline: MTLRenderPipelineState
     let depth: MTLTexture
     let born = CACurrentMediaTime()
-    static let debug = ProcessInfo.processInfo.environment["KNIGHTNOTCH_DEBUG"] != nil   // 印狀態、不管有沒有被蓋住
+    static let debug = ProcessInfo.processInfo.environment["DESKMATES_DEBUG"] != nil   // 印狀態、不管有沒有被蓋住
     private(set) var ripples: [(p: NSPoint, t: CFTimeInterval)] = []
 
     private let player = AVQueuePlayer()

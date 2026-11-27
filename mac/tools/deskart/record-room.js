@@ -203,7 +203,7 @@ const T0 = 1700000000000;
 function shopRoom() { return Iso.blueprintRoom('shop', 10); }
 const actor = (o) => ({ kind: 'ai', name: o.id, state: 'idle', station: null, skin: 'office', accessory: null, hue: null, label: '', icon: '', helpers: 0, say: null, ...o });
 const user = actor({ id: 'user', kind: 'user', name: '吉米', skin: 'commander', hue: 35 });
-const ai = actor({ id: 'claude:a1', name: 'KnightNotch', state: 'work', station: 'code', skin: 'knight', hue: 200, label: 'Edit · x.swift', icon: '💻', helpers: 2 });
+const ai = actor({ id: 'claude:a1', name: 'Deskmates', state: 'work', station: 'code', skin: 'knight', hue: 200, label: 'Edit · x.swift', icon: '💻', helpers: 2 });
 const res = actor({ id: 'resident:r1', kind: 'resident', name: '小貓', state: 'sleep', skin: 'cat', accessory: 'scarf' });
 // Everything the blueprints need (so one can be put up), a few more pieces, and the 10x10 plot (not 12x12).
 const OWNED = [...new Set([...Object.keys(Iso.BLUEPRINTS).flatMap((id) => Iso.needsOf(Iso.generateRoom(id))), 'obj:plant', 'obj:poster', 'land:10'])]

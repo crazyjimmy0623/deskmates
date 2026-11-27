@@ -1,4 +1,4 @@
-"""把一段動畫裁成 KnightNotch 用的格子圖，放進 ~/.knightnotch/ 某個角色的資料夾。
+"""把一段動畫裁成 Deskmates 用的格子圖，放進 ~/.deskmates/ 某個角色的資料夾。
 
 用法：uv run --with pillow tools/import_frames.py 檔案 名字 [標籤名或 起-迄] [選項]
   檔案：.aseprite，或一張橫排的格子圖 .png（要給 --frame）
@@ -99,7 +99,7 @@ for im, _ in frames:
 if box is None:
     sys.exit("這段動畫全部是透明的")
 
-base = Path.home() / ".knightnotch"
+base = Path.home() / ".deskmates"
 dst = (base / "characters" / a.character if a.character else base / "frames") / a.name
 # 先寫進暫存資料夾，寫完才換掉舊的（中途失敗舊圖還在）
 tmp = dst.with_name(dst.name + ".new")

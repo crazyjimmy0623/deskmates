@@ -1,6 +1,6 @@
 import AppKit
 
-// 除錯：KNIGHTNOTCH_TEST 一串滑鼠動作，直接送給卡片的視窗（不動真的滑鼠），用來自己測長按、拖曳。
+// 除錯：DESKMATES_TEST 一串滑鼠動作，直接送給卡片的視窗（不動真的滑鼠），用來自己測長按、拖曳。
 // 一步一段，分號隔開，座標是面板左上角算起的點：
 //   4            等幾秒
 //   d:300,60     在那裡按下
@@ -8,13 +8,13 @@ import AppKit
 //   u            放開
 //   c:300,60     點一下
 //   o、x         打開、收起卡片
-// 例：KNIGHTNOTCH_PIN=1 KNIGHTNOTCH_TEST="4;d:300,150;0.7;m:600,150;2;u"
+// 例：DESKMATES_PIN=1 DESKMATES_TEST="4;d:300,150;0.7;m:600,150;2;u"
 enum SelfTest {
-    static let frames = ProcessInfo.processInfo.environment["KNIGHTNOTCH_FRAMES"] != nil     // 除錯：開合動畫每一格隔多久印出來（找掉格）
-    static let bubble = ProcessInfo.processInfo.environment["KNIGHTNOTCH_BUBBLE"] != nil     // 除錯：假裝系統的島右邊多一顆小泡泡（放音樂時那顆），看電量、時間有沒有讓開
+    static let frames = ProcessInfo.processInfo.environment["DESKMATES_FRAMES"] != nil     // 除錯：開合動畫每一格隔多久印出來（找掉格）
+    static let bubble = ProcessInfo.processInfo.environment["DESKMATES_BUBBLE"] != nil     // 除錯：假裝系統的島右邊多一顆小泡泡（放音樂時那顆），看電量、時間有沒有讓開
     static var down: Bool?      // 測試在跑時：假的滑鼠現在按著嗎（真的按鍵狀態不會跟著假事件變）
     static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }) {
-        guard let script = ProcessInfo.processInfo.environment["KNIGHTNOTCH_TEST"] else { return }
+        guard let script = ProcessInfo.processInfo.environment["DESKMATES_TEST"] else { return }
         var at = 0.0
         var last = CGPoint.zero
         var n = 0

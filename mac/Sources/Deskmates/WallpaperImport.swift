@@ -6,7 +6,7 @@ import CoreML
 import ImageIO
 import UniformTypeIdentifiers
 
-// 桌布分頁的「＋」和拖影片進來：影片複製進 ~/.knightnotch/wallpaper，換上去，再在背景做深度圖（滑鼠視差用）。
+// 桌布分頁的「＋」和拖影片進來：影片複製進 ~/.deskmates/wallpaper，換上去，再在背景做深度圖（滑鼠視差用）。
 // 深度圖：抽 9 張平均分佈的畫面取中位數（粒子、雪會動，中位數去掉）→ Depth Anything V2 Small（Core ML，第一次用時下載約 50MB）
 // → 近白遠黑、近的往外撐一點再模糊，跟 tools/wallpaper/make_depth.py 同一套。
 
@@ -16,7 +16,7 @@ final class WallpaperImport: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var steamQR: [[Bool]]?  // Wallpaper Engine 登入用的 QR 碼（WallpaperEngine.swift）；有就蓋掉小圖那排
 
-    private let work = DispatchQueue(label: "com.knightnotch.import", qos: .userInitiated)
+    private let work = DispatchQueue(label: "com.crazyjimmy0623.deskmates.import", qos: .userInitiated)
     private var pending = 0   // 還沒做完的影片數（只在主執行緒動）
     private var dir: URL { Art.dir.appendingPathComponent("wallpaper") }
     private static let videoExts: Set<String> = ["mp4", "mov", "m4v"]
@@ -195,7 +195,7 @@ final class WallpaperImport: ObservableObject {
         return pb
     }
 
-    // MARK: - 模型：~/.knightnotch/models，第一次從 Hugging Face（apple/coreml-depth-anything-v2-small）下載再編譯
+    // MARK: - 模型：~/.deskmates/models，第一次從 Hugging Face（apple/coreml-depth-anything-v2-small）下載再編譯
 
     private static let modelName = "DepthAnythingV2SmallF16"
     // 釘在同一個版本，每個檔對檢查碼（換版本要一起改）
@@ -212,7 +212,7 @@ final class WallpaperImport: ObservableObject {
         let fm = FileManager.default
         let models = Art.dir.appendingPathComponent("models")
         try fm.createDirectory(at: models, withIntermediateDirectories: true)
-        // app 和 `KnightNotch depth` 可能同時第一次下載：用檔案鎖排隊
+        // app 和 `Deskmates depth` 可能同時第一次下載：用檔案鎖排隊
         let lockFD = open(models.appendingPathComponent(".lock").path, O_CREAT | O_RDWR, 0o644)
         if lockFD >= 0 { flock(lockFD, LOCK_EX) }
         defer { if lockFD >= 0 { flock(lockFD, LOCK_UN); close(lockFD) } }

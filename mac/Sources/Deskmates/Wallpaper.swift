@@ -1,10 +1,10 @@
 import AppKit
 
-// 會動的像素桌布：讀 ~/.knightnotch/wallpaper/ 的 static.png（不動的背景）和 layout.json（會動的東西在哪）
+// 會動的像素桌布：讀 ~/.deskmates/wallpaper/ 的 static.png（不動的背景）和 layout.json（會動的東西在哪）
 // 星星眨眼、火在跳、火星往上飄、鍋子冒煙、螢火蟲飛，邦邦坐在營火旁邊。
 // 背景一格＝螢幕 4 點，邦邦一格＝2 點（跟動態島下面那隻一樣細）。每秒 10 格，被視窗全部蓋住時不畫。
 // 只交出原尺寸的背景，放大交給顯示卡；邦邦是另一層，換格時才更新。
-// 關掉：defaults write com.knightnotch.app wallpaper -bool false
+// 關掉：defaults write com.crazyjimmy0623.deskmates wallpaper -bool false
 
 typealias RGB = (UInt8, UInt8, UInt8)
 

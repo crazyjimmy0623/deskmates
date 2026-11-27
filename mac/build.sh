@@ -1,14 +1,14 @@
 #!/bin/bash
-# 編譯並包成 build/KnightNotch.app
+# 編譯並包成 build/Deskmates.app
 set -e
 cd "$(dirname "$0")"
 
 swift build -c release
 
-APP=build/KnightNotch.app
+APP=build/Deskmates.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp .build/release/KnightNotch "$APP/Contents/MacOS/"
+cp .build/release/Deskmates "$APP/Contents/MacOS/"
 mkdir -p "$APP/Contents/Resources"
 cp tools/claude-hooks/claude-status.sh "$APP/Contents/Resources/"   # 設定卡幫 Claude Code 裝 hook 時指到這支
 mkdir -p "$APP/Contents/Resources/wallpaper-tools"
@@ -24,8 +24,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleName</key><string>Deskmates</string>
     <key>CFBundleDisplayName</key><string>Deskmates</string>
-    <key>CFBundleIdentifier</key><string>com.knightnotch.app</string>
-    <key>CFBundleExecutable</key><string>KnightNotch</string>
+    <key>CFBundleIdentifier</key><string>com.crazyjimmy0623.deskmates</string>
+    <key>CFBundleExecutable</key><string>Deskmates</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
@@ -37,9 +37,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 PLIST
 
 # 有 tools/setup-signing.sh 做的固定簽名就用它：重編後系統給過的「輔助使用」權限不會失效
-# 名字是「KnightNotch Local」；以前做的那張叫「BunbunNotch Local」，有的話照用（換一張系統給過的權限要重給）
+# 名字是「Deskmates Local」；以前做的叫「KnightNotch Local」「BunbunNotch Local」，有的話照用（換一張系統給過的權限要重給）
 HASH=""
-for ID in "KnightNotch Local" "BunbunNotch Local"; do
+for ID in "Deskmates Local" "KnightNotch Local" "BunbunNotch Local"; do
     HASH=$(security find-identity -v -p codesigning 2>/dev/null | awk -v id="\"$ID\"" 'index($0, id) { print $2; exit }')
     [ -n "$HASH" ] && break
 done
@@ -51,8 +51,13 @@ else
 fi
 echo "完成：$APP"
 
-# 裝了開機自動開（tools/login-item.sh）就順便重開，換成新編的
+# 還裝著以前叫 KnightNotch 時的開機自動開：它跑的是舊的 app，新的會讓它。提醒換掉
 if launchctl print "gui/$(id -u)/com.knightnotch.app" >/dev/null 2>&1; then
-    launchctl kickstart -k "gui/$(id -u)/com.knightnotch.app"
-    echo "已重開 KnightNotch"
+    echo "還裝著舊名字（KnightNotch）的開機自動開：跑一次 tools/login-item.sh 換成 Deskmates"
+fi
+
+# 裝了開機自動開（tools/login-item.sh）就順便重開，換成新編的
+if launchctl print "gui/$(id -u)/com.crazyjimmy0623.deskmates" >/dev/null 2>&1; then
+    launchctl kickstart -k "gui/$(id -u)/com.crazyjimmy0623.deskmates"
+    echo "已重開 Deskmates"
 fi

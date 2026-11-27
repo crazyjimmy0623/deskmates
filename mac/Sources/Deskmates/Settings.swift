@@ -83,7 +83,7 @@ struct SettingsPage: View {
                 }
                 Spacer(minLength: 0)
                 HStack {
-                    Text(L("細的設定在 ~/.knightnotch/config.json", "More options in ~/.knightnotch/config.json"))
+                    Text(L("細的設定在 ~/.deskmates/config.json", "More options in ~/.deskmates/config.json"))
                         .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(Palette.dim)
                         .onTapGesture { NSWorkspace.shared.activateFileViewerSelecting([Config.file]) }
@@ -152,7 +152,7 @@ struct SettingsPage: View {
 // MARK: - 幫 Claude Code 裝 hook
 
 // 改 ~/.claude/settings.json 的 hooks：打開＝加五個事件指到 app 裡的 claude-status.sh；關掉＝拿掉所有指到 claude-status.sh 的。
-// 寫之前備份一份 settings.json.knightnotch.bak
+// 寫之前備份一份 settings.json.deskmates.bak
 enum ClaudeHook {
     static let settings = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
     static let events: [(name: String, state: String, matcher: String)] = [
@@ -174,9 +174,18 @@ enum ClaudeHook {
 
     /// 裝過舊版（只有 claude-status.sh、或舊的 http 寫法）的：補上送給引擎的那些。只補一次，之後使用者自己拿掉的不再寫回去
     private static let upgradeKey = "claudeHookEngineV2"
+    /// 也補：指到的不是現在這個 app 裡的那支（app 搬過位置、改過名字，舊路徑的那支會不見）——重寫成現在的路徑
     static func upgrade() {
-        guard !UserDefaults.standard.bool(forKey: upgradeKey), installed() else { return }
+        guard installed(), !UserDefaults.standard.bool(forKey: upgradeKey) || pointsElsewhere() else { return }
         _ = set(true)
+    }
+
+    private static func pointsElsewhere() -> Bool {
+        guard let path = script, let d = try? Data(contentsOf: settings),
+              let root = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let hooks = root["hooks"] as? [String: Any] else { return false }
+        let commands = hooks.values.compactMap { $0 as? [[String: Any]] }.joined()
+            .compactMap { $0["hooks"] as? [[String: Any]] }.joined().compactMap { $0["command"] as? String }.filter(ours)
+        return !commands.isEmpty && !commands.contains { $0.contains(path) }
     }
 
     static func installed() -> Bool {
@@ -199,7 +208,7 @@ enum ClaudeHook {
             guard let d = try? Data(contentsOf: target), let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return bad }
             root = j
             // 備份：先寫新的備份成功才換掉舊的
-            let bak = settings.appendingPathExtension("knightnotch.bak"), tmp = settings.appendingPathExtension("knightnotch.bak.tmp")
+            let bak = settings.appendingPathExtension("deskmates.bak"), tmp = settings.appendingPathExtension("deskmates.bak.tmp")
             try? fm.removeItem(at: tmp)
             guard (try? fm.copyItem(at: target, to: tmp)) != nil else { return L("備份不了 settings.json，沒有改", "Couldn't back up settings.json; left it alone") }
             _ = try? fm.replaceItemAt(bak, withItemAt: tmp)

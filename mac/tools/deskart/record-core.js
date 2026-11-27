@@ -25,7 +25,7 @@ p.on('toast', (t) => toasts.push(t.text));
 
 const tools = ['Edit', 'Read', 'Bash', 'Grep', 'Write', 'Glob'];
 for (let i = 0; i < 260; i++) p.onTool({ id: 'a1' }, { tool: tools[i % 6].toLowerCase(), rawTool: tools[i % 6] });
-for (let i = 0; i < 120; i++) p.onTurn({ id: 'a1', name: i % 3 ? 'MonsterMealTime' : 'KnightNotch' });
+for (let i = 0; i < 120; i++) p.onTurn({ id: 'a1', name: i % 3 ? 'MonsterMealTime' : 'Deskmates' });
 for (let i = 0; i < 3; i++) p.onFailure();
 p.onPermission();
 p.onHelpers({ helpers: 6 });

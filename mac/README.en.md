@@ -2,7 +2,7 @@
 
 [中文](README.md) · English
 
-> This is Deskmates for the Mac. It used to be called KnightNotch, so the app file, the commands and the settings folder (`~/.knightnotch`) still carry the old name, and the text below spells them as they are. The Windows app lives one folder up.
+> This is Deskmates for the Mac; the Windows app lives one folder up. It used to be called KnightNotch: if you ran that, the first launch moves `~/.knightnotch` and your settings over by itself, Accessibility has to be allowed once more, and start-at-login needs `tools/login-item.sh` run again.
 
 A little island at the top of your Mac. Pixel characters (or your own) walk along it. Hover and the island grows into a wide card with music, time, battery, what your AI agents are doing, a file tray, wallpapers, a pomodoro timer and your git repos.
 
@@ -32,13 +32,13 @@ Needs macOS 14+ and the Command Line Tools (`xcode-select --install`).
 ```bash
 tools/setup-signing.sh   # once: a local signing identity so permissions survive rebuilds
 ./build.sh
-open build/KnightNotch.app
+open build/Deskmates.app
 tools/login-item.sh      # start at login (undo: tools/login-item.sh remove)
 ```
 
-Allow KnightNotch in System Settings → Privacy & Security → Accessibility (used to read the island's size, for the new-desktop button and to send media keys). The first time it controls music, jumps to the playing browser tab or to an agent's terminal, macOS asks whether KnightNotch may control that app (Automation); allow it.
+Allow Deskmates in System Settings → Privacy & Security → Accessibility (used to read the island's size, for the new-desktop button and to send media keys). The first time it controls music, jumps to the playing browser tab or to an agent's terminal, macOS asks whether Deskmates may control that app (Automation); allow it.
 
-Where the commands below say `KnightNotch …` they mean `build/KnightNotch.app/Contents/MacOS/KnightNotch`; for the short name add an alias: `alias KnightNotch="'$PWD/build/KnightNotch.app/Contents/MacOS/KnightNotch'"`.
+Where the commands below say `Deskmates …` they mean `build/Deskmates.app/Contents/MacOS/Deskmates`; for the short name add an alias: `alias Deskmates="'$PWD/build/Deskmates.app/Contents/MacOS/Deskmates'"`.
 
 On a Dynamic Island Mac, set System Settings → Menu Bar → "Automatically hide and show the menu bar" to **Always** for a seamless island. macOS outlines the island whenever the menu bar is visible, and no app can hide that.
 
@@ -52,7 +52,7 @@ Changes apply right away. Reopen it later from the ⚙ at the end of the tabs.
 
 ## Customize
 
-Everything the settings card changes lives in `~/.knightnotch/config.json`. Edit it for finer control (see `config.example.json`; restart after editing):
+Everything the settings card changes lives in `~/.deskmates/config.json`. Edit it for finer control (see `config.example.json`; restart after editing):
 
 | Key | Default | What it does |
 |---|---|---|
@@ -71,7 +71,7 @@ Everything the settings card changes lives in `~/.knightnotch/config.json`. Edit
 
 ### Your own character
 
-Right-click the card → Character. Characters live in `~/.knightnotch/characters/<name>/`, one folder of PNG frames per animation: `idle`, `walk`, `pet` (on hover) and `rest` (11 pm–6 am). Only `idle` is required. One pixel = one screen point.
+Right-click the card → Character. Characters live in `~/.deskmates/characters/<name>/`, one folder of PNG frames per animation: `idle`, `walk`, `pet` (on hover) and `rest` (11 pm–6 am). Only `idle` is required. One pixel = one screen point.
 
 Import from Aseprite or a horizontal sprite strip (no Aseprite install needed). For example, 16 px frames scaled 3×:
 
@@ -82,41 +82,41 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 
 ### Wallpapers
 
-Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's copied in, switched to, and gets a depth map for mouse parallax automatically (the first time downloads a ~50 MB model). Everything lives in `~/.knightnotch/wallpaper/` (hidden; press ⌘⇧. in Finder); click one to switch:
+Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's copied in, switched to, and gets a depth map for mouse parallax automatically (the first time downloads a ~50 MB model). Everything lives in `~/.deskmates/wallpaper/` (hidden; press ⌘⇧. in Finder); click one to switch:
 
 - **Video:** any mp4 / mov, muted and looping under your desktop icons, paused when covered
 - **Web:** a folder with an `index.html` (Wallpaper Engine web wallpapers work), `preview.jpg` as the thumbnail
-- **Interactive:** put a `.depth.png` with the same name next to a video (a depth map, near = white) for parallax, a slow camera drift, click ripples and a soft glow around the cursor. Videos added with "Add video" get one automatically; for files you put in yourself run `KnightNotch depth video.mp4`; a matching `.live.json` tunes the strength
+- **Interactive:** put a `.depth.png` with the same name next to a video (a depth map, near = white) for parallax, a slow camera drift, click ripples and a soft glow around the cursor. Videos added with "Add video" get one automatically; for files you put in yourself run `Deskmates depth video.mp4`; a matching `.live.json` tunes the strength
 - **Wallpaper Engine:** a live-wallpaper app sold on Steam (Windows only) whose [Workshop](https://steamcommunity.com/app/431960/workshop/) holds lots of community wallpapers. You need to own it; scenes also need `uv` and `ffmpeg`. Open a wallpaper in the Workshop, copy its link and press "Wallpaper Engine" in the Wallpaper tab: it downloads, converts and switches to it. Videos are copied, web wallpapers copied whole, scenes rendered to a looping video. Only the one you copied is fetched, not your Steam subscriptions. The first time it downloads the Steam downloader ([DepotDownloader](https://github.com/SteamRE/DepotDownloader), ~30 MB) and shows a QR code on the card: scan it with the Steam mobile app to sign in (your password never goes through this app, and it's remembered). The first scene also downloads Wallpaper Engine's assets (~85 MB kept). Mouse interaction, audio response and clock text aren't supported. Other people's wallpapers are for your own use
 
-  This one is experimental and at your own risk: KnightNotch is not affiliated with or endorsed by Wallpaper Engine or Valve. The repo ships no Wallpaper Engine or Workshop assets; downloads use your own Steam account and the copy you bought.
+  This one is experimental and at your own risk: Deskmates is not affiliated with or endorsed by Wallpaper Engine or Valve. The repo ships no Wallpaper Engine or Workshop assets; downloads use your own Steam account and the copy you bought.
 
 ## AI status
 
-**Claude Code:** turn on "Claude status" in the settings card. It backs up `~/.claude/settings.json` to `settings.json.knightnotch.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
+**Claude Code:** turn on "Claude status" in the settings card. It backs up `~/.claude/settings.json` to `settings.json.deskmates.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
 
 **Other agents or scripts:** report with a command. They appear in the same list, labeled:
 
 ```bash
-KnightNotch status codex working "Reviewing the diff"
-KnightNotch status codex done
-KnightNotch status codex end      # remove from the list
+Deskmates status codex working "Reviewing the diff"
+Deskmates status codex done
+Deskmates status codex end      # remove from the list
 ```
 
 ## Make it talk
 
 ```bash
-build/KnightNotch.app/Contents/MacOS/KnightNotch notify "Build finished!"
+build/Deskmates.app/Contents/MacOS/Deskmates notify "Build finished!"
 ```
 
 ## Debugging
 
 ```bash
-KNIGHTNOTCH_PIN=1 build/KnightNotch.app/Contents/MacOS/KnightNotch        # keep the card open (also tray, git, settings…)
-KNIGHTNOTCH_NONOTCH=1 build/KnightNotch.app/Contents/MacOS/KnightNotch    # pretend there's no notch
+DESKMATES_PIN=1 build/Deskmates.app/Contents/MacOS/Deskmates        # keep the card open (also tray, git, settings…)
+DESKMATES_NONOTCH=1 build/Deskmates.app/Contents/MacOS/Deskmates    # pretend there's no notch
 ```
 
-If the login item is installed, stop it first with `launchctl bootout gui/$(id -u)/com.knightnotch.app`, then run `tools/login-item.sh` again.
+If the login item is installed, stop it first with `launchctl bootout gui/$(id -u)/com.crazyjimmy0623.deskmates`, then run `tools/login-item.sh` again.
 
 ## Who made this
 

@@ -7,7 +7,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // 卡片裡的換桌布：一排小圖，點一下就換；兩邊的箭頭換上一張／下一張，觸控板兩指左右滑也能捲。
-// 掃 ~/.knightnotch/wallpaper：mp4/mov 是影片、有 index.html 的資料夾是網頁桌布、static.png 是像素桌布。
+// 掃 ~/.deskmates/wallpaper：mp4/mov 是影片、有 index.html 的資料夾是網頁桌布、static.png 是像素桌布。
 // 縮圖：影片抓第 3 秒、網頁用資料夾裡的 preview.*、像素用 static.png；只在記憶體留著。
 // 卡片的底色（CardBackdrop）用目前那張的縮圖，先模糊好存成小圖，卡片開關動畫時只是放大貼上去。
 
@@ -36,7 +36,7 @@ final class WallpaperLibrary: ObservableObject {
     private var makingStill: Set<String> = []   // 正在做系統桌布靜態圖的桌布（同一張不重複做）
 
     private let dir = Art.dir.appendingPathComponent("wallpaper")
-    private let queue = DispatchQueue(label: "com.knightnotch.thumbs", qos: .utility)
+    private let queue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.thumbs", qos: .utility)
 
     func refresh() {
         current = UserDefaults.standard.string(forKey: "videoPath") ?? "pixel"
@@ -80,7 +80,7 @@ final class WallpaperLibrary: ObservableObject {
     /// 系統桌布也換成同一張的靜態圖：影片沒蓋到時（切 Space、全螢幕切換、App 還沒開）露出來的也是它。
     /// 系統一次只換「現在這個 Space」，別的 Space 還記著之前那張：所以每張桌布的靜態圖用固定檔名留著，
     /// 別的 Space 記的檔案一直在、不會退回系統預設圖；切到哪個 Space 再補換（App 收到切 Space 就叫這裡）。
-    /// 圖存在 ~/.knightnotch/system-wallpaper/（wallpaper/ 外面，清單不會掃到）
+    /// 圖存在 ~/.deskmates/system-wallpaper/（wallpaper/ 外面，清單不會掃到）
     func syncSystemWallpaper() {
         let path = UserDefaults.standard.string(forKey: "videoPath") ?? "pixel"
         guard path != "pixel" else { return }

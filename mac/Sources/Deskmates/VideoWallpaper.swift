@@ -223,7 +223,7 @@ final class FolderScheme: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
     static let scheme = "knwall"
     private static let csp = "default-src knwall: data: blob: 'unsafe-inline' 'unsafe-eval'"
     private let root: URL
-    private let io = DispatchQueue(label: "com.knightnotch.webwall", qos: .utility)
+    private let io = DispatchQueue(label: "com.crazyjimmy0623.deskmates.webwall", qos: .utility)
     private var stopped = Set<ObjectIdentifier>()     // 只在主執行緒動
     init(root: URL) { self.root = root.standardizedFileURL.resolvingSymlinksInPath() }
 

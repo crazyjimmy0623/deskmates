@@ -53,7 +53,7 @@ struct Walker: Identifiable, Equatable {
         a.id == b.id && a.x == b.x && a.dir == b.dir && a.mode == b.mode && a.state == b.state && a.asleep == b.asleep
     }
 
-    // 剛做完（15 秒內）才慶祝；KnightNotch 剛打開時讀到很久以前做完的就不跳
+    // 剛做完（15 秒內）才慶祝；Deskmates 剛打開時讀到很久以前做完的就不跳
     private static func cheers(_ s: ClaudeState, _ since: Date) -> Double {
         let age = Date().timeIntervalSince(since)
         return s == .done && age >= 0 && age < 15 ? 3 : 0

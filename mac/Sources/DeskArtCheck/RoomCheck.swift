@@ -315,7 +315,7 @@ private func roomShots() -> [String: CGImage] {
     e.fit(maxW: 900, maxH: 760)
     var now = 1_700_000_000_000.0
     e.sync([RoomActor(id: "user", kind: "user", name: "吉米", skin: "commander", hue: 35),
-            RoomActor(id: "claude:a1", name: "KnightNotch", state: "work", station: "code", skin: "knight", hue: 200, label: "Edit", icon: "💻", helpers: 1),
+            RoomActor(id: "claude:a1", name: "Deskmates", state: "work", station: "code", skin: "knight", hue: 200, label: "Edit", icon: "💻", helpers: 1),
             RoomActor(id: "resident:r1", kind: "resident", name: "小貓", state: "sleep", skin: "cat")], now: now)
     for _ in 0..<400 { now += 100; e.step(dt: 0.1, now: now) }
     out["room-three"] = e.render(now: now)

@@ -53,9 +53,9 @@ final class IslandTracker {
         return .items(out)
     }
 
-    /// 這個螢幕要不要自己畫島：沒有瀏海（或 KNIGHTNOTCH_NONOTCH=1 假裝沒有）就畫，回傳樣子；有瀏海回 nil
+    /// 這個螢幕要不要自己畫島：沒有瀏海（或 DESKMATES_NONOTCH=1 假裝沒有）就畫，回傳樣子；有瀏海回 nil
     static func drawn(_ scr: NSScreen) -> DrawnIsland? {
-        let fake = ProcessInfo.processInfo.environment["KNIGHTNOTCH_NONOTCH"] == "1"
+        let fake = ProcessInfo.processInfo.environment["DESKMATES_NONOTCH"] == "1"
         guard fake || scr.safeAreaInsets.top <= 20 else { return nil }
         return Config.shared.islandStyle == "notch" ? .notch : .island
     }
@@ -1297,7 +1297,7 @@ final class TapView: NSView {
 final class IslandController: NSObject {
     let state = NotchState()
     private let tracker = IslandTracker()
-    private let queue = DispatchQueue(label: "com.knightnotch.island")
+    private let queue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.island")
     private var panel: NSPanel?
     private var screen: NSScreen?
     private var link: CADisplayLink?
@@ -1326,7 +1326,7 @@ final class IslandController: NSObject {
     private var lastPoll: CFTimeInterval = 0
     private var lastHalf: CGFloat = 0
     private static let maxWalkers = 6
-    private let watchQueue = DispatchQueue(label: "com.knightnotch.watch", qos: .utility)
+    private let watchQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.watch", qos: .utility)
     private let unityWatch = UnityWatch()   // 只在 watchQueue 上用
     private var readingWatch = false
     private var agents = Set<Walker.Kind>()   // 現在在跑的 GPT／Gemini
@@ -1336,7 +1336,7 @@ final class IslandController: NSObject {
     private var tempBubble: String?      // 一下下的話（編譯好了、Play），編譯中的話優先
     private var dragTabbed = false       // 這次拖檔案已經切到托盤了
     private var lastRawHalf: CGFloat = 0
-    private let mediaQueue = DispatchQueue(label: "com.knightnotch.media", qos: .utility)
+    private let mediaQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.media", qos: .utility)
     private var readingBatteries = false
     private var dragBase = 0             // 滑鼠放開時拖曳剪貼簿的編號；按著時變了＝正在拖東西
     private var dragging = false
@@ -1360,22 +1360,22 @@ final class IslandController: NSObject {
     private var scrollAcc = CGSize.zero
     private var scrollAt = Date.distantPast
     private var scrollSkipped = false         // 這次滑動已經切過歌了（慣性的那幾格不再切）
-    private let terminalQueue = DispatchQueue(label: "com.knightnotch.terminal")   // 開新桌面會等好幾秒，不佔音樂那條
+    private let terminalQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.terminal")   // 開新桌面會等好幾秒，不佔音樂那條
     private var dismissPanel: NSPanel?   // 用手點開時蓋滿螢幕，點卡片外面收起來
     private var touchMode = false
     private var touchMouse = CGPoint.zero   // 用手點開那時游標在哪（游標一動＝改用滑鼠了）
     private var mouseMonitors: [Any] = []   // 觸控模式時聽滑鼠真的在動（事件監聽器收不到手指）
 
     static let size = CGSize(width: 1080, height: 480)
-    // 除錯：KNIGHTNOTCH_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／room／mates 開在托盤／桌布／番茄鐘／房間／夥伴分頁，=house 蓋房子的土地藍圖、=draw 自己畫
+    // 除錯：DESKMATES_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／room／mates 開在托盤／桌布／番茄鐘／房間／夥伴分頁，=house 蓋房子的土地藍圖、=draw 自己畫
     private let pin: String? = {
-        let v = ProcessInfo.processInfo.environment["KNIGHTNOTCH_PIN"]
+        let v = ProcessInfo.processInfo.environment["DESKMATES_PIN"]
         return v == "1" || v == "wallpaper" || v == "tray" || v == "pomodoro" || v == "git" || v == "settings" || v == "room" || v == "mates" || v == "house" || v == "draw" || v == "layout" ? v : nil
     }()
 
     func start() {
         layout()
-        SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) })     // 除錯：KNIGHTNOTCH_TEST 送一串假的滑鼠動作
+        SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
         readStatus(battery: true)
         readWatchers()
         readBatteries()
@@ -1441,7 +1441,7 @@ final class IslandController: NSObject {
         }
         if pin != nil {
             setExpanded(true)
-            if let pin, Config.allElements.contains(pin) { state.show(pin) }     // KNIGHTNOTCH_PIN=git：停在放著它的那一頁
+            if let pin, Config.allElements.contains(pin) { state.show(pin) }     // DESKMATES_PIN=git：停在放著它的那一頁
             if pin == "settings" { state.tab = .settings }
             if pin == "layout" { state.layoutUI.begin() }
             if pin == "room" { state.tab = .room }

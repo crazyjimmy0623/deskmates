@@ -1005,8 +1005,8 @@
     };
   }
 
-  // The little knight of Number Dungeon, as his author drew him for this (KnightNotch's
-  // art/knight.aseprite): a white helm with rounded corners and an off-centre black T. One string
+  // The little knight of Number Dungeon, as his author drew him for this (see
+  // mac/art/knight.aseprite): a white helm with rounded corners and an off-centre black T. One string
   // per row, ART.W cells wide; the same rows as Sprites.knightArt() on the macOS side.
   function knightArt() {
     const ROWS = [

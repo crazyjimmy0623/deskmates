@@ -211,7 +211,7 @@ enum MicWatch {
 // MARK: - 正在播的歌
 
 // 系統的「正在播放」：MediaRemote 只給蘋果簽名的程式讀，所以叫系統的 osascript（JavaScript）去讀，約 0.07 秒，放背景、限時。
-// 讀得到歌名、歌手、播到哪、在不在播、哪個 app；讀不到封面。封面：Music 在播時叫 osascript 問 Music（第一次系統會問要不要讓 KnightNotch 控制「音樂」）。
+// 讀得到歌名、歌手、播到哪、在不在播、哪個 app；讀不到封面。封面：Music 在播時叫 osascript 問 Music（第一次系統會問要不要讓 Deskmates 控制「音樂」）。
 // 上一首／播放暫停／下一首：模擬鍵盤的媒體鍵（要輔助使用權限），哪個 app 在播都能控制
 struct NowPlaying: Equatable {
     var title: String
@@ -267,7 +267,7 @@ enum MediaControl {
     /// Music 現在那首的封面（背景佇列，osascript 寫到暫存檔再讀）
     static func musicArtwork() -> NSImage? {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty else { return nil }
-        let path = NSTemporaryDirectory() + "knightnotch-artwork.bin"
+        let path = NSTemporaryDirectory() + "deskmates-artwork.bin"
         try? FileManager.default.removeItem(atPath: path)
         let src = """
         tell application "Music"
@@ -311,7 +311,7 @@ enum MediaControl {
     }
 
     /// 跳到第幾秒（背景佇列）：Music、Spotify 用它們自己的 AppleScript；別的叫系統的「正在播放」（osascript 才叫得動）
-    private static let seekQueue = DispatchQueue(label: "com.knightnotch.seek")   // 連點兩下照順序送，最後停在後點的
+    private static let seekQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.seek")   // 連點兩下照順序送，最後停在後點的
 
     static func seek(to t: Double, app: String) {
         seekQueue.sync { send(seek: t, app: app) }

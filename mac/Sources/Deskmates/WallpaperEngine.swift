@@ -11,7 +11,7 @@ final class WEImport {
     static let shared = WEImport()
     private static let app = "431960", contentDepot = "431961"
     private static let ddVersion = "3.4.0"
-    private let work = DispatchQueue(label: "com.knightnotch.we", qos: .userInitiated)
+    private let work = DispatchQueue(label: "com.crazyjimmy0623.deskmates.we", qos: .userInitiated)
     private var busy = false                  // 只在主執行緒動
     private var running: Process?             // 正在跑的下載（取消用）
     private var fetching: URLSessionTask?     // 第一次抓下載工具（取消用）
@@ -118,7 +118,7 @@ final class WEImport {
         }
         try ensureAssets()
         let fm = FileManager.default
-        let tmp = fm.temporaryDirectory.appendingPathComponent("knightnotch-we-\(UUID().uuidString)")
+        let tmp = fm.temporaryDirectory.appendingPathComponent("deskmates-we-\(UUID().uuidString)")
         try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tmp) }
         let py = ["run", "-q", "--with", "numpy", "--with", "opencv-python-headless", "--with", "pillow", "--with", "lz4", "python", "-I"]
@@ -145,7 +145,7 @@ final class WEImport {
         let fm = FileManager.default
         if fm.fileExists(atPath: assets.appendingPathComponent("assets/materials").path) { return }
         imp.set(L("第一次：下載 Wallpaper Engine 的素材（約 85MB）…", "First time: downloading Wallpaper Engine's assets (~85 MB)…"))
-        let tmp = fm.temporaryDirectory.appendingPathComponent("knightnotch-weassets-\(UUID().uuidString)")
+        let tmp = fm.temporaryDirectory.appendingPathComponent("deskmates-weassets-\(UUID().uuidString)")
         try? fm.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tmp) }
         let list = tmp.appendingPathComponent("files.txt")
@@ -204,7 +204,7 @@ final class WEImport {
         p.standardOutput = pipe
         p.standardError = pipe
         var buf = Data()
-        let q = DispatchQueue(label: "com.knightnotch.dd.out")
+        let q = DispatchQueue(label: "com.crazyjimmy0623.deskmates.dd.out")
         var shown: [[Bool]]?
         let done = DispatchSemaphore(value: 0)
         pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
@@ -277,7 +277,7 @@ final class WEImport {
         return runs.first { $0.range(of: #"^[A-Za-z0-9_]{3,64}$"#, options: .regularExpression) != nil }
     }
 
-    /// 第一次用：從 GitHub 抓 DepotDownloader（約 30MB）放進 ~/.knightnotch/tools
+    /// 第一次用：從 GitHub 抓 DepotDownloader（約 30MB）放進 ~/.deskmates/tools
     /// DepotDownloader \(ddVersion) 兩個 macOS 壓縮檔的 SHA-256（換版本要一起改）
     private static let ddSHA256 = [
         "arm64": "60e80c7c496f3f9a079cd3c62036b35d088c27bc0149baf38f009eb57a52f6a5",
@@ -302,7 +302,7 @@ final class WEImport {
         defer { session.finishTasksAndInvalidate() }
         let task = session.downloadTask(with: url) { loc, resp, err in
             if let loc, (resp as? HTTPURLResponse)?.statusCode == 200 {
-                let keep = fm.temporaryDirectory.appendingPathComponent("knightnotch-dd-\(UUID().uuidString).zip")
+                let keep = fm.temporaryDirectory.appendingPathComponent("deskmates-dd-\(UUID().uuidString).zip")
                 do { try fm.moveItem(at: loc, to: keep); file = keep } catch { failed = error }
             } else { failed = err ?? Oops("HTTP") }
             sem.signal()

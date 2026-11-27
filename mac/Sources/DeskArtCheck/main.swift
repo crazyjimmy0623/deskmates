@@ -117,7 +117,7 @@ func checkCore(_ url: URL) -> Int32 {
     p.onToast = { t, _ in toasts.append(t) }
     let tools = ["Edit", "Read", "Bash", "Grep", "Write", "Glob"]
     for i in 0..<260 { p.onTool(actorId: "a1", tool: tools[i % 6].lowercased(), rawTool: tools[i % 6]) }
-    for i in 0..<120 { p.onTurn(actorId: "a1", actorName: i % 3 != 0 ? "MonsterMealTime" : "KnightNotch") }
+    for i in 0..<120 { p.onTurn(actorId: "a1", actorName: i % 3 != 0 ? "MonsterMealTime" : "Deskmates") }
     for _ in 0..<3 { p.onFailure() }
     p.onPermission()
     p.onHelpers(6)

@@ -66,8 +66,8 @@ struct RoomTabButton: View {
         .onHover { Hover.shared.set("tab.room", $0) }
         .animation(Motion.snap, value: on)
         .onAppear {
-            // 除錯：KNIGHTNOTCH_ROOMWINDOW=1 視窗直接開著（截圖用），=edit 開著編輯
-            if let v = ProcessInfo.processInfo.environment["KNIGHTNOTCH_ROOMWINDOW"], !Self.pinned {
+            // 除錯：DESKMATES_ROOMWINDOW=1 視窗直接開著（截圖用），=edit 開著編輯
+            if let v = ProcessInfo.processInfo.environment["DESKMATES_ROOMWINDOW"], !Self.pinned {
                 Self.pinned = true
                 RoomWindow.shared.open(desk: desk, ui: ui)
                 // 等視窗長好、房子算好大小再按「編輯」（跟真的用的時候一樣的順序）
