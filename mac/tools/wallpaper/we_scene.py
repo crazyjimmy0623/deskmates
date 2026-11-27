@@ -182,6 +182,9 @@ scene = json.loads((SCENE / 'scene.json').read_text(encoding='utf-8'))
 proj = scene['general']['orthogonalprojection']
 W, H = int(proj['width']), int(proj['height'])
 CLEAR = np.array(vec(scene['general'].get('clearcolor'), 3, 0.0), np.float32)
+# 鏡頭視差開著的場景：不在正中間的圖層，位置會照它的深度從畫面中間往外推（深度 × 視差量），大小不變。
+# 滑鼠不動時就是這樣；量過「海邊少女」的眨眼貼片，照這樣算跟底下的臉差不到 0.2 像素，不算就偏三分之一個貼片寬。
+PARALLAX = num(scene['general'].get('cameraparallaxamount'), 0.0) if visible(scene['general'].get('cameraparallax', False)) else 0.0
 PS = args.ps if args.ps else (1.0 if W <= 2600 else 0.5)
 print('場景', W, 'x', H, '→', OW, 'x', OH, '粒子解析度', PS)
 
@@ -536,6 +539,9 @@ class Layer:
         size = vec(obj.get('size'), 2, 0.0)
         if size[0] <= 0: size = [float(model.get('width', s.w)), float(model.get('height', s.h))]
         sc = vec(obj.get('scale'), 3, 1.0); ang = vec(obj.get('angles'), 3, 0.0); org = vec(obj.get('origin'))
+        if PARALLAX and obj.get('parallaxDepth') is not None:
+            dep = vec(obj.get('parallaxDepth'), 2, 0.0)
+            org = [org[0] + (org[0] - W / 2) * dep[0] * PARALLAX, org[1] + (org[1] - H / 2) * dep[1] * PARALLAX, org[2]]
         s.alpha = num(obj.get('alpha'), 1.0); s.tint = np.array(vec(obj.get('color'), 3, 1.0), np.float32)
         s.mode = int(num(obj.get('colorBlendMode'), 0))
         SW, SH = size[0] * sc[0], size[1] * sc[1]
