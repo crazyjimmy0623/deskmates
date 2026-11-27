@@ -967,11 +967,14 @@ desk.on('dock:open', ({ pane, tab }) => drawer.open(pane, tab));
 document.getElementById('btn-strip').addEventListener('click', () => desk.send('room:hide'));
 document.getElementById('btn-quit').addEventListener('click', () => desk.invoke('app:quit'));
 
+// macOS island mode: the room lives in the notch app's card, which places it and puts it away, so no
+// dragging it around. Our own island (Windows) leaves the room free in its corner.
+const inNotchApp = (s) => s.mode === 'island' && navigator.platform.startsWith('Mac');
+
 function applySettings(s) {
   state.settings = s;
-  // Island mode: the room lives in the notch app's card, which places it; no dragging it around.
-  document.getElementById('grip').hidden = s.mode === 'island';
-  document.getElementById('btn-strip').hidden = s.mode === 'island';   // the island's card puts it away
+  document.getElementById('grip').hidden = inNotchApp(s);
+  document.getElementById('btn-strip').hidden = inNotchApp(s);
   Sprites.useCustoms(s.characters?.customs); Sprites.useDrawings(s.characters?.drawings);
   if (s.roomZoom !== state.zoom) {
     state.zoom = s.roomZoom;
@@ -1009,8 +1012,8 @@ window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, 
 
 desk.invoke('init').then((init) => {
   state.settings = init.settings;
-  document.getElementById('grip').hidden = init.settings.mode === 'island';
-  document.getElementById('btn-strip').hidden = init.settings.mode === 'island';
+  document.getElementById('grip').hidden = inNotchApp(init.settings);
+  document.getElementById('btn-strip').hidden = inNotchApp(init.settings);
   state.islandLimit = init.island?.limit || null;
   Sprites.useCustoms(init.settings.characters?.customs); Sprites.useDrawings(init.settings.characters?.drawings);
   state.zoom = init.settings.roomZoom;

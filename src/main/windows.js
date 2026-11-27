@@ -1,5 +1,6 @@
-// All Deskmates windows: the taskbar strip and the room. Settings and the guild book open in their drawer.
-const { app, BrowserWindow, screen } = require('electron');
+// All Deskmates windows: the taskbar strip, the room and the island. Settings and the guild book open
+// in a drawer, or in the island's card.
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const { buildIcon } = require('./icon');
 const path = require('path');
 const { fileURLToPath } = require('url');
@@ -7,6 +8,8 @@ const { fileURLToPath } = require('url');
 const PRELOAD = path.join(__dirname, '..', 'preload.js');
 const page = (...p) => path.join(__dirname, '..', 'renderer', ...p);
 const STRIP_HEIGHT = 380;
+// The island's window: room for the widest card and its tallest page, top centre of the screen.
+const ISLE = { width: 1080, height: 480 };
 const DEBUG = !!process.env.DESKMATES_DEBUG;
 
 // Always: never let a dropped file or link replace a page (that looks like the app vanishing),
@@ -52,7 +55,9 @@ class Windows {
     this.store = store;
     this.strip = null;
     this.room = null;
+    this.isle = null;
     this.fullscreen = false;
+    ipcMain.on('isle:room', () => this.ownIsland && this.toggleIslandRoom());
     // Windows sometimes pushes topmost windows down (e.g. after clicking the taskbar); keep reclaiming the top.
     setInterval(() => this.reassertTop(), 3000);
   }
@@ -74,8 +79,16 @@ class Windows {
     return this.store.settings.mode === 'island';
   }
 
+  // Island mode with no notch app to draw it (Windows): the island is a window of ours, and the room
+  // comes out by its 房間 button. DESKMATES_ISLE=1 turns it on elsewhere, for working on it.
+  get ownIsland() {
+    return this.island && (process.platform === 'win32' || !!process.env.DESKMATES_ISLE);
+  }
+
   applyMode() {
     if (!this.island) this.islandOpen = false;
+    if (this.ownIsland) this.openIsle();
+    else this.close('isle');
     if (this.store.settings.mode === 'room' || this.island) {
       this.close('strip');
       this.openRoom();
@@ -84,6 +97,8 @@ class Windows {
       this.close('room');
       this.openStrip();
     }
+    // One taskbar button: the island's, while it is there.
+    if (this.room && !this.room.isDestroyed()) this.room.setSkipTaskbar(this.ownIsland);
     this.applyTop();
   }
 
@@ -101,15 +116,15 @@ class Windows {
       minimizable: true, maximizable: false, fullscreenable: false, hasShadow: false, alwaysOnTop: this.store.settings.alwaysOnTop,
       title: 'Deskmates', icon: buildIcon(4), webPreferences: { preload: PRELOAD, nodeIntegrationInSubFrames: true }, ...opts,
     });
-    w.on('close', () => { if (this.strip === w || this.room === w) app.quit(); });
+    w.on('close', () => { if (this.strip === w || this.room === w || this.isle === w) app.quit(); });
     this.applySpaces(w);
     return w;
   }
 
   bringUp() {
-    if (this.island) this.islandOpen = true;
+    if (this.island && !this.ownIsland) this.islandOpen = true;
     this.refreshVisibility();
-    const w = this.overlays[0];
+    const w = this.front;
     if (!w) return;
     if (w.isMinimized()) w.restore();
     w.show();
@@ -117,7 +132,12 @@ class Windows {
   }
 
   get overlays() {
-    return [this.strip, this.room].filter((w) => w && !w.isDestroyed());
+    return [this.strip, this.room, this.isle].filter((w) => w && !w.isDestroyed());
+  }
+
+  // The window that stands for the app: the island when we draw it, else the strip or the room.
+  get front() {
+    return this.ownIsland && this.isle && !this.isle.isDestroyed() ? this.isle : this.overlays[0];
   }
 
   shouldShow() {
@@ -135,6 +155,7 @@ class Windows {
     if (!open) this.setIslandArea(null);   // next time: wherever the island says
     if (open) this.placeRoom();
     this.refreshVisibility();
+    this.broadcast('isle', { roomOpen: !!this.islandOpen });
   }
 
   freshSeq(seq) {
@@ -147,7 +168,7 @@ class Windows {
   // Island mode: the card has a space for the room; sit in it (centred, top-aligned) until told to go.
   // { x, y, w, h }: where, in screen points; maxW / maxH: the most the card can grow to hold it.
   placeIslandRoom(p) {
-    if (!this.island) return;
+    if (!this.island || this.ownIsland) return;
     const n = (v) => (Number.isFinite(v) ? v : null);
     const r = p && { x: n(p.x), y: n(p.y), w: n(p.w), h: n(p.h), maxW: n(p.maxW) ?? n(p.w), maxH: n(p.maxH) ?? n(p.h) };
     if (!r || [r.x, r.y, r.w, r.h].some((v) => v === null) || !this.freshSeq(p.seq)) return;
@@ -157,6 +178,7 @@ class Windows {
 
   // The room page sizes its zoom and drawer to fit the card (null: the whole screen, as usual).
   setIslandArea(r) {
+    if (this.ownIsland) r = null; // our own island never sizes the room: it stands in its corner
     const limit = r ? { w: r.maxW, h: r.maxH } : null;
     if (JSON.stringify(limit) !== JSON.stringify(this.islandLimit || null)) {
       this.islandLimit = limit;
@@ -189,8 +211,10 @@ class Windows {
 
   refreshVisibility() {
     for (const w of this.overlays) this.applySpaces(w);
-    const show = this.shouldShow();
+    const hidden = this.fullscreen && this.store.settings.hideInFullscreen;
     for (const w of this.overlays) {
+      // The island itself is always there; only the room waits to be called.
+      const show = w === this.isle ? !hidden : this.shouldShow();
       if (show && !w.isVisible()) w.showInactive();
       if (!show && w.isVisible()) w.hide();
     }
@@ -205,13 +229,13 @@ class Windows {
 
   applyTop() {
     const top = this.store.settings.alwaysOnTop;
-    for (const w of this.overlays) w.setAlwaysOnTop(top, TOP_LEVEL);
+    // The island is no use under another window: it stays on top whatever the setting says.
+    for (const w of this.overlays) w.setAlwaysOnTop(top || w === this.isle, TOP_LEVEL);
   }
 
   reassertTop() {
-    if (!this.store.settings.alwaysOnTop) return;
     for (const w of this.overlays) {
-      if (!w.isVisible()) continue;
+      if (!w.isVisible() || !(this.store.settings.alwaysOnTop || w === this.isle)) continue;
       w.setAlwaysOnTop(true, TOP_LEVEL);
       w.moveTop();
     }
@@ -221,6 +245,7 @@ class Windows {
 
   placeStrip() {
     this.placeRoom();
+    this.placeIsle();
     if (!this.strip || this.strip.isDestroyed()) return;
     const { workArea } = screen.getPrimaryDisplay();
     this.strip.setBounds({ x: workArea.x, y: workArea.y + workArea.height - STRIP_HEIGHT, width: workArea.width, height: STRIP_HEIGHT });
@@ -250,8 +275,9 @@ class Windows {
     if (!this.room || this.room.isDestroyed()) return 0;
     const width = this.roomWidth || 680;
     const roomH = this.roomHeight || 560;
-    // Island mode: hangs under the notch, centred, growing downwards.
-    if (this.island) {
+    // Island mode: hangs under the notch, centred, growing downwards. (Our own island leaves the room
+    // in its corner, like room mode.)
+    if (this.island && !this.ownIsland) {
       const area = screen.getPrimaryDisplay().workArea;
       const height = Math.max(roomH, this.drawerH || 0);
       const r = this.islandRect;
@@ -280,7 +306,7 @@ class Windows {
   // Drag the room window with the cursor until the renderer reports the mouse is up.
   dragRoom(on) {
     clearInterval(this.dragTimer);
-    if (!this.room || this.room.isDestroyed() || this.island) return;
+    if (!this.room || this.room.isDestroyed() || (this.island && !this.ownIsland)) return;
     if (!on) {
       const b = this.room.getBounds();
       this.store.updateSettings({ roomPos: { right: b.x + b.width, bottom: b.y + b.height - (this.gap || 0) } });
@@ -342,6 +368,57 @@ class Windows {
     }
   }
 
+  // ---- Island ---------------------------------------------------------------
+
+  placeIsle() {
+    if (!this.isle || this.isle.isDestroyed()) return;
+    // The work area: under a taskbar docked at the top, not on it.
+    const { workArea: area } = screen.getPrimaryDisplay();
+    const width = Math.min(ISLE.width, area.width);
+    this.isle.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: Math.min(ISLE.height, area.height) });
+  }
+
+  openIsle() {
+    if (this.isle && !this.isle.isDestroyed()) return;
+    const w = this.overlayWindow();
+    this.isle = w;
+    wireSafety(w, 'isle');
+    wireDebug(w, 'isle');
+    this.placeIsle();
+    // Clicks pass through everywhere but the island, its card and the mates (the page flips this on hover).
+    w.setIgnoreMouseEvents(true, { forward: true });
+    w.loadFile(page('isle', 'index.html'));
+    // Every load (a reload after a crash too) starts click-through, and hears whether the room is out.
+    w.webContents.on('did-finish-load', () => {
+      w.setIgnoreMouseEvents(true, { forward: true });
+      w.webContents.send('isle', { roomOpen: !!this.islandOpen });
+    });
+    w.once('ready-to-show', () => { if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive(); });
+    w.on('closed', () => { if (this.isle === w) this.isle = null; });
+    if (DEBUG) {
+      // DESKMATES_DEBUG_ISLE: scripts to run in the island page (a JSON list), a window dump after each.
+      setTimeout(async () => {
+        const steps = (() => { try { return JSON.parse(process.env.DESKMATES_DEBUG_ISLE || '["0"]'); } catch { return ['0']; } })();
+        for (const [i, js] of steps.entries()) {
+          if (w.isDestroyed()) return;
+          // '@settings' / '@guild': open the card on that page, as a menu would; '@room': the 房間 button.
+          if (js === '@room') this.toggleIslandRoom();
+          else if (js[0] === '@') w.webContents.send('dock:open', { pane: js.slice(1) });
+          else await w.webContents.executeJavaScript(js, true).catch((e) => console.log(`[isle] debug step ${i}: ${e}`));
+          await new Promise((r) => setTimeout(r, 1500));
+          if (w.isDestroyed()) return;
+          const file = path.join(require('os').tmpdir(), `deskmates-isle-${i}.png`);
+          try {
+            require('fs').writeFileSync(file, (await w.webContents.capturePage()).toPNG());
+            console.log(`[isle] window dump ${i} -> ${file}`);
+          } catch (e) {
+            console.log(`[isle] window dump ${i}: ${e}`);
+          }
+        }
+      }, 5000);
+    }
+  }
+
   resizeRoom(width, height, drawerH = 0) {
     if (DEBUG) console.log(`[deskmates] room ${width}x${height} drawer ${drawerH}`);
     this.roomWidth = Math.ceil(width);
@@ -355,7 +432,7 @@ class Windows {
   // Settings and the guild book open in the strip's or room's drawer, never a window of their own.
   openDrawer(pane, tab) {
     this.bringUp();
-    const w = this.overlays[0];
+    const w = this.front;
     if (!w) return;
     const send = () => {
       w.webContents.send('dock:open', { pane, tab });

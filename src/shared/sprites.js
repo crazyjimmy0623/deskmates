@@ -1005,18 +1005,60 @@
     };
   }
 
-  // The little knight from the original Number Dungeon sprite (KnightNotch's frames): a white block
-  // helm with an off-centre black T visor, every cell 3x3 fine pixels, 24x39 in all.
+  // The little knight of Number Dungeon, as his author drew him for this (KnightNotch's
+  // art/knight.aseprite): a white helm with rounded corners and an off-centre black T. One string
+  // per row, ART.W cells wide; the same rows as Sprites.knightArt() on the macOS side.
   function knightArt() {
+    const ROWS = [
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '................................',
+      '.....abbbbbbbbbbbbbbbbbbbba.....',
+      '....abbbbbbbbbbbbbbbbbbbbbba....',
+      '....bbbbbbbbbbbbbbbbbbbbbbbb....',
+      '....bbbbbbbbbbbbbbbbbbbbbbbb....',
+      '....bbbbbbbbbbbbbbbbbbbbbbbb....',
+      '....bbbbbbbbbbbbbbbbbbbbbbbb....',
+      '....bbbbbbccccccccccccccccbb....',
+      '....bbbbbbccccccccccccccccbb....',
+      '....bbbbbbccccccccccccccccbb....',
+      '....bbbbbbccccccccccccccccbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '....bbbbbbbbbbbbccccbbbbbbbb....',
+      '.....bbbbbbbbbbbccccbbbbbbb.....',
+      '......bbbbbbbbbbccccbbbbbb......',
+      '..........bbbbbbbbbbbb..........',
+      '..........bbbbbbbbbbbb..........',
+      '..........bbbbbbbbbbbb..........',
+      '..........bbbbbbbbbbbb..........',
+      '..........bbbbbbbbbbbb..........',
+      '..........bbbbbbbbbbbb..........',
+      '.......bbbbbbbbbbbbbbb..........',
+      '.......bbbbbbbbbbbbbbb..........',
+      '.......bbbbbbbbbbbbbbb..........',
+      '.......bbbbbbbbbbbbbbbbbb.......',
+      '.......bbbbbbbbbbbbbbbbbb.......',
+      '.......bbbbbbbbbbbbbbbbbb.......',
+      '.......bbbbbb......bbbbbb.......',
+      '.......bbbbbb......bbbbbb.......',
+      '.......bbbbbb......bbbbbb.......',
+      '.......bbbbbb......bbbbbb.......',
+      '.......bbbbbb......bbbbbb.......',
+      '.......bbbbbb......bbbbbb.......',
+    ];
+    const C = { a: '#ffffff', b: '#fffeff', c: '#000000' };
     const px = new Array(ART.W * ART.H).fill(null);
-    const MAP = ['WWWWWWWW', 'WWWWWWWW', 'WWKKKKKW', 'WWWWKWWW', 'WWWWKWWW', 'WWWWKWWW', 'WWWWKWWW',
-      '..WWWW..', '..WWWW..', '.WWWWW..', '.WWWWWW.', '.WW..WW.', '.WW..WW.'];
-    const C = { W: '#fffeff', K: '#000000' };
-    const x0 = (ART.W - 24) / 2;
-    const y0 = ART.H - 39;
-    MAP.forEach((row, r) => [...row].forEach((ch, c) => {
-      if (!C[ch]) return;
-      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) px[(y0 + r * 3 + j) * ART.W + x0 + c * 3 + i] = C[ch];
+    ROWS.slice(0, ART.H).forEach((row, y) => [...row].slice(0, ART.W).forEach((ch, x) => {
+      if (C[ch]) px[y * ART.W + x] = C[ch];
     }));
     return px;
   }

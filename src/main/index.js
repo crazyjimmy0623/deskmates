@@ -280,7 +280,25 @@ function boot() {
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
     platform: process.platform, island: { limit: windows.islandLimit || null },
   }));
-  handle('settings:set', (patch) => store.updateSettings(patch));
+  // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
+  const unlockSecret = (skin) => {
+    const id = `skin:${skin}`;
+    const item = require('../shared/catalog').ITEMS.find((i) => i.id === id);
+    if (!item || store.progress.owned.includes(id)) return false;
+    store.progress.owned.push(id);
+    progress.commit();
+    store.save();
+    progress.emit('toast', { text: `✨ ${item.name}來了！`, actorId: 'user' });
+    return true;
+  };
+  handle('settings:set', (patch) => {
+    const out = store.updateSettings(patch);
+    // Your own name can be a secret one: its character comes along and you wear it. Only the first
+    // time: afterwards you wear what you like.
+    const secret = typeof patch?.userName === 'string' ? require('../shared/catalog').secretSkin(patch.userName) : null;
+    if (secret && unlockSecret(secret)) equip({ target: 'user', skin: secret });
+    return out;
+  });
   handle('room:set', (room) => store.setRoom(room));
   handle('room:resize', (size) => windows.resizeRoom(size.width, size.height, size.drawerH || 0));
   handle('gacha:pull', (count) => progress.pull(count === 10 ? 10 : 1));
@@ -321,7 +339,7 @@ function boot() {
     const n = String(name || '').trim().slice(0, 12) || `居民 ${chars.residents.length + 1}`;
     // A resident with a secret name arrives as that character, and it joins the collection.
     const secret = require('../shared/catalog').secretSkin(name); // the whole name, before it was cut to 12
-    if (secret && !store.progress.owned.includes(`skin:${secret}`)) { store.progress.owned.push(`skin:${secret}`); progress.commit(); store.save(); }
+    if (secret) unlockSecret(secret);
     chars.residents.push({ id, name: n, skin: secret || (typeof skin === 'string' ? skin.slice(0, 40) : 'office'), accessory: null });
     return { id };
   }));
