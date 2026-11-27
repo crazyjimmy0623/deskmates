@@ -232,12 +232,24 @@ final class LiveWallpaper: DesktopWallpaper {
             float w = exp(-k * k) * u.rip[i].w * exp(-t * 1.5);
             if (r > 1e-4) look += (d / r) * float2(1.0 / aspect, 1.0) * sin((r - front) * 140.0) * 0.006 * w;
         }
-        // 視差：近的移多、遠的少；迭代幾次找到真正看到的那一點
-        float2 q = look;
-        for (int i = 0; i < 4; i++) q = look - u.c.xy * (dep.sample(s, q).r - u.b.y);
+        // 視差：近的移多、遠的少。從最近的高度一階一階往遠的找，第一個「那裡的東西比這一階近」的就是看到的那一點，
+        // 再對半切幾次找準。（以前是來回代幾次：近的東西邊上會在「人」和「背景」之間跳，多畫出一個殘影）
+        // 幾階看這一刻移多遠：一階大約深度圖 4 格（移得少就少算幾次；live.json 把視差調很大時多算幾次，細的東西才不會被跨過去）
+        float n = clamp(ceil(length(u.c.xy) * 480.0), 4.0, 32.0);
+        float lo = 0.0, hi = 1.0 / n, prev = 1.0;
+        for (int i = 0; i <= int(n); i++) {
+            float h = 1.0 - float(i) / n;
+            if (dep.sample(s, look - u.c.xy * (h - u.b.y), level(0)).r >= h) { lo = h; hi = prev; break; }
+            prev = h;
+        }
+        for (int i = 0; i < 4; i++) {
+            float mid = (lo + hi) * 0.5;
+            if (dep.sample(s, look - u.c.xy * (mid - u.b.y), level(0)).r >= mid) lo = mid; else hi = mid;
+        }
+        float2 q = look - u.c.xy * (lo - u.b.y);
         float3 c = vid.sample(s, q).rgb;
         float2 md = (uv - u.c.zw) * float2(aspect, 1.0);
-        c += exp(-dot(md, md) / 0.012) * u.b.z * float3(1.0, 0.82, 0.55) * (0.5 + 0.5 * dep.sample(s, q).r);
+        c += exp(-dot(md, md) / 0.012) * u.b.z * float3(1.0, 0.82, 0.55) * (0.5 + 0.5 * dep.sample(s, q, level(0)).r);
         return float4(c, 1.0);
     }
     """
