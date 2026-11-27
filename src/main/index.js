@@ -52,6 +52,19 @@ const PORT = Number(process.env.DESKMATES_PORT) || 47321;
 
 let ctx = null;
 
+// Whether this computer has a battery at all. Without one (a desktop PC) Chromium still reports a
+// full battery on charge, so on Windows ask the system once; elsewhere the page's own reading stands.
+let hasBattery = null;
+function checkBattery(done) {
+  if (process.platform !== 'win32') return;
+  const cmd = '(Get-CimInstance Win32_Battery | Measure-Object).Count';
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 15000 }, (err, out) => {
+    if (err) return;
+    hasBattery = Number(String(out).trim()) > 0;
+    done(hasBattery);
+  });
+}
+
 function boot() {
   if (process.platform === 'darwin') app.dock?.setIcon(require('./icon').buildIcon(256));
   // Only from the source tree: an installed copy never has a way to unlimited coins.
@@ -92,7 +105,9 @@ function boot() {
   progress.on('coins', (d) => windows.broadcast('fx', { type: 'coins', ...d }));
   progress.on('toast', (t) => windows.broadcast('fx', { type: 'toast', ...t }));
   fx.on('fx', (f) => windows.broadcast('fx', f));
-  store.on('progress', () => windows.broadcast('progress', progress.snapshot()));
+  focus.on('announce', (text) => windows.broadcast('fx', { type: 'announce', text }));
+  checkBattery((has) => windows.broadcast('power', { hasBattery: has }));
+  store.on('progress',() => windows.broadcast('progress', progress.snapshot()));
   store.on('room', (room) => windows.broadcast('room', room));
   store.on('settings', (s) => {
     windows.broadcast('settings', s);
@@ -278,7 +293,7 @@ function boot() {
   handle('init', () => ({
     settings: store.settings, progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
-    platform: process.platform, island: { limit: windows.islandLimit || null },
+    platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery },
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
   const unlockSecret = (skin) => {
@@ -433,6 +448,26 @@ function boot() {
   handle('share:copy', (dataUrl) => {
     clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
     return true;
+  });
+
+  // The island checks where the pointer is while its card is open, like the macOS one polls it:
+  // forwarded mouse moves stop once the pointer is over another window.
+  handle('isle:cursor', (e) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w) return null;
+    const p = screen.getCursorScreenPoint();
+    const b = w.getBounds();
+    return { x: p.x - b.x, y: p.y - b.y };
+  });
+  // The AI card's "＋ 終端": a new Windows Terminal (or a plain console without it).
+  handle('isle:terminal', () => {
+    const { spawn } = require('child_process');
+    const run = (cmd, args) => {
+      const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false });
+      p.unref();
+      return p;
+    };
+    run('wt.exe', []).on('error', () => run('cmd.exe', ['/c', 'start', 'cmd.exe']));
   });
 
   ipcMain.on('mouse:ignore', (e, ignore) => {

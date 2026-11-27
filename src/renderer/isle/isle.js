@@ -1,47 +1,72 @@
 /* global desk, Sprites, Common */
 // The island: mates walk beside a black capsule at the top of the screen; touching it grows the
-// capsule into a card of pages. Geometry and behaviour follow the macOS app.
+// capsule into a card of pages. A copy of the macOS one (mac/Sources/KnightNotch): CardLayout and
+// the card's tabs and elements in Island.swift, widths in Layout.swift, the pomodoro in
+// Pomodoro.swift, the lobes in Helpers.swift. When one changes, change the other.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const P = {
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    battery: '<rect x="3" y="8" width="16" height="9" rx="2.5"/><path d="M21.5 11v3"/>',
-    sparkle: '<path d="M12 2l2.2 6.3L20.5 10.5l-6.3 2.2L12 19l-2.2-6.3L3.5 10.5l6.3-2.2zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
-    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 3h4"/>',
-    cup: '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>',
-    house: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
-    people: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M16.5 13.6c2.6.2 4.5 2 4.5 4.9"/>',
-    gear: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M5.3 18.7l2.5-2.5M16.2 7.8l2.5-2.5"/>',
-    play: '<path d="M8 5l11 7-11 7z"/>',
-    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-    laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>',
-    bolt: '<path d="M13 2L5 13h5l-1 9 8-11h-5z"/>',
-    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    spin: '<path d="M12 3a9 9 0 1 0 9 9"/>',
-    bang: '<path d="M12 5v9M12 18.5v.01"/>',
-    dot: '<circle cx="12" cy="12" r="4"/>',
-  };
-  const FILLED = new Set(['sparkle', 'play', 'stop', 'bolt', 'dot']);
-  const ic = (n, extra = '', style = '') => `<svg class="ic ${FILLED.has(n) ? 'f' : ''} ${extra}" viewBox="0 0 24 24"${style ? ` style="${style}"` : ''}>${P[n]}</svg>`;
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const { mmss } = Common;
 
-  // The drawn island (no notch on this screen): 186 x 32, 6 down; the bar adds a 76-wide lobe each side.
+  // ---- Icons: the SF Symbols the Mac uses, drawn on a 24 grid ------------------------
+
+  // gearshape.fill: eight rounded teeth around a hole.
+  const GEAR = (() => {
+    const pts = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      for (const [da, r] of [[-0.2, 7.4], [-0.13, 10.2], [0.13, 10.2], [0.2, 7.4]]) pts.push([12 + r * Math.cos(a + da), 12 + r * Math.sin(a + da)]);
+    }
+    return `M${pts.map((p) => p.map((v) => v.toFixed(2)).join(' ')).join('L')}Z M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z`;
+  })();
+  const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
+  const batteryIcon = (level, bolt = false) => `<rect x="1.8" y="6.8" width="17.6" height="10.4" rx="3.2" ${S} stroke-width="1.6"/>`
+    + `<rect x="21" y="10" width="1.8" height="4" rx="0.9"/>`
+    + (level > 0 ? `<rect x="4" y="9" width="${(13.2 * level) / 100}" height="6" rx="1.5"/>` : '')
+    + (bolt ? '<path d="M11.6 7.6 7.8 12.6h3l-1 3.8 4-5h-3z" fill="#000" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/>' : '');
+  const SYM = {
+    clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 5.5h2v7.5h-2zM13 11h4.6v2H13z"/>',
+    sparkle: '<path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12C16.4 12.7 12.7 16.4 12 22.5C11.3 16.4 7.6 12.7 1.5 12C7.6 11.3 11.3 7.6 12 1.5Z"/>',
+    timer: `<circle cx="12" cy="13" r="8.2" ${S} stroke-width="2"/><path d="M12 13l3.2-3.2M12 2.6v2.6" ${S} stroke-width="2"/>`,
+    cup: '<path d="M4 7.5h12.5v5.2a5.2 5.2 0 0 1-5.2 5.2h-2.1A5.2 5.2 0 0 1 4 12.7z"/><path d="M16.5 9h1.2a2.6 2.6 0 0 1 0 5.2h-1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="2.5" y="19.4" width="16" height="2" rx="1"/>',
+    house: '<path d="M12 2.8 1.9 11.4l1.3 1.5 1.3-1.1v8.7c0 .6.5 1 1 1h4.3v-5.8h4.4v5.8h4.3c.5 0 1-.4 1-1v-8.7l1.3 1.1 1.3-1.5-3.1-2.6V4.2h-2.6v2.4z"/>',
+    people: '<circle cx="8.6" cy="7.6" r="3.4"/><path d="M2 19c0-3.7 3-6.2 6.6-6.2s6.6 2.5 6.6 6.2c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z"/><circle cx="17" cy="8.4" r="2.8"/><path d="M16.3 13.3c3.4-.3 5.7 1.9 5.7 5.1 0 .5-.4.9-.9.9h-4.4c.1-2.5-.2-4.5-1.6-5.9z"/>',
+    gear: `<path fill-rule="evenodd" d="${GEAR}"/>`,
+    hand: '<path d="M7.6 11.4V4.6a1.4 1.4 0 0 1 2.8 0v5.6h.5V3.3a1.4 1.4 0 0 1 2.8 0v6.9h.5V4.4a1.4 1.4 0 0 1 2.8 0v6.8h.5V7.3a1.4 1.4 0 0 1 2.8 0v6.5c0 4.7-3.1 8-7.4 8-2.7 0-4.6-1.4-6-3.7l-3.1-5c-.8-1.2.9-2.6 2-1.5l1.8 1.9z"/>',
+    check: `<path d="M5 12.6l4.6 4.6L19.2 7" ${S} stroke-width="3.2"/>`,
+    plus: `<path d="M12 5v14M5 12h14" ${S} stroke-width="2.6"/>`,
+    terminal: `<rect x="2.5" y="4" width="19" height="16" rx="3.5" ${S} stroke-width="1.9"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5" ${S} stroke-width="1.9"/>`,
+    laptop: `<rect x="4.2" y="5" width="15.6" height="10.6" rx="1.6" ${S} stroke-width="1.8"/><path d="M1.8 18.6h20.4" ${S} stroke-width="2"/>`,
+    bolt: '<path d="M13.6 1.8 4.6 13.4h6.2L9.6 22.2l9.4-12.4h-6.3z"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2.4"/>',
+    bang: `<path d="M12 4.5v10M12 19.4v.1" ${S} stroke-width="3.4"/>`,
+    battery0: batteryIcon(0), battery25: batteryIcon(25), battery50: batteryIcon(50), battery75: batteryIcon(75), battery100: batteryIcon(100), batteryBolt: batteryIcon(100, true),
+  };
+  const ic = (n, style = '') => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor"${style ? ` style="${style}"` : ''}>${SYM[n]}</svg>`;
+  // battery.0/25/50/75/100percent, or with the bolt when plugged in (Status.swift Battery.symbol).
+  const batterySym = (pct, charging) => (charging ? 'batteryBolt' : pct < 13 ? 'battery0' : pct < 38 ? 'battery25' : pct < 63 ? 'battery50' : pct < 88 ? 'battery75' : 'battery100');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+  // ---- Geometry (Island.swift CardLayout) -------------------------------------------
+
+  // The drawn island (no notch here): 186 x 32, 6 down. The bar adds a 76-wide lobe each side.
   const ISLAND = { w: 186, h: 32, top: 6 };
-  const BAR_HALF = ISLAND.w / 2 + 76;
+  const LOBE = 76;
+  const BAR = { half: ISLAND.w / 2 + LOBE, top: 3.5, h: 36 };
   const FEET = ISLAND.top + ISLAND.h;
-  const CARD = { w: 1060, side: 20, gap: 12, h: 245, tall: 399 };
+  const CARD = { half: 530, pad: 20, barPad: 30, gap: 12, margin: 5, tabsW: 520 };
+  // The row under the tabs: 176 high, 330 on the mates page, 230 for settings.
+  const BODY = { mates: 330, settings: 230 };
   const WALK = 22; // px a second
-  const TALL = new Set(['mates', 'settings']);
   const FRAME = { mates: 'guild', settings: 'settings' };
-  // What each page holds. Music, tray and Git wait for their Windows sources.
+  // What each page holds (Extras.swift's default layout, without what Windows can't show yet).
   const PAGES = [
-    { id: 'home', icons: ['clock', 'battery', 'sparkle'], els: ['clock', 'battery', 'ai'] },
-    { id: 'pomo', icons: ['timer'], title: '番茄鐘', els: ['pomodoro'] },
+    { id: 'home', icons: ['clock', 'battery75', 'sparkle'], els: ['clock', 'battery', 'ai'] },
+    { id: 'pomo', icons: ['timer'], els: ['pomodoro'] },
   ];
-  const MIN = { battery: 180, pomodoro: 190, clock: 240, ai: 250 };
-  const GROW = ['ai'];
-  const FILL = ['clock', 'pomodoro', 'battery'];
+  // Element.min, Element.grow, Element.spare.
+  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, ai: 250, wallpaper: 250 };
+  const GROW = ['mates', 'git', 'ai', 'tray'];
+  const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];
 
   const shell = $('shell');
   const tabsEl = $('tabs');
@@ -51,7 +76,8 @@
   let settings = null;
   let progress = null;
   let actors = [];
-  let battery = null;
+  let battery = null; // navigator.getBattery(), when this computer has one
+  let hasBattery = null; // what the main process found (Windows); null = not asked
   let roomOpen = false;
   let open = false;
   let sticky = false; // opened from a menu: stays until the mouse has been in and out
@@ -61,12 +87,28 @@
   let message = null; // { text, until }
   let parts = [];
   let ignored = true;
+  let liftUntil = 0;
   let rev = 0; // bumped when the looks themselves change (home-made characters, custom sheets)
   const views = new Map();
 
   const user = () => actors.find((a) => a.kind === 'user');
-  const cardW = () => Math.min(CARD.w, window.innerWidth - 20);
   const mid = () => window.innerWidth / 2;
+  // Half the card: wide enough for the tabs left of the island, never past the window.
+  const half = () => Math.min(Math.max(CARD.half, ISLAND.w / 2 + 12 + CARD.tabsW + CARD.barPad), window.innerWidth / 2 - 2);
+  const cardTop = () => Math.max(1, ISLAND.top - CARD.margin);
+  const bodyH = (id = page) => BODY[id] || 176;
+  const cardH = (id = page) => FEET + CARD.gap + bodyH(id) + CARD.pad - cardTop();
+  const bodyW = () => half() * 2 - CARD.pad * 2;
+  const tabsW = () => half() - CARD.barPad - ISLAND.w / 2 - 12;
+  const pomoColor = (f) => (f?.phase === 'break' ? 'var(--green)' : 'var(--accent-deep)');
+  const pomoLeft = (f, now) => Math.max(0, Math.ceil((f.endsAt - now) / 1000));
+  const LOCALE = 'zh-TW';
+  const timeFmt = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
+  const dateFmt = new Intl.DateTimeFormat(LOCALE, { month: 'long', day: 'numeric', weekday: 'short' });
+  // The bar's clock: the hour without 上午/下午.
+  const barTime = (d) => timeFmt.formatToParts(d).filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
+  // The battery to show, or null for none (a desktop PC).
+  const power = () => (hasBattery === false || !battery ? null : { pct: Math.round(battery.level * 100), charging: battery.charging });
 
   // ---- Pictures of the mates ---------------------------------------------------
 
@@ -129,7 +171,7 @@
     // You and the residents keep to the left; AI partners take the right first, then alternate.
     const side = actor.kind === 'ai' ? (slot % 2 ? -1 : 1) : -1;
     const { w } = mateSize();
-    const inner = BAR_HALF + w / 2 + 2;
+    const inner = BAR.half + w / 2 + 2;
     const v = { id: actor.id, actor, el, pic, bub, badge, side, slot, x: side * (inner + Math.min(190, Math.max(0, mid() - w / 2 - inner) + w)), target: null, pauseUntil: 0, facing: -side, key: '', badgeKey: '', say: '' };
     views.set(v.id, v);
     return v;
@@ -161,7 +203,7 @@
   function stepWalker(v, dt, now) {
     const a = v.actor;
     const size = mateSize();
-    const inner = BAR_HALF + size.w / 2 + 2;
+    const inner = BAR.half + size.w / 2 + 2;
     // No further than the window goes (a narrow screen).
     const reach = Math.max(0, Math.min(a.kind === 'ai' ? 140 : 150, mid() - size.w / 2 - inner));
     let speed = WALK;
@@ -214,7 +256,7 @@
     if (badge !== v.badgeKey) {
       v.badgeKey = badge;
       v.badge.classList.toggle('hidden', !badge);
-      v.badge.innerHTML = badge ? ic(badge, '', `color:var(--${badge === 'bang' ? 'yellow' : 'green'})`) : '';
+      v.badge.innerHTML = badge ? ic(badge, `color:var(--${badge === 'bang' ? 'yellow' : 'green'})`) : '';
     }
     // Above the head is above the top of the screen here, so the mark sits at the top edge, on the
     // shoulder away from the island.
@@ -243,7 +285,7 @@
     }
   }
 
-  // ---- Elements ---------------------------------------------------------------
+  // ---- Elements (Island.swift CardBody.element) -----------------------------------
 
   const plate = (cls, w) => {
     const el = document.createElement('div');
@@ -251,13 +293,24 @@
     el.style.width = `${Math.floor(w)}px`;
     return el;
   };
-  const ring = (pct, color, size = 46, sw = 5) => {
+  const ring = (frac, color, size, sw) => {
     const r = (size - sw) / 2;
     const c = 2 * Math.PI * r;
-    return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="${sw}"/>`
-      + `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(c * Math.max(0, Math.min(100, pct))) / 100} ${c}"/></svg>`;
+    const f = Math.max(0, Math.min(1, frac));
+    return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="${sw}"/>`
+      + `<circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}"${f <= 0 ? ' opacity="0"' : ''}/></svg>`;
   };
-  const clockText = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // PomodoroButton: start (light) or stop (dark).
+  const pomoButton = (f) => (f
+    ? `<div class="btn" data-go="1">${ic('stop')}停止</div>`
+    : `<div class="btn light" data-go="1">${ic('timer')}開始 ${settings.pomodoro?.focus || 25} 分</div>`);
+  // Text that can't be wider than its box shrinks, down to `least` of its size (minimumScaleFactor).
+  const fitText = (el, least) => {
+    el.style.transform = '';
+    const box = el.parentElement.clientWidth;
+    const k = el.scrollWidth > box && box > 0 ? Math.max(least, box / el.scrollWidth) : 1;
+    if (k < 1) el.style.transform = `scale(${k})`;
+  };
 
   const MAKE = {
     clock(w) {
@@ -265,7 +318,9 @@
       const el = plate(`clock${compact ? ' compact' : ''}`, w);
       const pic = document.createElement('canvas');
       const box = document.createElement('div');
+      box.className = 'box';
       el.append(pic, box);
+      box.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) desk.invoke('focus:toggle'); });
       let key = '';
       let text = '';
       return {
@@ -273,7 +328,8 @@
         update(now) {
           const me = user();
           if (me) {
-            const k = Math.max(1, Math.min(4, Math.floor((CARD.h - 69 - 32) * 0.95 / (Sprites.MINI.H * 2)), Math.floor((compact ? 64 : 130) / (Sprites.MINI.W * 2))));
+            // Fits the height and leaves the time its room, in whole steps so it stays crisp.
+            const k = Math.max(1, Math.min(4, Math.floor(((176 - 32) * 0.95) / (Sprites.MINI.H * 2)), Math.floor((compact ? 64 : 130) / (Sprites.MINI.W * 2))));
             const { pose, frame } = Common.poseFor(me, { moving: false, dragging: false, now, atStation: false });
             const kk = [me.skin, me.accessory, me.hue, pose, frame, k, window.devicePixelRatio, rev].join('|');
             if (kk !== key) {
@@ -282,77 +338,107 @@
             }
           }
           const d = new Date(now);
-          const html = message && message.until > now
-            ? `<div class="msg">${esc(message.text)}</div>`
-            : `<div class="time num">${clockText(d)}</div><div class="date">${d.getMonth() + 1}月${d.getDate()}日 週${'日一二三四五六'[d.getDay()]}</div>`;
+          const f = me?.focus;
+          let html;
+          if (message && message.until > now) html = `<div class="msg">${esc(message.text)}</div>`;
+          else if (f) {
+            // The pomodoro runs: the whole card turns into its countdown.
+            const c = pomoColor(f);
+            html = `<div class="countdown"><small style="color:${c}">${f.phase === 'break' ? '休息中' : '專注中'}</small>`
+              + `<div class="digits num" style="color:${c}">${mss(pomoLeft(f, now))}</div>${pomoButton(f)}</div>`;
+          } else html = `<div class="time num">${timeFmt.format(d)}</div><div class="date">${dateFmt.format(d)}</div>`;
           if (html !== text) {
             text = html;
             box.innerHTML = html;
+            const t = box.querySelector('.time, .digits');
+            if (t) fitText(t, t.classList.contains('time') ? 0.45 : 0.6);
           }
         },
       };
     },
     battery(w) {
-      const el = plate('battery one', w);
+      const el = plate('battery', w);
       let key = '';
       return {
         el,
         update() {
-          if (!battery) return;
-          const pct = Math.round(battery.level * 100);
-          const k = `${pct}|${battery.charging}`;
+          const b = power();
+          const k = b ? `${b.pct}|${b.charging}` : 'none';
           if (k === key) return;
           key = k;
-          const color = battery.charging ? 'var(--green)' : pct <= 20 ? 'var(--red)' : 'rgba(255,255,255,.9)';
-          el.innerHTML = `<div class="dev"><div class="ring">${ring(pct, color)}${ic('laptop')}</div><small class="num">${pct}%${battery.charging ? ic('bolt') : ''}</small></div>`;
+          if (!b) {
+            el.innerHTML = `<div class="none">${ic('battery100')}</div>`;
+            return;
+          }
+          const tint = b.charging ? 'var(--green)' : b.pct <= 20 ? 'var(--red)' : 'rgba(145,219,105,.9)';
+          el.innerHTML = `<div class="grid one"><div class="dev"><div class="ring">${ring(b.pct / 100, tint, 46, 5)}${ic('laptop')}</div>`
+            + `<small class="num">${b.charging ? ic('bolt') : ''}${b.pct}%</small></div></div>`;
         },
       };
     },
     ai(w) {
-      const el = plate(w < 400 ? 'compact' : '', w);
-      el.innerHTML = `<div class="head">${ic('sparkle', '', 'color:var(--accent-deep)')}AI</div><div class="rows"></div>`;
-      const rows = el.querySelector('.rows');
-      const LOOK = { think: ['spin', 'orange'], work: ['spin', 'orange'], wait: ['bang', 'yellow'], done: ['check', 'green'] };
+      const compact = w < 400;
+      const el = plate('ai', w);
+      el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><div class="btn term" data-term="1">${ic('plus')}${ic('terminal')}終端</div></div><div class="list"></div>`;
+      const list = el.querySelector('.list');
+      el.querySelector('[data-term]').addEventListener('click', () => desk.invoke('isle:terminal'));
+      const KIND = { think: 'working', work: 'working', wait: 'waiting' };
+      const RANK = { waiting: 0, working: 1, done: 2 };
+      const LABEL = { waiting: ['等你回覆', 'yellow'], working: ['做事中', 'orange'], done: ['做完了', 'green'] };
+      const ICON = {
+        working: '<span class="dots"><i></i><i></i><i></i></span>',
+        waiting: ic('hand', 'color:var(--yellow)'),
+        done: ic('check', 'color:var(--green)'),
+      };
       let key = '';
       return {
         el,
         update(now) {
-          const list = actors.filter((a) => a.kind === 'ai' && a.state !== 'leaving').slice(0, 8);
           const ago = (a) => {
             const m = Math.floor((now - (a.since || a.startedAt || now)) / 60000);
-            return m < 1 ? '剛剛' : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時`;
+            return m < 1 ? '剛剛' : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 小時`;
           };
-          const k = list.map((a) => [a.id, a.name, a.state, a.label, ago(a)].join('~')).join('|') || 'none';
+          // Waiting for you first, then working, then done; newer first within each.
+          const rows = actors.filter((a) => a.kind === 'ai' && a.state !== 'leaving')
+            .map((a) => ({ a, kind: KIND[a.state] || 'done' }))
+            .sort((x, y) => RANK[x.kind] - RANK[y.kind] || (y.a.since || 0) - (x.a.since || 0));
+          const k = rows.map(({ a, kind }) => [a.id, a.name, kind, a.label, ago(a)].join('~')).join('|') || 'none';
           if (k === key) return;
           key = k;
-          rows.className = list.length ? 'rows' : 'empty';
-          rows.innerHTML = list.length ? list.map((a) => {
-            const [icon, color] = LOOK[a.state] || ['dot', ''];
-            const tint = color ? `color:var(--${color})` : 'color:rgba(255,255,255,.3)';
-            const label = a.state === 'work' && a.label ? a.label : Common.STATE_LABEL[a.state] || '';
-            return `<div class="row"><em>${ic(icon, icon === 'spin' ? 'spin' : '', tint)}</em><b>${esc(a.name || 'AI')}</b><u style="${tint}">${esc(label)}</u><i>${ago(a)}</i></div>`;
-          }).join('') : '還沒有 AI 在工作';
+          if (!rows.length) {
+            list.className = 'empty';
+            list.textContent = '現在沒有在做事';
+            return;
+          }
+          list.className = 'rows';
+          list.innerHTML = rows.map(({ a, kind }) => {
+            const [label, color] = LABEL[kind];
+            const agent = a.agent ? `<span class="agent">${esc(a.agent)}</span>` : '';
+            const note = kind === 'waiting' && a.label ? `<div class="note">${esc(a.label)}</div>` : '';
+            return `<div class="row"><div class="line"><em>${ICON[kind]}</em>${agent}<b>${esc(a.name || 'AI')}</b><span class="sp"></span>`
+              + `${compact ? '' : `<u style="color:var(--${color})">${label}</u>`}<i>${ago(a)}</i></div>${note}</div>`;
+          }).join('');
         },
       };
     },
     pomodoro(w) {
       const small = w < 440;
       const el = plate(`pomo${small ? ' small' : ''}`, w);
-      const caps = (k, list) => list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${n}</div>`).join('');
-      el.innerHTML = `<div class="pring"><svg viewBox="0 0 136 136"><circle cx="68" cy="68" r="63" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="10"/>`
-        + `<circle class="arc" cx="68" cy="68" r="63" fill="none" stroke-width="10" stroke-linecap="round"/></svg><div class="num"><small></small><span></span></div></div>`
-        + `<div class="opts"><div class="opt"><span>專注</span>${caps('focus', [15, 25, 50])}</div><div class="opt"><span>休息</span>${caps('break', [5, 10, 15])}</div>`
-        + '<div class="opt go-row"><div class="cap go" data-go="1"></div></div></div>';
-      const arc = el.querySelector('.arc');
+      const size = small ? 102 : 150;
+      const sw = small ? 8 : 10;
+      const opt = (k, title, list) => `<div class="opt" data-row="${k}"><span>${title}</span>${list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${n} 分</div>`).join('')}</div>`;
+      el.innerHTML = `<div class="pring"><div><small></small><span class="num"></span></div></div>`
+        + (small ? '<div class="go"></div>'
+          : `<div class="opts">${opt('focus', '專注', [15, 25, 45, 60])}${opt('break', '休息', [5, 10, 15])}<div class="go-row"><div class="go"></div><div class="today"></div></div></div>`);
+      const pring = el.querySelector('.pring');
       const label = el.querySelector('small');
       const digits = el.querySelector('.pring span');
       const go = el.querySelector('.go');
-      const C = 2 * Math.PI * 63;
+      const today = el.querySelector('.today');
       el.addEventListener('click', (e) => {
-        const cap = e.target.closest('.cap');
-        if (!cap) return;
-        if (cap.dataset.go) desk.invoke('focus:toggle');
-        else desk.invoke('settings:set', { pomodoro: { ...settings.pomodoro, [cap.dataset.k]: Number(cap.dataset.n) } });
+        if (e.target.closest('[data-go]')) return desk.invoke('focus:toggle');
+        const cap = e.target.closest('.cap[data-k]');
+        if (cap) desk.invoke('settings:set', { pomodoro: { ...settings.pomodoro, [cap.dataset.k]: Number(cap.dataset.n) } });
       });
       let key = '';
       return {
@@ -360,45 +446,81 @@
         update(now) {
           const f = user()?.focus;
           const pomo = settings.pomodoro || { focus: 25, break: 5 };
-          const left = f ? Math.max(0, f.endsAt - now) : pomo.focus * 60000;
-          const k = [f?.phase, Math.ceil(left / 1000), pomo.focus, pomo.break].join('|');
+          const left = f ? pomoLeft(f, now) : pomo.focus * 60;
+          const rounds = progress?.days?.[progress.today]?.rounds || 0;
+          const k = [f?.phase, left, pomo.focus, pomo.break, rounds].join('|');
           if (k === key) return;
+          const was = key;
           key = k;
-          arc.setAttribute('stroke', f?.phase === 'break' ? 'var(--green)' : f ? 'var(--accent)' : 'rgba(255,255,255,.3)');
-          arc.setAttribute('stroke-dasharray', `${C * (f ? left / f.total : 1)} ${C}`);
-          label.textContent = f?.phase === 'break' ? '休息' : '專注';
-          digits.textContent = mmss(left);
-          go.innerHTML = f ? `${ic('stop')}停止` : `${ic('play')}開始`;
-          el.querySelectorAll('.cap[data-k]').forEach((c) => c.classList.toggle('sel', pomo[c.dataset.k] === Number(c.dataset.n)));
+          const c = pomoColor(f);
+          // The ring fills as the time goes (0 when idle).
+          const svg = pring.querySelector('svg');
+          const html = ring(f ? 1 - (left * 1000) / f.total : 0, c, size, sw);
+          if (svg) svg.outerHTML = html;
+          else pring.insertAdjacentHTML('afterbegin', html);
+          if (!was) pring.querySelector('.arc').style.transition = 'none';
+          label.textContent = f ? (f.phase === 'break' ? '休息中' : '專注中') : small ? '番茄鐘' : '準備好了';
+          label.style.color = f ? c : 'var(--dim)';
+          digits.textContent = mss(left);
+          digits.style.color = f ? c : '#fff';
+          go.innerHTML = pomoButton(f);
+          el.querySelectorAll('.opt').forEach((r) => r.classList.toggle('off', !!f));
+          el.querySelectorAll('.cap[data-k]').forEach((cap) => {
+            const on = pomo[cap.dataset.k] === Number(cap.dataset.n);
+            cap.classList.toggle('sel', on);
+            cap.style.background = on ? (cap.dataset.k === 'focus' ? 'var(--accent-deep)' : 'var(--green)') : '';
+          });
+          if (today) today.innerHTML = '<i></i>'.repeat(Math.min(rounds, 8)) + `<span>${rounds ? `今天 ${rounds} 輪` : '今天還沒做完一輪'}</span>`;
         },
       };
     },
   };
 
-  // Everyone starts at their narrowest; the clock takes its wide form when there is room, then the
-  // growers share what is left (with none on the page, the first filler takes it all).
+  // Element.widths: everyone at their narrowest; the clock goes wide (330) with 90 to spare; the
+  // growers share the rest like water, the narrow ones filling up to the wider ones first.
   function widths(els, total) {
     const w = Object.fromEntries(els.map((e) => [e, MIN[e]]));
     let left = total - els.reduce((s, e) => s + MIN[e], 0) - CARD.gap * (els.length - 1);
-    let grow = els.filter((e) => GROW.includes(e));
-    if (els.includes('clock') && grow.length && left >= 90) {
+    if (left <= 0) return w;
+    let growers = els.filter((e) => GROW.includes(e));
+    if (!growers.length) growers = [SPARE.find((e) => els.includes(e))].filter(Boolean);
+    if (els.includes('clock') && !growers.includes('clock') && left >= 90) {
       w.clock = 330;
       left -= 90;
     }
-    if (!grow.length) grow = [FILL.find((e) => els.includes(e))].filter(Boolean);
-    for (const e of grow) w[e] += Math.max(0, left) / grow.length;
+    growers.sort((a, b) => MIN[a] - MIN[b]);
+    const g = growers.map((e) => MIN[e]);
+    for (let i = 0; i < g.length; i++) {
+      const next = i + 1 < g.length ? g[i + 1] : Infinity;
+      const room = (next - g[i]) * (i + 1);
+      if (room >= left) {
+        for (let j = 0; j <= i; j++) g[j] += left / (i + 1);
+        break;
+      }
+      for (let j = 0; j <= i; j++) g[j] = next;
+      left -= room;
+    }
+    growers.forEach((e, i) => { w[e] = g[i]; });
     return w;
   }
 
+  function layout() {
+    const s = document.documentElement.style;
+    s.setProperty('--card-w', `${half() * 2}px`);
+    s.setProperty('--h', `${cardH()}px`);
+    s.setProperty('--body', `${bodyH()}px`);
+    s.setProperty('--tabs-w', `${tabsW()}px`);
+  }
+
   function build() {
-    document.documentElement.style.setProperty('--card-w', `${cardW()}px`);
+    layout();
     bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
     parts = [];
+    const total = bodyW();
     for (const p of PAGES) {
-      const els = p.els.filter((e) => e !== 'battery' || battery);
-      const total = cardW() - CARD.side * 2;
-      // Too narrow for all of them: the last ones wait for a wider screen.
-      while (els.length > 1 && els.reduce((s, e) => s + MIN[e], 0) + CARD.gap * (els.length - 1) > total) els.pop();
+      // Too many for the width: the last ones wait (Element.fitting).
+      const els = [...p.els];
+      while (els.length > 1 && els.reduce((sum, e) => sum + MIN[e], 0) + CARD.gap * (els.length - 1) > total) els.pop();
       const w = widths(els, total);
       const pg = document.createElement('div');
       pg.className = 'page made';
@@ -421,23 +543,52 @@
     go(page);
   }
 
-  function drawTabs() {
-    tabsEl.innerHTML = PAGES.map((p) => `<div class="tab ${p.id === page ? 'sel' : ''}" data-p="${p.id}">${p.icons.map((i) => ic(i)).join('')}${p.title ? `<span class="t">${p.title}</span>` : ''}</div>`).join('')
-      + `<div class="pair"><div class="half ${roomOpen ? 'sel' : ''}" data-room="1">${ic('house')}<span class="t">房間</span></div>`
-      + `<div class="half ${page === 'mates' ? 'sel' : ''}" data-p="mates">${ic('people')}<span class="t">夥伴</span></div></div>`
-      + `<div class="tab ${page === 'settings' ? 'sel' : ''}" data-p="settings">${ic('gear')}</div>`;
+  // ---- Tabs: one per page; [房間 | 夥伴] share a capsule; the gear last ------------------
+
+  // A page of one element is called by it; the pomodoro's says whether it is running.
+  const tabTitle = (p) => {
+    if (p.els.length !== 1) return null;
+    if (p.els[0] === 'pomodoro') {
+      const f = user()?.focus;
+      return f ? (f.phase === 'break' ? '番茄 休' : '番茄 專') : '番茄鐘';
+    }
+    return null;
+  };
+  // full: every one-element tab says its name; compact: only the chosen one; tight: none, packed.
+  function tabRow(mode) {
+    const compact = mode !== 'full';
+    const tight = mode === 'tight';
+    const t = tight ? ' tight' : '';
+    const button = (on, icons, title, attrs, seg = '') => `<div class="tab${seg}${t}${on ? ' sel' : ''}" ${attrs}>${icons.map((i) => ic(i)).join('')}`
+      + `${title && !tight && (!compact || on) ? `<span class="t">${title}</span>` : ''}</div>`;
+    return `<div class="row${t}">${PAGES.map((p) => button(page === p.id, p.icons, tabTitle(p), `data-p="${p.id}"`)).join('')}`
+      + `<div class="pair">${button(roomOpen, ['house'], compact ? null : '房間', 'data-room="1"', ' seg-l')}`
+      + `${button(page === 'mates', ['people'], '夥伴', 'data-p="mates"', ' seg-r')}</div>`
+      + `${button(page === 'settings', ['gear'], null, 'data-p="settings"')}</div>`;
   }
-  function drawStatus() {
-    if (!progress) return;
-    $('status').innerHTML = `<div class="chip">Lv ${progress.level}</div><div class="chip coin num"><i></i>${progress.coins}</div>`;
+  let tabsKey = '';
+  function drawTabs() {
+    const k = [page, roomOpen, tabTitle(PAGES[1]), tabsW()].join('|');
+    if (k === tabsKey) return;
+    tabsKey = k;
+    for (const mode of ['full', 'compact', 'tight']) {
+      tabsEl.innerHTML = tabRow(mode);
+      if (tabsEl.firstChild.offsetWidth <= tabsW()) break;
+    }
   }
 
   // `arg`: the guild book's tab to turn to (e.g. 'gacha', 'equip:user').
   function go(id, arg) {
+    const moved = id !== page;
     page = id;
     drawTabs();
     bodyEl.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.dataset.id === id));
-    shell.style.setProperty('--h', `${TALL.has(id) ? CARD.tall : CARD.h}px`);
+    // The card takes the new page's height at once.
+    if (moved && open) {
+      shell.classList.add('snap');
+      requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.remove('snap')));
+    }
+    layout();
     const frame = FRAME[id] && bodyEl.querySelector(`.page[data-id="${id}"] iframe`);
     if (!frame) return;
     if (!frame.getAttribute('src')) frame.src = `../${FRAME[id]}/index.html?docked=1${arg ? `&tab=${encodeURIComponent(arg)}` : ''}`;
@@ -450,22 +601,44 @@
     if (t) go(t.dataset.p);
   });
 
-  // ---- Opening and closing ------------------------------------------------------
+  // ---- Opening and closing (IslandController.poll) ----------------------------------
+
+  // A soft pop when the island speaks up (the Mac plays the system's Pop).
+  let audio = null;
+  function pop() {
+    try {
+      audio ||= new AudioContext();
+      const t = audio.currentTime;
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(880, t);
+      o.frequency.exponentialRampToValueAtTime(320, t + 0.09);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 0.13);
+    } catch { /* no sound then */ }
+  }
 
   function setOpen(on) {
     if (on === open) return;
-    // Away for more than three minutes: back to the first page.
+    // Closed for more than three minutes: back to the first page (rememberTabMinutes).
     if (on && !sticky && closedAt && Date.now() - closedAt > 180000) go('home');
     open = on;
     shell.classList.toggle('open', on);
     walkersEl.classList.toggle('away', on);
-    if (!on) {
+    if (on) poll();
+    else {
       sticky = false;
       entered = false;
       closedAt = Date.now();
     }
   }
-  // Clicks pass through the window except over the island, the card or a mate.
+  // Clicks reach the card only while it is open and the pointer is on it; everything else passes
+  // through to the windows underneath.
   function setIgnore(on) {
     if (on === ignored) return;
     ignored = on;
@@ -474,39 +647,57 @@
     document.body.classList.toggle('pass', on);
     desk.send('mouse:ignore', on);
   }
-  const inside = (el, x, y, slack = 0) => {
-    const r = el.getBoundingClientRect();
-    return x >= r.left - slack && x <= r.right + slack && y >= r.top - slack && y <= r.bottom + slack;
+  const inCard = (x, y) => Math.abs(x - mid()) <= half() && y >= cardTop() && y <= cardTop() + cardH();
+  // The lobes either side of the island (not the island itself) open it, and so do the mates.
+  const onLobes = (x, y) => {
+    const dx = Math.abs(x - mid());
+    return dx > ISLAND.w / 2 && dx <= BAR.half && y >= ISLAND.top && y <= ISLAND.top + Math.min(ISLAND.h, 40);
   };
-  // Over the island as it is going to be, not as it is halfway through growing or shrinking:
-  // a pointer on a mate beside the bar is on the card it opens from the first frame, so the card
-  // doesn't close again under it.
-  const onIsland = (x, y, slack = 0) => {
-    const w = open ? cardW() : 2 * BAR_HALF;
-    const top = open ? 1 : 3.5;
-    const h = open ? (TALL.has(page) ? CARD.tall : CARD.h) : 36;
-    return Math.abs(x - mid()) <= w / 2 + slack && y >= top - slack && y <= top + h + slack;
-  };
-  document.addEventListener('mousemove', (e) => {
-    let over = onIsland(e.clientX, e.clientY, open ? 6 : 0);
-    if (!over && !open) for (const v of views.values()) over ||= inside(v.pic, e.clientX, e.clientY);
-    if (over) {
-      entered = true;
-      setOpen(true);
-      setIgnore(false);
+  const onMate = (x, y) => [...views.values()].some((v) => {
+    if (v.el.classList.contains('gone')) return false;
+    const r = v.pic.getBoundingClientRect();
+    return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
+  });
+  // Over the island itself: it swells a little and stays so for 0.6 s.
+  const onIsland = (x, y) => Math.abs(x - mid()) <= ISLAND.w / 2 + 4 && y >= ISLAND.top - 5 && y <= FEET + 4;
+
+  function pointer(x, y) {
+    const now = Date.now();
+    if (onIsland(x, y)) liftUntil = now + 600;
+    shell.classList.toggle('lift', !open && now < liftUntil);
+    if (open) {
+      const inside = inCard(x, y);
+      if (inside) entered = true;
+      const held = (message && message.until > now) || (sticky && !entered);
+      if (!inside && !held) setOpen(false);
+      setIgnore(!(open && inside));
     } else {
-      if (!(sticky && !entered)) setOpen(false);
-      setIgnore(true);
+      if (onLobes(x, y) || onMate(x, y)) {
+        entered = true;
+        setOpen(true);
+      }
+      setIgnore(!(open && inCard(x, y)));
     }
-  });
-  document.documentElement.addEventListener('mouseleave', (e) => {
-    // Onto an embedded page, not out of the window.
-    if (open && e.clientY >= 1 && onIsland(e.clientX, e.clientY)) return;
-    if (!(sticky && !entered)) setOpen(false);
-    setIgnore(true);
-  });
+  }
+  document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));
+  // While open, ask where the pointer is: mouse moves stop coming once it is over another window.
+  let polling = false;
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    while (open || Date.now() < liftUntil) {
+      const p = await desk.invoke('isle:cursor').catch(() => null);
+      if (p) pointer(p.x, p.y);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    shell.classList.remove('lift');
+    polling = false;
+  }
+  document.documentElement.addEventListener('mouseleave', () => poll());
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    message = null;
+    sticky = false;
     setOpen(false);
     setIgnore(true); // the next mouse move says where the pointer really is
   });
@@ -524,17 +715,19 @@
     for (const v of views.values()) stepWalker(v, dt, now);
     arrangeBubbles();
     if (open) for (const p of parts) if (p.page === page) p.update(now);
+    drawTabs();
 
+    // The lobes: battery left, clock right (the pomodoro's countdown while it runs).
     const f = user()?.focus;
-    const pct = battery ? Math.round(battery.level * 100) : null;
-    const right = f ? `${mmss(Math.max(0, f.endsAt - now))}|${f.phase}` : clockText(new Date(now));
-    const key = `${pct}|${battery?.charging}|${right}`;
+    const b = power();
+    const right = f ? `${mss(pomoLeft(f, now))}|${f.phase}` : barTime(new Date(now));
+    const key = `${b?.pct}|${b?.charging}|${right}`;
     if (key !== lobeKey) {
       lobeKey = key;
-      const tint = battery?.charging ? 'color:var(--green)' : pct !== null && pct <= 20 ? 'color:var(--red)' : '';
-      $('lobe-left').innerHTML = pct === null ? '' : `${ic('battery', '', tint)}<span class="num">${pct}%</span>`;
-      const color = f ? `color:var(--${f.phase === 'break' ? 'green' : 'accent'})` : '';
-      $('lobe-right').innerHTML = f ? `${ic(f.phase === 'break' ? 'cup' : 'timer', '', color)}<span style="${color}">${right.split('|')[0]}</span>` : right;
+      const tint = b?.charging ? 'color:var(--green)' : b && b.pct <= 20 ? 'color:var(--red)' : 'color:rgba(255,255,255,.85)';
+      $('lobe-left').innerHTML = b ? `${ic(batterySym(b.pct, b.charging), tint)}<span class="num">${b.pct}%</span>` : '';
+      const color = f ? `color:${pomoColor(f)}` : '';
+      $('lobe-right').innerHTML = f ? `<span style="display:flex;gap:3px;align-items:center;${color}">${ic(f.phase === 'break' ? 'cup' : 'timer')}${right.split('|')[0]}</span>` : right;
     }
   }
 
@@ -544,10 +737,7 @@
     actors = list;
     syncActors();
   });
-  desk.on('progress', (p) => {
-    progress = p;
-    drawStatus();
-  });
+  desk.on('progress', (p) => { progress = p; });
   const useLooks = (s) => {
     Sprites.useCustoms(s.characters?.customs);
     Sprites.useDrawings(s.characters?.drawings);
@@ -563,7 +753,15 @@
   });
   desk.on('fx', (f) => {
     if (f.type === 'toast' && f.text) message = { text: f.text, until: Date.now() + 4000 };
+    // The pomodoro is done: the card opens and says so for 4 s (IslandController.say).
+    if (f.type === 'announce' && f.text) {
+      message = { text: f.text, until: Date.now() + 4000 };
+      if (!PAGES[0].els.includes('clock') || page !== 'home') go('home');
+      setOpen(true);
+      pop();
+    }
   });
+  desk.on('power', (p) => { hasBattery = p.hasBattery; });
   desk.on('isle', (s) => {
     roomOpen = !!s.roomOpen;
     drawTabs();
@@ -576,19 +774,31 @@
     setOpen(true);
   });
 
+  // For DESKMATES_DEBUG_ISLE steps: open the card on a page and keep it open (as a menu would).
+  window.isleDebug = {
+    show(id) {
+      sticky = true;
+      entered = false;
+      go(id);
+      setOpen(true);
+      return id;
+    },
+  };
+
   desk.invoke('init').then((init) => {
     settings = init.settings;
     progress = init.progress;
     actors = init.actors;
+    hasBattery = init.power?.hasBattery ?? null;
     useLooks(settings);
     Common.loadSheets(init.assets);
     build();
-    drawStatus();
     syncActors();
     requestAnimationFrame(frame);
-    navigator.getBattery?.().then((b) => {
-      battery = b;
-      build();
+    navigator.getBattery?.().then((bt) => {
+      battery = bt;
     }).catch(() => {});
+    // Widths depend on the font: measure the tabs again once it has loaded.
+    document.fonts?.ready.then(() => { tabsKey = ''; drawTabs(); });
   });
 })();

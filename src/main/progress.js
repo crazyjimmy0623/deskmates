@@ -32,7 +32,7 @@ class Progress extends EventEmitter {
     return {
       coins: p.coins, xp: p.xp, level,
       levelFloor: 50 * (level - 1) ** 2, levelCeil: 50 * level ** 2,
-      owned: p.owned, achievements: p.achievements, stats: p.stats, days: p.days,
+      owned: p.owned, achievements: p.achievements, stats: p.stats, days: p.days, today: dayKey(),
     };
   }
 
@@ -183,6 +183,8 @@ class Progress extends EventEmitter {
     const add = (v) => Math.round((v + share) * 100) / 100;
     this.p.stats.focus = add(this.p.stats.focus);
     this.today().focus = add(this.today().focus);
+    // Pomodoros finished today, whatever their length: the island's "今天 N 輪".
+    this.today().rounds = (this.today().rounds || 0) + 1;
     const coins = Math.floor(3 * share);
     this.earn(coins, Math.floor(20 * share), 'user');
     this.commit();
