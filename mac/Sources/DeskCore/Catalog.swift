@@ -28,20 +28,8 @@ public enum Catalog {
         Rarity(id: "rare", name: "稀有", color: "#5aa7ff", weight: 30),
         Rarity(id: "epic", name: "史詩", color: "#c27bff", weight: 10),
         Rarity(id: "legend", name: "傳說", color: "#ffc83d", weight: 3),
-        // Never pulled and not listed until owned: it arrives through a secret name (Catalog.secretSkin).
         Rarity(id: "secret", name: "秘密", color: "#ffc83d", weight: 0),
     ]
-    /// The character a secret name brings along (yours, or a new resident's): the little knight answers to his game's name.
-    public static func secretSkin(for name: String) -> String? {
-        let key = name.lowercased().filter { !$0.isWhitespace }
-        return ["數字地下城", "numberdungeon", "numericdungeon"].contains(key) ? "knight" : nil
-    }
-
-    /// How many things there are to collect: a secret one counts only once it is owned.
-    public static func total(owned: [String]) -> Int {
-        items.filter { $0.rarity != "secret" || owned.contains($0.id) }.count
-    }
-
     public static let items: [Item] = [
         Item(id: "skin:office", type: "skin", rarity: "starter", name: "上班族", desc: "準時打卡，偶爾摸魚"),
         Item(id: "skin:scientist", type: "skin", rarity: "common", name: "研究員", desc: "把 bug 變成 feature"),
