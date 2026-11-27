@@ -31,11 +31,12 @@
 
   const ITEMS = [
     // Characters
-    { id: 'skin:office', type: 'skin', rarity: 'starter', name: '上班族', desc: '準時打卡，偶爾摸魚' },
-    { id: 'skin:scientist', type: 'skin', rarity: 'starter', name: '研究員', desc: '把 bug 變成 feature' },
-    { id: 'skin:cat', type: 'skin', rarity: 'starter', name: '貓貓', desc: '會踩鍵盤' },
-    { id: 'skin:robot', type: 'skin', rarity: 'starter', name: '機器人', desc: '嗶嗶，任務完成' },
-    { id: 'skin:droid', type: 'skin', rarity: 'starter', name: '暴走機器人', desc: 'AI 的預設造型，不要惹它' },
+    { id: 'skin:office', type: 'skin', rarity: 'common', name: '上班族', desc: '準時打卡，偶爾摸魚' },
+    { id: 'skin:scientist', type: 'skin', rarity: 'common', name: '研究員', desc: '把 bug 變成 feature' },
+    { id: 'skin:cat', type: 'skin', rarity: 'rare', name: '貓貓', desc: '會踩鍵盤' },
+    { id: 'skin:robot', type: 'skin', rarity: 'rare', name: '機器人', desc: '嗶嗶，任務完成' },
+    { id: 'skin:droid', type: 'skin', rarity: 'epic', name: '暴走機器人', desc: '不要惹它' },
+    { id: 'skin:knight', type: 'skin', rarity: 'starter', name: '小騎士', desc: '數字地下城來的，白盔 T 面罩' },
     { id: 'skin:ninja', type: 'skin', rarity: 'epic', name: '忍者', desc: '悄悄地 commit' },
     { id: 'skin:chef', type: 'skin', rarity: 'epic', name: '廚師', desc: '義大利麵程式碼專家' },
     { id: 'skin:astronaut', type: 'skin', rarity: 'epic', name: '太空人', desc: '在雲端工作' },

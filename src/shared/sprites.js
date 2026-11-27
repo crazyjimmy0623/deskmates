@@ -915,7 +915,7 @@
 
   // Registers drawn characters (and friends' dress-up characters) as skins 'draw:<id>'.
   function useDrawings(list = []) {
-    for (const k of Object.keys(DRAWN)) if (!k.startsWith('draw:__')) delete DRAWN[k];
+    for (const k of Object.keys(DRAWN)) if (k.startsWith('draw:') && !k.startsWith('draw:__')) delete DRAWN[k];
     for (const k of Object.keys(SKINS)) if (k.startsWith('draw:') && !k.startsWith('draw:__')) delete SKINS[k];
     for (const m of list) {
       if (m.art) DRAWN[`draw:${m.id}`] = makeDrawn(m.art);
@@ -940,6 +940,7 @@
   };
   const PART_FROM = {
     'head:ninja': 'ninja', 'body:gi': 'ninja', 'hat:chef': 'chef', 'body:apron': 'chef', 'head:astronaut': 'astronaut',
+    'head:cat': 'cat', 'head:robot': 'robot', 'head:droid': 'droid',
     'body:suit': 'astronaut', 'extra:backpack': 'astronaut', 'head:helmet': 'commander', 'body:plain': 'commander',
     'extra:cape': 'commander',
   };
@@ -1003,6 +1004,23 @@
       colors: { skin: one(SWATCHES.skin), body: one(SWATCHES.body), leg: one(SWATCHES.leg), boot: one(SWATCHES.boot), hair: one(SWATCHES.hair) },
     };
   }
+
+  // The little knight from the original Number Dungeon sprite (KnightNotch's frames): a white block
+  // helm with an off-centre black T visor, every cell 3x3 fine pixels, 24x39 in all.
+  function knightArt() {
+    const px = new Array(ART.W * ART.H).fill(null);
+    const MAP = ['WWWWWWWW', 'WWWWWWWW', 'WWKKKKKW', 'WWWWKWWW', 'WWWWKWWW', 'WWWWKWWW', 'WWWWKWWW',
+      '..WWWW..', '..WWWW..', '.WWWWW..', '.WWWWWW.', '.WW..WW.', '.WW..WW.'];
+    const C = { W: '#fffeff', K: '#000000' };
+    const x0 = (ART.W - 24) / 2;
+    const y0 = ART.H - 39;
+    MAP.forEach((row, r) => [...row].forEach((ch, c) => {
+      if (!C[ch]) return;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) px[(y0 + r * 3 + j) * ART.W + x0 + c * 3 + i] = C[ch];
+    }));
+    return px;
+  }
+  DRAWN.knight = makeDrawn({ base: knightArt() });
 
   return {
     W, H, RES, SKINS, FX, MINI, shade,

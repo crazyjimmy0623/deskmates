@@ -58,7 +58,7 @@ class Actors extends EventEmitter {
     const owned = new Set(this.store.progress.owned);
     const resident = a.kind === 'resident' ? (characters.residents || []).find((r) => `resident:${r.id}` === a.id) : null;
     const pick = resident || (a.kind === 'user' ? characters.user : ((Object.hasOwn(characters.projects, a.name) && characters.projects[a.name]) || characters.ai));
-    const fallback = a.kind === 'ai' ? 'droid' : 'office';
+    const fallback = 'knight';
     let skin = pick?.skin || fallback;
     if (skin === 'auto') {
       // Rotate through owned characters, skipping the one the user wears.

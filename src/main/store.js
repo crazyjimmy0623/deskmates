@@ -10,7 +10,7 @@ const STARTER_ITEMS = ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.i
 const DEFAULTS = {
   settings: {
     mode: 'strip', // strip | room | island (macOS: everything lives in the notch app)
-    layoutVersion: 10,
+    layoutVersion: 12,
     alwaysOnTop: true,
     hideInFullscreen: true,
     scale: 3,
@@ -23,8 +23,8 @@ const DEFAULTS = {
     idleMinutes: 5,
     appMap: {}, // process name (lower case) -> station id or 'ignore'; overrides the built-in table
     characters: {
-      user: { skin: 'office', accessory: null },
-      ai: { skin: 'droid', accessory: null }, // 'auto' = a different owned character per session
+      user: { skin: 'knight', accessory: null },
+      ai: { skin: 'knight', accessory: null }, // 'auto' = a different owned character per session
       projects: {}, // project name -> { skin, accessory }
       residents: [], // characters who simply live in the room: { id, name, skin, accessory }
       customs: [], // characters made in the studio: { id, name, recipe } - worn as skin 'mix:<id>'
@@ -98,13 +98,9 @@ class Store extends EventEmitter {
     this.data.progress.owned = this.data.progress.owned.filter((id) => known.has(id));
     const wearable = (skin) => typeof skin !== 'string' || skin === 'auto' || /^(mix|draw|custom):/.test(skin) || known.has(`skin:${skin}`);
     const chars = this.data.settings.characters;
-    for (const [slot, usual] of [[chars.user, 'office'], [chars.ai, 'droid'], ...Object.values(chars.projects || {}).map((x) => [x, 'droid']),
-      ...(chars.residents || []).map((x) => [x, 'office'])]) {
+    for (const [slot, usual] of [[chars.user, 'knight'], [chars.ai, 'knight'], ...Object.values(chars.projects || {}).map((x) => [x, 'knight']),
+      ...(chars.residents || []).map((x) => [x, 'knight'])]) {
       if (slot && !wearable(slot.skin)) slot.skin = usual;
-    }
-    if (test) {
-      for (const i of ITEMS) if (!this.data.progress.owned.includes(i.id)) this.data.progress.owned.push(i.id);
-      this.data.progress.coins = TEST_COINS;
     }
     const s = this.data.settings;
     if (s.mode !== 'room' && !(s.mode === 'island' && process.platform === 'darwin')) s.mode = 'strip';
@@ -120,11 +116,13 @@ class Store extends EventEmitter {
     }
     delete s.roomBounds;
     // v5 drops the medieval set: knight -> commander, mage -> scientist, crown -> VR, goblin/dragon -> bug/UFO.
-    if ((raw.settings?.layoutVersion || 0) < 5) {
+    if (raw.settings && (raw.settings.layoutVersion || 0) < 5) { // a new save has no old knight to rename
       s.layoutVersion = 5;
       const RENAME = { 'skin:knight': 'skin:commander', 'skin:mage': 'skin:scientist', 'acc:crown': 'acc:vr' };
       const p = this.data.progress;
-      p.owned = [...new Set(p.owned.map((id) => RENAME[id] || id))];
+      // Only a knight the old save really had becomes the commander, not the free one seeded above.
+      const hadKnight = Array.isArray(raw.progress?.owned) && raw.progress.owned.includes('skin:knight');
+      p.owned = [...new Set(p.owned.map((id) => (id === 'skin:knight' && !hadKnight ? id : RENAME[id] || id)))];
       const slot = (c) => {
         if (!c) return;
         if (c.skin === 'knight') c.skin = 'commander';
@@ -155,6 +153,34 @@ class Store extends EventEmitter {
       s.layoutVersion = 10;
       this.data.room = null;
       s.roomZoom = 2;
+    }
+    // v11: only the little knight (Number Dungeon's) comes free (Clawd did too, until it was taken out); the other characters are pulled. The ones
+    // that used to come free leave the collection, and whoever wore one changes to the free pair.
+    if ((raw.settings?.layoutVersion || 0) < 11) {
+      s.layoutVersion = 11;
+      const gone = new Set(['office', 'scientist', 'cat', 'robot', 'droid']);
+      this.data.progress.owned = this.data.progress.owned.filter((id) => !(id.startsWith('skin:') && gone.has(id.slice(5))));
+      for (const [slot, usual] of [[chars.user, 'knight'], [chars.ai, 'knight'], ...Object.values(chars.projects || {}).map((x) => [x, 'knight']),
+        ...(chars.residents || []).map((x) => [x, 'knight'])]) {
+        if (slot && gone.has(slot.skin)) slot.skin = usual;
+      }
+    }
+    // v12: the free knight is the original Number Dungeon one; the white-helm commander that v11 gave
+    // away goes back to being pulled, and whoever wore it changes to the knight.
+    if ((raw.settings?.layoutVersion || 0) < 12) {
+      if (raw.settings?.layoutVersion === 11) this.data.progress.owned = this.data.progress.owned.filter((id) => id !== 'skin:commander');
+      s.layoutVersion = 12;
+      if (!this.data.progress.owned.includes('skin:commander')) {
+        for (const [slot, usual] of [[chars.user, 'knight'], [chars.ai, 'knight'], ...Object.values(chars.projects || {}).map((x) => [x, 'knight']),
+          ...(chars.residents || []).map((x) => [x, 'knight'])]) if (slot?.skin === 'commander') slot.skin = usual;
+      }
+    }
+    // The starters again: an old save's 'knight' became the commander in v5, and the knight is free now.
+    for (const id of STARTER_ITEMS) if (!this.data.progress.owned.includes(id)) this.data.progress.owned.push(id);
+    // After the migrations, so none of them takes back what test mode unlocks.
+    if (test) {
+      for (const i of ITEMS) if (!this.data.progress.owned.includes(i.id)) this.data.progress.owned.push(i.id);
+      this.data.progress.coins = TEST_COINS;
     }
     this.saveTimer = null;
   }

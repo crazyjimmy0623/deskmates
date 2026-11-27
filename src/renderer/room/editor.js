@@ -756,13 +756,84 @@
     }));
     return {
       editing: !!state.editing, mode, tool: tool ? { type: tool.type, moving: !!tool.moving } : null,
-      hint: state.editing ? hint.textContent : '', coins: coins(), shelves,
+      hint: state.editing ? hint.textContent : '', coins: coins(), shelves, house: islandHouse(), note: islandNote,
     };
   }
+  // The island's 房子 shelf: plot sizes and blueprints with what each would cost now.
+  let islandNote = ''; // what the last land / blueprint press did
+  const extents = new Map();
+  const needOf = (id) => {
+    if (!extents.has(id)) { const e = Iso.extentOf(Iso.generateRoom(id)); extents.set(id, Math.max(e.w, e.d)); }
+    return extents.get(id);
+  };
+  let houseCache = null;
+  function islandHouse() {
+    const r = room();
+    const land = Iso.landOf(r);
+    const key = `${land}|${r.blueprint || ''}|${coins()}|${(state.progress?.owned || []).length}|${worth(r)}`;
+    if (houseCache?.key === key) return houseCache.house;
+    const lands = Iso.LAND_SIZES.map((n) => ({ n, on: n === land, have: owns(`land:${n}`) || n === land }));
+    const plans = Object.entries(Iso.BLUEPRINTS).map(([id, bp]) => {
+      const need = needOf(id);
+      const built = need <= land ? Iso.blueprintRoom(id, land) : null;
+      const bill = built ? RoomApp.replaceBill(r, built) : null;
+      return {
+        id, name: bp.name, desc: bp.desc || '', need, fits: !!built, on: r.blueprint === id,
+        missing: bill ? bill.missing.length : 0, total: bill?.total || 0, pay: bill?.pay || 0, back: bill?.back || 0,
+      };
+    });
+    houseCache = { key, house: { lands, plans } };
+    return houseCache.house;
+  }
+  function islandLand(n) {
+    const land = Iso.landOf(room());
+    if (!Iso.LAND_SIZES.includes(n) || n === land) return;
+    if (!owns(`land:${n}`)) { islandNote = locked(`land:${n}`); return; }
+    charged((rr) => Iso.setLand(rr, n), { ok: `換成 ${n}×${n} 的地了` });
+    islandNote = hint.textContent;
+  }
+  // The island asks first (its own two-tap button), so no confirm box here.
+  // `pay`: what the island showed when the user confirmed (the room may have changed since); `dry`: only say why not.
+  function islandPlan(id, { pay = null, dry = false } = {}) {
+    const bp = Iso.BLUEPRINTS[id];
+    if (!bp) return;
+    const land = Iso.landOf(room());
+    const need = needOf(id);
+    if (need > land) { islandNote = `「${bp.name}」要 ${need}×${need} 以上的地才蓋得下`; return; }
+    const built = Iso.blueprintRoom(id, land);
+    const now = RoomApp.replaceBill(room(), built);
+    if (now.missing.length) { islandNote = `${RoomApp.missingText(now.missing, 6)}，抽到才能蓋`; return; }
+    if (now.short) { islandNote = `金幣不夠：要 ${now.pay} 🪙，手上只有 ${coins()} 🪙`; return; }
+    if (dry) return;
+    if (pay !== null && now.pay !== pay) { islandNote = `價錢變成 ${now.pay} 🪙了，再確認一次`; return; }
+    cancelMove();
+    tool = null;
+    RoomApp.putUpRoom(built, now);
+    islandNote = `「${bp.name}」蓋好了${now.pay > 0 ? `（花了 ${now.pay} 🪙）` : now.pay < 0 ? `（退回 ${-now.pay} 🪙）` : ''}`;
+  }
+  // Pictures for the 房子 shelf: a plot as a lawn diamond, a blueprint fully built at one fine pixel each.
+  window.__islandThumb = (kind, key) => {
+    let c = null;
+    if (kind === 'land' && Iso.LAND_SIZES.includes(Number(key))) c = landThumb(Number(key));
+    if (kind === 'bp' && Iso.BLUEPRINTS[key]) {
+      const r = Iso.generateRoom(key);
+      const S = Iso.size(r);
+      c = document.createElement('canvas');
+      c.width = S.w;
+      c.height = S.h;
+      const x = c.getContext('2d');
+      x.imageSmoothingEnabled = false;
+      Iso.drawRoom(x, r, 1, () => ({ frame: 1, active: true, now: Date.now(), hour: 14, meeting: false }), []);
+    }
+    return c ? c.toDataURL('image/png').split(',')[1] : null;
+  };
   window.__islandBuild = (op = {}) => {
     const fx = Math.min(1, Math.max(0, Number(op.x) || 0));
     const fy = Math.min(1, Math.max(0, Number(op.y) || 0));
+    if (op.op !== 'hover' && op.op !== 'leave' && op.op !== 'state') islandNote = '';
     switch (op.op) {
+      case 'land': islandLand(Number(op.n)); break;
+      case 'plan': islandPlan(String(op.id || ''), op); break;
       case 'edit': setEditing(!!op.on); break;
       case 'pick':
         if (!state.editing) setEditing(true);

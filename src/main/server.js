@@ -76,7 +76,10 @@ function startServer(port, routes, gets = {}, calls = {}) {
       }
     });
   });
-  server.on('error', (err) => console.error(`[deskmates] server error: ${err.message}`));
+  server.on('error', (err) => {
+    console.error(`[deskmates] server error: ${err.message}`);
+    if (err.code === 'EADDRINUSE') startServer.onBusy?.(err);
+  });
   server.listen(port, '127.0.0.1', () => console.log(`[deskmates] listening on http://127.0.0.1:${port}`));
   return server;
 }

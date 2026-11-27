@@ -1050,6 +1050,7 @@ window.__islandSprite = (id) => {
 // Any collectable as a picture, 1 fine pixel = 1 px (the island draws 1 px = 1 point).
 window.__islandIcon = (id) => {
   const [type, key] = String(id).split(/:(.*)/s);
+  if (type === 'land' || type === 'bp') return window.__islandThumb?.(type, key) || null;
   const col = Sprites.colorsFor(210);
   const c = document.createElement('canvas');
   const x = c.getContext('2d');
@@ -1079,6 +1080,19 @@ window.__islandIcon = (id) => {
     }
   } else return null;
   return c.toDataURL('image/png').split(',')[1];
+};
+// Any character as a 32x44 drawing (standing still), for the island's drawing board to start from.
+// The drawing box sits over the body box like the guild book's: centred on it, feet on its bottom row.
+window.__islandArt = (skin) => {
+  const { W: AW, H: AH } = Sprites.ART;
+  const c = document.createElement('canvas');
+  c.width = Sprites.W * Sprites.RES;
+  c.height = Sprites.H * Sprites.RES;
+  const x = c.getContext('2d');
+  Sprites.drawCharacterAt(x, Sprites.RES, 0, 0, skin, 'rest', 0, Sprites.colorsFor(210), 1, { prop: false });
+  const d = x.getImageData(13, 10, AW, AH).data;
+  const hex = (i) => `#${[d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  return Array.from({ length: AW * AH }, (_, i) => (d[i * 4 + 3] > 128 ? hex(i * 4) : null));
 };
 // A dress-up recipe as it would look, for the island's character studio.
 window.__islandRecipe = (recipe) => {

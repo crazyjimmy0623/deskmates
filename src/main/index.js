@@ -139,6 +139,8 @@ function boot() {
   // Filled in further down (the 夥伴 page's data and buttons); the server looks routes up per request.
   const islandCallRoutes = {};
   const islandGetRoutes = {};
+  // Lost the port to KnightNotch starting at the same moment: quit without saving (app.exit skips before-quit).
+  startServer.onBusy = () => { note('port taken: KnightNotch runs the cast'); app.exit(0); };
   startServer(PORT, {
     '/event': dispatchClaude,
     '/api/event': (p) => actors.api(p),
@@ -238,7 +240,30 @@ function boot() {
     },
     '/api/island/build': async (p) => json(await windows.askRoom(`window.__islandBuild(${JSON.stringify({
       op: String(p?.op || ''), on: !!p?.on, type: String(p?.type || ''), x: Number(p?.x) || 0, y: Number(p?.y) || 0, button: p?.button === 2 ? 2 : 0,
+      n: Number(p?.n) || 0, id: String(p?.id || ''), pay: Number.isFinite(p?.pay) ? p.pay : null, dry: !!p?.dry,
     })})`)),
+    // The island's drawing board: a character as 32x44 pixels to start from, and saving one (then wearing it).
+    '/api/island/art': async (p) => {
+      const skin = String(p?.skin || '');
+      const d = skin.startsWith('draw:') && (store.settings.characters.drawings || []).find((x) => `draw:${x.id}` === skin);
+      if (d?.art?.base) return json({ id: d.id, name: d.name, px: Sprites.decodeArt(d.art.base) });
+      const px = skin ? await windows.askRoom(`window.__islandArt(${JSON.stringify(skin)})`) : null;
+      return json({ id: null, name: '', px: Array.isArray(px) ? px : new Array(Sprites.ART.W * Sprites.ART.H).fill(null) });
+    },
+    '/api/island/draw': (p) => {
+      const n = Sprites.ART.W * Sprites.ART.H;
+      if (!Array.isArray(p?.px) || p.px.length !== n) return json({ error: '圖的大小不對' });
+      const px = p.px.map((c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null));
+      if (!px.some(Boolean)) return json({ error: '先畫點東西吧' });
+      const id = typeof p.id === 'string' ? p.id : undefined;
+      // Only the front is drawn on the island: poses drawn in the guild book stay as they were.
+      const old = id && (store.settings.characters.drawings || []).find((x) => x.id === id && !x.friend);
+      const art = { ...(old?.art || {}), base: Sprites.encodeArt(px) };
+      const mine = (store.settings.characters.drawings || []).filter((x) => !x.friend).length;
+      const out = saveDrawing({ id: old ? id : undefined, name: old?.name || p.name || `我畫的角色 ${mine + 1}`, art });
+      if (out?.id && typeof p.target === 'string') equip({ target: p.target, skin: `draw:${out.id}` });
+      return json({ ...(out || {}), collection: collection() });
+    },
     '/api/island/custom': (p) => {
       const out = saveCustom({ id: typeof p?.id === 'string' ? p.id : undefined, name: p?.name, recipe: p?.recipe });
       if (out?.id && typeof p?.target === 'string') equip({ target: p.target, skin: `mix:${out.id}` });
@@ -293,7 +318,7 @@ function boot() {
     if (chars.residents.length >= MAX_RESIDENTS) return { error: `房間最多住 ${MAX_RESIDENTS} 位居民` };
     const id = Date.now().toString(36);
     const n = String(name || '').trim().slice(0, 12) || `居民 ${chars.residents.length + 1}`;
-    chars.residents.push({ id, name: n, skin: typeof skin === 'string' ? skin.slice(0, 40) : 'office', accessory: null });
+    chars.residents.push({ id, name: n, skin: typeof skin === 'string' ? skin.slice(0, 40) : 'knight', accessory: null });
     return { id };
   }));
   handle('resident:rename', ({ id, name }) => editCharacters((chars) => {
@@ -319,7 +344,7 @@ function boot() {
   handle('custom:save', saveCustom);
   handle('custom:remove', (id) => editCharacters((chars) => { chars.customs = (chars.customs || []).filter((x) => x.id !== id); }));
   // Drawn characters, and friends who arrived on a character card.
-  handle('drawing:save', ({ id, name, art, recipe, friend }) => editCharacters((chars) => {
+  const saveDrawing = ({ id, name, art, recipe, friend }) => editCharacters((chars) => {
     chars.drawings ??= [];
     const entry = { name: String(name || '').trim().slice(0, 12) || (friend ? '新朋友' : '我畫的角色') };
     const cleanArt = {};
@@ -344,7 +369,8 @@ function boot() {
       chars.drawings.push(m);
     }
     return { id: m.id };
-  }));
+  });
+  handle('drawing:save', saveDrawing);
   handle('drawing:remove', (id) => editCharacters((chars) => { chars.drawings = (chars.drawings || []).filter((x) => x.id !== id); }));
   // A picture to keep (a card, the weekly card): into Pictures\Deskmates, then shown there.
   const savePicture = (fileName, dataUrl) => {
@@ -439,7 +465,25 @@ app.on('second-instance', () => ctx?.windows.bringUp());
 app.on('activate', () => ctx?.windows.bringUp());
 // If starting up fails, say so and quit: a process with no windows still holds the single-instance
 // lock, so every later launch would quietly do nothing.
-app.whenReady().then(boot).catch((err) => {
+// KnightNotch now runs the cast itself on the same save and port: if it is already answering,
+// say so and quit instead of two apps writing one save.
+function islandRunning() {
+  return new Promise((resolve) => {
+    const req = require('http').get({ host: '127.0.0.1', port: Number(process.env.DESKMATES_PORT) || 47321, path: '/health', timeout: 800 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+  });
+}
+app.whenReady().then(async () => {
+  if (await islandRunning()) {
+    dialog.showMessageBoxSync({ message: 'Deskmates 已經搬進 KnightNotch 了', detail: '島上的角色、房子、金幣現在由 KnightNotch 自己跑，用同一份存檔。這邊不用再開。' });
+    return app.exit(0);
+  }
+  return boot();
+}).catch((err) => {
   note(`boot failed: ${err?.stack || err}`);
   dialog.showErrorBox('Deskmates 開不起來', `${err?.message || err}\n\n詳細記錄在 ${path.join(app.getPath('userData'), 'deskmates.log')}`);
   app.exit(1);
