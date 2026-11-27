@@ -112,7 +112,7 @@ function boot() {
   progress.on('coins', (d) => windows.broadcast('fx', { type: 'coins', ...d }));
   progress.on('toast', (t) => windows.broadcast('fx', { type: 'toast', ...t }));
   fx.on('fx', (f) => windows.broadcast('fx', f));
-  focus.on('announce', (text) => windows.broadcast('fx', { type: 'announce', text }));
+  focus.on('announce', (a) => windows.broadcast('fx', { type: 'announce', ...a }));
   checkBattery((has) => windows.broadcast('power', { hasBattery: has }));
   store.on('progress',() => windows.broadcast('progress', progress.snapshot()));
   store.on('room', (room) => windows.broadcast('room', room));
@@ -485,6 +485,18 @@ function boot() {
     const b = w.getBounds();
     return { x: p.x - b.x, y: p.y - b.y };
   });
+  // The card's right-click menu (Island.swift menu): 換角色 › ..., 編輯版面, 結束. The page sends the
+  // words in its language and gets back what was picked.
+  handle('isle:menu', ({ skins, words }, e) => new Promise((resolve) => {
+    let picked = null;
+    const menu = Menu.buildFromTemplate([
+      { label: words.character, submenu: skins.map((s) => ({ label: s.label, type: 'checkbox', checked: !!s.on, click: () => { picked = `skin:${s.id}`; } })) },
+      { label: words.edit, click: () => { picked = 'edit'; } },
+      { type: 'separator' },
+      { label: words.quit, click: () => { picked = 'quit'; } },
+    ]);
+    menu.popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => resolve(picked), 0) });
+  }));
   // The AI card's "＋ 終端": a new Windows Terminal (or a plain console without it).
   handle('isle:terminal', () => {
     const { spawn } = require('child_process');

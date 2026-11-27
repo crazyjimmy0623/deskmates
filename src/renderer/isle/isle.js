@@ -56,6 +56,8 @@
     sun: `<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" ${S} stroke-width="1.9"/>`,
     cloud: '<path d="M7 19.5a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 18.8 9.6 4.9 4.9 0 0 1 17.6 19.5z"/>',
     person: '<circle cx="12" cy="7.5" r="4"/><path d="M4 20c0-4.2 3.6-7 8-7s8 2.8 8 7c0 .6-.4 1-1 1H5c-.6 0-1-.4-1-1z"/>',
+    xmark: `<path d="M6 6l12 12M18 6 6 18" ${S} stroke-width="4"/>`,
+    plusFill: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 7h2v4h4v2h-4v4h-2v-4H7v-2h4z"/>',
     music: '<path d="M9 17.6V5.4c0-.6.4-1.1 1-1.2l8.6-1.8c.7-.1 1.4.4 1.4 1.2v11.8"/><ellipse cx="6.4" cy="17.8" rx="3" ry="2.4"/><ellipse cx="17.4" cy="15.6" rx="3" ry="2.4"/><path d="M9 8.2l11-2.3V3.6L9 5.9z"/>',
     tray: '<path d="M3 13.2 5.4 5.6C5.7 4.6 6.6 4 7.6 4h8.8c1 0 1.9.6 2.2 1.6l2.4 7.6V18c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2zm2.2-.2h4.1a2.7 2.7 0 0 0 5.4 0h4.1L16.7 6.4H7.3z"/><rect x="8" y="7.5" width="8" height="1.6" rx=".8"/><rect x="7.4" y="10" width="9.2" height="1.6" rx=".8"/>',
     photo: `<rect x="6" y="2.8" width="15.4" height="12.4" rx="2.2" ${S} stroke-width="1.7"/><path d="M3.8 7.2v10.6c0 1.2 1 2.2 2.2 2.2h12.4" ${S} stroke-width="1.7"/><path d="M8.4 13.2l3.4-3.8 2.4 2.4 1.7-1.6 3.1 3"/><circle cx="16.6" cy="6.6" r="1.4"/>`,
@@ -82,21 +84,35 @@
   const FRAME = { mates: 'guild' };
   // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
   // and a page left empty has no tab.
-  const LAYOUT = [
-    { id: 'home', items: ['music', 'clock', 'battery', 'ai'] },
-    { id: 'tray', items: ['tray'] },
-    { id: 'wallpaper', items: ['wallpaper'] },
-    { id: 'pomo', items: ['pomodoro'] },
-    { id: 'git', items: ['git'] },
-  ];
+  const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray'], ['wallpaper'], ['pomodoro'], ['git']];
   // Element.info: each one's icon and name.
   const INFO = {
-    music: ['music', '音樂'], clock: ['clock', '時鐘'], battery: ['battery75', '電量'], ai: ['sparkle', 'AI'], tray: ['tray', '托盤'],
-    wallpaper: ['photo', '桌布'], pomodoro: ['timer', '番茄鐘'], git: ['branch', 'Git'], mates: ['people', '夥伴'],
+    music: ['music', '音樂', 'Music'], clock: ['clock', '時鐘', 'Clock'], battery: ['battery75', '電量', 'Battery'], ai: ['sparkle', 'AI', 'AI'], tray: ['tray', '托盤', 'Tray'],
+    wallpaper: ['photo', '桌布', 'Wallpaper'], pomodoro: ['timer', '番茄鐘', 'Pomodoro'], git: ['branch', 'Git', 'Git'], mates: ['people', '夥伴', 'Mates'],
   };
   const ext = (e) => window.IsleElements?.[e];
   const PAGES = [];
-  const pagesNow = () => LAYOUT.map((p) => ({ ...p, els: p.items.filter((e) => MAKE[e] || ext(e)?.make) })).filter((p) => p.els.length);
+  const available = (e) => !!(MAKE[e] || ext(e)?.make);
+  // The pages as saved (settings.island.layout, else the default), each with an id that stays put while
+  // the app runs (a page keeps its id when its items don't change).
+  let pagesModel = [];
+  let layoutKey = '';
+  let nextPage = 0;
+  const newPageId = () => `p${nextPage++}`;
+  function loadLayout() {
+    const lists = Array.isArray(settings?.island?.layout) && settings.island.layout.length ? settings.island.layout : LAYOUT;
+    const key = JSON.stringify(lists);
+    if (key === layoutKey) return false;
+    layoutKey = key;
+    const old = [...pagesModel];
+    pagesModel = lists.map((items) => {
+      const i = old.findIndex((p) => JSON.stringify(p.items) === JSON.stringify(items));
+      return { id: i >= 0 ? old.splice(i, 1)[0].id : newPageId(), items: [...items] };
+    });
+    return true;
+  }
+  const pagesNow = () => pagesModel.map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) })).filter((p) => p.els.length);
+  const homeId = () => pagesNow()[0]?.id;
   // Element.min, Element.grow, Element.spare.
   const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, ai: 250, wallpaper: 250 };
   const GROW = ['mates', 'git', 'ai', 'tray'];
@@ -119,7 +135,7 @@
   let pinned = false; // opened by the shortcut: stays until it is pressed again or the window loses focus
   let entered = false;
   let closedAt = 0;
-  let page = 'home';
+  let page = '';
   let message = null; // { text, until }
   let parts = [];
   let ignored = true;
@@ -138,14 +154,19 @@
   const half = () => Math.min(Math.max(CARD.half, ISLAND.w / 2 + 12 + CARD.tabsW + CARD.barPad), window.innerWidth / 2 - 2);
   const cardTop = () => Math.max(1, ISLAND.top - CARD.margin);
   const bodyH = (id = page) => BODY[id] || 176;
-  const cardH = (id = page) => FEET + CARD.gap + bodyH(id) + CARD.pad - cardTop();
+  const cardH = (id = page) => FEET + CARD.gap + bodyH(id) + (editing ? SHELF.gap + SHELF.h : 0) + CARD.pad - cardTop();
   const bodyW = () => half() * 2 - CARD.pad * 2;
   const tabsW = () => half() - CARD.barPad - ISLAND.w / 2 - 12;
   const pomoColor = (f) => (f?.phase === 'break' ? 'var(--green)' : 'var(--accent-deep)');
   const pomoLeft = (f, now) => Math.max(0, Math.ceil((f.endsAt - now) / 1000));
-  const LOCALE = 'zh-TW';
-  const timeFmt = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
-  const dateFmt = new Intl.DateTimeFormat(LOCALE, { month: 'long', day: 'numeric', weekday: 'short' });
+  const fmts = {};
+  const fmt = (kind) => {
+    const loc = lang() === 'en' ? 'en-US' : 'zh-TW';
+    fmts[loc + kind] ||= new Intl.DateTimeFormat(loc, kind === 'time' ? { hour: 'numeric', minute: '2-digit' } : { month: kind === 'date' && loc === 'en-US' ? 'short' : 'long', day: 'numeric', weekday: 'short' });
+    return fmts[loc + kind];
+  };
+  const timeFmt = { format: (d) => fmt('time').format(d), formatToParts: (d) => fmt('time').formatToParts(d) };
+  const dateFmt = { format: (d) => fmt('date').format(d) };
   // The bar's clock: the hour without 上午/下午.
   const barTime = (d) => timeFmt.formatToParts(d).filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
   // The battery to show, or null for none (a desktop PC).
@@ -508,8 +529,8 @@
   };
   // PomodoroButton: start (light) or stop (dark).
   const pomoButton = (f) => (f
-    ? `<div class="btn" data-go="1">${ic('stop')}停止</div>`
-    : `<div class="btn light" data-go="1">${ic('timer')}開始 ${settings.pomodoro?.focus || 25} 分</div>`);
+    ? `<div class="btn" data-go="1">${ic('stop')}${L('停止', 'Stop')}</div>`
+    : `<div class="btn light" data-go="1">${ic('timer')}${L(`開始 ${settings.pomodoro?.focus || 25} 分`, `Start ${settings.pomodoro?.focus || 25} min`)}</div>`);
   // Text that can't be wider than its box shrinks, down to `least` of its size (minimumScaleFactor).
   const fitText = (el, least) => {
     el.style.transform = '';
@@ -550,7 +571,7 @@
           else if (f) {
             // The pomodoro runs: the whole card turns into its countdown.
             const c = pomoColor(f);
-            html = `<div class="countdown"><small style="color:${c}">${f.phase === 'break' ? '休息中' : '專注中'}</small>`
+            html = `<div class="countdown"><small style="color:${c}">${f.phase === 'break' ? L('休息中', 'Break') : L('專注中', 'Focus')}</small>`
               + `<div class="digits num" style="color:${c}">${mss(pomoLeft(f, now))}</div>${pomoButton(f)}</div>`;
           } else html = `<div class="time num">${timeFmt.format(d)}</div><div class="date">${dateFmt.format(d)}</div>`;
           if (html !== text) {
@@ -585,12 +606,12 @@
     ai(w) {
       const compact = w < 400;
       const el = plate('ai', w);
-      el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><div class="btn term" data-term="1">${ic('plus')}${ic('terminal')}終端</div></div><div class="list"></div>`;
+      el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><div class="btn term" data-term="1">${ic('plus')}${ic('terminal')}${L('終端', 'Terminal')}</div></div><div class="list"></div>`;
       const list = el.querySelector('.list');
       el.querySelector('[data-term]').addEventListener('click', () => desk.invoke('isle:terminal'));
       const KIND = { think: 'working', work: 'working', wait: 'waiting' };
       const RANK = { waiting: 0, working: 1, done: 2 };
-      const LABEL = { waiting: ['等你回覆', 'yellow'], working: ['做事中', 'orange'], done: ['做完了', 'green'] };
+      const LABEL = { waiting: [['等你回覆', 'waiting'], 'yellow'], working: [['做事中', 'working'], 'orange'], done: [['做完了', 'done'], 'green'] };
       const ICON = {
         working: '<span class="dots"><i></i><i></i><i></i></span>',
         waiting: ic('hand', 'color:var(--yellow)'),
@@ -602,7 +623,7 @@
         update(now) {
           const ago = (a) => {
             const m = Math.floor((now - (a.since || a.startedAt || now)) / 60000);
-            return m < 1 ? '剛剛' : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 小時`;
+            return m < 1 ? L('剛剛', 'now') : m < 60 ? L(`${m} 分`, `${m}m`) : L(`${Math.floor(m / 60)} 小時`, `${Math.floor(m / 60)}h`);
           };
           // Waiting for you first, then working, then done; newer first within each.
           const rows = actors.filter((a) => a.kind === 'ai' && a.state !== 'leaving')
@@ -613,12 +634,13 @@
           key = k;
           if (!rows.length) {
             list.className = 'empty';
-            list.textContent = '現在沒有在做事';
+            list.textContent = L('現在沒有在做事', 'Nothing running');
             return;
           }
           list.className = 'rows';
           list.innerHTML = rows.map(({ a, kind }) => {
-            const [label, color] = LABEL[kind];
+            const [words, color] = LABEL[kind];
+            const label = L(...words);
             const agent = a.agent ? `<span class="agent">${esc(a.agent)}</span>` : '';
             const note = kind === 'waiting' && a.label ? `<div class="note">${esc(a.label)}</div>` : '';
             return `<div class="row"><div class="line"><em>${ICON[kind]}</em>${agent}<b>${esc(a.name || 'AI')}</b><span class="sp"></span>`
@@ -632,10 +654,10 @@
       const el = plate(`pomo${small ? ' small' : ''}`, w);
       const size = small ? 102 : 150;
       const sw = small ? 8 : 10;
-      const opt = (k, title, list) => `<div class="opt" data-row="${k}"><span>${title}</span>${list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${n} 分</div>`).join('')}</div>`;
+      const opt = (k, title, list) => `<div class="opt" data-row="${k}"><span>${title}</span>${list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${L(`${n} 分`, `${n} min`)}</div>`).join('')}</div>`;
       el.innerHTML = `<div class="pring"><div><small></small><span class="num"></span></div></div>`
         + (small ? '<div class="go"></div>'
-          : `<div class="opts">${opt('focus', '專注', [15, 25, 45, 60])}${opt('break', '休息', [5, 10, 15])}<div class="go-row"><div class="go"></div><div class="today"></div></div></div>`);
+          : `<div class="opts">${opt('focus', L('專注', 'Focus'), [15, 25, 45, 60])}${opt('break', L('休息', 'Break'), [5, 10, 15])}<div class="go-row"><div class="go"></div><div class="today"></div></div></div>`);
       const pring = el.querySelector('.pring');
       const label = el.querySelector('small');
       const digits = el.querySelector('.pring span');
@@ -665,7 +687,7 @@
           if (svg) svg.outerHTML = html;
           else pring.insertAdjacentHTML('afterbegin', html);
           if (!was) pring.querySelector('.arc').style.transition = 'none';
-          label.textContent = f ? (f.phase === 'break' ? '休息中' : '專注中') : small ? '番茄鐘' : '準備好了';
+          label.textContent = f ? (f.phase === 'break' ? L('休息中', 'Break') : L('專注中', 'Focus')) : small ? L('番茄鐘', 'Pomodoro') : L('準備好了', 'Ready');
           label.style.color = f ? c : 'var(--dim)';
           digits.textContent = mss(left);
           digits.style.color = f ? c : '#fff';
@@ -676,7 +698,7 @@
             cap.classList.toggle('sel', on);
             cap.style.background = on ? (cap.dataset.k === 'focus' ? 'var(--accent-deep)' : 'var(--green)') : '';
           });
-          if (today) today.innerHTML = '<i></i>'.repeat(Math.min(rounds, 8)) + `<span>${rounds ? `今天 ${rounds} 輪` : '今天還沒做完一輪'}</span>`;
+          if (today) today.innerHTML = '<i></i>'.repeat(Math.min(rounds, 8)) + `<span>${rounds ? L(`今天 ${rounds} 輪`, `${rounds} today`) : L('今天還沒做完一輪', 'None finished today')}</span>`;
         },
       };
     },
@@ -805,6 +827,255 @@
   // 編輯版面 (Layout.swift): see the layout editor below.
   function editLayout() { if (typeof startEdit === 'function') startEdit(); }
 
+  // ---- Editing the layout (Layout.swift) --------------------------------------------
+  // Like a phone's home screen: long-press a tab or an element (0.45 s) and everything wiggles, with
+  // a red cross top-left to take it off. Drag an element along its row to reorder it, onto another
+  // tab to move it there, onto empty space in the tab row to make it a page of its own, below the row
+  // to take it off; drag a tab down onto the page to merge its page into this one. What isn't placed
+  // waits in a shelf below; 完成 ends it. Saved as settings.island.layout ([[element, ...], ...]).
+
+  const SHELF = { gap: 10, h: 34 };
+  let editing = false;
+  let note = ''; // the shelf's reminder (no room there)
+  let hint = ''; // while dragging: what letting go would do
+  let drag = null; // { kind: 'e' | 't' | 's', name, el, x0, y0, moved }
+  let press = null; // a long-press in progress
+  const editLayer = document.createElement('div');
+  editLayer.className = 'editlayer';
+  const shelf = document.createElement('div');
+  shelf.className = 'shelf hidden';
+  document.querySelector('.content').append(editLayer, shelf);
+
+  const need = (items) => items.reduce((s, e) => s + (MIN[e] || 250), 0) + CARD.gap * Math.max(0, items.length - 1);
+  const fits = (items) => need(items.filter(available)) <= bodyW();
+  const curPage = () => pagesModel.find((p) => p.id === page);
+  const offShelf = () => Object.keys(INFO).filter((e) => e !== 'mates' && available(e) && !pagesModel.some((p) => p.items.includes(e)));
+  function saveLayout(pages) {
+    pagesModel = pages.filter((p) => p.items.length);
+    if (!pagesModel.some((p) => p.id === page)) page = pagesNow()[0]?.id || page;
+    setIsland({ layout: pagesModel.map((p) => p.items) });
+    build();
+    drawEdit();
+  }
+  const without = (e, pages) => pages.map((p) => ({ ...p, items: p.items.filter((x) => x !== e) }));
+  // PageOps.put / split / merge / remove.
+  function put(e, id, slot, pages) {
+    const out = without(e, pages);
+    const p = out.find((q) => q.id === id);
+    if (!p) return pages;
+    const shown = p.items.filter(available);
+    if (slot !== null && slot < shown.length) p.items.splice(p.items.indexOf(shown[slot]), 0, e);
+    else p.items.push(e);
+    return out;
+  }
+  function split(e, pages) {
+    const out = without(e, pages);
+    const was = pages.find((p) => p.items.includes(e));
+    const id = was && was.items.length === 1 ? was.id : newPageId();
+    return [...out.filter((p) => p.items.length), { id, items: [e] }];
+  }
+  function merge(a, b, slot, pages) {
+    const src = pages.find((p) => p.id === a);
+    if (!src || a === b) return pages;
+    const out = pages.filter((p) => p.id !== a).map((p) => ({ ...p, items: [...p.items] }));
+    const dst = out.find((p) => p.id === b);
+    const shown = dst.items.filter(available);
+    const at = slot !== null && slot < shown.length ? dst.items.indexOf(shown[slot]) : dst.items.length;
+    dst.items.splice(at, 0, ...src.items);
+    return out;
+  }
+
+  function startEdit() {
+    if (editing) return;
+    if (FRAME[page] || page === 'settings') go(pagesNow()[0]?.id);
+    editing = true;
+    note = '';
+    sticky = true;
+    entered = true;
+    setOpen(true);
+    shell.classList.add('editing');
+    layout();
+    drawEdit();
+  }
+  function endEdit() {
+    if (!editing) return;
+    editing = false;
+    drag = null;
+    hint = note = '';
+    shell.classList.remove('editing');
+    layout();
+    drawEdit();
+  }
+
+  // Where the hand is: on a tab, on empty space in the tab row (a new page), on this page's row, below it.
+  function spot(x, y) {
+    const tr = tabsEl.getBoundingClientRect();
+    if (y >= tr.top - 14 && y <= tr.bottom + 14 && x >= tr.left - 8 && x <= tr.left + tabsW() + 8) {
+      const t = [...tabsEl.querySelectorAll('.tab[data-p]')].find((el) => {
+        const r = el.getBoundingClientRect();
+        return el.dataset.p !== 'mates' && el.dataset.p !== 'settings' && x >= r.left - 3 && x <= r.right + 3;
+      });
+      return t ? { kind: 'tab', id: t.dataset.p } : { kind: 'fresh' };
+    }
+    const row = bodyEl.querySelector('.page.on');
+    if (!row) return { kind: 'none' };
+    const r = row.getBoundingClientRect();
+    if (y > r.top + bodyH() + 6) return { kind: 'below' };
+    return x >= r.left - 8 && x <= r.right + 8 && y >= r.top ? { kind: 'page' } : { kind: 'none' };
+  }
+  // The place in this page's row: how many elements are left of the hand.
+  const slotAt = (x) => [...bodyEl.querySelectorAll('.page.on > [data-e]')].filter((el) => el !== drag?.el && el.getBoundingClientRect().left + el.offsetWidth / 2 < x).length;
+  const itemsOf = (id) => pagesModel.find((p) => p.id === id)?.items || [];
+
+  function hintFor(x, y) {
+    const s = spot(x, y);
+    const cur = curPage();
+    if (drag.kind === 't') {
+      return s.kind === 'page' && cur && cur.id !== drag.name ? (fits([...cur.items, ...itemsOf(drag.name)]) ? L('放開：整頁併進這一頁', 'Release to merge it into this page') : L('這一頁放不下那麼多', 'This page has no room for all of it')) : '';
+    }
+    const e = drag.name;
+    if (s.kind === 'tab' && s.id !== cur?.id) return fits([...itemsOf(s.id), e]) ? L(drag.kind === 's' ? '放開：放進那一頁' : '放開：搬去那一頁', drag.kind === 's' ? 'Release to put it on that page' : 'Release to move it to that page') : L('那一頁放不下了', 'No room on that page');
+    if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) return L('放開：自己變成新的一頁', 'Release to make it a new page');
+    if (s.kind === 'below' && drag.kind === 'e') return L('放開：拿掉', 'Release to take it off');
+    if (s.kind === 'page' && drag.kind === 's') return fits([...(cur?.items || []), e]) ? L('放開：放進這一頁', 'Release to put it on this page') : L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page');
+    return '';
+  }
+
+  function dropAt(x, y) {
+    const s = spot(x, y);
+    const cur = curPage();
+    const all = pagesModel;
+    const lastOne = pagesNow().length === 1 && cur?.items.length === 1;
+    if (drag.kind === 't') {
+      if (s.kind !== 'page' || !cur || cur.id === drag.name) return;
+      if (!fits([...cur.items, ...itemsOf(drag.name)])) { note = L('這一頁放不下那麼多，先拿掉一個', 'This page has no room for all of it. Remove something first'); return; }
+      note = '';
+      saveLayout(merge(drag.name, cur.id, slotAt(x), all));
+      return;
+    }
+    const e = drag.name;
+    if (s.kind === 'tab' && s.id !== cur?.id) {
+      if (!fits([...itemsOf(s.id), e])) { note = L('那一頁放不下了，先拿掉一個', 'No room on that page. Remove something first'); return; }
+      note = '';
+      const follow = drag.kind === 'e' && cur?.items.length === 1;
+      saveLayout(put(e, s.id, null, all));
+      if (follow) go(s.id);
+    } else if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) {
+      note = '';
+      saveLayout(split(e, all));
+    } else if (s.kind === 'below' && drag.kind === 'e' && !lastOne) {
+      note = '';
+      saveLayout(without(e, all));
+    } else if (s.kind === 'page' && cur) {
+      if (drag.kind === 's' && !fits([...cur.items, e])) { note = L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page'); return; }
+      note = '';
+      saveLayout(put(e, cur.id, slotAt(x), all));
+    }
+  }
+
+  // The crosses, the wiggle phases, the shelf.
+  function drawEdit() {
+    editLayer.innerHTML = '';
+    shelf.classList.toggle('hidden', !editing);
+    if (!editing) return;
+    const content = document.querySelector('.content').getBoundingClientRect();
+    const cross = (el, act) => {
+      const r = el.getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'xbadge';
+      b.innerHTML = ic('xmark');
+      b.style.left = `${r.left - content.left - 6}px`;
+      b.style.top = `${r.top - content.top - 6}px`;
+      b.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); note = ''; act(); });
+      editLayer.append(b);
+    };
+    const shown = pagesNow();
+    const cur = curPage();
+    const last = shown.length === 1 && cur?.items.filter(available).length === 1;
+    bodyEl.querySelectorAll('.page.on > [data-e]').forEach((el, i) => {
+      el.style.setProperty('--phase', `${-(i * 2.3) % 0.3}s`);
+      if (!last) cross(el, () => saveLayout(without(el.dataset.e, pagesModel)));
+    });
+    tabsEl.querySelectorAll('.tab[data-p]').forEach((el, i) => {
+      el.style.setProperty('--phase', `${-(i * 1.9) % 0.3}s`);
+      const id = el.dataset.p;
+      if (shown.length > 1 && shown.some((p) => p.id === id)) cross(el, () => saveLayout(pagesModel.map((p) => (p.id === id ? { ...p, items: p.items.filter((e) => !available(e)) } : p))));
+    });
+    const off = offShelf();
+    const tip = hint || note || L('拖到上面那排：搬去別頁，或自己變成新的一頁', 'Drag onto the top row to move it to another page, or to make a new page');
+    shelf.style.top = `${49 + bodyH() + SHELF.gap}px`;
+    shelf.innerHTML = `${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
+      + off.map((e) => `<div class="chip-off" data-s="${e}">${ic('plusFill', 'color:var(--green)')}${ic(INFO[e][0])}<span>${L(INFO[e][1], INFO[e][2])}</span></div>`).join('')
+      + `<span class="shelf-tip${hint || note ? ' warn' : ''}">${esc(tip)}</span><div class="sdone" data-end="1">${L('完成', 'Done')}</div>`;
+  }
+  shelf.addEventListener('click', (e) => { if (e.target.closest('[data-end]')) endEdit(); });
+
+  // Pointer handling: long-press to start, drag to move, tap a tab to turn to it, tap a shelf chip to add it.
+  const grab = (target) => {
+    const t = target.closest('.tab[data-p]');
+    if (t && t.dataset.p !== 'mates' && t.dataset.p !== 'settings') return { kind: 't', name: t.dataset.p, el: t };
+    const s = target.closest('.chip-off');
+    if (s) return { kind: 's', name: s.dataset.s, el: s };
+    const el = target.closest('.page.on > [data-e]');
+    if (el) return { kind: 'e', name: el.dataset.e, el };
+    return null;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.xbadge, [data-end], input, iframe')) return;
+    const g = grab(e.target);
+    if (!g) return;
+    const start = { ...g, x0: e.clientX, y0: e.clientY, moved: false };
+    if (editing) {
+      drag = start;
+      e.preventDefault();
+      return;
+    }
+    if (g.kind === 's') return;
+    // Not editing: hold still for 0.45 s to start, and keep dragging the same item.
+    press = { ...start, timer: setTimeout(() => {
+      startEdit();
+      drag = { ...start, el: g.kind === 't' ? tabsEl.querySelector(`.tab[data-p="${g.name}"]`) : bodyEl.querySelector(`.page.on > [data-e="${g.name}"]`) || g.el };
+      press = null;
+      // The release that ends this press must not click whatever is under it.
+      window.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    }, 450) };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 6) { clearTimeout(press.timer); press = null; }
+    if (!drag) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    drag.moved = true;
+    drag.el.classList.add('dragging');
+    drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
+    const h = hintFor(e.clientX, e.clientY);
+    if (h !== hint) { hint = h; drawEdit(); }
+  });
+  document.addEventListener('pointerup', (e) => {
+    if (press) { clearTimeout(press.timer); press = null; }
+    if (!drag) return;
+    const d = drag;
+    d.el.classList.remove('dragging');
+    d.el.style.transform = '';
+    if (d.moved) dropAt(e.clientX, e.clientY);
+    else if (d.kind === 't') go(d.name);
+    else if (d.kind === 's') {
+      // A tap on a shelf chip: onto this page, or a page of its own when there's no room.
+      const cur = curPage();
+      if (cur && fits([...cur.items, d.name])) { note = ''; saveLayout(put(d.name, cur.id, null, pagesModel)); } else {
+        note = L('這一頁放不下，放到新的一頁了', 'No room on this page, so it got a new page');
+        const next = split(d.name, pagesModel);
+        saveLayout(next);
+        go(next[next.length - 1].id);
+      }
+    }
+    drag = null;
+    hint = '';
+    drawEdit();
+  });
+
   // Recording a shortcut: the next key with at least one of Ctrl / Alt / Win becomes it.
   window.addEventListener('keydown', (e) => {
     if (!recording) return;
@@ -896,6 +1167,7 @@
       pg.dataset.id = p.id;
       for (const e of els) {
         const part = MAKE[e] ? MAKE[e](w[e]) : ext(e).make(w[e], kit);
+        part.el.dataset.e = e;
         pg.append(part.el);
         parts.push({ page: p.id, ...part });
       }
@@ -918,6 +1190,7 @@
       bodyEl.append(pg);
     }
     go(page);
+    if (editing) requestAnimationFrame(drawEdit);
   }
 
   // ---- Tabs: one per page; [房間 | 夥伴] share a capsule; the gear last ------------------
@@ -930,9 +1203,9 @@
     const e = p.els[0];
     if (e === 'pomodoro') {
       const f = user()?.focus;
-      return f ? (f.phase === 'break' ? '番茄 休' : '番茄 專') : '番茄鐘';
+      return f ? (f.phase === 'break' ? L('番茄 休', 'Break') : L('番茄 專', 'Focus')) : L('番茄鐘', 'Pomodoro');
     }
-    return ext(e)?.title?.() || INFO[e]?.[1] || null;
+    return ext(e)?.title?.() || (INFO[e] ? L(INFO[e][1], INFO[e][2]) : null);
   };
   const tabIcons = (p) => {
     const icons = p.els.map((e) => INFO[e]?.[0] || 'sparkle');
@@ -946,13 +1219,13 @@
     const button = (on, icons, title, attrs, seg = '') => `<div class="tab${seg}${t}${on ? ' sel' : ''}" ${attrs}>${icons.map((i) => (i[0] === '+' ? `<span>${i}</span>` : ic(i))).join('')}`
       + `${title && !tight && (!compact || on) ? `<span class="t">${title}</span>` : ''}</div>`;
     return `<div class="row${t}">${PAGES.map((p) => button(page === p.id, tabIcons(p), tabTitle(p), `data-p="${p.id}"`)).join('')}`
-      + `<div class="pair">${button(roomOpen, ['house'], compact ? null : '房間', 'data-room="1"', ' seg-l')}`
-      + `${button(page === 'mates', ['people'], '夥伴', 'data-p="mates"', ' seg-r')}</div>`
-      + `${button(page === 'settings', ['gear'], null, 'data-p="settings"')}</div>`;
+      + `<div class="pair">${button(roomOpen, ['house'], compact ? null : L('房間', 'Room'), 'data-room="1"', ' seg-l')}`
+      + `${button(page === 'mates', ['people'], L('夥伴', 'Mates'), 'data-p="mates"', ' seg-r')}</div>`
+      + `${editing ? `<div class="tab plusslot${t}">${ic('plus')}</div>` : button(page === 'settings', ['gear'], null, 'data-p="settings"')}</div>`;
   }
   let tabsKey = '';
   function drawTabs() {
-    const k = [page, roomOpen, tabsW(), ...PAGES.map(tabTitle)].join('|');
+    const k = [page, roomOpen, tabsW(), editing, ...PAGES.map((p) => p.id + tabTitle(p))].join('|');
     if (k === tabsKey) return;
     tabsKey = k;
     for (const mode of ['full', 'compact', 'tight']) {
@@ -973,6 +1246,7 @@
       requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.remove('snap')));
     }
     layout();
+    if (editing) requestAnimationFrame(drawEdit);
     const frame = FRAME[id] && bodyEl.querySelector(`.page[data-id="${id}"] iframe`);
     if (!frame) return;
     if (!frame.getAttribute('src')) frame.src = `../${FRAME[id]}/index.html?docked=1${arg ? `&tab=${encodeURIComponent(arg)}` : ''}`;
@@ -1010,7 +1284,7 @@
   function setOpen(on) {
     if (on === open) return;
     // Closed for more than three minutes: back to the first page (rememberTabMinutes).
-    if (on && !sticky && closedAt && Date.now() - closedAt > 180000) go('home');
+    if (on && !sticky && closedAt && Date.now() - closedAt > 180000) go(homeId());
     open = on;
     shell.classList.toggle('open', on);
     walkersEl.classList.toggle('away', on);
@@ -1021,6 +1295,7 @@
       entered = false;
       closedAt = Date.now();
       for (const p of parts) p.reset?.();
+      endEdit();
     }
   }
   // Clicks reach the card only while it is open and the pointer is on it; everything else passes
@@ -1055,7 +1330,9 @@
     if (open) {
       const inside = inCard(x, y);
       if (inside) entered = true;
-      const held = (message && message.until > now) || (sticky && !entered) || pinned;
+      // Editing: stays while the mouse is within 120 of the card (dragging often slips out a little).
+      const nearCard = Math.abs(x - mid()) <= half() + 120 && y <= cardTop() + cardH() + 120;
+      const held = (message && message.until > now) || (sticky && !entered) || pinned || (editing && (nearCard || !!drag));
       if (!inside && !held) setOpen(false);
       setIgnore(!(open && inside));
     } else {
@@ -1089,6 +1366,19 @@
     setIgnore(true); // the next mouse move says where the pointer really is
   });
   window.addEventListener('resize', build);
+  // Right-click on the card: change your character, edit the layout, quit.
+  shell.addEventListener('contextmenu', async (e) => {
+    if (!open || e.target.closest('input, textarea, iframe')) return;
+    e.preventDefault();
+    const owned = new Set(progress?.owned || []);
+    const mine = settings?.characters?.user?.skin;
+    const skins = (window.Catalog?.ITEMS || []).filter((i) => i.type === 'skin' && owned.has(i.id))
+      .map((i) => ({ id: i.id.slice(5), label: i.name, on: i.id.slice(5) === mine }));
+    const pick = await desk.invoke('isle:menu', { skins, words: { character: L('換角色', 'Character'), edit: L('編輯版面', 'Edit Layout'), quit: L('結束 Deskmates', 'Quit Deskmates') } }).catch(() => null);
+    if (pick === 'edit') editLayout();
+    else if (pick === 'quit') desk.invoke('app:quit');
+    else if (pick?.startsWith('skin:')) desk.invoke('equip', { target: 'user', skin: pick.slice(5) });
+  });
 
   // ---- The loop -----------------------------------------------------------------
 
@@ -1140,7 +1430,7 @@
     settings = s;
     useLooks(s);
     applyLook();
-    if (relang) { tabsKey = ''; build(); }
+    if (loadLayout() || relang) { tabsKey = ''; build(); }
   });
   desk.on('assets', (a) => {
     Common.loadSheets(a);
@@ -1149,9 +1439,14 @@
   desk.on('fx', (f) => {
     if (f.type === 'toast' && f.text) message = { text: f.text, until: Date.now() + 4000 };
     // The pomodoro is done: the card opens and says so for 4 s (IslandController.say).
-    if (f.type === 'announce' && f.text) {
-      message = { text: f.text, until: Date.now() + 4000 };
-      if (!PAGES[0].els.includes('clock') || page !== 'home') go('home');
+    if (f.type === 'announce') {
+      const gain = f.coins > 0 ? `（+${f.coins} 🪙）` : '';
+      const text = f.kind === 'focusDone' ? L(`專注完成${gain}，休息 ${f.minutes} 分鐘`, `Focus done${gain}. Take ${f.minutes} minutes off`)
+        : f.kind === 'breakDone' ? L('休息結束，回來吧', "Break's over") : f.text;
+      if (!text) return;
+      message = { text, until: Date.now() + 4000 };
+      const clockPage = pagesNow().find((p) => p.els.includes('clock'));
+      if (clockPage && page !== clockPage.id) go(clockPage.id);
       setOpen(true);
       pop();
     }
@@ -1184,10 +1479,12 @@
     show(id) {
       sticky = true;
       entered = false;
-      go(id);
+      // 'home', or an element's name for the page that holds it.
+      go(id === 'home' ? homeId() : pagesNow().find((p) => p.els.includes(id))?.id || id);
       setOpen(true);
       return id;
     },
+    edit: (on = true) => { if (on) { startEdit(); entered = false; } else endEdit(); return on; },
   };
 
   desk.invoke('init').then((init) => {
@@ -1199,6 +1496,8 @@
     applyLook();
     sysLang = init.systemLang || 'zh';
     useLooks(settings);
+    loadLayout();
+    page = homeId() || 'mates';
     Common.loadSheets(init.assets);
     build();
     syncActors();

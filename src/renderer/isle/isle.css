@@ -236,3 +236,28 @@ canvas { image-rendering: pixelated; display: block; }
 .shell.notch:not(.open) { top: 0; height: 39.5px; border-radius: 0 0 14px 14px; }
 .shell.notch.lift:not(.open) { height: 43px; width: 345px; }
 .shell.notch:not(.open) .lobes { top: 2px; }
+
+/* ---- Editing the layout (Layout.swift) ---- */
+@keyframes wiggle-e { 0%, 100% { transform: rotate(-0.55deg); } 50% { transform: rotate(0.55deg); } }
+@keyframes wiggle-t { 0%, 100% { transform: rotate(-2.2deg); } 50% { transform: rotate(2.2deg); } }
+.editing .page.on > [data-e] { animation: wiggle-e 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
+.editing .page.on > [data-e] * { pointer-events: none; }
+.editing .tabs .tab[data-p]:not([data-p="mates"]):not([data-p="settings"]) { animation: wiggle-t 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
+.editing .dragging { animation: none !important; z-index: 5; transition: none; opacity: 0.95; }
+.tab.plusslot { background: none; border: 1px dashed rgba(255, 255, 255, 0.35); color: rgba(255, 255, 255, 0.7); }
+.editlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.xbadge {
+  position: absolute; width: 17px; height: 17px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35);
+  display: grid; place-items: center; color: #fff; pointer-events: auto; cursor: default;
+}
+.xbadge svg.ic { width: 8px; height: 8px; }
+.shelf { position: absolute; left: 24px; right: 24px; height: 34px; display: flex; align-items: center; gap: 8px; }
+.shelf-t { font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+.chip-off {
+  height: 28px; padding: 0 11px; border-radius: 14px; background: var(--chip); border: 1px dashed rgba(255, 255, 255, 0.25);
+  display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.9); white-space: nowrap; flex: none;
+}
+.chip-off svg.ic { width: 14px; height: 14px; }
+.chip-off.dragging { background: rgba(0, 0, 0, 0.6); }
+.shelf-tip { flex: 1; text-align: right; font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-tip.warn { color: var(--accent); }
