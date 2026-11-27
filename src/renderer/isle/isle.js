@@ -478,8 +478,17 @@
     const r = el.getBoundingClientRect();
     return x >= r.left - slack && x <= r.right + slack && y >= r.top - slack && y <= r.bottom + slack;
   };
+  // Over the island as it is going to be, not as it is halfway through growing or shrinking:
+  // a pointer on a mate beside the bar is on the card it opens from the first frame, so the card
+  // doesn't close again under it.
+  const onIsland = (x, y, slack = 0) => {
+    const w = open ? cardW() : 2 * BAR_HALF;
+    const top = open ? 1 : 3.5;
+    const h = open ? (TALL.has(page) ? CARD.tall : CARD.h) : 36;
+    return Math.abs(x - mid()) <= w / 2 + slack && y >= top - slack && y <= top + h + slack;
+  };
   document.addEventListener('mousemove', (e) => {
-    let over = inside(shell, e.clientX, e.clientY, open ? 6 : 0);
+    let over = onIsland(e.clientX, e.clientY, open ? 6 : 0);
     if (!over && !open) for (const v of views.values()) over ||= inside(v.pic, e.clientX, e.clientY);
     if (over) {
       entered = true;
@@ -492,7 +501,7 @@
   });
   document.documentElement.addEventListener('mouseleave', (e) => {
     // Onto an embedded page, not out of the window.
-    if (open && e.clientY >= 1 && inside(shell, e.clientX, e.clientY)) return;
+    if (open && e.clientY >= 1 && onIsland(e.clientX, e.clientY)) return;
     if (!(sticky && !entered)) setOpen(false);
     setIgnore(true);
   });
