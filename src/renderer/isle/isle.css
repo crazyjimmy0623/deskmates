@@ -185,13 +185,8 @@ canvas { image-rendering: pixelated; display: block; }
 #walkers { position: absolute; inset: 0; z-index: 49; transition: opacity 0.12s; }
 #walkers.away { opacity: 0; }
 .walker { position: absolute; top: 0; left: 0; will-change: transform; }
-.walker .pic { transition: opacity 0.4s; }
-.walker.hop .pic { animation: hop 1.3s infinite; }
-@keyframes hop { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-6px); } 80% { transform: none; } 88% { transform: translateY(-4px); } }
-.walker.gone .pic { opacity: 0; }
 .bub {
-  position: absolute; top: 8px; height: 18px; padding: 0 7px; border-radius: 9px; background: #1C1C1C; border: 1px solid rgba(255, 255, 255, 0.5);
+  position: absolute; z-index: 1; height: 18px; padding: 0 7px; border-radius: 9px; background: #1C1C1C; border: 1px solid rgba(255, 255, 255, 0.5);
   font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
 }
-.badge { position: absolute; left: 0; top: -6px; width: 14px; height: 14px; border-radius: 50%; background: #1C1C1C; display: grid; place-items: center; }
-.badge svg.ic { width: 10px; height: 10px; }
+.badge { position: absolute; left: 0; top: 0; }

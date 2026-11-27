@@ -55,6 +55,10 @@ let ctx = null;
 // Whether this computer has a battery at all. Without one (a desktop PC) Chromium still reports a
 // full battery on charge, so on Windows ask the system once; elsewhere the page's own reading stands.
 let hasBattery = null;
+
+// 跟系統: Chinese when any of the system's languages, or its region, is Chinese (an English Windows set
+// to Taiwan still gets Chinese), else English.
+const systemLang = () => ([...app.getPreferredSystemLanguages(), app.getSystemLocale()].some((l) => /^zh/i.test(l)) ? 'zh' : 'en');
 function checkBattery(done) {
   if (process.platform !== 'win32') return;
   const cmd = '(Get-CimInstance Win32_Battery | Measure-Object).Count';
@@ -293,7 +297,7 @@ function boot() {
   handle('init', () => ({
     settings: store.settings, progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
-    platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery },
+    platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery }, systemLang: systemLang(),
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
   const unlockSecret = (skin) => {

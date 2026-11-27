@@ -94,6 +94,7 @@
   let actors = [];
   let battery = null; // navigator.getBattery(), when this computer has one
   let hasBattery = null; // what the main process found (Windows); null = not asked
+  let sysLang = 'zh'; // the system's language, for 跟系統
   let roomOpen = false;
   let open = false;
   let sticky = false; // opened from a menu: stays until the mouse has been in and out
@@ -108,6 +109,11 @@
   const views = new Map();
 
   const user = () => actors.find((a) => a.kind === 'user');
+  // 'zh' or 'en': the settings' language, or the system's (跟系統).
+  const lang = () => {
+    const l = settings?.language || 'system';
+    return l === 'system' ? sysLang : l;
+  };
   const mid = () => window.innerWidth / 2;
   // Half the card: wide enough for the tabs left of the island, never past the window.
   const half = () => Math.min(Math.max(CARD.half, ISLAND.w / 2 + 12 + CARD.tabsW + CARD.barPad), window.innerWidth / 2 - 2);
@@ -171,134 +177,299 @@
     return { w: (Sprites.MINI.W * u + 2 * whole()) / dpr, h: (Sprites.MINI.H * u + 2 * whole()) / dpr, rim: whole() / dpr };
   };
 
-  // ---- Walkers ----------------------------------------------------------------
+  // ---- Walkers (Helpers.swift Walker, Island.swift stepWalkers/syncMates/updateTalk) ------
+  // Everyone stands on the island's bottom edge and walks either side of it, passing behind it in the
+  // middle. Working: wander, stop, peek round the island's edge, look at the pointer. Waiting for you:
+  // go just outside and hop. Just done: cheer 3 s outside, sit 40 s, walk back into the island.
+  // New ones come out of the island; those who leave walk back into it.
 
-  function createView(actor, slot) {
+  const rand = (a, b) => a + Math.random() * (b - a);
+  // The island's half and its lobes: a mate is seen once some of it is outside this.
+  const HALF = BAR.half;
+  const shownAt = (v, w) => Math.abs(v.x) + w / 2 > HALF - 2;
+  let pointerAt = null; // { x, y } in the window, for mates to look at
+
+  function createView(actor) {
     const el = document.createElement('div');
     el.className = 'walker';
     const pic = document.createElement('canvas');
     pic.className = 'pic';
-    const bub = document.createElement('div');
-    bub.className = 'bub hidden';
-    const badge = document.createElement('div');
+    const badge = document.createElement('canvas');
     badge.className = 'badge hidden';
-    el.append(pic, bub, badge);
+    el.append(pic, badge);
     walkersEl.append(el);
-    // You and the residents keep to the left; AI partners take the right first, then alternate.
-    const side = actor.kind === 'ai' ? (slot % 2 ? -1 : 1) : -1;
-    const { w } = mateSize();
-    const inner = BAR.half + w / 2 + 2;
-    const v = { id: actor.id, actor, el, pic, bub, badge, side, slot, x: side * (inner + Math.min(190, Math.max(0, mid() - w / 2 - inner) + w)), target: null, pauseUntil: 0, facing: -side, key: '', badgeKey: '', say: '' };
+    const v = {
+      id: actor.id, actor, el, pic, badge, x: 0, dir: Math.random() < 0.5 ? 1 : -1, mode: 'walk', timer: rand(1, 4), goal: null, fast: 1,
+      cheer: 0, rest: 0, startle: 0, peekClock: 0, leaving: false, state: 'working', since: Date.now(), asleep: false, key: '', badgeKey: '',
+    };
     views.set(v.id, v);
     return v;
   }
 
-  function syncActors() {
-    const seen = new Set();
-    let ai = 0;
-    for (const a of actors) if (a.kind !== 'ai' || ++ai <= 6) seen.add(a.id);
-    // Those who left go first, so a newcomer takes the place they stood in.
-    for (const v of [...views.values()]) {
-      if (seen.has(v.id)) continue;
-      v.el.remove();
-      views.delete(v.id);
-    }
-    for (const a of actors) {
-      if (!seen.has(a.id)) continue;
-      let v = views.get(a.id);
-      if (!v) {
-        const used = new Set([...views.values()].filter((o) => o.actor.kind === 'ai').map((o) => o.slot));
-        let slot = 0;
-        while (a.kind === 'ai' && used.has(slot)) slot++;
-        v = createView(a, slot);
-      }
-      v.actor = a;
-    }
+  // Just done (within 15 s): cheer. A session done long ago doesn't jump when the app opens.
+  const cheers = (state, since) => (state === 'done' && Date.now() - since < 15000 ? 3 : 0);
+  function setState(v, s) {
+    if (s === v.state) return;
+    v.state = s;
+    v.since = Date.now();
+    v.mode = 'walk';
+    v.goal = null;
+    v.timer = rand(2, 5);
+    v.cheer = cheers(s, v.since);
+    v.rest = 0;
   }
 
-  function stepWalker(v, dt, now) {
-    const a = v.actor;
-    const size = mateSize();
-    const inner = BAR.half + size.w / 2 + 2;
-    // No further than the window goes (a narrow screen).
-    const reach = Math.max(0, Math.min(a.kind === 'ai' ? 140 : 150, mid() - size.w / 2 - inner));
-    let speed = WALK;
-    if (a.state === 'leaving') {
-      v.target = v.side * (inner + reach + 90);
-      speed *= 1.5;
-    } else if (a.state === 'wait') {
-      v.target = v.side * (inner + 8 + Math.floor(v.slot / 2) * (size.w + 4));
-      speed *= 1.6;
-    } else if (a.state === 'done' || a.state === 'sleep') {
-      v.target = null;
-    } else if (v.target === null && now > v.pauseUntil) {
-      // Somewhere nobody else on this side stands or is heading, so they don't walk into each other.
-      const taken = [...views.values()].filter((o) => o !== v && o.side === v.side).map((o) => o.target ?? o.x);
-      for (let tries = 0; tries < 8; tries++) {
-        v.target = v.side * (inner + Math.min(4, reach) + Math.random() * Math.max(0, reach - 4));
-        if (taken.every((t) => Math.abs(t - v.target) > size.w + 4)) break;
+  function syncActors() {
+    let ai = 0;
+    const list = actors.filter((a) => a.kind !== 'ai' || ++ai <= 6);
+    for (const a of list) {
+      let v = views.get(a.id);
+      if (!v && a.state === 'leaving') continue; // already gone back in
+      v ||= createView(a);
+      v.actor = a;
+      v.asleep = a.state === 'sleep';
+      if (a.state === 'leaving') v.leaving = true;
+      else {
+        v.leaving = false;
+        setState(v, a.state === 'wait' ? 'waiting' : a.state === 'done' ? 'done' : 'working');
       }
     }
-    let moving = false;
-    if (v.target !== null) {
-      const d = v.target - v.x;
-      const step = speed * dt;
-      if (Math.abs(d) <= step) {
-        v.x = v.target;
-        if (a.state !== 'wait' && a.state !== 'leaving') {
-          v.target = null;
-          v.pauseUntil = now + 1500 + Math.random() * 3500;
-        }
-      } else {
-        v.x += Math.sign(d) * step;
-        v.facing = Math.sign(d);
-        moving = true;
-      }
-    }
-    if (!moving && (a.state === 'wait' || a.state === 'done')) v.facing = -v.side;
+    // Not on the list any more: walk back into the island.
+    for (const v of views.values()) if (!list.some((a) => a.id === v.id)) v.leaving = true;
+  }
 
-    const { pose, frame } = Common.poseFor(a, { moving, dragging: false, now, atStation: false });
-    const key = [a.skin, a.accessory, a.hue, pose, frame, v.facing, window.devicePixelRatio, rev].join('|');
+  // Walk towards target; true once there.
+  function walkTo(v, target, dt, fast = 1) {
+    const d = target - v.x;
+    if (Math.abs(d) < 1) {
+      v.x = target;
+      return true;
+    }
+    v.dir = d > 0 ? 1 : -1;
+    v.x += v.dir * Math.min(Math.abs(d), WALK * fast * dt);
+    v.mode = 'walk';
+    return false;
+  }
+  const sideOf = (v) => (v.x < 0 || (v.x === 0 && v.dir < 0) ? -1 : 1);
+  const face = (v, look) => { if (look !== null && Math.abs(look - v.x) > 4) v.dir = look > v.x ? 1 : -1; };
+  function startWalk(v) {
+    v.mode = 'walk';
+    v.timer = rand(2, 6);
+    if (Math.random() < 0.5) v.dir = -v.dir;
+  }
+  function wander(v, dt, inner, outer, w, look) {
+    v.timer -= dt;
+    if (v.mode === 'walk') {
+      v.x += v.dir * WALK * dt;
+      if (v.x > outer) { v.x = outer; v.dir = -1; } else if (v.x < -outer) { v.x = -outer; v.dir = 1; }
+      if (v.timer > 0) return;
+      if (Math.abs(v.x) < inner) { v.timer = 0.5; return; }
+      if (Math.random() < 0.4) {
+        v.mode = 'idle';
+        v.timer = rand(1, 3);
+      } else {
+        v.goal = sideOf(v) * (inner - w * 0.55); // most of the body behind the island, the head out
+        v.timer = 1;
+      }
+    } else if (v.mode === 'peek') {
+      v.peekClock += dt;
+      const spot = sideOf(v) * (inner - w * 0.55);
+      v.x = v.peekClock % 2.6 > 2.0 ? spot - sideOf(v) * w * 0.3 : spot;
+      v.dir = sideOf(v);
+      if (v.timer <= 0) startWalk(v);
+    } else if (v.mode === 'idle') {
+      face(v, look);
+      if (v.timer <= 0 || Math.abs(v.x) < inner) startWalk(v);
+    } else startWalk(v);
+  }
+
+  // One step; false once a leaver is back inside the island.
+  function stepMate(v, dt, inner, outer, w, slot, sleeping, look) {
+    if (v.leaving) return !walkTo(v, 0, dt, 1.5);
+    if (v.startle > 0) {
+      v.startle -= dt;
+      v.mode = 'startle';
+      return true;
+    }
+    if (sleeping) { // away from the keyboard, or focusing: stand just outside
+      v.goal = null;
+      if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt, v.fast);
+      else { v.mode = 'idle'; v.fast = 1; face(v, look); }
+      return true;
+    }
+    if (v.goal !== null && v.mode !== 'peek') {
+      if (walkTo(v, v.goal, dt, v.fast)) {
+        v.goal = null;
+        v.fast = 1;
+        if (v.mode === 'walk' && v.state === 'working' && Math.abs(v.x) < inner) {
+          v.mode = 'peek';
+          v.timer = rand(3, 7);
+          v.peekClock = 0;
+        }
+      }
+      return true;
+    }
+    if (v.state === 'waiting') {
+      const spot = (slot % 2 === 0 ? -1 : 1) * (inner + 8 + Math.floor(slot / 2) * (w + 4));
+      if (walkTo(v, spot, dt, 1.6)) v.mode = 'hop';
+    } else if (v.state === 'done') {
+      if (v.cheer > 0) {
+        if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt, 1.6);
+        else {
+          v.mode = 'cheer';
+          v.cheer -= dt;
+          if (v.cheer <= 0) v.rest = 40;
+        }
+      } else if (v.rest > 0) {
+        v.rest -= dt;
+        if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt);
+        else { v.mode = 'idle'; face(v, look); }
+      } else if (walkTo(v, 0, dt)) v.mode = 'idle';
+    } else wander(v, dt, inner, outer, w, look);
+    return true;
+  }
+
+  // The 12 x 12 pixel marks above an AI: yellow "!" while it waits, green tick while it cheers.
+  const MARKS = { bang: ['o', 'o', 'o', '.', 'o'], check: ['....o', '...o.', 'o.o..', '.o...'] };
+  function drawMark(canvas, kind) {
+    const rows = MARKS[kind].flatMap((r) => { const wide = [...r].map((c) => c + c).join(''); return [wide, wide]; });
+    const dpr = window.devicePixelRatio || 1;
+    const u = Math.max(1, Math.round(dpr));
+    const w = rows[0].length + 2;
+    const h = rows.length + 2;
+    canvas.width = w * u;
+    canvas.height = h * u;
+    canvas.style.width = `${(w * u) / dpr}px`;
+    canvas.style.height = `${(h * u) / dpr}px`;
+    const g = canvas.getContext('2d');
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') cells.push([x + 1, y + 1]); }));
+    g.fillStyle = '#1C1C1C'; // a dark rim first, so the mark shows on light windows too
+    for (const [x, y] of cells) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.fillRect((x + dx) * u, (y + dy) * u, u, u);
+    g.fillStyle = kind === 'bang' ? '#FBB954' : '#91DB69';
+    for (const [x, y] of cells) g.fillRect(x * u, y * u, u, u);
+  }
+
+  // What an AI says (Island.swift aiLine/doing): "Edit · Island.swift" -> "改 Island.swift".
+  const VERB = {
+    Edit: ['改', 'Editing'], Write: ['改', 'Editing'], MultiEdit: ['改', 'Editing'], NotebookEdit: ['改', 'Editing'], Read: ['看', 'Reading'], NotebookRead: ['看', 'Reading'],
+    Grep: ['找', 'Searching'], Glob: ['找', 'Searching'], LS: ['找', 'Searching'], ToolSearch: ['找', 'Searching'], Bash: ['跑', 'Running'], PowerShell: ['跑', 'Running'],
+    WebFetch: ['查', 'Looking up'], WebSearch: ['查', 'Looking up'], Agent: ['派小幫手', 'Delegating'], Task: ['派小幫手', 'Delegating'],
+    TodoWrite: ['排待辦', 'Planning'], AskUserQuestion: ['問你', 'Asking you'],
+  };
+  const doing = (label) => {
+    const [tool, ...rest] = String(label).split(' · ');
+    const verb = VERB[tool] ? kit.L(...VERB[tool]) : tool;
+    return rest.length ? `${verb} ${rest.join(' · ')}` : verb;
+  };
+  function aiLine(a, now) {
+    if (a.say && a.say.until > now) return a.say.text;
+    if (a.state === 'wait') return `🔔 ${a.label ? kit.L('等你允許：', 'Needs your OK: ') + doing(a.label) : kit.L('在等你', 'Waiting for you')}`;
+    if (a.state === 'work') return a.label ? `${a.icon || '🛠️'} ${doing(a.label)}` : '';
+    if (a.state === 'done') return kit.L('✅ 做完了', '✅ Done');
+    return '';
+  }
+  // One AI talks at a time: a new line for 3.5 s, otherwise the one waiting for you. Lines over 26
+  // characters are cut.
+  const talk = { id: null, text: '', until: 0, lines: new Map() };
+  function updateTalk(now) {
+    let fresh = null;
+    let waiting = null;
+    const alive = new Set();
+    for (const v of views.values()) {
+      const a = v.actor;
+      if (a.kind !== 'ai' || v.leaving) continue;
+      alive.add(v.id);
+      if (!shownAt(v, mateSize().w)) continue;
+      const line = aiLine(a, now);
+      if (!line) { talk.lines.delete(v.id); continue; }
+      const t = { id: v.id, text: [...line].length > 26 ? `${[...line].slice(0, 25).join('')}…` : line };
+      if (a.state === 'wait' && !waiting) waiting = t;
+      if (talk.lines.get(v.id) !== line) { fresh = t; talk.lines.set(v.id, line); }
+    }
+    for (const id of talk.lines.keys()) if (!alive.has(id)) talk.lines.delete(id);
+    if (fresh) Object.assign(talk, fresh, { until: now + 3500 });
+    else if (!(talk.id && now < talk.until && alive.has(talk.id))) Object.assign(talk, waiting || { id: null, text: '' });
+  }
+
+  function stepWalkers(dt, now) {
+    const size = mateSize();
+    const w = size.w;
+    const inner = HALF + w / 2 + 2;
+    const outer = Math.min(inner + 150, mid() - w / 2 - 2);
+    // The pointer near the island: those standing turn to look.
+    const p = pointerAt;
+    const look = p && p.y < FEET + 90 && Math.abs(p.x - mid()) < HALF + 260 ? p.x - mid() : null;
+    // Focusing: everyone stands still outside (the ones waiting or done still hop, to tell you).
+    const quiet = (settings?.island?.pomodoroQuiet ?? true) && user()?.focus?.phase === 'focus';
+    let slot = 0;
+    for (const v of [...views.values()]) {
+      const waiting = v.state === 'waiting' && !v.leaving;
+      const hush = quiet && v.state === 'working' && !v.leaving;
+      if (!stepMate(v, dt, inner, outer, w, waiting ? slot : 0, v.asleep || hush, look)) {
+        v.el.remove();
+        views.delete(v.id);
+        continue;
+      }
+      if (waiting) slot += 1;
+      drawWalker(v, size, now);
+    }
+    updateTalk(now);
+    placeBubbles(size);
+  }
+
+  function drawWalker(v, size, now) {
+    const a = v.actor;
+    const seen = shownAt(v, size.w);
+    v.el.classList.toggle('hidden', !seen);
+    if (!seen) return;
+    // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose).
+    const state = v.asleep ? 'sleep' : v.mode === 'cheer' || v.mode === 'hop' ? 'done' : 'idle';
+    const { pose, frame } = Common.poseFor({ ...a, state }, { moving: v.mode === 'walk' && !v.asleep, dragging: false, now, atStation: false });
+    const key = [a.skin, a.accessory, a.hue, pose, frame, v.dir, window.devicePixelRatio, rev].join('|');
     if (key !== v.key) {
       v.key = key;
-      drawMate(v.pic, a, pose, frame, v.facing, 1, now);
+      drawMate(v.pic, a, pose, frame, v.dir, 1, now);
     }
-    const top = FEET - size.h + size.rim;
+    const top = FEET - size.h + size.rim + (v.mode === 'startle' ? -5 : 0);
     v.el.style.transform = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${top}px)`;
-    v.el.classList.toggle('hop', a.state === 'wait' && !moving);
-    v.el.classList.toggle('gone', a.state === 'leaving' && Math.abs(v.x) > inner + reach + 40);
-
-    const badge = a.state === 'wait' ? 'bang' : a.state === 'done' ? 'check' : '';
-    if (badge !== v.badgeKey) {
-      v.badgeKey = badge;
-      v.badge.classList.toggle('hidden', !badge);
-      v.badge.innerHTML = badge ? ic(badge, `color:var(--${badge === 'bang' ? 'yellow' : 'green'})`) : '';
+    // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
+    // screen here, so the mark sits at the top edge on the shoulder away from the island.
+    const mark = a.kind !== 'ai' ? '' : v.state === 'waiting' ? 'bang' : v.mode === 'cheer' ? 'check' : '';
+    if (mark !== v.badgeKey) {
+      v.badgeKey = mark;
+      v.badge.classList.toggle('hidden', !mark);
+      if (mark) drawMark(v.badge, mark);
     }
-    // Above the head is above the top of the screen here, so the mark sits at the top edge, on the
-    // shoulder away from the island.
-    v.badge.style.top = `${Math.max(-6, 1 - top)}px`;
-    v.badge.style.left = `${v.side > 0 ? size.w - 6 : -8}px`;
-    v.say = Common.bubbleFor(a, now)?.text || '';
-    if (!v.say && a.kind === 'user' && message && message.until > now) v.say = message.text;
-    // On the side away from the island.
-    const gap = size.w + (badge ? 12 : 4);
-    v.bub.style.left = v.side > 0 ? `${gap}px` : '';
-    v.bub.style.right = v.side > 0 ? '' : `${gap}px`;
+    if (mark) {
+      v.badge.style.top = `${Math.max(0, 1 - top)}px`;
+      v.badge.style.left = `${sideOf(v) > 0 ? size.w - 4 : -parseFloat(v.badge.style.width) + 4}px`;
+    }
   }
 
-  // One bubble a side, or they pile up on each other: whoever waits for you first, then what you
-  // say yourself, then whoever stands furthest out.
-  function arrangeBubbles() {
-    for (const side of [-1, 1]) {
-      const rank = (v) => (v.actor.state === 'wait' ? 2000 : v.actor.kind === 'user' ? 1000 : 0) + Math.abs(v.x);
-      const talkers = [...views.values()].filter((v) => v.side === side && v.say).sort((a, b) => rank(b) - rank(a));
-      for (const v of views.values()) {
-        if (v.side !== side) continue;
-        const text = v === talkers[0] ? v.say : '';
-        if (text !== v.bub.textContent) v.bub.textContent = text;
-        v.bub.classList.toggle('hidden', !text);
-      }
-    }
+  // The talking AI's bubble, and yours (what you say: the pomodoro, a toast), on the side away from
+  // the island, never above the island's top + 7.
+  const bubbles = [document.createElement('div'), document.createElement('div')];
+  bubbles.forEach((b) => { b.className = 'bub hidden'; walkersEl.append(b); });
+  function placeBubbles(size) {
+    const now = Date.now();
+    const me = [...views.values()].find((v) => v.actor.kind === 'user');
+    const mine = me && (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text);
+    const lines = [[me, mine], [views.get(talk.id), talk.text]];
+    lines.forEach(([v, text], i) => {
+      const b = bubbles[i];
+      const on = !!(v && text && shownAt(v, size.w));
+      b.classList.toggle('hidden', !on);
+      if (!on) return;
+      if (b.textContent !== text) b.textContent = text;
+      const left = v.x < 0;
+      const fx = mid() + v.x - size.w / 2;
+      const top = FEET - size.h + size.rim;
+      b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
+      b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
+      b.style.right = left ? `${Math.round(window.innerWidth - fx + 4)}px` : '';
+    });
   }
 
   // ---- Elements (Island.swift CardBody.element) -----------------------------------
@@ -524,6 +695,8 @@
   // { el, update(now), destroy?() }; optional shown() and title() too).
   const kit = {
     ic, esc, mss, plate, ring, desk,
+    // Every word on screen, both ways (Lang.swift L): the language setting picks one.
+    L: (zh, en) => (lang() === 'en' ? en : zh),
     addIcons: (map) => Object.assign(SYM, map),
     settings: () => settings,
     progress: () => progress,
@@ -702,7 +875,7 @@
     return dx > ISLAND.w / 2 && dx <= BAR.half && y >= ISLAND.top && y <= ISLAND.top + Math.min(ISLAND.h, 40);
   };
   const onMate = (x, y) => [...views.values()].some((v) => {
-    if (v.el.classList.contains('gone')) return false;
+    if (v.el.classList.contains('hidden')) return false;
     const r = v.pic.getBoundingClientRect();
     return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
   });
@@ -711,6 +884,7 @@
 
   function pointer(x, y) {
     const now = Date.now();
+    pointerAt = { x, y };
     if (onIsland(x, y)) liftUntil = now + 600;
     shell.classList.toggle('lift', !open && now < liftUntil);
     if (open) {
@@ -760,8 +934,7 @@
     last = t;
     const now = Date.now();
     requestAnimationFrame(frame); // first: one bad frame must not stop the island for good
-    for (const v of views.values()) stepWalker(v, dt, now);
-    arrangeBubbles();
+    stepWalkers(dt, now);
     if (open) for (const p of parts) if (p.page === page) p.update(now);
     // Music starting or stopping changes what the home page holds.
     const slots = PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
@@ -844,6 +1017,7 @@
     progress = init.progress;
     actors = init.actors;
     hasBattery = init.power?.hasBattery ?? null;
+    sysLang = init.systemLang || 'zh';
     useLooks(settings);
     Common.loadSheets(init.assets);
     build();
