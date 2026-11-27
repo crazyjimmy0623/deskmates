@@ -22,7 +22,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>KnightNotch</string>
+    <key>CFBundleName</key><string>Deskmates</string>
+    <key>CFBundleDisplayName</key><string>Deskmates</string>
     <key>CFBundleIdentifier</key><string>com.knightnotch.app</string>
     <key>CFBundleExecutable</key><string>KnightNotch</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -30,7 +31,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>KnightNotch 用它控制音樂播放、跳到正在播的分頁和 AI 所在的終端機視窗。 / Used to control music playback and to jump to the playing tab or an agent's terminal window.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Deskmates 用它控制音樂播放、跳到正在播的分頁和 AI 所在的終端機視窗。 / Used to control music playback and to jump to the playing tab or an agent's terminal window.</string>
 </dict>
 </plist>
 PLIST

@@ -1,6 +1,8 @@
-# KnightNotch
+# Deskmates（macOS 的島）
 
 中文 · [English](README.en.md)
+
+> 這是 Deskmates 的 Mac 版。它原本叫 KnightNotch，所以 app 的檔名、指令、設定資料夾（`~/.knightnotch`）還是舊名字，下面照實際的寫。Windows 版在上一層資料夾。
 
 Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走來走去；滑鼠碰一下，島長成一張寬卡片，放音樂、時間、電量、AI 在做什麼、檔案托盤、桌布、番茄鐘和 Git。
 

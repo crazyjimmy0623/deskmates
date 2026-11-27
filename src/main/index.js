@@ -501,7 +501,7 @@ function islandRunning() {
 }
 app.whenReady().then(async () => {
   if (await islandRunning()) {
-    dialog.showMessageBoxSync({ message: 'Deskmates 已經搬進 KnightNotch 了', detail: '島上的角色、房子、金幣現在由 KnightNotch 自己跑，用同一份存檔。這邊不用再開。' });
+    dialog.showMessageBoxSync({ message: 'Deskmates 已經住進島裡了', detail: '角色、房子、金幣現在由螢幕上方的島自己跑，用同一份存檔。這邊不用再開。' });
     return app.exit(0);
   }
   return boot();

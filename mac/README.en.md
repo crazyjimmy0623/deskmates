@@ -1,6 +1,8 @@
-# KnightNotch
+# Deskmates (the macOS island)
 
 [中文](README.md) · English
+
+> This is Deskmates for the Mac. It used to be called KnightNotch, so the app file, the commands and the settings folder (`~/.knightnotch`) still carry the old name, and the text below spells them as they are. The Windows app lives one folder up.
 
 A little island at the top of your Mac. Pixel characters (or your own) walk along it. Hover and the island grows into a wide card with music, time, battery, what your AI agents are doing, a file tray, wallpapers, a pomodoro timer and your git repos.
 

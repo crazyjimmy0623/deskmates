@@ -427,7 +427,7 @@ struct IslandView: View {
         }
         Button(L("編輯版面", "Edit Layout")) { s.layoutUI.begin() }
         Divider()
-        Button(L("結束 KnightNotch", "Quit KnightNotch")) { NSApp.terminate(nil) }
+        Button(L("結束 Deskmates", "Quit Deskmates")) { NSApp.terminate(nil) }
     }
 }
 
