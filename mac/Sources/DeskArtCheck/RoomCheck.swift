@@ -1,0 +1,354 @@
+import DeskArt
+import DeskCore
+import CoreGraphics
+import Foundation
+
+// deskart-check room <dir>: runs <dir>/room-cases.json (made by tools/deskart/record-room.js) through
+// DeskArt's RoomEngine on the recording canvas and compares every line with <dir>/room-js.txt: the
+// room canvas's calls on the logged frames, where everyone stands every frame, what building says
+// and costs, the icons. Then the same scenes on bitmaps: the cached picture against the plain one,
+// how fast a frame is, and pictures to look at.
+
+private final class Canon {
+    var hash: [String: String] = [:]
+    var grads: [String: String] = [:]
+    var out: [String] = []
+    var main: String? = nil
+    var logging = false
+    static func fnv(_ s: String) -> String {
+        var h: UInt32 = 0x811c9dc5
+        for b in s.utf8 { h ^= UInt32(b); h = h &* 0x01000193 }
+        return String(h, radix: 16)
+    }
+    func feed(_ L: String) {
+        if L.hasPrefix("new #") { hash[String(L.split(separator: " ")[1].dropFirst())] = Canon.fnv("new"); return }
+        if L.hasPrefix("grad#") {
+            let sp = L.firstIndex(of: " ")!
+            let n = String(L[L.index(L.startIndex, offsetBy: 5)..<sp]), rest = L[L.index(after: sp)...]
+            if rest.hasPrefix("stop ") { grads[n] = "\(grads[n] ?? "undefined")|\(rest.dropFirst(5))" }
+            return
+        }
+        if L.hasPrefix("#") {
+            let sp = L.firstIndex(of: " ")!
+            let id = String(L[L.index(after: L.startIndex)..<sp])
+            var op = String(L[L.index(after: sp)...])
+            if op.hasPrefix("grad#") {
+                let s2 = op.firstIndex(of: " ")!
+                grads[String(op[op.index(op.startIndex, offsetBy: 5)..<s2])] = String(op[op.index(after: s2)...])
+                return
+            }
+            if op.hasPrefix("get ") { return }
+            for k in ["fillStyle", "strokeStyle"] where op.hasPrefix("set \(k) grad#") {
+                op = "set \(k) {\(grads[String(op.dropFirst("set \(k) grad#".count))] ?? "undefined")}"
+            }
+            if op.hasPrefix("drawImage #") {
+                var parts = op.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+                let from = String(parts[1].dropFirst())
+                parts[1] = from == main ? "@main" : "@" + (hash[from] ?? "undefined")
+                op = parts.joined(separator: " ")
+            }
+            hash[id] = Canon.fnv("\(hash[id] ?? "undefined")\n\(op)")
+            if id == main && logging { out.append(op) }
+            return
+        }
+        if L.hasPrefix("@main ") { main = String(L.dropFirst(6)); return }
+        if L == "@log on" { logging = true; return }
+        if L == "@log off" { logging = false; return }
+        if L.hasPrefix("icon "), L.contains(" #") {
+            var parts = L.split(separator: " ").map(String.init)
+            parts[2] = "@" + (hash[String(parts[2].dropFirst())] ?? "undefined")
+            out.append(parts.joined(separator: " "))
+            return
+        }
+        out.append(L)
+    }
+}
+
+private func actorOf(_ a: JSONV) -> RoomActor {
+    RoomActor(id: a["id"]!.string!, kind: a["kind"]?.string ?? "ai", name: a["name"]?.string ?? "", state: a["state"]?.string ?? "idle",
+              station: a["station"]?.string, skin: a["skin"]?.string ?? "office", accessory: a["accessory"]?.string,
+              hue: a["hue"]?.number.map { Int($0) }, say: a["say"]?["text"]?.string, label: a["label"]?.string ?? "",
+              icon: a["icon"]?.string ?? "", helpers: Int(a["helpers"]?.number ?? 0))
+}
+
+private func stateJSON(_ s: RoomBuildState) -> String {
+    func b(_ v: Bool) -> JSONV { .bool(v) }
+    func n(_ v: Int) -> JSONV { .num(Double(v)) }
+    let shelves = JSONV.arr(s.shelves.map { sh in
+        .obj([("id", .str(sh.id)), ("name", .str(sh.name)), ("items", .arr(sh.items.map { .obj([("type", .str($0.type)), ("name", .str($0.name)), ("price", n($0.price))]) }))])
+    })
+    let lands = JSONV.arr(s.house.lands.map { .obj([("n", n($0.n)), ("on", b($0.on)), ("have", b($0.have))]) })
+    let plans = JSONV.arr(s.house.plans.map { p in
+        .obj([("id", .str(p.id)), ("name", .str(p.name)), ("desc", .str(p.desc)), ("need", n(p.need)), ("fits", b(p.fits)), ("on", b(p.on)),
+              ("missing", n(p.missing)), ("total", n(p.total)), ("pay", n(p.pay)), ("back", n(p.back))])
+    })
+    let tool: JSONV = s.tool.map { .obj([("type", .str($0.type)), ("moving", b($0.moving))]) } ?? .null
+    return JSONV.obj([("editing", b(s.editing)), ("mode", .str(s.mode)), ("tool", tool), ("hint", .str(s.hint)), ("coins", n(s.coins)),
+                      ("shelves", shelves), ("house", .obj([("lands", lands), ("plans", plans)])), ("note", .str(s.note))]).stringify()
+}
+
+/// Runs one scene on an engine. `frame` is told about every frame (index, time, logged or not).
+private final class Scene {
+    let sc: JSONV
+    let e: RoomEngine
+    var coins: Int
+    var owned: [String]
+    var io: [String] = []
+    var saved = false
+    var clock: Double
+    var seed: Int64
+    init(_ sc: JSONV, maker: CanvasMaker) {
+        self.sc = sc
+        e = RoomEngine(roomJSON: sc["room"]!.string!, maker: maker)
+        coins = Int(sc["progress"]!["coins"]!.number!)
+        owned = sc["progress"]!["owned"]!.array!.map { $0.string! }
+        clock = sc["t0"]!.number!
+        seed = Int64(sc["seed"]!.number!)
+        e.dpr = 2
+        e.timeOfDay = sc["settings"]!["timeOfDay"]!.string!
+        e.weatherSetting = sc["settings"]!["weather"]!.string!
+        e.coins = { [unowned self] in coins }
+        e.owned = { [unowned self] in owned }
+        e.spend = { [unowned self] n in io.append("spend \(n)"); coins -= n; return true }
+        e.saveRoom = { [unowned self] _ in saved = true }
+        e.priceOf = { Catalog.priceOf($0) }
+        e.itemName = { id in Catalog.items.first { $0.id == id }?.name }
+        e.random = { [unowned self] in seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+        e.fit(maxW: sc["limit"]!["w"]!.number!, maxH: sc["limit"]!["h"]!.number!)
+    }
+
+    func run(log: (String) -> Void, frame: (Int, Double, Bool) -> Void, fit: () -> Void, icon: (String) -> Void) {
+        log("fit \(e.zoom) \(e.width) \(e.height)")
+        var k = 0
+        for st in sc["steps"]!.array! {
+            if let list = st["sync"]?.array {
+                log("sync \(list.map { $0["id"]!.string! }.joined(separator: ","))")
+                e.sync(list.map(actorOf), now: clock)
+            } else if let n = st["run"]?.number {
+                let dt = st["dt"]!.number!, every = Int(st["every"]!.number!)
+                for i in 0..<Int(n) {
+                    clock += dt * 1000
+                    e.step(dt: dt, now: clock)
+                    log("frame \(k) \(jsNum(clock))")
+                    k += 1
+                    for l in e.debugLines() { log(l) }
+                    frame(k - 1, clock, i % every == 0)
+                }
+            } else if let t = st["talk"] {
+                log("talk \(t["id"]!.string!)")
+                e.talk(t["id"]!.string!, to: t["target"]!.string!, duration: t["duration"]!.number!, now: clock)
+            } else if let c = st["coins"]?.number {
+                coins = Int(c)
+                log("coins \(coins)")
+            } else if let f = st["fit"] {
+                e.fit(maxW: f["w"]!.number!, maxH: f["h"]!.number!)
+                fit()
+                log("fit \(e.zoom) \(e.width) \(e.height)")
+            } else if let b = st["build"] {
+                let op = b["op"]!.string!
+                log("build \(op)")
+                let x = b["x"]?.number ?? 0, y = b["y"]?.number ?? 0
+                switch op {
+                case "edit": e.edit(b["on"]?.truthy ?? false)
+                case "pick": e.pick(b["type"]?.string ?? "")
+                case "flip": e.flip()
+                case "erase": e.erase(b["on"]?.truthy ?? false)
+                case "hover": e.hover(x, y)
+                case "leave": e.leave()
+                case "click": e.click(x, y, button: b["button"]?.number == 2 ? 2 : 0)
+                case "land": e.land(Int(b["n"]?.number ?? 0))
+                case "plan": e.plan(b["id"]?.string ?? "", pay: b["pay"]?.number.map { Int($0) }, dry: b["dry"]?.truthy ?? false)
+                default: break
+                }
+            } else if let ids = st["icons"]?.array {
+                for id in ids { icon(id.string!) }
+            }
+            func after() {
+                for s in io { log(s) }
+                io = []
+                if saved { log("save \(e.roomJSON)"); saved = false }
+            }
+            after()
+            if st["build"] != nil { log("state \(stateJSON(e.state()))"); after() }
+            log("coins \(coins)")
+        }
+    }
+}
+
+func checkRoom(_ url: URL) -> Int32 {
+    guard let cases = try? JSONV.parse(String(contentsOf: url.appendingPathComponent("room-cases.json"), encoding: .utf8)),
+          let js = try? String(contentsOf: url.appendingPathComponent("room-js.txt"), encoding: .utf8) else { print("no room-cases.json / room-js.txt"); return 2 }
+    var mine: [String] = []
+    for sc in cases["scenes"]!.array! {
+        let rec = CanvasRecorder()
+        let S = Scene(sc, maker: rec)
+        let canon = Canon()
+        func drain() { for l in rec.drain() { canon.feed(l) } }
+        func mark(_ s: String) { drain(); canon.feed(s) }
+        var main = rec.make(S.e.width, S.e.height)
+        mark("@main \((main as! RecordingCanvas).canvasId)")
+        S.run(log: mark, frame: { _, now, show in
+            if main.width != S.e.width || main.height != S.e.height {
+                main = rec.make(S.e.width, S.e.height)
+                mark("@main \((main as! RecordingCanvas).canvasId)")
+            }
+            if show { mark("@log on") }
+            S.e.draw(main, now: now)
+            if show { mark("@log off") }
+            drain()
+        }, fit: {
+            main = rec.make(S.e.width, S.e.height)
+            mark("@main \((main as! RecordingCanvas).canvasId)")
+        }, icon: { id in
+            if let c = S.e.iconCanvas(id, now: S.clock) as? RecordingCanvas { mark("icon \(id) #\(c.canvasId) \(c.width) \(c.height)") } else { mark("icon \(id) null") }
+        })
+        drain()
+        mine.append("# scene \(sc["name"]!.string!)")
+        mine += canon.out
+    }
+    try? (mine.joined(separator: "\n") + "\n").write(to: url.appendingPathComponent("room-swift.txt"), atomically: true, encoding: .utf8)
+    let theirs = js.split(separator: "\n", omittingEmptySubsequences: false).map(String.init).dropLast()
+    var bad = 0
+    var scene = ""
+    var frames = 0, states = 0, icons = 0, pos = 0
+    for i in 0..<max(mine.count, theirs.count) {
+        let a = i < mine.count ? mine[i] : "—", b = i < theirs.count ? theirs[i] : "—"
+        if b.hasPrefix("# scene") { scene = b }
+        if b.hasPrefix("frame ") { frames += 1 } else if b.hasPrefix("state ") { states += 1 } else if b.hasPrefix("icon ") { icons += 1 } else if b.hasPrefix("pos ") { pos += 1 }
+        if a != b {
+            bad += 1
+            if bad <= 6 { print("✗ \(scene) line \(i + 1)\n   swift \(a.prefix(400))\n   js    \(b.prefix(400))") }
+        }
+    }
+    if bad == 0 {
+        print("✓ room: all \(theirs.count) lines match (\(frames) frames, \(pos) positions, \(states) build states, \(icons) icons)")
+    } else {
+        print("✗ room: \(bad) of \(theirs.count) lines differ")
+    }
+
+    // ---- Logic: who goes where -------------------------------------------------------------
+    var logic = 0
+    func expect(_ ok: Bool, _ what: String) { print(ok ? "✓ \(what)" : "✗ \(what)"); if !ok { logic += 1 } }
+    do {
+        let e = RoomEngine(roomJSON: Iso.blueprintRoom("shop", 10).json.stringify(), maker: BitmapMaker())
+        var seed: Int64 = 5
+        e.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+        e.fit(maxW: 560, maxH: 320)
+        var now = 1_700_000_000_000.0
+        let ai = RoomActor(id: "a", name: "A", state: "work", station: "code"), r = RoomActor(id: "r", kind: "resident", name: "R", state: "sleep")
+        let u = RoomActor(id: "u", kind: "user", name: "U")
+        e.sync([ai, r, u], now: now)
+        func go(_ s: Double) { for _ in 0..<Int(s * 10) { now += 100; e.step(dt: 0.1, now: now) } }
+        func at(_ id: String) -> (spot: String?, atStation: Bool, gone: Bool) { let w = e.whereabouts().first { $0.id == id }!; return (w.spot, w.atStation, w.gone) }
+        go(30)
+        expect(at("a").atStation && ["code", "terminal"].contains(at("a").spot ?? ""), "working at code: sits at a code (or terminal) station")
+        expect(at("r").atStation && ["rest", "coffee"].contains(at("r").spot ?? ""), "sleeping: in a bed or on the sofa (rest)")
+        expect(at("u").spot == nil, "the user idles about, no station")
+        e.sync([RoomActor(id: "a", name: "A", state: "wait"), r, u], now: now)
+        go(30)
+        expect(at("a").atStation && at("a").spot == "wait", "waiting for approval: goes to the wait spot")
+        e.sync([RoomActor(id: "a", name: "A", state: "leaving"), r, u], now: now)
+        go(40)
+        expect(at("a").gone, "leaving: walks out of the door")
+        e.sync([r, u], now: now)
+        expect(e.whereabouts().count == 2, "gone from the list: gone from the room")
+    }
+
+    // ---- Bitmaps: the cached picture against the plain one; speed; pictures -----------------------
+    let outDir = url
+    var worst: Float = 0
+    var over = 0
+    var compared = 0
+    var times: [Double] = []
+    for sc in cases["scenes"]!.array! {
+        let name = sc["name"]!.string!
+        let A = Scene(sc, maker: BitmapMaker()), B = Scene(sc, maker: BitmapMaker())
+        // B: the plain picture at each logged frame.
+        var plain: [Int: [UInt8]] = [:]
+        B.run(log: { _ in }, frame: { k, now, show in
+            // Drawn every frame like A, so sprites are made on the same frames (a sprite is cached by
+            // frame % 8, and a few pieces animate slower than that).
+            let c = CanvasBitmap(B.e.width, B.e.height)
+            B.e.draw(c, now: now)
+            if show { plain[k] = c.bytes() }
+        }, fit: {}, icon: { _ in })
+        A.run(log: { _ in }, frame: { k, now, show in
+            let t0 = Date()
+            let img = A.e.render(now: now)
+            times.append(Date().timeIntervalSince(t0) * 1000)
+            guard show, let img = img, let ref = plain[k] else { return }
+            let mineBytes = img.dataProvider!.data! as Data
+            var mx: Float = 0, n = 0
+            mineBytes.withUnsafeBytes { m in
+                for i in 0..<min(ref.count, m.count) { let d = abs(Float(m[i]) - Float(ref[i])); mx = max(mx, d); if d > 2 { n += 1 } }
+            }
+            worst = max(worst, mx); over += n; compared += 1
+            if n > 0 && ProcessInfo.processInfo.environment["ROOM_DEBUG"] != nil && !FileManager.default.fileExists(atPath: outDir.appendingPathComponent("debug-fast.png").path) {
+                CanvasBitmap.writePNG(img, outDir.appendingPathComponent("debug-fast.png"))
+                if let r = CanvasBitmap.image(ref, A.e.width, A.e.height) { CanvasBitmap.writePNG(r, outDir.appendingPathComponent("debug-plain.png")) }
+                print("debug: \(name) frame \(k): \(n) values off, max \(mx)")
+            }
+        }, fit: {}, icon: { _ in })
+    }
+    let shots = roomShots()
+    for (n, img) in shots { CanvasBitmap.writePNG(img, outDir.appendingPathComponent("\(n).png")) }
+    print(over == 0 ? "✓ cached pictures: \(compared) frames, the same as drawing from scratch (largest difference \(Int(worst))/255)"
+                    : "✗ cached pictures: \(over) values differ by more than 2/255 over \(compared) frames (largest \(Int(worst))/255)")
+    let sortedT = times.sorted()
+    if !sortedT.isEmpty { print("  frame times: median \(String(format: "%.1f", sortedT[sortedT.count / 2])) ms, 90% \(String(format: "%.1f", sortedT[sortedT.count * 9 / 10])) ms, max \(String(format: "%.1f", sortedT.last!)) ms over \(times.count) frames") }
+    print("  pictures: \(shots.keys.sorted().map { "\($0).png" }.joined(separator: ", ")) in \(outDir.path)")
+    return bad == 0 && logic == 0 && over == 0 ? 0 : 1
+}
+
+/// Pictures to look at: three characters at their places at night, a piece in hand (the see-through
+/// ghost on a green footprint), and erase mode with what a click would take away in red.
+private func roomShots() -> [String: CGImage] {
+    var out: [String: CGImage] = [:]
+    let room = Iso.blueprintRoom("shop", 10)
+    let e = RoomEngine(roomJSON: room.json.stringify())
+    var seed: Int64 = 21
+    e.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+    e.timeOfDay = "night"
+    e.weatherSetting = "clear"
+    e.owned = { ["obj:plant", "obj:poster"] }
+    e.coins = { 99 }
+    e.fit(maxW: 900, maxH: 760)
+    var now = 1_700_000_000_000.0
+    e.sync([RoomActor(id: "user", kind: "user", name: "吉米", skin: "commander", hue: 35),
+            RoomActor(id: "claude:a1", name: "KnightNotch", state: "work", station: "code", skin: "knight", hue: 200, label: "Edit", icon: "💻", helpers: 1),
+            RoomActor(id: "resident:r1", kind: "resident", name: "小貓", state: "sleep", skin: "cat")], now: now)
+    for _ in 0..<400 { now += 100; e.step(dt: 0.1, now: now) }
+    out["room-three"] = e.render(now: now)
+    // Picked up: the user hangs from the pointer over everything, then lands on a tile they can stand on.
+    e.grab("user", 0.5, 0.2)
+    for _ in 0..<5 { now += 100; e.step(dt: 0.1, now: now) }
+    out["room-carry"] = e.render(now: now)
+    e.drop("user", 0.5, 0.75, now: now)
+    for _ in 0..<30 { now += 100; e.step(dt: 0.1, now: now) }
+    print(e.standing("user") ? "✓ picked up and put down: stands on a tile again" : "✗ carry: \(e.debugLines().first ?? "")")
+    out["room-dropped"] = e.render(now: now)
+    // The fraction of the picture over a point in the room.
+    func at(_ x: Double, _ y: Double, _ z: Double) -> (Double, Double) {
+        let p = Iso.project(e.room, x, y, z)
+        return (p.x * Double(e.zoom) / Double(e.width), p.y * Double(e.zoom) / Double(e.height))
+    }
+    e.pick("plant")
+    // A tile a plant can go on, that the mouse finds again.
+    outer: for t in e.room.tiles.reversed() {
+        let f = t.f
+        guard Iso.canPlace(e.room, "plant", t.x, t.y, false, f) else { continue }
+        let (fx, fy) = at((Double(t.x) + 0.5) * 16, (Double(t.y) + 0.5) * 16, Iso.floorZ(e.room, f))
+        e.hover(fx, fy)
+        if e.renderer.tileAt(e.room, fx * Double(e.width) / Double(e.zoom), fy * Double(e.height) / Double(e.zoom))?.x == t.x { break outer }
+    }
+    now += 100
+    out["room-ghost"] = e.render(now: now)
+    e.erase(true)
+    if let i = e.room.objects.firstIndex(where: { $0.type == "bookshelf" }), let fp = Iso.footprint(e.room.objects[i]) {
+        let (fx, fy) = at((Double(fp.x) + Double(fp.w) / 2) * 16, (Double(fp.y) + Double(fp.d) / 2) * 16, Iso.floorZ(e.room, e.room.objects[i].f) + 8)
+        e.hover(fx, fy)
+    }
+    now += 100
+    out["room-erase"] = e.render(now: now)
+    return out
+}

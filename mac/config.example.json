@@ -1,0 +1,21 @@
+{
+  "layout": [
+    ["music", "clock", "battery", "ai"],
+    ["tray"],
+    ["wallpaper"],
+    ["pomodoro"],
+    ["git"],
+    ["mates"]
+  ],
+  "gitRoots": [
+    "~/Documents/GitHub"
+  ],
+  "gitApp": "GitHub Desktop",
+  "hotkey": "ctrl+option+space",
+  "screenshotsToTray": true,
+  "clipboardHistory": 8,
+  "pomodoroQuiet": true,
+  "rememberTabMinutes": 3,
+  "islandStyle": "island",
+  "theme": "amber"
+}

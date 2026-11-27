@@ -1,0 +1,73 @@
+// Records every fill Deskmates' sprites.js makes for a list of characters, so DeskArt (the Swift
+// port) can be compared with it fill by fill:
+//   node tools/deskart/record.js <deskmates repo> <out dir>
+// writes cases.json (what to draw) and js.txt (what JavaScript drew). Then
+//   swift run deskart-check <out dir>   writes swift.txt and reports the first differences.
+const fs = require('fs');
+const path = require('path');
+
+const [, , repo = '..', out = '/tmp/deskart'] = process.argv;
+const Sprites = require(path.resolve(repo, 'src/shared/sprites.js'));
+fs.mkdirSync(out, { recursive: true });
+
+// A canvas that only remembers fills, in device pixels.
+function recorder() {
+  const ops = [];
+  let t = { a: 1, e: 0, f: 0 };
+  const stack = [];
+  return {
+    ops, fillStyle: '#000', shadowColor: '', shadowBlur: 0,
+    save() { stack.push({ ...t, blur: this.shadowBlur }); },
+    restore() { const s = stack.pop(); t = { a: s.a, e: s.e, f: s.f }; this.shadowBlur = s.blur; },
+    translate(x, y) { t.e += t.a * x; t.f += y; },
+    setTransform(a, b, c, d, e, f) { t = { a, e, f }; },
+    getTransform() { return { a: t.a, e: t.e, f: t.f }; },
+    fillRect(x, y, w, h) {
+      const X = t.a === 1 ? t.e + x : t.e - x - w;
+      ops.push(`${X} ${t.f + y} ${w} ${h} ${this.fillStyle} ${this.shadowBlur}`);
+    },
+  };
+}
+
+// A little person to test drawn characters: head, body, two legs.
+const AW = Sprites.ART.W, AH = Sprites.ART.H;
+const figure = new Array(AW * AH).fill(null);
+const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) figure[j * AW + i] = c; };
+rect(10, 14, 12, 10, '#f6cfa6'); rect(13, 18, 2, 2, '#2b2233'); rect(18, 18, 2, 2, '#2b2233');
+rect(9, 24, 14, 12, '#5aa7ff'); rect(10, 36, 4, 8, '#3b4256'); rect(18, 36, 4, 8, '#3b4256');
+const drawnArt = Sprites.encodeArt(figure);
+Sprites.useDrawings([{ id: 't', art: { base: drawnArt } }]);
+
+const recipes = [
+  { id: 'r1', recipe: { head: 'cat', hat: 'none', body: 'fur', extra: 'tail', colors: { skin: '#9a9aa6', body: '#5aa7ff' } } },
+  { id: 'r2', recipe: { head: 'face', hat: 'messy', body: 'apron', extra: 'cape', colors: { skin: '#c98e64', body: '#e2564a', leg: '#5a7a4a', boot: '#e8b13a', hair: '#ff8fb1' } } },
+  { id: 'r3', recipe: { head: 'droid', hat: 'hair', body: 'suit', extra: 'backpack', colors: { skin: '#b8c0cc' } } },
+];
+Sprites.useCustoms(recipes);
+
+const skins = [...Object.keys(Sprites.SKINS).filter((k) => !k.includes(':')), 'knight', 'draw:t', ...recipes.map((r) => `mix:${r.id}`)];
+const poses = ['rest', 'walk', 'type', 'command', 'game', 'read', 'paint', 'wait', 'done', 'sleep', 'dangle', 'dance'];
+const accessories = ['partyhat', 'flower', 'glasses', 'sunglasses', 'headphones', 'halo', 'bow', 'vr'];
+const cases = [];
+for (const skin of skins) {
+  for (const pose of poses) {
+    for (let frame = 0; frame < (pose === 'rest' ? 8 : 4); frame++) {
+      cases.push({ kind: 'char', skin, pose, frame, hue: 210, unit: 2, facing: frame % 2 ? -1 : 1, prop: true });
+    }
+    cases.push({ kind: 'mini', skin, pose, frame: 1, hue: 30, unit: 2, facing: 1 });
+  }
+  for (const accessory of accessories) cases.push({ kind: 'char', skin, pose: 'rest', frame: 0, hue: 120, unit: 2, facing: 1, prop: false, accessory });
+  cases.push({ kind: 'char', skin, pose: 'type', frame: 1, id: `agent-${skin}`, unit: 4, facing: 1, prop: true });
+}
+
+const lines = [];
+for (const c of cases) {
+  const col = c.id ? Sprites.colorsFor(c.id) : Sprites.colorsFor(c.hue);
+  const ctx = recorder();
+  if (c.kind === 'mini') Sprites.drawMiniAt(ctx, c.unit, 3, 5, c.skin, c.pose, c.frame, col, c.facing, {});
+  else Sprites.drawCharacterAt(ctx, c.unit, 3, 5, c.skin, c.pose, c.frame, col, c.facing, { accessory: c.accessory, prop: c.prop });
+  lines.push(`# ${JSON.stringify(c)}`, ...ctx.ops);
+}
+fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ cases, recipes, drawn: { t: drawnArt } }, null, 1));
+fs.writeFileSync(path.join(out, 'js.txt'), `${lines.join('\n')}\n`);
+console.log(`${cases.length} cases, ${lines.length - cases.length} fills -> ${out}`);

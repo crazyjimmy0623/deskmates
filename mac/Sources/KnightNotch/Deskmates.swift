@@ -1,0 +1,455 @@
+import AppKit
+import DeskArt
+import DeskCore
+import SwiftUI
+
+// 島上的角色和房子（原本的 Deskmates 搬進來了：DeskCore 算、DeskArt 畫，存檔還是 Deskmates 那份）：
+// 你、居民、每個 Claude／GPT／Gemini 都在島兩邊走；卡片的「房間」「夥伴」分頁在卡片裡畫（RoomStage.swift、Mates.swift）。
+// 像素一律一格＝1 點（螢幕 2 個像素），跟島上那隻同一個格子。
+// 舊的 Deskmates 還開著時不搶存檔和 47321：先照舊顯示小騎士和 Clawd，它關了才接手。
+
+// 一個角色的圖：一排一個動作（rest 呼吸、walk 走路、sleep 睡覺、done 開心、wait 等），每格 w×h 像素＝w×h 點
+struct MateSheet {
+    struct Pose { let row: Int; let frames: Int; let ms: Double }
+    let look: String
+    let size: CGSize            // 一格多大（點）
+    let figure: CGRect          // 站著那格裡身體佔的範圍（點）：腳底、寬度、身體中線照這個對
+    let poses: [String: Pose]
+    private let cells: [String: [NSImage]]
+
+    // 看得到的像素的範圍
+    private static func bounds(_ rep: NSBitmapImageRep, y0: Int, w: Int, h: Int) -> CGRect {
+        var minX = w, minY = h, maxX = -1, maxY = -1
+        for y in 0..<h {
+            for x in 0..<w where (rep.colorAt(x: x, y: y0 + y)?.alphaComponent ?? 0) > 0.1 {
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= 0 else { return CGRect(x: 0, y: 0, width: w, height: h) }
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+
+    /// 島自己畫的動作圖（DeskCore 的 Cast.sheet）
+    init?(cg: CGImage, look: String, cell w: Int, _ h: Int, poses list: [(pose: String, frames: Int, ms: Double)]) {
+        self.look = look
+        let cell = CGSize(width: w, height: h)
+        size = cell
+        var poses: [String: Pose] = [:], cells: [String: [NSImage]] = [:]
+        for (row, p) in list.enumerated() {
+            poses[p.pose] = Pose(row: row, frames: p.frames, ms: p.ms)
+            cells[p.pose] = (0..<p.frames).compactMap { f in
+                cg.cropping(to: CGRect(x: f * w, y: row * h, width: w, height: h)).map { NSImage(cgImage: $0, size: cell) }
+            }
+        }
+        guard cells["rest"]?.isEmpty == false else { return nil }
+        figure = Self.bounds(NSBitmapImageRep(cgImage: cg), y0: 0, w: w, h: h)
+        self.poses = poses
+        self.cells = cells
+    }
+
+    func frame(_ pose: String, at t: Double) -> NSImage {
+        let name = cells[pose]?.isEmpty == false ? pose : "rest"
+        let list = cells[name]!, ms = poses[name]?.ms ?? 200
+        return list[Int(t * 1000 / ms) % list.count]
+    }
+}
+
+struct MateInfo: Equatable {
+    let id: String
+    let kind: String        // user | resident | ai
+    let name: String
+    let state: String       // idle | think | work | wait | done | sleep | leaving
+    let say: String
+    let look: String
+    let label: String       // 現在在做什麼（工具 · 檔案；等你時是在等什麼）
+    let icon: String        // 那件事的小圖（emoji）
+    var ai: Bool { kind == "ai" }
+}
+
+final class DeskmatesLink: ObservableObject {
+    static let maxBody: CGFloat = 400          // 房間分頁最高多高（面板只有 480 點高）
+    @Published private(set) var active = false        // 引擎接手了（舊的 Deskmates 開著時是 false）
+    @Published private(set) var mates: [MateInfo] = []
+    @Published private(set) var build: BuildState?            // 蓋房子：在蓋嗎、手上拿什麼、有哪些零件
+    @Published private(set) var roomSize: CGSize?             // 房子的畫面多大（點）
+    @Published var roomInWindow = false                       // 房子開在自己的視窗裡（RoomWindow.swift）
+    let roomPlayer = RoomPlayer()           // 房子的畫面（RoomStage.swift），不經 Published，島不會跟著重畫
+    let roomThumbs = RoomThumbs()
+    let roomCamera = RoomCamera()
+    private var castSynced = Date.distantPast
+    @Published private(set) var collection: DeskCollection?   // 夥伴分頁：有什麼、誰穿什麼、金幣、成就（Mates.swift）
+    private(set) var sheets: [String: MateSheet] = [:]   // 角色 id → 圖（走路那層每格都重畫，不用 Published）
+    private var viewSent: CGSize?
+    private var dprSent: CGFloat = 0
+    private var sentAgents: Set<String> = []
+    private var agentRun: [String: Int] = [:]   // 每跑一次加一：舊的「20 秒後下班」不會趕走新的那次
+    private var retired: [String: Date] = [:]   // 剛離開名單的角色：圖再留 10 秒，走回島裡那段才畫得出來
+
+    private var checking = false
+    private var checked = Date.distantPast
+
+    /// 島自己的引擎（還沒接手是 nil）
+    static private(set) var engine: Desk?
+    var engine: Desk? { Self.engine }
+
+    /// 設定檔的 name＝你在房間裡的名字（引擎拿到存檔之後才寫得進去）
+    static func applyName(_ name: String?) {
+        if let name, let d = engine, d.server.bound { d.cast.setUserName(name) }
+    }
+
+    /// engine：給檢查用的、已經建好的引擎（存檔的複本），不開伺服器
+    init(engine given: Desk? = nil) {
+        roomPlayer.busy = { [weak self] in self?.roomCamera.carrying != nil || self?.build?.editing == true }
+        if let d = given {
+            Self.engine = d
+            d.onChange = { [weak self] in self?.read() }
+            return
+        }
+        tryStart()
+    }
+
+    /// 舊的 Deskmates 沒在 47321 回答才接手（問它在背景問，主執行緒不等）；開著就 5 秒後再看
+    private func tryStart() {
+        guard Self.engine == nil, !checking, Date().timeIntervalSince(checked) > 5 else { return }
+        checking = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let busy = Desk.deskmatesRunning()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.checking = false
+                self.checked = Date()
+                guard !busy, Self.engine == nil else { return }
+                let d = Desk()
+                Self.engine = d
+                d.onChange = { [weak self] in self?.read() }
+                // 47321 還沒拿到（Deskmates 剛關，舊連線還佔著半分鐘）：伺服器自己一直重試；
+                // 這段時間 Deskmates 又開起來回答了，就放手、不寫存檔，5 秒後再看
+                var ready = false
+                d.server.onState = { up in
+                    guard up else { return }
+                    ready = true
+                    DispatchQueue.main.async { Self.applyName(Config.shared.name) }
+                }
+                d.start()
+                func watch() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                        guard !ready, Self.engine === d else { return }
+                        DispatchQueue.global(qos: .utility).async {
+                            let other = Desk.deskmatesRunning()
+                            DispatchQueue.main.async {
+                                guard !ready, Self.engine === d else { return }
+                                // 回答的可能是我們自己剛綁好的伺服器（.ready 還沒傳到主執行緒）
+                                guard other, !d.server.bound else { return watch() }
+                                d.abandon()
+                                Self.engine = nil
+                                self?.drop()
+                            }
+                        }
+                    }
+                }
+                watch()
+                Self.saveOnQuit()
+                self.read()
+            }
+        }
+    }
+
+    private func drop() {
+        checked = Date()
+        sheets = [:]
+        retired = [:]
+        if active { active = false }
+        if !mates.isEmpty { mates = [] }
+        if collection != nil { collection = nil }
+        if build != nil { build = nil }
+    }
+
+    /// 結束（選單的結束、登出、launchctl 送的 SIGTERM）前把還沒寫的房子和存檔寫完
+    private static var termSource: DispatchSourceSignal?
+    private static func saveOnQuit() {
+        guard termSource == nil else { return }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in engine?.stop() }
+        signal(SIGTERM, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        src.setEventHandler { engine?.stop(); exit(0) }
+        src.resume()
+        termSource = src
+    }
+
+    /// 名單和角色圖：本機算，不用等
+    private func localRead(_ d: Desk) {
+        let list = d.cast.islandMates()
+        var fresh: [String: MateSheet] = [:]
+        var mates: [MateInfo] = []
+        for a in list {
+            let look = d.cast.lookKey(a)
+            mates.append(MateInfo(id: a.id, kind: a.kind, name: a.name, state: a.state, say: a.say ?? "", look: look, label: a.label, icon: a.icon))
+            if let s = sheets[a.id], s.look == look { fresh[a.id] = s; continue }
+            if let cg = d.cast.sheet(a), let s = MateSheet(cg: cg, look: look, cell: Sprites.W * 2, Sprites.H * 2, poses: Cast.islandPoses) { fresh[a.id] = s }
+        }
+        let ids = Set(mates.map(\.id))
+        for (id, s) in sheets where !ids.contains(id) {
+            if retired[id] == nil { retired[id] = Date() }
+            if Date().timeIntervalSince(retired[id]!) < 10 { fresh[id] = s }
+        }
+        retired = retired.filter { fresh[$0.key] != nil && !ids.contains($0.key) }
+        sheets = fresh
+        if !active { active = true }
+        if self.mates != mates { self.mates = mates }
+        if collection == nil { localCollection(d) }      // 夥伴分頁比引擎早開：補上，不會一直「讀取中」
+    }
+
+    private func localCollection(_ d: Desk) {
+        guard let data = try? d.cast.collection().data(pretty: false), let c = try? JSONDecoder().decode(DeskCollection.self, from: data) else { return }
+        if c != collection { collection = c }
+    }
+
+    /// 讀名單（平常每 2 秒，房間開著時更常，抽屜一開卡片馬上跟著長）；角色換了樣子才重抓圖
+    func read() {
+        guard let d = engine else { return tryStart() }
+        localRead(d)
+    }
+
+    // ---- 房間分頁：房子的即時畫面、蓋房子（RoomStage.swift） ----
+
+    /// 島的房間分頁叫的（房子現在只開在自己的視窗，島不管大小）
+    func view(maxW: CGFloat, maxH: CGFloat) {}
+
+    /// 給房子多大的地方（房子照這個縮放）；變了才重算
+    /// done：房子照這個空間算出來多大（點）。空間沒變就不再問引擎：上一次還在算就等它，算完了回它的答案。
+    /// force：空間沒變也重算（房子自己變大變小了：換地、蓋藍圖）
+    func fitRoom(maxW: CGFloat, maxH: CGFloat, dpr: CGFloat, force: Bool = false, done: ((CGSize) -> Void)? = nil) {
+        let v = CGSize(width: maxW.rounded(), height: maxH.rounded())
+        guard force || v != viewSent || dpr != dprSent, let d = engine else {
+            if fitAsked != fitDone { if let done { fitWaiters.append(done) } } else if let s = roomSize { done?(s) }
+            return
+        }
+        viewSent = v
+        dprSent = dpr
+        fitAsked += 1
+        let mine = fitAsked
+        if let done { fitWaiters.append(done) }
+        d.room.fit(maxW: Double(v.width), maxH: Double(v.height), dpr: Double(dpr)) { [weak self] w, h, _ in
+            guard let self, mine == self.fitAsked else { return }      // 後面又問了一次：等那一次的答案
+            self.fitDone = mine
+            let s = CGSize(width: CGFloat(w) / dpr, height: CGFloat(h) / dpr)
+            if self.roomSize != s { self.roomSize = s }
+            let waiting = self.fitWaiters
+            self.fitWaiters = []
+            waiting.forEach { $0(s) }
+        }
+    }
+    private var fitAsked = 0, fitDone = 0
+    private var fitWaiters: [(CGSize) -> Void] = []
+
+    /// 房間分頁還開著（畫面自己一直在畫）；角色名單一秒對一次，泡泡時間到了也要收
+    func readRoomFrame() {
+        guard let d = engine else { return }
+        roomPlayer.beat()
+        // 抓著角色但滑鼠已經放開了（拖曳被系統中斷，沒收到結束）：讓他掉下來
+        if roomCamera.carrying != nil, NSEvent.pressedMouseButtons & 1 == 0 { roomCamera.carrying = nil; d.room.letGo() }
+        if Date().timeIntervalSince(castSynced) > 1 { castSynced = Date(); d.syncRoom() }
+    }
+
+    /// 蓋房子的按鈕和點房子：edit、pick、flip、erase、click、hover、leave、land、plan、state。
+    /// 直接叫 RoomEngine（在它自己的佇列上，照順序做），回來的狀態換成 BuildState
+    func buildOp(_ op: String, _ extra: [String: Any] = [:]) {
+        guard let d = engine else { return }
+        func num(_ k: String) -> Double? {
+            switch extra[k] {
+            case let v as Double: return v
+            case let v as CGFloat: return Double(v)
+            case let v as Int: return Double(v)
+            default: return nil
+            }
+        }
+        let on = extra["on"] as? Bool ?? false
+        let step: (RoomEngine) -> RoomBuildState
+        switch op {
+        case "edit": if on { editOff = false }; step = { $0.edit(on) }
+        case "pick": let t = extra["type"] as? String ?? ""; step = { $0.pick(t) }
+        case "flip": step = { $0.flip() }
+        case "erase": step = { $0.erase(on) }
+        case "click":
+            let x = num("x") ?? -1, y = num("y") ?? -1, button = Int(num("button") ?? 0)
+            step = { $0.click(x, y, button: button) }
+        case "hover": let x = num("x") ?? -1, y = num("y") ?? -1; step = { $0.hover(x, y) }
+        case "leave": step = { $0.leave() }
+        case "land": let n = Int(num("n") ?? 0); step = { $0.land(n) }
+        case "plan":
+            let id = extra["id"] as? String ?? "", pay = num("pay").map { Int($0) }, dry = extra["dry"] as? Bool ?? false
+            step = { $0.plan(id, pay: pay, dry: dry) }
+        default: step = { $0.state() }
+        }
+        d.room.build(step) { [weak self] s in self?.takeBuild(s) }
+    }
+
+    /// 滑鼠在房子上移動：半透明的家具跟著跑（只留最新的位置）
+    func buildHover(x: CGFloat, y: CGFloat) {
+        guard build?.editing == true, let d = engine else { return }
+        d.room.hover(Double(x), Double(y)) { [weak self] s in self?.takeBuild(s) }
+    }
+
+    func buildLeave() {
+        guard build?.editing == true, let d = engine else { return }
+        d.room.leave { [weak self] s in self?.takeBuild(s) }
+    }
+
+    private func takeBuild(_ s: RoomBuildState) {
+        guard let data = try? JSONEncoder().encode(s), let b = try? JSONDecoder().decode(BuildState.self, from: data) else { return }
+        // 關掉房子之後才回來的舊回話（還寫著在編輯）不算
+        if editOff { if b.editing { return } else { editOff = false } }
+        if b != build { build = b }
+    }
+
+    /// 離開房間分頁、卡片收起來（房子開在視窗時不關它）
+    func leaveRoom() {
+        guard !roomInWindow else { return }
+        closeRoom()
+    }
+
+    /// 沒人在看房子了：停止蓋房子、畫面停下來
+    func closeRoom() {
+        viewSent = nil
+        roomPlayer.leave()
+        roomCamera.carrying = nil
+        engine?.room.letGo()        // 抓到一半關掉：放回地上
+        // 馬上當作沒在編輯（引擎晚一點才回話，島上那一格不能以為還在蓋又把視窗開回來）
+        if let b = build, b.editing {
+            build = BuildState(editing: false, mode: b.mode, tool: nil, hint: b.hint, coins: b.coins, shelves: b.shelves, house: b.house, note: nil)
+        }
+        buildOp("edit", ["on": false])
+        editOff = true
+    }
+    private var editOff = false
+
+    // ---- 島上的番茄鐘 ----
+
+    /// 專注／休息／停了：你的角色跟著
+    func focus(phase: String?, endsAt: Date, total: TimeInterval) {
+        engine?.actors.setFocus(phase)
+    }
+
+    /// 專注做完：照 Deskmates 的規則給金幣（25 分鐘 3 枚，長短照比例）；回幾枚，引擎還沒接手回 nil
+    func focusDone(minutes: Int, done: @escaping (Int?) -> Void) {
+        done(engine?.progress.onFocusDone(minutes: Double(minutes)))
+    }
+
+    /// 自己做的角色換樣子了，圖重抓
+    var onHomemadeChanged: () -> Void = {}
+
+    // ---- 夥伴分頁的資料和按鈕 ----
+
+    func readCollection() {
+        if let d = engine { localCollection(d) }
+    }
+
+    /// 換角色或配件（accessory: .some(nil)＝拿掉配件）
+    func equip(_ target: String, skin: String? = nil, accessory: String?? = nil) {
+        guard let d = engine else { return }
+        d.cast.equip(target: target, skin: skin, accessory: accessory)
+        localCollection(d); localRead(d)
+    }
+
+    func pull(_ count: Int, done: @escaping ([PullResult], String?) -> Void) {
+        guard let d = engine else { return done([], L("還在準備，等一下再抽", "Still getting ready. Try again in a moment")) }
+        let r = d.progress.pull(count == 10 ? 10 : 1)
+        localCollection(d)
+        done(r.results.map { PullResult(id: $0.id, duplicate: $0.duplicate) }, r.error)
+    }
+
+    func preview(recipe: [String: Any], done: @escaping (NSImage?) -> Void) {
+        done(engine?.cast.preview(recipe: JSON(any: recipe)).map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) })
+    }
+
+    /// 做好的角色存起來、直接穿到 target 身上
+    func saveCustom(recipe: [String: Any], target: String) {
+        guard let d = engine else { return }
+        let n = (collection?.homemade.count ?? 0) + 1
+        let r = d.cast.saveCustom(id: nil, name: L("我的角色 \(n)", "My Character \(n)"), recipe: JSON(any: recipe))
+        if let id = r.id { d.cast.equip(target: target, skin: "mix:\(id)") }
+        localCollection(d); onHomemadeChanged(); localRead(d)
+    }
+
+    /// 畫畫板的起點：某個角色變成 32×44 的格子（自己畫的那張回原圖和它的 id，可以接著改）
+    func art(skin: String, done: @escaping (_ px: [String?]?, _ id: String?) -> Void) {
+        guard let d = engine else { return done(nil, nil) }
+        let a = d.cast.art(skin: skin)
+        done(a.px, a.id)
+    }
+
+    /// 畫好的角色存起來、直接穿到 target 身上；回它的 id（同一張再存是改它）或錯誤
+    func saveDrawing(_ px: [String?], id: String?, target: String, done: @escaping (_ id: String?, _ error: String?) -> Void) {
+        guard let d = engine else { return done(nil, L("還在準備，等一下再存", "Still getting ready. Save again in a moment")) }
+        let r = d.cast.saveDrawing(id: id, px: px)
+        if let nid = r.id { d.cast.equip(target: target, skin: "draw:\(nid)") }
+        localCollection(d)
+        if r.error == nil { onHomemadeChanged(); localRead(d) }
+        done(r.id, r.error)
+    }
+
+    /// GPT／Gemini 在跑（島自己看得到 codex exec、agy -p）：變成 AI 夥伴走出來；跑完說好了，20 秒後下班
+    func forward(agents running: Set<String>) {
+        guard let d = engine else { return }
+        let names = ["gpt": "GPT", "gemini": "Gemini"]
+        for id in running.subtracting(sentAgents) {
+            agentRun[id, default: 0] += 1
+            d.actors.api(["id": id, "name": names[id] ?? id, "source": id, "state": "work", "station": "terminal"])
+        }
+        for id in sentAgents.subtracting(running) {
+            d.actors.api(["id": id, "state": "done", "say": L("好了！", "Done!")])
+            let run = agentRun[id]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+                guard let self, !self.sentAgents.contains(id), self.agentRun[id] == run else { return }
+                d.actors.api(["id": id, "state": "end"])
+            }
+        }
+        sentAgents = running
+    }
+}
+
+// 島邊走的角色：照走路／睡覺／開心換動作，四邊描 1 點深色框（白色角色在亮的視窗上也看得到）
+struct MateSprite: View {
+    let sheet: MateSheet
+    let pose: String
+    let dir: CGFloat
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0 / 20)) { ctx in
+            let img = sheet.frame(pose, at: ctx.date.timeIntervalSinceReferenceDate)
+            let s = sheet.size
+            ZStack {
+                ForEach(0..<4, id: \.self) { i in
+                    Image(nsImage: img).renderingMode(.template).resizable().interpolation(.none)
+                        .foregroundStyle(Critter.dark)
+                        .frame(width: s.width, height: s.height)
+                        .offset(x: [-1, 1, 0, 0][i], y: [0, 0, -1, 1][i])
+                }
+                Image(nsImage: img).resizable().interpolation(.none).frame(width: s.width, height: s.height)
+            }
+            .scaleEffect(x: dir, y: 1)
+        }
+    }
+}
+
+// AI 夥伴頭上的記號：在等你＝黃色驚嘆號、剛做完＝綠勾。跟角色同一個格子（一格 1 點），Clawd 那套的形狀放大一倍
+struct MateBadge: View {
+    let waiting: Bool
+
+    var body: some View {
+        let rows = Self.big(waiting ? Critter.bang : Critter.check)
+        Canvas { g, _ in
+            Critter.draw(rows, cell: CGSize(width: 1, height: 1), color: waiting ? Palette.yellow : Palette.green, in: &g)
+        }
+        .frame(width: CGFloat((rows.first?.count ?? 0) + 2), height: CGFloat(rows.count + 2))
+    }
+
+    static var size: CGSize { CGSize(width: 12, height: 12) }
+
+    static func big(_ rows: [String]) -> [String] {
+        rows.flatMap { r in
+            let wide = String(r.flatMap { [$0, $0] })
+            return [wide, wide]
+        }
+    }
+}

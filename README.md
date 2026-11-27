@@ -22,6 +22,7 @@
 
 - **工作列**：角色直接站在工作列上。可以拖、可以甩，點一下看狀態，雙擊摸頭
 - **房間**：桌面右下角的一間小房子，可以拖去別的地方
+- **動態島**（Windows）：螢幕上方中間一顆黑膠囊，角色在它兩邊走；滑鼠碰到就長成卡片，有時鐘、電量、AI 在做什麼、番茄鐘、夥伴和設定。在設定的顯示模式裡選
 
 兩邊都有按鈕可以切換：工作列在右下角的小工具列，房間在右上角。
 
@@ -93,8 +94,11 @@ npm run dist:mac       # 在 Mac 上打包 dist/Deskmates-<版本>-arm64.dmg 和
 src/main/        主程式：actors（角色狀態）、progress（金幣/成就/招募）、fx（隨機事件）、
                  focus（番茄鐘）、activity（前景程式偵測，Windows 用 foreground.ps1、Mac 用 foreground-mac.js）、server（HTTP）、windows（工作列視窗）、store
 src/shared/      主程式和畫面共用：catalog（物品/成就）、sprites（角色）、iso（等角房間與家具）
-src/renderer/    strip（工作列）、room（房間 + 編輯器）、settings、guild（夥伴手冊）
+src/renderer/    strip（工作列）、room（房間 + 編輯器）、isle（Windows 的動態島）、settings、guild（夥伴手冊）
+mac/             macOS 的島（Swift）：住在瀏海裡的同一個 Deskmates，說明和編譯方式看 mac/README.md
 ```
+
+Windows（Electron，`src/`）和 macOS 的島（Swift，`mac/`）是同一個產品的兩份程式，讀寫同一種存檔。物品清單、角色圖、遊戲規則以 `src/shared/` 為準，`mac/Sources/DeskCore`、`mac/Sources/DeskArt` 是照它寫的 Swift 版，`mac/tools/deskart/` 的錄製工具加上 `deskart-check` 會一格一格對照兩邊畫出來的一不一樣；改了其中一邊，另一邊要跟著改。
 
 美術全部用程式畫，沒有外部素材。圖都畫在兩倍細的網格上（角色 64x56、地磚 32x32 細格），不描黑邊，每個部位用自己顏色深一階收邊。角色是兩頭身：大頭、扁臉、豆豆眼。
 

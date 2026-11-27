@@ -1,0 +1,349 @@
+import CoreGraphics
+import DeskArt
+import Foundation
+
+// The cast's looks and the 夥伴 page's data, from Deskmates' index.js (equip, the studio, drawings,
+// residents, collection) and room.js (__islandSprite, __islandIcon, __islandArt, __islandRecipe).
+public final class Cast {
+    public let store: Store
+    public let progress: Progress
+    public let actors: Actors
+
+    public init(store: Store, progress: Progress, actors: Actors) {
+        self.store = store; self.progress = progress; self.actors = actors
+        syncLooks()
+    }
+
+    static let recipeColors = ["skin", "body", "leg", "boot", "hair", "cape"]
+
+    /// Only known keys and #rrggbb colours survive (the recipe ends up in the save).
+    public static func cleanRecipe(_ r: JSON) -> JSON {
+        var out: [String: JSON] = [:]
+        for k in ["head", "hat", "body", "extra"] { if let v = r[k].string { out[k] = .string(String(v.prefix(20))) } }
+        var colors: [String: JSON] = [:]
+        for k in recipeColors {
+            if let v = r["colors"][k].string, v.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil { colors[k] = .string(v) }
+        }
+        out["colors"] = .object(colors)
+        return .object(out)
+    }
+
+    static func skin(of recipe: JSON) -> Skin {
+        Sprites.skinFor(head: recipe["head"].string, hat: recipe["hat"].string, body: recipe["body"].string, extra: recipe["extra"].string,
+                        colors: (recipe["colors"].object ?? [:]).compactMapValues(\.string))
+    }
+
+    static func pixels(_ art: JSON) -> [String?] { Sprites.decodeArt(pal: art["pal"].array?.compactMap(\.string) ?? [], px: art["px"].string ?? "") }
+
+    /// Home-made and drawn characters become skins the sprites know ('mix:<id>', 'draw:<id>').
+    public func syncLooks() {
+        Sprites.lock.lock(); defer { Sprites.lock.unlock() }
+        let chars = store.settings["characters"]
+        for k in Sprites.skins.keys where k.hasPrefix("mix:") || (k.hasPrefix("draw:") && !k.hasPrefix("draw:__")) { Sprites.skins[k] = nil }
+        for k in Sprites.drawn.keys where k.hasPrefix("draw:") && !k.hasPrefix("draw:__") { Sprites.drawn[k] = nil }
+        for m in chars["customs"].array ?? [] { if let id = m["id"].string { Sprites.skins["mix:\(id)"] = Self.skin(of: m["recipe"]) } }
+        for m in chars["drawings"].array ?? [] {
+            guard let id = m["id"].string else { continue }
+            if let art = m["art"].object {
+                var pics: [String: [String?]] = [:]
+                for (k, a) in art { pics[k] = Self.pixels(a) }
+                Sprites.drawn["draw:\(id)"] = Sprites.makeDrawn(pics)
+            } else if !m["recipe"].isNull {
+                Sprites.skins["draw:\(id)"] = Self.skin(of: m["recipe"])
+            }
+        }
+    }
+
+    // ---- Changing characters (each change is one save) ----------------------------------------
+
+    @discardableResult
+    func editCharacters(_ change: (inout JSON) -> Bool) -> Bool {
+        var chars = store.settings["characters"]
+        guard change(&chars) else { return false }
+        store.editSettings { $0["characters"] = chars }
+        syncLooks()
+        actors.syncResidents()
+        return true
+    }
+
+    /// accessory: .some(nil) takes it off.
+    public func equip(target: String, skin: String? = nil, accessory: String?? = nil) {
+        editCharacters { chars in
+            func apply(_ slot: inout JSON) {
+                if let skin { slot["skin"] = .string(skin) }
+                if let accessory { slot["accessory"] = accessory.map { .string($0) } ?? .null }
+            }
+            if target == "user" || target == "ai" { apply(&chars[target]); return true }
+            if target.hasPrefix("resident:") {
+                let id = String(target.dropFirst(9))
+                guard var list = chars["residents"].array, let i = list.firstIndex(where: { $0["id"].string == id }) else { return false }
+                apply(&list[i]); chars["residents"] = .array(list); return true
+            }
+            if target.hasPrefix("project:") {
+                let name = String(target.dropFirst(8))
+                if name == "__proto__" { return false }
+                if chars["projects"][name].isNull { chars["projects"][name] = chars["ai"] }
+                apply(&chars["projects"][name]); return true
+            }
+            return false
+        }
+    }
+
+    public func saveCustom(id: String?, name: String, recipe: JSON) -> (id: String?, error: String?) {
+        var out: (String?, String?) = (nil, nil)
+        editCharacters { chars in
+            var list = chars["customs"].array ?? []
+            let n = String(name.trimmingCharacters(in: .whitespaces).prefix(12))
+            let clean = Self.cleanRecipe(recipe)
+            if let id, let i = list.firstIndex(where: { $0["id"].string == id }) {
+                list[i]["name"] = .string(n.isEmpty ? Words.name("我的角色") : n); list[i]["recipe"] = clean; out = (id, nil)
+            } else {
+                if list.count >= 12 { out = (nil, Words.t("最多做 12 個角色，先刪掉一個吧", "You can make up to 12 characters. Delete one first")); return false }
+                let nid = Self.newId()
+                list.append(.object(["id": .string(nid), "name": .string(n.isEmpty ? Words.name("我的角色") : n), "recipe": clean])); out = (nid, nil)
+            }
+            chars["customs"] = .array(list)
+            return true
+        }
+        return out
+    }
+
+    /// Saves the front of a drawing (other poses drawn before stay), new or over `id`.
+    public func saveDrawing(id: String?, px: [String?]) -> (id: String?, error: String?) {
+        let clean = px.map { c in c.flatMap { $0.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil ? $0.lowercased() : nil } }
+        guard clean.count == Sprites.ART.W * Sprites.ART.H else { return (nil, Words.t("圖的大小不對", "The picture is the wrong size")) }
+        guard clean.contains(where: { $0 != nil }) else { return (nil, Words.t("先畫點東西吧", "Draw something first")) }
+        let enc = Self.encodeArt(clean)
+        var out: (String?, String?) = (nil, nil)
+        editCharacters { chars in
+            var list = chars["drawings"].array ?? []
+            let mine = list.filter { !$0["friend"].truthy }
+            if let id, let i = list.firstIndex(where: { $0["id"].string == id && !$0["friend"].truthy }) {
+                var art = list[i]["art"].object ?? [:]
+                art["base"] = enc
+                list[i]["art"] = .object(art)
+                list[i].remove("recipe")
+                out = (id, nil)
+            } else {
+                if mine.count >= 12 { out = (nil, Words.t("最多畫 12 個角色，先刪掉一個吧", "You can draw up to 12 characters. Delete one first")); return false }
+                let nid = Self.newId()
+                list.append(.object(["id": .string(nid), "name": .string(Words.t("我畫的角色 \(mine.count + 1)", "My drawing \(mine.count + 1)")), "art": .object(["base": enc])]))
+                out = (nid, nil)
+            }
+            chars["drawings"] = .array(list)
+            return true
+        }
+        return out
+    }
+
+    /// A secret character joins the collection (once) and says so.
+    func unlockSecret(_ skin: String) {
+        let id = "skin:\(skin)"
+        guard !progress.owned.contains(id), let item = Catalog.items.first(where: { $0.id == id }) else { return }
+        store.editProgress { $0["owned"] = .array(($0["owned"].array ?? []) + [.string(id)]) }
+        progress.commit()
+        progress.onToast(Words.t("✨ \(item.name)來了！", "✨ \(Words.name(item.name)) is here!"), "user")
+    }
+
+    /// Your own name, the tag over your character. A secret name brings its character along and puts it on you.
+    public func setUserName(_ name: String) {
+        let n = String(name.trimmingCharacters(in: .whitespaces).prefix(12))
+        guard !n.isEmpty else { return }
+        if store.settings["userName"].string != n { store.editSettings { $0["userName"] = .string(n) } }
+        // The whole name (before it was cut to 12), and only the first time: afterwards you wear what you like.
+        if let skin = Catalog.secretSkin(for: name), !progress.owned.contains("skin:\(skin)") { unlockSecret(skin); equip(target: "user", skin: skin) }
+    }
+
+    public func addResident(name: String, skin: String = "office") -> (id: String?, error: String?) {
+        var out: (String?, String?) = (nil, nil)
+        // A resident with a secret name arrives as that character.
+        let secret = Catalog.secretSkin(for: name)
+        let skin = secret ?? skin
+        defer { if out.0 != nil, let secret { unlockSecret(secret) } }      // only once the resident is really in
+        editCharacters { chars in
+            var list = chars["residents"].array ?? []
+            if list.count >= Actors.maxResidents { out = (nil, Words.t("房間最多住 \(Actors.maxResidents) 位居民", "The room holds up to \(Actors.maxResidents) residents")); return false }
+            let id = Self.newId()
+            let n = String(name.trimmingCharacters(in: .whitespaces).prefix(12))
+            list.append(.object(["id": .string(id), "name": .string(n.isEmpty ? Words.t("居民 \(list.count + 1)", "Resident \(list.count + 1)") : n), "skin": .string(String(skin.prefix(40))), "accessory": .null]))
+            chars["residents"] = .array(list)
+            out = (id, nil)
+            return true
+        }
+        return out
+    }
+
+    public func removeResident(_ id: String) {
+        editCharacters { chars in chars["residents"] = .array((chars["residents"].array ?? []).filter { $0["id"].string != id }); return true }
+    }
+
+    /// Deskmates' ids: the time in base 36.
+    static func newId() -> String { String(Int(Date().timeIntervalSince1970 * 1000), radix: 36) }
+
+    static func encodeArt(_ px: [String?]) -> JSON {
+        let keys = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        var pal: [String] = []
+        func key(_ c: String?) -> Character {
+            guard let c else { return "." }
+            if let i = pal.firstIndex(of: c) { return keys[i] }
+            if pal.count >= keys.count { return keys[0] }
+            pal.append(c)
+            return keys[pal.count - 1]
+        }
+        var out = ""
+        var i = 0
+        while i < px.count {
+            let k = key(px[i])
+            var n = 1
+            while i + n < px.count && key(px[i + n]) == k { n += 1 }
+            out += (n > 1 ? String(n) : "") + String(k)
+            i += n
+        }
+        return .object(["pal": .array(pal.map { .string($0) }), "px": .string(out)])
+    }
+
+    // ---- Pictures ----------------------------------------------------------------------------------
+
+    /// One fine pixel = one image pixel (the island draws 1 px = 1 point).
+    static func image(_ w: Int, _ h: Int, _ fills: [Fill]) -> CGImage? {
+        guard let ctx = Painter.context(w, h) else { return nil }
+        Painter.draw(fills, in: ctx, height: h)
+        return ctx.makeImage()
+    }
+
+    public static func characterImage(_ skin: String, accessory: String? = nil, prop: Bool = true, pose: String = "rest", frame: Int = 0, col: ActorColors = .hue(210)) -> CGImage? {
+        let g = Sprites.buildCharacter(skin, pose, frame, col, accessory: accessory, prop: prop)
+        return image(Sprites.W * 2, Sprites.H * 2, Painter.fills(g, unit: 2, facing: 1, width: Sprites.W))
+    }
+
+    /// Characters and accessories as pictures (the room's furniture comes from the room engine).
+    public func icon(_ id: String) -> CGImage? {
+        let parts = id.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        switch parts[0] {
+        case "skin": return Self.characterImage(parts[1])
+        case "acc", "accessory": return Self.characterImage("office", accessory: parts[1])
+        case "mix", "draw", "custom": return Self.characterImage(id, prop: false)
+        default: return nil
+        }
+    }
+
+    public func preview(recipe: JSON) -> CGImage? {
+        Sprites.lock.lock(); defer { Sprites.lock.unlock() }
+        Sprites.skins["mix:__island"] = Self.skin(of: Self.cleanRecipe(recipe))
+        return Self.characterImage("mix:__island", prop: false)
+    }
+
+    /// A character as a 32x44 drawing to start from (a drawn one comes back as it was, with its id).
+    public func art(skin: String) -> (px: [String?], id: String?) {
+        if skin.hasPrefix("draw:"), let d = (store.settings["characters"]["drawings"].array ?? []).first(where: { "draw:\($0["id"].string ?? "")" == skin }),
+           !d["art"]["base"].isNull {
+            return (Self.pixels(d["art"]["base"]), d["id"].string)
+        }
+        // Drawn standing still, then the drawing box is cut out over the body (13, 10), like the guild book.
+        let W = Sprites.W * Sprites.RES, H = Sprites.H * Sprites.RES
+        guard let ctx = Painter.context(W, H) else { return ([String?](repeating: nil, count: Sprites.ART.W * Sprites.ART.H), nil) }
+        let g = Sprites.buildCharacter(skin, "rest", 0, .hue(210), prop: false)
+        Painter.draw(Painter.fills(g, unit: Sprites.RES, facing: 1, width: Sprites.W), in: ctx, height: H)
+        var px = [String?](repeating: nil, count: Sprites.ART.W * Sprites.ART.H)
+        if let data = ctx.data {
+            let row = ctx.bytesPerRow
+            let b = data.bindMemory(to: UInt8.self, capacity: row * H)
+            for y in 0..<Sprites.ART.H { for x in 0..<Sprites.ART.W {
+                let o = (y + 10) * row + (x + 13) * 4
+                let a = Int(b[o + 3])
+                guard a > 128 else { continue }
+                // Premultiplied: back to straight colour.
+                func ch(_ v: UInt8) -> Int { min(255, Int((Double(v) * 255 / Double(a)).rounded())) }
+                px[y * Sprites.ART.W + x] = String(format: "#%02x%02x%02x", ch(b[o]), ch(b[o + 1]), ch(b[o + 2]))
+            } }
+        }
+        return (px, nil)
+    }
+
+    // ---- The island's view of the cast --------------------------------------------------------
+
+    /// You and the residents, then the AI partners, at most 8 of those.
+    public func islandMates() -> [ActorView] {
+        let all = actors.list()
+        return all.filter { $0.kind == "user" || $0.kind == "resident" } + Array(all.filter { $0.kind == "ai" }.prefix(8))
+    }
+
+    public static let islandPoses: [(pose: String, frames: Int, ms: Double)] = [("rest", 8, 160), ("walk", 4, 110), ("sleep", 2, 1400), ("done", 2, 200), ("wait", 2, 250)]
+
+    /// What a look depends on: when this changes the sheet is drawn again.
+    public func lookKey(_ a: ActorView) -> String {
+        let chars = store.settings["characters"]
+        let own = ((chars["customs"].array ?? []) + (chars["drawings"].array ?? [])).first { "mix:\($0["id"].string ?? "")" == a.skin || "draw:\($0["id"].string ?? "")" == a.skin }
+        let ownData = own.flatMap { try? $0.data(pretty: false) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return "\(a.skin)|\(a.accessory ?? "")|\(a.hue)|\(ownData.hashValue)"
+    }
+
+    /// One actor as a sprite sheet: a row per pose, frames left to right, facing right, 1 fine pixel = 1 px.
+    public func sheet(_ a: ActorView) -> CGImage? {
+        let w = Sprites.W * 2, h = Sprites.H * 2
+        let cols = Self.islandPoses.map(\.frames).max() ?? 1
+        guard let ctx = Painter.context(w * cols, h * Self.islandPoses.count) else { return nil }
+        let H = h * Self.islandPoses.count
+        for (row, p) in Self.islandPoses.enumerated() {
+            for f in 0..<p.frames {
+                let g = Sprites.buildCharacter(a.skin, p.pose, f, .hue(a.hue), accessory: a.accessory, prop: false)
+                Painter.draw(Painter.fills(g, unit: 2, facing: 1, width: Sprites.W, at: Place(e: Double(f * w), f: Double(row * h))), in: ctx, height: H)
+            }
+        }
+        return ctx.makeImage()
+    }
+
+    // ---- The 夥伴 page ------------------------------------------------------------------------------
+
+    public func collection() -> JSON {
+        let snap = progress.snapshot()
+        let owned = Set(snap.owned)
+        var stats = snap.stats
+        stats["owned"] = .number(Double(snap.owned.count))
+        stats["totalItems"] = .number(Double(Catalog.total(owned: snap.owned)))
+        let chars = store.settings["characters"]
+        func slot(_ target: String, _ name: String, _ s: JSON) -> JSON {
+            .object(["target": .string(target), "name": .string(name), "skin": .string(s["skin"].string ?? ""), "accessory": s["accessory"].string.map { .string($0) } ?? .null])
+        }
+        var people: [JSON] = [slot("user", Words.userName(store.settings["userName"].string), chars["user"]), slot("ai", Words.name("AI 夥伴"), chars["ai"])]
+        for r in chars["residents"].array ?? [] { people.append(slot("resident:\(r["id"].string ?? "")", r["name"].string ?? "", r)) }
+        let homemade = (chars["customs"].array ?? []).map { JSON.object(["id": .string("mix:\($0["id"].string ?? "")"), "name": $0["name"]]) }
+            + (chars["drawings"].array ?? []).filter { !$0["friend"].truthy }.map { JSON.object(["id": .string("draw:\($0["id"].string ?? "")"), "name": $0["name"]]) }
+        let partFrom = ["head:ninja": "ninja", "body:gi": "ninja", "hat:chef": "chef", "body:apron": "chef", "head:astronaut": "astronaut",
+                        "head:cat": "cat", "head:robot": "robot", "head:droid": "droid",
+                        "body:suit": "astronaut", "extra:backpack": "astronaut", "head:helmet": "commander", "body:plain": "commander", "extra:cape": "commander"]
+        var parts: [String: JSON] = [:]
+        for (kind, list) in Sprites.PARTS {
+            parts[kind] = .array(list.map { key, name in
+                let from = partFrom["\(kind):\(key)"]
+                return .object(["key": .string(key), "name": .string(Words.name(name)), "open": .bool(from == nil || owned.contains("skin:\(from!)"))])
+            })
+        }
+        let swatches: [String: [String]] = [
+            "skin": ["#f6cfa6", "#e8b48a", "#c98e64", "#8d5a3c", "#f6f4f0", "#f0a35e", "#9a9aa6", "#b8c0cc"],
+            "body": ["#f4f4f6", "#e2564a", "#f0b54d", "#7cc47f", "#5aa7ff", "#8a6ad8", "#ff8fb1", "#34373f"],
+            "leg": ["#3b4256", "#6b4a32", "#5a7a4a", "#2c3a5a", "#7a2a3a", "#d8d4cc", "#34373f", "#4a5a8a"],
+            "boot": ["#262a38", "#5a3a24", "#c9473d", "#f4f4f6", "#3a5a8a", "#e8b13a"],
+            "hair": ["#3a2a20", "#6b4423", "#d9a24a", "#e8e0d0", "#c9473d", "#5aa7ff", "#ff8fb1", "#2b2233"],
+        ]
+        return .object([
+            "coins": .number(Double(snap.coins)), "level": .number(Double(snap.level)), "xp": .number(snap.xp),
+            "levelFloor": .number(snap.levelFloor), "levelCeil": .number(snap.levelCeil),
+            "pullCost": .number(Double(Catalog.pullCost)), "refund": .number(Double(Catalog.duplicateRefund)),
+            "rarity": .object(Dictionary(uniqueKeysWithValues: Catalog.rarities.map { ($0.id, JSON.object(["name": .string(Words.name($0.name)), "color": .string($0.color)])) })),
+            "items": .array(Catalog.items.filter { $0.rarity != "secret" || owned.contains($0.id) }.map { .object(["id": .string($0.id), "type": .string($0.type), "rarity": .string($0.rarity), "name": .string(Words.name($0.name)),
+                                                          "desc": .string(Words.name($0.desc)), "owned": .bool(owned.contains($0.id))]) }),
+            "achievements": .array(Catalog.achievements.map { a in
+                .object(["id": .string(a.id), "name": .string(Words.name(a.name)), "desc": .string(Words.name(a.desc)), "reward": .number(Double(a.reward)),
+                         "done": .bool(!(snap.achievements[a.id] ?? .null).isNull),
+                         "count": .number(stats[a.count]?.double ?? 0),
+                         "goal": .number(a.goal.map(Double.init) ?? stats[a.goalCount ?? ""]?.double ?? 0)])
+            }),
+            "homemade": .array(homemade),
+            "people": .array(people),
+            "parts": .object(parts),
+            "swatches": .object(swatches.mapValues { .array($0.map { .string($0) }) }),
+        ])
+    }
+}

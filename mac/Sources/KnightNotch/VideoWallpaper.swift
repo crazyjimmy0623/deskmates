@@ -1,0 +1,280 @@
+import AppKit
+import AVFoundation
+import WebKit
+import UniformTypeIdentifiers
+
+// 桌布有三種：影片（mp4/mov 循環播放）、網頁（.html）、像素（Wallpaper.swift）
+protocol DesktopWallpaper: AnyObject {
+    func start()
+    func buildWindows()
+    func stop()
+    var desktopWindows: [NSWindow] { get }
+}
+
+// 換桌布的過場：新的先開在下面，舊的蓋在上面邊糊掉邊淡出，新的同時從糊的變清楚（手動換、輪播都走這裡）
+enum WallpaperTransition {
+    static let duration = 1.2
+
+    static func run(old: DesktopWallpaper, new: DesktopWallpaper?) {
+        let olds = old.desktopWindows
+        guard !olds.isEmpty else { old.stop(); return }
+        let above = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)   // 還在桌面圖示下面
+        for w in olds { w.level = above; w.isOpaque = false; w.orderFront(nil) }
+        let news = new?.desktopWindows ?? []
+        olds.forEach { blur($0, from: 0, to: 28) }
+        news.forEach { blur($0, from: 22, to: 0) }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            olds.forEach { $0.animator().alphaValue = 0 }
+        }, completionHandler: {
+            old.stop()
+            // 清楚了就拿掉，不要一直算（又被下一次換桌布拿去淡出的不動）
+            let base = Int(CGWindowLevelForKey(.desktopWindow)) + 1
+            news.filter { $0.level.rawValue == base }.forEach { $0.contentView?.contentFilters = [] }
+        })
+    }
+
+    private static func blur(_ w: NSWindow, from: Double, to: Double) {
+        guard let v = w.contentView, let f = CIFilter(name: "CIGaussianBlur") else { return }
+        v.layerUsesCoreImageFilters = true
+        f.name = "blur"
+        f.setValue(to, forKey: kCIInputRadiusKey)
+        v.contentFilters = [f]
+        let a = CABasicAnimation(keyPath: "filters.blur.inputRadius")
+        a.fromValue = from
+        a.toValue = to
+        a.duration = duration
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        v.layer?.add(a, forKey: "blur")
+    }
+}
+
+// 每個螢幕一個視窗，放在系統桌布上面、桌面圖示下面
+func makeDesktopWindow(for scr: NSScreen) -> NSWindow {
+    let w = NSWindow(contentRect: scr.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    w.setFrame(scr.frame, display: false)
+    w.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
+    w.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+    w.ignoresMouseEvents = true
+    w.isOpaque = true
+    w.backgroundColor = .black
+    w.hasShadow = false
+    let v = NSView(frame: NSRect(origin: .zero, size: scr.frame.size))
+    v.wantsLayer = true
+    w.contentView = v
+    return w
+}
+
+// 影片桌布：選的影片存在 defaults 的 videoPath（右鍵邦邦的卡片換）。靜音循環，被視窗全部蓋住時暫停
+/// 桌布看不看得到：變看得到馬上說；被蓋住要連續 2 秒才算（切空間的動畫中途會短暫被判成蓋住，不然會停一下再播）
+final class OcclusionGate {
+    private var hiddenAt: [ObjectIdentifier: CFTimeInterval] = [:]
+    private var obs: Any?
+    init(_ onChange: @escaping () -> Void) {
+        obs = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { _ in onChange() }
+    }
+    deinit { if let obs { NotificationCenter.default.removeObserver(obs) } }
+    func visible(_ w: NSWindow) -> Bool {
+        let id = ObjectIdentifier(w)
+        if w.occlusionState.contains(.visible) { hiddenAt[id] = nil; return true }
+        let now = CACurrentMediaTime(), since = hiddenAt[id] ?? now
+        hiddenAt[id] = since
+        return now - since < 2
+    }
+}
+
+final class VideoWallpaper: DesktopWallpaper {
+    private let player = AVQueuePlayer()
+    private var looper: AVPlayerLooper?
+    private var windows: [NSWindow] = []
+    private var timer: Timer?
+
+    init?() {
+        guard let path = UserDefaults.standard.string(forKey: "videoPath"),
+              !path.lowercased().hasSuffix(".html"),
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        let item = AVPlayerItem(url: URL(fileURLWithPath: path))
+        looper = AVPlayerLooper(player: player, templateItem: item)
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+    }
+
+    func start() {
+        buildWindows()
+        player.play()
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.checkVisible() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func buildWindows() {
+        windows.forEach { $0.orderOut(nil) }
+        windows = NSScreen.screens.map { scr in
+            let w = makeDesktopWindow(for: scr)
+            let layer = AVPlayerLayer(player: player)
+            layer.videoGravity = .resizeAspectFill
+            layer.frame = w.contentView!.bounds
+            layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            w.contentView!.layer!.addSublayer(layer)
+            w.orderFront(nil)
+            return w
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        player.pause()
+        windows.forEach { $0.orderOut(nil) }
+        windows = []
+    }
+
+    var desktopWindows: [NSWindow] { windows }
+
+    private lazy var gate = OcclusionGate { [weak self] in self?.checkVisible() }
+    private func checkVisible() {
+        let visible = windows.contains { gate.visible($0) }
+        if visible && player.rate == 0 { player.play() }
+        if !visible && player.rate != 0 { player.pause() }
+    }
+}
+
+// 網頁桌布：Wallpaper Engine 的網頁類桌布（index.html）也能放。每個螢幕一個 WKWebView，只能讀那個資料夾裡的檔案。
+// 省電：每秒最多 30 張、用 1 倍解析度畫（Retina 2 倍要多畫 4 倍的點），被視窗全部蓋住時藏起來（網頁就停了）
+final class WebWallpaper: DesktopWallpaper {
+    private let url: URL
+    private var windows: [NSWindow] = []
+    private var schemes: [FolderScheme] = []
+    private var timer: Timer?
+    private static let throttle = """
+    Object.defineProperty(window, 'devicePixelRatio', { get: () => 1 });
+    (() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      let last = 0;
+      window.requestAnimationFrame = cb => raf(function loop(t) {
+        if (t !== last && t - last < 1000 / 30 - 2) return raf(loop);
+        last = t; cb(t);
+      });
+    })();
+    """
+
+    init?() {
+        guard let path = UserDefaults.standard.string(forKey: "videoPath"),
+              path.lowercased().hasSuffix(".html"),
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        url = URL(fileURLWithPath: path)
+    }
+
+    func start() {
+        buildWindows()
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.checkVisible() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func buildWindows() {
+        windows.forEach { $0.orderOut(nil) }
+        schemes = []
+        windows = NSScreen.screens.map { scr in
+            let w = makeDesktopWindow(for: scr)
+            // 用自己的網址開：同一個來源，WebGL 才能把同資料夾的圖當貼圖；網頁也只讀得到這個資料夾（工坊的檔是別人做的）
+            let cfg = WKWebViewConfiguration()
+            let scheme = FolderScheme(root: url.deletingLastPathComponent())
+            cfg.setURLSchemeHandler(scheme, forURLScheme: FolderScheme.scheme)
+            cfg.mediaTypesRequiringUserActionForPlayback = .audio
+            cfg.userContentController.addUserScript(
+                WKUserScript(source: Self.throttle, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            let web = WKWebView(frame: w.contentView!.bounds, configuration: cfg)
+            web.autoresizingMask = [.width, .height]
+            web.setValue(false, forKey: "drawsBackground")
+            web.navigationDelegate = scheme
+            schemes.append(scheme)                       // navigationDelegate 是 weak
+            let name = url.lastPathComponent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "index.html"
+            web.load(URLRequest(url: URL(string: "\(FolderScheme.scheme)://wallpaper/\(name)")!))
+            w.contentView!.addSubview(web)
+            w.orderFront(nil)
+            return w
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        windows.forEach { $0.orderOut(nil) }
+        windows = []
+    }
+
+    var desktopWindows: [NSWindow] { windows }
+
+    // 看得到的螢幕才跑網頁
+    private lazy var gate = OcclusionGate { [weak self] in self?.checkVisible() }
+    private func checkVisible() {
+        for w in windows {
+            let hide = !gate.visible(w)
+            if let web = w.contentView?.subviews.first as? WKWebView, web.isHidden != hide {
+                web.isHidden = hide
+                web.setAllMediaPlaybackSuspended(hide) { }   // 藏起來時聲音、影片也停
+            }
+        }
+    }
+}
+
+// 網頁桌布的網址 knwall://wallpaper/<檔名>：只回那個資料夾裡的檔；網頁只准連這個網址（不連外、不跳走）
+final class FolderScheme: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
+    static let scheme = "knwall"
+    private static let csp = "default-src knwall: data: blob: 'unsafe-inline' 'unsafe-eval'"
+    private let root: URL
+    private let io = DispatchQueue(label: "com.knightnotch.webwall", qos: .utility)
+    private var stopped = Set<ObjectIdentifier>()     // 只在主執行緒動
+    init(root: URL) { self.root = root.standardizedFileURL.resolvingSymlinksInPath() }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let u = task.request.url else { return task.didFailWithError(URLError(.badURL)) }
+        let range = task.request.value(forHTTPHeaderField: "Range")
+        let id = ObjectIdentifier(task)
+        stopped.remove(id)
+        io.async { [self] in
+            let r = Self.read(root: root, path: u.path, range: range)
+            DispatchQueue.main.async { [self] in
+                guard stopped.remove(id) == nil else { return }
+                guard let r else { return task.didFailWithError(URLError(.fileDoesNotExist)) }
+                var headers = ["Content-Type": r.mime, "Content-Length": "\(r.data.count)", "Accept-Ranges": "bytes",
+                               "Content-Security-Policy": Self.csp]
+                if let cr = r.contentRange { headers["Content-Range"] = cr }
+                task.didReceive(HTTPURLResponse(url: u, statusCode: r.contentRange == nil ? 200 : 206, httpVersion: "HTTP/1.1", headerFields: headers)!)
+                task.didReceive(r.data)
+                task.didFinish()
+            }
+        }
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { stopped.insert(ObjectIdentifier(task)) }
+
+    // 只准開自己的網址；別的（http、file、javascript 跳轉）都擋
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let s = action.request.url?.scheme?.lowercased()
+        decisionHandler(s == Self.scheme || s == "about" || s == "data" || s == "blob" ? .allow : .cancel)
+    }
+
+    /// Range: bytes=a-b（影片、聲音會一段一段要）；沒有就整個檔
+    private static func read(root: URL, path: String, range: String?) -> (data: Data, mime: String, contentRange: String?)? {
+        let file = root.appendingPathComponent(path).standardizedFileURL.resolvingSymlinksInPath()
+        guard file.path.hasPrefix(root.path + "/"),
+              let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+              let h = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? h.close() }
+        let mime = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        if let range, range.hasPrefix("bytes="), size > 0 {
+            let parts = range.dropFirst(6).split(separator: ",")[0].split(separator: "-", omittingEmptySubsequences: false)
+            var lo = 0, hi = size - 1
+            if parts.count == 2 {
+                if parts[0].isEmpty, let n = Int(parts[1]) { lo = max(0, size - n) }             // bytes=-500
+                else if let a = Int(parts[0]) { lo = a; if let b = Int(parts[1]) { hi = min(b, size - 1) } }
+            }
+            guard lo <= hi, lo < size else { return nil }
+            try? h.seek(toOffset: UInt64(lo))
+            guard let d = try? h.read(upToCount: hi - lo + 1) else { return nil }
+            return (d, mime, "bytes \(lo)-\(lo + d.count - 1)/\(size)")
+        }
+        guard let d = try? h.readToEnd() else { return nil }
+        return (d, mime, nil)
+    }
+}

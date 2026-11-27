@@ -1,0 +1,282 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+let notifyName = Notification.Name("com.knightnotch.notify")
+
+extension Notification.Name {
+    static let chooseVideo = Notification.Name("chooseVideo")
+    static let pixelWallpaper = Notification.Name("pixelWallpaper")
+}
+
+// `KnightNotch notify 訊息`：叫已經開著的邦邦跳出來說話，然後結束
+if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "notify" {
+    let msg = CommandLine.arguments[2...].joined(separator: " ")
+    DistributedNotificationCenter.default().postNotificationName(
+        notifyName, object: msg, userInfo: nil, deliverImmediately: true)
+    exit(0)
+}
+
+// `KnightNotch depth 影片…`：幫影片做深度圖（影片旁邊的 .depth.png），不用 Python
+if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "depth" {
+    if CommandLine.arguments.count < 3 { FileHandle.standardError.write(L("用法：KnightNotch depth 影片.mp4 [更多影片…]\n", "Usage: KnightNotch depth video.mp4 [more videos…]\n").data(using: .utf8)!); exit(2) }
+    var bad = false
+    for path in CommandLine.arguments[2...] {
+        let url = URL(fileURLWithPath: path)
+        do { try WallpaperImport.shared.makeDepth(url); print("->", url.deletingPathExtension().appendingPathExtension("depth.png").path) }
+        catch { FileHandle.standardError.write("\(path): \(error.localizedDescription)\n".data(using: .utf8)!); bad = true }
+    }
+    exit(bad ? 1 : 0)
+}
+
+// `KnightNotch status <名字> working|waiting|done|end [在做什麼…]`：任何 AI 或腳本回報狀態，跟 Claude 列在同一張清單
+// （寫進 ~/.cache/claude-status/，格式跟 tools/claude-hooks/claude-status.sh 一樣，多一欄是哪個 AI）
+if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "status" {
+    let a = CommandLine.arguments
+    let name = a.count > 2 ? a[2] : "", state = a.count > 3 ? a[3] : ""
+    let clean = { (s: String) in s.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ") }
+    let safe = name.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" || $0 == "." }.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    let states = ["working", "waiting", "done", "end"]
+    guard !safe.isEmpty, states.contains(state) else {
+        FileHandle.standardError.write(L("用法：KnightNotch status <名字> working|waiting|done|end [在做什麼]\n", "Usage: KnightNotch status <name> working|waiting|done|end [what it is doing]\n").data(using: .utf8)!)
+        exit(2)
+    }
+    let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/claude-status")
+    let file = dir.appendingPathComponent("ai-" + safe)
+    let fail = { (why: String) -> Never in FileHandle.standardError.write(L("KnightNotch status：\(why)\n", "KnightNotch status: \(why)\n").data(using: .utf8)!); exit(1) }
+    if state == "end" {
+        if FileManager.default.fileExists(atPath: file.path) { do { try FileManager.default.removeItem(at: file) } catch { fail(L("刪不掉 \(file.path)", "Couldn't delete \(file.path)")) } }
+        exit(0)
+    }
+    let title = a.count > 4 ? clean(a[4...].joined(separator: " ")) : clean(name)
+    let agent = clean(name.split(separator: ":").first.map(String.init) ?? name)
+    let line = [state, String(Int(Date().timeIntervalSince1970)), "-", title.isEmpty ? clean(name) : title, "s", "-", "-", "-", agent].joined(separator: "\t") + "\n"
+    do {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try line.data(using: .utf8)!.write(to: file, options: .atomic)
+    } catch { fail(L("寫不進 \(file.path)", "Couldn't write \(file.path)")) }
+    exit(0)
+}
+
+// 已經有一隻開著就結束（開機自動啟動之後又手動點開）。用檔案鎖：同時開兩隻也只會留一隻。
+// exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
+let instanceLock: Int32 = {
+    let fd = open(NSTemporaryDirectory() + "com.knightnotch.app.lock", O_CREAT | O_RDWR, 0o600)
+    if fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0 { exit(0) }
+    return fd
+}()
+
+// MARK: - 圖
+
+enum Art {
+    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".knightnotch")
+    static let bunbun = Mascot(Mascot.standard)   // 桌布營火旁那隻固定是邦邦
+    static var idle: Anim? { bunbun.idle }
+}
+
+// 角色：每個一個資料夾，裡面 idle＝平常、walk＝走路（沒有就用 idle）、pet＝被摸、rest＝深夜休息（tools/import_frames.py 產）。
+// 邦邦在 ~/.knightnotch/frames/，其他角色在 ~/.knightnotch/characters/<名字>/。沒有圖就畫一團代替
+struct Mascot {
+    static let standard = "邦邦"
+    /// 選單上的名字
+    static func title(_ name: String) -> String { name == standard ? L("邦邦", "Bunbun") : name }
+    let name: String
+    let idle: Anim?
+    let walk: Anim?
+    let pet: Anim?
+    let rest: Anim?
+
+    init(_ name: String) {
+        self.name = name
+        let base = name == Self.standard ? Art.dir.appendingPathComponent("frames")
+                                         : Art.dir.appendingPathComponent("characters").appendingPathComponent(name)
+        idle = Anim(dir: base.appendingPathComponent("idle"))
+        walk = Anim(dir: base.appendingPathComponent("walk"))
+        pet = Anim(dir: base.appendingPathComponent("pet"))
+        rest = Anim(dir: base.appendingPathComponent("rest"))
+    }
+
+    // 邦邦＋characters/ 裡有 idle 的資料夾
+    static var all: [String] {
+        let dir = Art.dir.appendingPathComponent("characters")
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { $0 != standard && FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).appendingPathComponent("idle").path) }
+            .sorted()
+        return [standard] + names
+    }
+
+    func island(at d: Date) -> Anim? {
+        resting(at: d) ? rest : idle
+    }
+
+    // 深夜（23 點到 6 點）有休息動畫就休息：小騎士停下來不走
+    func resting(at d: Date) -> Bool {
+        let h = Calendar.current.component(.hour, from: d)
+        return rest != nil && (h >= 23 || h < 6)
+    }
+}
+
+// 格子動畫：資料夾裡的 NN_<毫秒>ms.png
+struct Anim {
+    let frames: [NSImage]
+    let durs: [Double]
+    let total: Double
+    var size: CGSize { frames[0].size }
+
+    init?(dir: URL) {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "png" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var fs: [NSImage] = [], ds: [Double] = []
+        for f in files {
+            guard let img = NSImage(contentsOf: f) else { continue }
+            let tail = f.deletingPathExtension().lastPathComponent.split(separator: "_").last ?? ""
+            fs.append(img)
+            ds.append((Double(tail.replacingOccurrences(of: "ms", with: "")) ?? 100) / 1000)
+        }
+        guard !fs.isEmpty else { return nil }
+        frames = fs
+        durs = ds
+        total = ds.reduce(0, +)
+    }
+
+    func frame(at t: Double) -> NSImage {
+        var r = t.truncatingRemainder(dividingBy: total)
+        for (i, d) in durs.enumerated() {
+            if r < d { return frames[i] }
+            r -= d
+        }
+        return frames[frames.count - 1]
+    }
+}
+
+// 像素圖照整數倍放大、不模糊；outline＝四邊描 1 點框（白色角色在亮的視窗上才看得到）
+struct Sprite: View {
+    var pick: (Date) -> Anim
+    var scale: CGFloat
+    var outline: Color? = nil
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0 / 20)) { ctx in
+            let img = pick(ctx.date).frame(at: ctx.date.timeIntervalSinceReferenceDate)
+            let w = img.size.width * scale, h = img.size.height * scale
+            ZStack {
+                if let outline {
+                    ForEach(0..<4, id: \.self) { i in
+                        Image(nsImage: img).renderingMode(.template).resizable().interpolation(.none)
+                            .foregroundStyle(outline)
+                            .frame(width: w, height: h)
+                            .offset(x: [-1, 1, 0, 0][i], y: [0, 0, -1, 1][i])
+                    }
+                }
+                Image(nsImage: img).resizable().interpolation(.none).frame(width: w, height: h)
+            }
+        }
+    }
+}
+
+// MARK: - 邦邦
+
+// 只裝命令列工具時 @State 巨集不能用，動作照時間算
+struct Bunbun: View {
+    var awake: Bool
+    var size: CGFloat
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0 / 30)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            let bob = sin(t * (awake ? 6 : 1.8)) * size * 0.04
+            let blink = awake && t.truncatingRemainder(dividingBy: 3.2) < 0.14
+            drawn(blink: blink)
+                .frame(width: size, height: size)
+            .offset(y: bob)
+        }
+    }
+
+    // 沒有自訂圖時畫一團代替
+    private func drawn(blink: Bool) -> some View {
+        let cream = Color(red: 0.97, green: 0.90, blue: 0.78)
+        let eyeH = (awake && !blink) ? size * 0.12 : size * 0.03
+        return ZStack {
+            HStack(spacing: size * 0.28) {
+                Capsule().fill(cream).frame(width: size * 0.16, height: size * 0.34)
+                Capsule().fill(cream).frame(width: size * 0.16, height: size * 0.34)
+            }
+            .offset(y: -size * 0.3)
+            Ellipse().fill(cream).frame(width: size * 0.9, height: size * 0.72).offset(y: size * 0.08)
+            HStack(spacing: size * 0.22) {
+                Capsule().fill(.black).frame(width: size * 0.09, height: eyeH)
+                Capsule().fill(.black).frame(width: size * 0.09, height: eyeH)
+            }
+            .offset(y: size * 0.04)
+            HStack(spacing: size * 0.42) {
+                Circle().fill(Color.pink.opacity(0.5)).frame(width: size * 0.12)
+                Circle().fill(Color.pink.opacity(0.5)).frame(width: size * 0.12)
+            }
+            .offset(y: size * 0.16)
+        }
+    }
+}
+
+// MARK: - App
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let island = IslandController()   // 動態島那隻邦邦（Island.swift）
+    var wallpaper: DesktopWallpaper?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        island.start()
+        startWallpaper()
+        WallpaperLibrary.shared.restartCarousel()
+        NotificationCenter.default.addObserver(forName: .chooseVideo, object: nil, queue: .main) { [weak self] _ in
+            self?.chooseVideo()
+        }
+        NotificationCenter.default.addObserver(forName: .pixelWallpaper, object: nil, queue: .main) { [weak self] _ in
+            UserDefaults.standard.removeObject(forKey: "videoPath")
+            self?.startWallpaper()
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.island.layout()
+            self?.wallpaper?.buildWindows()
+            WallpaperLibrary.shared.syncSystemWallpaper()     // 新接上的螢幕也換成同一張
+        }
+
+        // 切 Space：系統桌布一次只換一個 Space，切過去時把那個 Space 的也換成現在這張（下次切過來就對了）
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { _ in WallpaperLibrary.shared.syncSystemWallpaper() }
+
+        DistributedNotificationCenter.default().addObserver(
+            forName: notifyName, object: nil, queue: .main
+        ) { [weak self] note in self?.island.say(note.object as? String ?? "") }
+    }
+
+    // 有選影片就用影片（旁邊有深度圖就用會跟滑鼠互動的）、選 html 就用網頁，不然用像素桌布
+    func startWallpaper() {
+        let old = wallpaper
+        wallpaper = LiveWallpaper() ?? VideoWallpaper() ?? WebWallpaper() ?? Wallpaper()
+        wallpaper?.start()
+        if let old { WallpaperTransition.run(old: old, new: wallpaper) }   // 糊掉淡出換過去
+        WallpaperLibrary.shared.syncSystemWallpaper()
+    }
+
+    func chooseVideo() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .html]
+        panel.message = L("選一段影片（靜音循環播放）或網頁桌布的 index.html", "Pick a video (plays muted on loop) or a web wallpaper's index.html")
+        panel.directoryURL = Art.dir.appendingPathComponent("wallpaper")   // 隱藏資料夾，Finder 預設看不到
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        UserDefaults.standard.set(url.path, forKey: "videoPath")
+        startWallpaper()
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
