@@ -58,7 +58,7 @@
     person: '<circle cx="12" cy="7.5" r="4"/><path d="M4 20c0-4.2 3.6-7 8-7s8 2.8 8 7c0 .6-.4 1-1 1H5c-.6 0-1-.4-1-1z"/>',
     xmark: `<path d="M6 6l12 12M18 6 6 18" ${S} stroke-width="4"/>`,
     plusFill: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 7h2v4h4v2h-4v4h-2v-4H7v-2h4z"/>',
-    music: '<path d="M9 17.6V5.4c0-.6.4-1.1 1-1.2l8.6-1.8c.7-.1 1.4.4 1.4 1.2v11.8"/><ellipse cx="6.4" cy="17.8" rx="3" ry="2.4"/><ellipse cx="17.4" cy="15.6" rx="3" ry="2.4"/><path d="M9 8.2l11-2.3V3.6L9 5.9z"/>',
+    music: '<path d="M15.6 2.4c-.6.2-1 .7-1 1.3v10.8a4.6 4.6 0 0 0-2.4-.6c-2.3 0-4.1 1.5-4.1 3.4s1.8 3.4 4.1 3.4 4.1-1.5 4.1-3.4V8.6l3.4-1.1c.6-.2 1-.7 1-1.3V2.9c0-.7-.7-1.2-1.4-1z"/>',
     tray: '<path d="M3 13.2 5.4 5.6C5.7 4.6 6.6 4 7.6 4h8.8c1 0 1.9.6 2.2 1.6l2.4 7.6V18c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2zm2.2-.2h4.1a2.7 2.7 0 0 0 5.4 0h4.1L16.7 6.4H7.3z"/><rect x="8" y="7.5" width="8" height="1.6" rx=".8"/><rect x="7.4" y="10" width="9.2" height="1.6" rx=".8"/>',
     photo: `<rect x="6" y="2.8" width="15.4" height="12.4" rx="2.2" ${S} stroke-width="1.7"/><path d="M3.8 7.2v10.6c0 1.2 1 2.2 2.2 2.2h12.4" ${S} stroke-width="1.7"/><path d="M8.4 13.2l3.4-3.8 2.4 2.4 1.7-1.6 3.1 3"/><circle cx="16.6" cy="6.6" r="1.4"/>`,
     branch: `<circle cx="6.5" cy="5" r="2.3" ${S} stroke-width="1.9"/><circle cx="6.5" cy="19" r="2.3" ${S} stroke-width="1.9"/><circle cx="17.5" cy="7.5" r="2.3" ${S} stroke-width="1.9"/><path d="M6.5 7.3v9.4M17.5 9.8c0 4.2-11 2.6-11 6.6" ${S} stroke-width="1.9"/>`,
@@ -81,7 +81,7 @@
   const BODY = { mates: 330, settings: 230 };
   const WALK = 22; // px a second
   // Pages still shown as the old handbook page (until their own element is there).
-  const FRAME = { mates: 'guild' };
+  const FRAME = {};
   // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
   // and a page left empty has no tab.
   const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray'], ['wallpaper'], ['pomodoro'], ['git']];
@@ -887,7 +887,7 @@
 
   function startEdit() {
     if (editing) return;
-    if (FRAME[page] || page === 'settings') go(pagesNow()[0]?.id);
+    if (FRAME[page] || page === 'settings' || page === 'mates') go(pagesNow()[0]?.id);
     editing = true;
     note = '';
     sticky = true;
@@ -1181,6 +1181,16 @@
     sp.append(set.el);
     parts.push({ page: 'settings', ...set });
     bodyEl.append(sp);
+    // Mates (MatesPage): its own page too, reached from the [房間 | 夥伴] pair.
+    if (ext('mates')?.make) {
+      const mp = document.createElement('div');
+      mp.className = 'page made';
+      mp.dataset.id = 'mates';
+      const m = ext('mates').make(total, kit);
+      mp.append(m.el);
+      parts.push({ page: 'mates', ...m });
+      bodyEl.append(mp);
+    }
     for (const id of Object.keys(FRAME)) {
       if (bodyEl.querySelector(`.page[data-id="${id}"]`)) continue;
       const pg = document.createElement('div');
@@ -1236,6 +1246,7 @@
 
   // `arg`: the guild book's tab to turn to (e.g. 'gacha', 'equip:user').
   function go(id, arg) {
+    if (id === 'mates' && arg) ext('mates')?.open?.(arg);
     const moved = id !== page;
     page = id;
     drawTabs();

@@ -511,7 +511,7 @@ function boot() {
   // Island elements with a main-process side of their own (src/main/<name>.js setup()).
   const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note };
   const islandModules = [];
-  for (const name of ['git']) {
+  for (const name of ['git', 'media']) {
     try { islandModules.push(require(`./${name}`).setup(moduleCtx)); } catch (e) { note(`${name}: ${e.stack || e}`); }
   }
   ctx.islandModules = islandModules;
