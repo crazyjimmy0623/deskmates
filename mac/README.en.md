@@ -1,5 +1,7 @@
 # Deskmates (the macOS island)
 
+<p align="center"><img src="../docs/images/open.gif" width="880" alt="Touch the island and it grows into a card"></p>
+
 [中文](README.md) · English
 
 > This is Deskmates for the Mac; the Windows app lives one folder up. It used to be called KnightNotch: if you ran that, the first launch moves `~/.knightnotch` and your settings over by itself, Accessibility has to be allowed once more, and start-at-login needs `tools/login-item.sh` run again.

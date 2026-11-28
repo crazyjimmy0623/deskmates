@@ -11,6 +11,7 @@ import AppKit
 //   n            點名字那一格（DESKMATES_PIN=name 開在創角）
 //   k:abc        往正在打字的地方打這幾個字
 //   e            Esc
+//   t:mates      換到放著那個元素的那一頁（收著的時候也可以，下次打開就在那一頁）
 //   h:key        假裝滑鼠指著那個東西（Hover 的 key，例：h:mate.own.mix:abc；假事件不會讓「指到」發生）
 //   s            把現在的樣子寫進暫存資料夾的 deskmates-selftest.log（面板收著鍵盤嗎、誰在收字、名字那一格寫著什麼）
 // 例：DESKMATES_PIN=1 DESKMATES_TEST="4;d:300,150;0.7;m:600,150;2;u"
@@ -26,7 +27,7 @@ enum SelfTest {
         if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() } else { try? data.write(to: url) }
     }
     static var down: Bool?      // 測試在跑時：假的滑鼠現在按著嗎（真的按鍵狀態不會跟著假事件變）
-    static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }) {
+    static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }, show: @escaping (String) -> Void = { _ in }) {
         guard let script = ProcessInfo.processInfo.environment["DESKMATES_TEST"] else { return }
         var at = 0.0
         var last = CGPoint.zero
@@ -85,6 +86,9 @@ enum SelfTest {
             case "h":
                 let key = String(rest)
                 DispatchQueue.main.asyncAfter(deadline: .now() + at) { Hover.shared.set(key, true) }
+            case "t":
+                let element = String(rest)
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) { show(element) }
             case "o": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(true) }
             case "x": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(false) }
             default: break

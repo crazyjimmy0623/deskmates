@@ -1,5 +1,7 @@
 # Deskmates（macOS 的島）
 
+<p align="center"><img src="../docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片"></p>
+
 中文 · [English](README.en.md)
 
 > 這是 Deskmates 的 Mac 版，Windows 版在上一層資料夾。它以前叫 KnightNotch：用過舊版的話，第一次打開會自己把 `~/.knightnotch` 和設定搬過來，「輔助使用」要重新給一次，開機自動開要重跑一次 `tools/login-item.sh`。

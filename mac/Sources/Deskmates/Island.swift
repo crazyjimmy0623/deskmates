@@ -1420,7 +1420,7 @@ final class IslandController: NSObject {
 
     func start() {
         layout()
-        SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
+        SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) }, show: { [weak self] e in self?.state.show(e) })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
         readStatus(battery: true)
         readWatchers()
         readBatteries()
