@@ -24,6 +24,8 @@ public final class DeskRoom {
     private var coinsNow = 0
     private var ownedNow: [String] = []
     private var saveWork: DispatchWorkItem?
+    /// Rooms handed over by reload() that the engine hasn't shown yet (main thread).
+    private var loading = 0
     private var drawing = false
     private var hoverAt: (Double, Double)?
     private var hovering = false
@@ -55,7 +57,11 @@ public final class DeskRoom {
         engine.itemName = { id in Catalog.items.first { $0.id == id }?.name }
         engine.saveRoom = { [weak self, unowned engine] json in
             let stations = engine.stations
-            DispatchQueue.main.async { self?.stations = stations; self?.save(json) }
+            DispatchQueue.main.async {
+                guard let self, self.loading == 0 else { return }     // from the room that reload() is replacing
+                self.stations = stations
+                self.save(json)
+            }
         }
     }
 
@@ -69,6 +75,22 @@ public final class DeskRoom {
         queue.async { [engine] in
             if engine.timeOfDay != tod { engine.timeOfDay = tod }
             if engine.weatherSetting != weather { engine.weatherSetting = weather }
+        }
+    }
+
+    /// The room in the save was replaced from outside (Sync took another computer's): show that one,
+    /// and whatever of the old one was still waiting to be saved is dropped.
+    func reload() {
+        saveWork?.cancel()
+        saveWork = nil
+        let json = store.room.isNull ? nil : (try? store.room.data(pretty: false)).map { String(decoding: $0, as: UTF8.self) }
+        // Anything the engine said about the old room before it gets to this is already in line on main
+        // ahead of the count going back down, and is dropped there.
+        loading += 1
+        queue.async { [weak self, engine] in
+            engine.setRoom(json: json)
+            let stations = engine.stations
+            DispatchQueue.main.async { self?.stations = stations; self?.loading -= 1 }
         }
     }
 

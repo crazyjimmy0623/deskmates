@@ -7,6 +7,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.crazyjimmy0623.desk
 if (!app.requestSingleInstanceLock()) app.exit(0);
 
 const { Store } = require('./store');
+const { Sync } = require('./sync');
 const { Actors, MAX_RESIDENTS } = require('./actors');
 const { Progress, dayKey } = require('./progress');
 const { Fx } = require('./fx');
@@ -63,6 +64,7 @@ function boot() {
   const focus = new Focus(store, actors, progress);
   const activity = new ActivityMonitor();
   const windows = new Windows(store);
+  const sync = new Sync(store, { note });
   let assets = loadCustomAssets();
   actors.customSkins = new Set(assets.characters.map((c) => c.id));
 
@@ -74,7 +76,7 @@ function boot() {
     if (ev) actors.claude(demo ? { ...ev, demo: true } : ev);
   };
   ctx = {
-    store, actors, progress, fx, focus, activity, windows,
+    store, actors, progress, fx, focus, activity, windows, sync,
     runDemo: () => runDemo((p) => dispatchClaude(p, { demo: true })),
   };
 
@@ -92,10 +94,12 @@ function boot() {
   progress.on('coins', (d) => windows.broadcast('fx', { type: 'coins', ...d }));
   progress.on('toast', (t) => windows.broadcast('fx', { type: 'toast', ...t }));
   fx.on('fx', (f) => windows.broadcast('fx', f));
+  // Settings as the windows get them: without the link to other computers (its code is the key to the save).
+  const outward = (s) => { const { sync: _, ...rest } = s; return rest; };
   store.on('progress', () => windows.broadcast('progress', progress.snapshot()));
   store.on('room', (room) => windows.broadcast('room', room));
   store.on('settings', (s) => {
-    windows.broadcast('settings', s);
+    windows.broadcast('settings', outward(s));
     windows.applyMode();
     windows.refreshVisibility();
     if (s.sources.activity) activity.start(); else activity.stop();
@@ -276,7 +280,7 @@ function boot() {
   // ---- IPC --------------------------------------------------------------------
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => fn(...args, e));
   handle('init', () => ({
-    settings: store.settings, progress: progress.snapshot(), actors: actors.list(), room: store.room,
+    settings: outward(store.settings), progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
     platform: process.platform, island: { limit: windows.islandLimit || null },
   }));
@@ -291,7 +295,9 @@ function boot() {
     progress.emit('toast', { text: `✨ ${item.name}來了！`, actorId: 'user' });
     return true;
   };
-  handle('settings:set', (patch) => {
+  handle('settings:set', (given) => {
+    // The link to other computers is sync.js's alone; which shape the save has is the store's.
+    const { sync: _, layoutVersion: __, ...patch } = given || {};
     const out = store.updateSettings(patch);
     // Your own name can be a secret one: its character comes along and you wear it. Only the first
     // time: afterwards you wear what you like.
@@ -299,6 +305,27 @@ function boot() {
     if (secret && unlockSecret(secret)) equip({ target: 'user', skin: secret });
     return out;
   });
+  // The same save on several computers (sync.js).
+  handle('sync:state', () => sync.state);
+  // The code itself is the key to the save: only the settings page gets to see it.
+  // Asked by the settings page itself (its own window, or its frame in the island), and nothing else.
+  const settingsPage = path.join(__dirname, '..', 'renderer', 'settings', 'index.html');
+  const fromSettings = (e) => {
+    try {
+      const u = new URL(e.senderFrame.url);
+      return u.protocol === 'file:' && path.relative(require('url').fileURLToPath(u), settingsPage) === '';
+    } catch { return false; }
+  };
+  const refused = { error: '只有設定頁可以改同步' };
+  // (the event comes last, after whatever the page sent along)
+  handle('sync:code', (...a) => (fromSettings(a.at(-1)) ? sync.code : null));
+  handle('sync:create', (...a) => (fromSettings(a.at(-1)) ? sync.create() : refused));
+  handle('sync:join', (code, ...a) => (fromSettings(a.at(-1)) ? sync.join(code) : refused));
+  handle('sync:leave', (...a) => (fromSettings(a.at(-1)) ? sync.leave() : refused));
+  sync.on('state', (s) => windows.broadcast('sync', s));
+  sync.on('took', ({ losing }) => windows.broadcast('fx', { type: 'toast', text: losing ? '🔄 另一台電腦的進度比較新，換成那一份了' : '🔄 已同步另一台電腦的進度' }));
+  powerMonitor.on('resume', () => sync.run());
+  sync.start();
   handle('room:set', (room) => store.setRoom(room));
   handle('room:resize', (size) => windows.resizeRoom(size.width, size.height, size.drawerH || 0));
   handle('gacha:pull', (count) => progress.pull(count === 10 ? 10 : 1));
@@ -512,7 +539,19 @@ app.whenReady().then(async () => {
 });
 // Keep running in the taskbar (the Dock on macOS) when panels close.
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => {
+let lastSync = 'no'; // no | going | done
+app.on('before-quit', (e) => {
   ctx?.store.flush();
   ctx?.activity.stop();
+  // One last upload of what changed, then really quit (a few seconds at most). Asking to quit
+  // again while that is under way waits for it too.
+  if (lastSync === 'done' || !ctx?.sync.link) return;
+  e.preventDefault();
+  if (lastSync === 'going') return;
+  lastSync = 'going';
+  Promise.race([ctx.sync.stop(), new Promise((done) => setTimeout(done, 4000))]).catch(() => {}).finally(() => {
+    lastSync = 'done';
+    ctx.store.flush();
+    app.quit();
+  });
 });

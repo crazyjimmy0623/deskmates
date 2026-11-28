@@ -89,6 +89,24 @@
       </div>
     </section>
 
+    <section class="card" id="sync-card" hidden>
+      <h2>跨電腦同步</h2>
+      <p class="desc">金幣、收藏、房子、角色在每台電腦都一樣。存檔先用同步碼上鎖才送出去，伺服器上看不到內容。</p>
+      <div id="sync-off">
+        <div class="field"><label class="name">第一台電腦</label><button class="btn" id="sync-create">產生同步碼</button></div>
+        <div class="field"><label class="name">其他電腦</label><input type="text" id="sync-code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" maxlength="30" spellcheck="false">
+          <button class="btn" id="sync-join">用這個同步碼</button></div>
+        <p class="desc">輸入同步碼後，這台電腦的進度會換成同步碼那一份（原本的留一份備份）。</p>
+      </div>
+      <div id="sync-on" hidden>
+        <div class="field"><label class="name">同步碼</label><code id="sync-shown"></code>
+          <button class="btn" id="sync-reveal">顯示</button><button class="btn" id="sync-copy">複製</button></div>
+        <p class="desc">在另一台電腦輸入這串字就連上了，只要一次。它就是存檔的鑰匙，不要給別人。</p>
+        <div class="field"><label class="name">狀態</label><span id="sync-status" class="status"></span><button class="btn" id="sync-leave">停止同步</button></div>
+      </div>
+      <p class="desc" id="sync-error" hidden></p>
+    </section>
+
     <section class="card">
       <h2>其他</h2>
       <div class="field"><label class="name">開機自動啟動</label><input type="checkbox" id="autostart"></div>

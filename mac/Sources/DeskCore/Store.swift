@@ -13,6 +13,10 @@ public final class Store {
     public private(set) var readOnly = false
     /// Something changed: "settings", "progress" or "room".
     public var onChange: (String) -> Void = { _ in }
+    /// Another computer's save was just taken in (the room on screen has to be read again).
+    public var onAdopt: () -> Void = {}
+    /// Something is about to be saved (Sync uploads a while after).
+    public var onSave: () -> Void = {}
     private var saveWork: DispatchWorkItem?
 
     public static var starterItems: [String] { Catalog.items.filter { $0.rarity == "starter" }.map(\.id) }
@@ -34,6 +38,7 @@ public final class Store {
                 "pomodoro": o(["focus": n(25), "break": n(5)]),
                 "reminders": o(["water": n(0), "stretch": n(0)]),
                 "ambient": .bool(true),
+                "sync": .null,      // { code, rev, hash, at } once this computer shares its save with others (Sync); never travels
             ]),
             "progress": o([
                 "coins": n(20), "xp": n(0), "owned": .array(starterItems.map { .string($0) }), "achievements": o([:]),
@@ -153,6 +158,27 @@ public final class Store {
         onChange("settings")
     }
 
+    /// A save from another computer takes the place of this one's coins, room and characters (Sync).
+    /// `keys` are the settings that travel; the rest stay as this computer has them.
+    public func adopt(_ doc: JSON, keys: [String]) {
+        let known = Set(Catalog.items.map(\.id))
+        var p = JSON.merge(Store.defaults["progress"], doc["progress"])
+        var owned = (p["owned"].array ?? []).compactMap(\.string).filter { known.contains($0) }
+        for id in Store.starterItems where !owned.contains(id) { owned.append(id) }
+        var seen = Set<String>()
+        p["owned"] = .array(owned.filter { seen.insert($0).inserted }.map { .string($0) })
+        data["progress"] = p
+        data["room"] = doc["room"]
+        var s = data["settings"].object ?? [:]
+        if let theirs = doc["settings"].object { for k in keys { if let v = theirs[k], v != .null { s[k] = v } } }
+        data["settings"] = JSON.merge(Store.defaults["settings"], .object(s))
+        save()
+        onChange("settings")
+        onChange("room")
+        onChange("progress")
+        onAdopt()
+    }
+
     public func setRoom(_ room: JSON) {
         data["room"] = room
         save()
@@ -171,6 +197,7 @@ public final class Store {
     }
 
     public func save() {
+        onSave()
         saveWork?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.flush() }
         saveWork = w

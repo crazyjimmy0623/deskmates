@@ -1,4 +1,5 @@
 import AppKit
+import DeskCore
 import SwiftUI
 
 // 設定卡：第一次打開時島自己長出來，之後從分頁最右邊的齒輪進來。每個開關改了就存、馬上生效
@@ -9,6 +10,74 @@ final class SettingsUI: ObservableObject {
     @Published var hookError: String?
     var editLayout: () -> Void = {}           // 「編輯版面」：回到某一頁進編輯
     var done: () -> Void = {}                 // 「完成」：收起卡片
+
+    // 跨電腦同步（DeskCore/Sync）：同一個同步碼的電腦，金幣、收藏、房子、角色都一樣。
+    // 島的卡片不能打字，所以同步碼走剪貼簿：產生的時候幫你複製好，另一台按「貼上同步碼」
+    @Published var sync = Sync.State()
+    @Published var syncNote: String?          // 剛剛那一下的結果（做不到的原因、已複製）
+    @Published var syncBusy = false
+    private var syncer: Sync? { DeskmatesLink.engine?.sync }
+
+    /// 設定卡打開時叫：接上引擎的同步狀態
+    func readSync() {
+        guard let s = syncer else { return }
+        s.onState = { [weak self, weak s] in if let s { self?.sync = s.state } }
+        sync = s.state
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    private func ask(_ work: (Sync, @escaping (String?) -> Void) -> Void, done: @escaping () -> String?) {
+        guard let s = syncer, !syncBusy else { return }
+        syncBusy = true
+        syncNote = nil
+        work(s) { [weak self] err in
+            guard let self else { return }
+            self.syncBusy = false
+            self.sync = s.state
+            self.syncNote = err ?? done()
+        }
+    }
+
+    func syncCreate() {
+        ask({ $0.create($1) }) { [weak self] in
+            guard let code = self?.sync.code else { return nil }
+            self?.copy(code)
+            return L("同步碼複製好了：到另一台電腦貼上", "Sync code copied: paste it on your other computer")
+        }
+    }
+
+    func syncPaste() {
+        let text = NSPasteboard.general.string(forType: .string) ?? ""
+        ask({ $0.join(text, $1) }) { L("連上了，進度換成同步碼那一份", "Connected: this Mac now has that save") }
+    }
+
+    func syncCopy() {
+        guard let code = sync.code else { return }
+        copy(code)
+        syncNote = L("同步碼複製好了。它是存檔的鑰匙，不要給別人", "Sync code copied. It is the key to your save: keep it to yourself")
+    }
+
+    func syncLeave() {
+        syncer?.leave()
+        sync = syncer?.state ?? sync
+        syncNote = L("停止同步了，這台的進度留著", "Stopped syncing. This Mac keeps what it has")
+    }
+
+    var syncLine: String {
+        if let syncNote { return syncNote }
+        if syncBusy { return L("連線中…", "Connecting…") }
+        guard sync.on else { return L("另一台有同步碼了？複製它，再按「貼上」（這台會換成那份進度）", "Have a code already? Copy it, then press Paste (this Mac takes that save)") }
+        switch sync.status {
+        case .offline: return L("連不上同步伺服器，等一下會再試", "Can't reach the sync server. Trying again later")
+        case .newer: return L("另一台電腦的 Deskmates 比較新，先更新這一台", "Your other computer runs a newer Deskmates. Update this one")
+        case .full: return L("存檔太大，同步不了", "The save is too big to sync")
+        default: return L("同步中：每台的金幣、收藏、房子、角色都一樣", "Syncing: coins, collection, room and characters match everywhere")
+        }
+    }
 }
 
 struct SettingsPage: View {
@@ -26,6 +95,24 @@ struct SettingsPage: View {
                     toggle(L("Claude 狀態", "Claude status"), "sparkle", ui.hookOn) { v in
                         if let err = ClaudeHook.set(v) { ui.hookError = err } else { ui.hookError = nil; ui.hookOn = v }
                     }
+                }
+                if ui.sync.available {
+                    HStack(spacing: 6) {
+                        title("arrow.triangle.2.circlepath", L("跨電腦同步", "Sync"))
+                        if ui.sync.on {
+                            pill(L("複製同步碼", "Copy code"), false) { ui.syncCopy() }
+                            pill(L("停止同步", "Stop"), false) { ui.syncLeave() }
+                        } else {
+                            pill(L("產生同步碼", "Make a code"), false) { ui.syncCreate() }
+                            pill(L("貼上", "Paste"), false) { ui.syncPaste() }
+                        }
+                    }
+                    .padding(.top, 4)
+                    Text(ui.syncLine)
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(Palette.dim)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 // 版面跟功能分開：哪幾頁、每頁放什麼直接在卡片上排（Layout.swift）
                 title("rectangle.3.group", L("版面", "Layout"))
@@ -107,6 +194,7 @@ struct SettingsPage: View {
             .frame(width: 330, alignment: .leading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { ui.readSync() }
     }
 
     private func title(_ icon: String, _ t: String) -> some View {

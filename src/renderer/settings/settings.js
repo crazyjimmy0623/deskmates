@@ -180,6 +180,47 @@ desk.on('actors', (list) => {
 
 desk.on('assets', renderAssets);
 
+// ---- The same save on several computers ----
+let syncState = null;
+let syncShown = false;
+let syncCode = null; // asked for only when it is to be shown or copied
+const SYNC_STATUS = {
+  ok: '已同步', offline: '連不上，等一下會再試', newer: '另一台電腦的 Deskmates 比較新，先更新這一台',
+  full: '存檔太大，同步不了', idle: '',
+};
+function renderSync(s) {
+  if (s) syncState = s;
+  if (!syncState) return;
+  $('sync-card').hidden = !syncState.available;
+  $('sync-off').hidden = syncState.on;
+  $('sync-on').hidden = !syncState.on;
+  if (!syncState.on) { syncShown = false; syncCode = null; return; }
+  $('sync-shown').textContent = syncShown && syncCode ? syncCode : '•••••-•••••-•••••-•••••';
+  $('sync-reveal').textContent = syncShown ? '藏起來' : '顯示';
+  const ago = syncState.at ? Math.max(0, Math.round((Date.now() - syncState.at) / 60000)) : null;
+  $('sync-status').textContent = (SYNC_STATUS[syncState.status] || '') + (syncState.status === 'ok' && ago !== null ? (ago ? `（${ago} 分鐘前）` : '（剛剛）') : '');
+}
+const syncAsk = async (channel, arg) => {
+  for (const id of ['sync-create', 'sync-join', 'sync-leave']) $(id).disabled = true;
+  const out = await desk.invoke(channel, arg).catch(() => ({ error: '出錯了，再試一次' }));
+  for (const id of ['sync-create', 'sync-join', 'sync-leave']) $(id).disabled = false;
+  $('sync-error').hidden = !out?.error;
+  $('sync-error').textContent = out?.error || '';
+  if (channel === 'sync:create' && out?.ok) { syncShown = true; syncCode = await desk.invoke('sync:code'); } // just made: show it, it has to be typed into the other computer
+  renderSync(await desk.invoke('sync:state'));
+};
+$('sync-create').addEventListener('click', () => syncAsk('sync:create'));
+$('sync-join').addEventListener('click', () => syncAsk('sync:join', $('sync-code').value));
+$('sync-leave').addEventListener('click', () => syncAsk('sync:leave'));
+$('sync-reveal').addEventListener('click', async () => {
+  syncShown = !syncShown;
+  if (syncShown) syncCode = await desk.invoke('sync:code');
+  renderSync();
+});
+$('sync-copy').addEventListener('click', async () => navigator.clipboard.writeText((await desk.invoke('sync:code')) || ''));
+desk.on('sync', renderSync);
+desk.invoke('sync:state').then(renderSync);
+
 desk.invoke('init').then((init) => {
   settings = init.settings;
   builtIn = init.appMapBuiltIn || {};

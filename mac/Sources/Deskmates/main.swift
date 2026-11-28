@@ -237,6 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // 睡醒：另一台電腦可能玩過了，馬上問一次
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            DeskmatesLink.engine?.sync.run()
+        }
         island.start()
         startWallpaper()
         WallpaperLibrary.shared.restartCarousel()

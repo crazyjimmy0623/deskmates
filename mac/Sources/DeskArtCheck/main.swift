@@ -31,6 +31,7 @@ if args.first == "look" {
     CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
     exit(CGImageDestinationFinalize(dest) ? 0 : 1)
 }
+if args.first == "sync" { exit(checkSync(Array(args.dropFirst()))) }
 let mode = ["core", "iso", "room"].contains(args.first ?? "") ? args.removeFirst() : "sprites"
 let dir = args.first ?? "/tmp/deskart"
 let url = URL(fileURLWithPath: dir)

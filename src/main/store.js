@@ -31,6 +31,7 @@ const DEFAULTS = {
       drawings: [], // hand-drawn characters and friends' cards: { id, name, art | recipe, friend } - skin 'draw:<id>'
     },
     pomodoro: { focus: 25, break: 5 },
+    sync: null, // { code, rev, hash, at } once this computer shares its save with others (sync.js); never travels
     reminders: { water: 0, stretch: 0 }, // minutes between reminders, 0 = off
     ambient: true,
   },
@@ -197,6 +198,23 @@ class Store extends EventEmitter {
     this.emit('settings', this.data.settings);
   }
 
+  // A save from another computer takes the place of this one's coins, room and characters (sync.js).
+  // `keys` are the settings that travel; the rest stay as this computer has them.
+  adopt(doc, keys) {
+    const known = new Set(ITEMS.map((i) => i.id));
+    const p = mergeDefaults(DEFAULTS.progress, doc.progress);
+    p.owned = [...new Set([...p.owned.filter((id) => known.has(id)), ...STARTER_ITEMS])];
+    this.data.progress = p;
+    this.data.room = doc.room ?? null;
+    const patch = {};
+    for (const k of keys) if (doc.settings?.[k] != null && Object.hasOwn(doc.settings, k)) patch[k] = doc.settings[k];
+    this.data.settings = mergeDefaults(DEFAULTS.settings, { ...this.data.settings, ...patch });
+    this.save();
+    this.emit('settings', this.data.settings);
+    this.emit('room', this.data.room);
+    this.emit('progress', this.data.progress);
+  }
+
   setRoom(room) {
     this.data.room = room;
     this.save();
@@ -210,6 +228,7 @@ class Store extends EventEmitter {
   }
 
   save() {
+    this.emit('saved');
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.flush(), 800);
   }

@@ -1,3 +1,4 @@
+import DeskArt
 import Foundation
 
 // The whole cast running inside the notch app (what Deskmates' main process did): the save, coins,
@@ -11,6 +12,8 @@ public final class Desk {
     public let room: DeskRoom
     public let activity = Activity()
     public let server = EventServer()
+    /// The same save on several computers.
+    public let sync: Sync
     /// Anything the island shows changed (cast, coins, looks).
     public var onChange: () -> Void = {}
     public var onToast: (String) -> Void = { _ in }
@@ -22,6 +25,11 @@ public final class Desk {
         actors = Actors(store: store)
         cast = Cast(store: store, progress: progress, actors: actors)
         room = DeskRoom(store: store, progress: progress)
+        sync = Sync(store: store)
+        sync.onTook = { [weak self] losing in
+            self?.onToast(losing ? Words.t("🔄 另一台電腦的進度比較新，換成那一份了", "🔄 The other computer was ahead: took its save")
+                                 : Words.t("🔄 已同步另一台電腦的進度", "🔄 Synced with your other computer"))
+        }
 
         // Coins and stats for real work only; a demo session just plays it out.
         actors.onTool = { [weak self] a, ev in if !a.demo { self?.progress.onTool(actorId: a.id, tool: ev["tool"], rawTool: ev["rawTool"]) } }
@@ -45,6 +53,8 @@ public final class Desk {
             }
             self.onChange()
         }
+        store.onAdopt = { [weak self] in self?.room.reload() }
+        sync.beforeTake = { [weak self] in self?.room.flush() }
         activity.onForeground = { [weak self] app, alias in self?.actors.setForeground(app, alias: alias) }
         activity.onIdle = { [weak self] s in self?.actors.setIdle(s) }
 
@@ -61,7 +71,8 @@ public final class Desk {
     public func start() {
         store.hold()
         let was = server.onState
-        server.onState = { [weak self] up in if up { self?.store.release() }; was(up) }
+        // Sync only once the save is really ours (the port is).
+        server.onState = { [weak self] up in if up { self?.store.release(); self?.sync.start() }; was(up) }
         server.start()
         actors.start()
         if store.settings["sources"]["activity"].bool != false { activity.start() }
@@ -81,6 +92,7 @@ public final class Desk {
     public func stop() {
         room.flush()
         store.flush()
+        sync.stop()      // one last upload of what changed, a few seconds at most
         server.stop()
         activity.stop()
         actors.stop()

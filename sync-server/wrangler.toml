@@ -1,0 +1,13 @@
+name = "deskmates-sync"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+
+# Once a day, 04:17 UTC: forget saves nobody touched for a year.
+[triggers]
+crons = ["17 4 * * *"]
+
+# `npx wrangler d1 create deskmates-sync` prints the id to put here.
+[[d1_databases]]
+binding = "DB"
+database_name = "deskmates-sync"
+database_id = "PUT-THE-ID-HERE"
