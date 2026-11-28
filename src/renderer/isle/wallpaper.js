@@ -41,7 +41,7 @@
     return undefined;
   }
 
-  const nameOf = (kit, item) => (item ? (item.kind === 'pixel' ? kit.L('像素營火', 'Pixel campfire') : item.name) : kit.L('桌布', 'Wallpaper'));
+  const nameOf = (kit, item) => (item ? (item.kind === 'pixel' ? kit.L('像素營火', 'Pixel campfire') : item.kind === 'system' ? kit.L('你的桌布', 'Your wallpaper') : item.name) : kit.L('桌布', 'Wallpaper'));
 
   function make(w, kit) {
     kit.addIcons(ICONS);
@@ -122,9 +122,8 @@
         }
         const rot = pill(st.carousel ? L('輪播中', 'Rotating') : L('輪播', 'Rotate'), st.carousel ? 'playCircleFill' : 'playCircle', st.carousel, 'data-rot="1"');
         const secs = st.carousel ? INTERVALS.map((t) => pill(sec(t), null, st.carouselSeconds === t, `data-sec="${t}"`)).join('') : '';
-        // Windows: wallpapers start off; this turns them on and off (picking one also turns them on).
-        const power = st.supported ? pill(L('桌布', 'Wallpaper'), 'power', st.enabled, `data-power="1" title="${esc(st.enabled ? L('關掉桌布', 'Turn wallpapers off') : L('打開桌布', 'Turn wallpapers on'))}"`) : '';
-        bar.innerHTML = `${power}${rot}${secs}<span class="sp"></span>${right}`;
+        // Windows: no on/off button. The first tile is the user's own wallpaper; picking any other turns ours on.
+        bar.innerHTML = `${rot}${secs}<span class="sp"></span>${right}`;
       };
       const drawTiles = () => {
         tiles.innerHTML = st.items.map((it) => `<div class="tile" data-id="${esc(it.id)}"><div class="pic${it.kind === 'pixel' ? ' px' : ''}"></div>`
@@ -202,8 +201,7 @@
           const k = JSON.stringify([st.carousel, st.enabled, st.supported, kit.L(0, 1)]);
           if (k !== key) {
             key = k;
-            const power = st.supported ? `<div class="pw${st.enabled ? ' on' : ''}" data-power="1" title="${esc(st.enabled ? L('關掉桌布', 'Turn wallpapers off') : L('打開桌布', 'Turn wallpapers on'))}">${ic('power')}</div>` : '';
-            toggle.innerHTML = `${power}<div class="rot${st.carousel ? ' on' : ''}" data-rot="1">${ic(st.carousel ? 'playCircleFill' : 'playCircle')}<span>${st.carousel ? L('輪播中', 'Rotating') : L('輪播', 'Rotate')}</span></div>`;
+            toggle.innerHTML = `<div class="rot${st.carousel ? ' on' : ''}" data-rot="1">${ic(st.carousel ? 'playCircleFill' : 'playCircle')}<span>${st.carousel ? L('輪播中', 'Rotating') : L('輪播', 'Rotate')}</span></div>`;
           }
           if (item && shown !== item.id) {
             shown = item.id;

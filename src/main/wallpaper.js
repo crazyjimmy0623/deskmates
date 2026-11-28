@@ -5,7 +5,7 @@
 // other. The island's 桌布 page picks, rotates and adds them. Off until the user turns it on.
 //
 // setup(ctx) -> { stop() }. Channels: see the bottom of setup().
-const { BrowserWindow, dialog, powerMonitor, screen, session } = require('electron');
+const { BrowserWindow, dialog, nativeImage, powerMonitor, screen, session } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -274,7 +274,9 @@ function setup(ctx) {
     if (win32 && Date.now() - engineAt > 30000) { engineCache = engineItems(); engineAt = Date.now(); }
     const engine = engineCache;
     hasEngine = engine.length > 0;
-    items = [{ id: 'pixel', name: null, kind: 'pixel' }, ...found, ...(state.engine ? engine : [])];
+    // Windows: the first tile is the user's own wallpaper. Ours start off, so it is the one chosen
+    // until another is picked; picking it again turns ours off and puts theirs back.
+    items = [...(win32 ? [{ id: 'system', name: null, kind: 'system' }] : []), { id: 'pixel', name: null, kind: 'pixel' }, ...found, ...(state.engine ? engine : [])];
   }
   const itemOf = (id) => items.find((i) => i.id === id);
 
@@ -295,7 +297,7 @@ function setup(ctx) {
   }
 
   const publicState = () => ({
-    enabled: state.enabled, current: state.current, carousel: state.carousel, carouselSeconds: state.carouselSeconds,
+    enabled: state.enabled, current: state.enabled || !win32 ? state.current : 'system', carousel: state.carousel, carouselSeconds: state.carouselSeconds,
     engine: state.engine, hasEngine, supported: win32, status, error,
     items: items.map(({ id, name, kind, engine }) => ({ id, name, kind, engine: !!engine })),
   });
@@ -465,6 +467,7 @@ function setup(ctx) {
   }
 
   async function select(id, { enable = true } = {}) {
+    if (id === 'system') return setEnabled(false);
     if (!items.length) refresh();
     if (!itemOf(id)) refresh();
     if (!itemOf(id)) return publicState();
@@ -479,13 +482,14 @@ function setup(ctx) {
   }
 
   // Previous (-1) / next (+1), round the ends (WallpaperLibrary.step).
-  function step(d) {
+  function step(d, { ours = false } = {}) {
     if (!items.length) refresh();
-    if (!items.length) return publicState();
-    const n = items.length;
-    let i = items.findIndex((x) => x.id === state.current);
+    const list = ours ? items.filter((x) => x.kind !== 'system') : items;
+    if (!list.length) return publicState();
+    const n = list.length;
+    let i = list.findIndex((x) => x.id === publicState().current);
     if (i < 0) i = d > 0 ? -1 : 0;
-    return select(items[(((i + d) % n) + n) % n].id);
+    return select(list[(((i + d) % n) + n) % n].id);
   }
 
   async function setEnabled(on) {
@@ -496,7 +500,7 @@ function setup(ctx) {
     tell();
     if (on) {
       refresh();
-      if (!itemOf(state.current)) state.current = 'pixel';
+      if (!itemOf(state.current) || state.current === 'system') state.current = 'pixel';
       await build();
       syncSoon();
     } else {
@@ -522,7 +526,7 @@ function setup(ctx) {
     clearInterval(carouselTimer);
     carouselTimer = null;
     if (!state.carousel || !state.enabled) return;
-    carouselTimer = setInterval(() => { if (!asleep && state.enabled) step(1); }, state.carouselSeconds * 1000);
+    carouselTimer = setInterval(() => { if (!asleep && state.enabled) step(1, { ours: true }); }, state.carouselSeconds * 1000);
   }
   function setCarousel({ on, seconds } = {}) {
     state.carousel = !!on;
@@ -574,6 +578,15 @@ function setup(ctx) {
       // The first time: remember the user's own (not one of ours from an earlier run).
       if (now && !state.original && !(now.path || '').startsWith(STILLS)) {
         state.original = { path: now.path || '', style: now.style || '10', tile: now.tile || '0' };
+        // The file it was set from may be gone (Windows shows its own copy): keep that copy, to put back.
+        if (!state.original.path || !fs.existsSync(state.original.path)) {
+          try {
+            fs.mkdirSync(DATA, { recursive: true });
+            const copy = path.join(DATA, 'original-wallpaper.jpg');
+            fs.copyFileSync(path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper'), copy);
+            state.original.path = copy;
+          } catch (e) { note(`wallpaper: no copy of the original (${e.message})`); }
+        }
         save();
       }
       await setWallKeeping(`setwall 10 0 ${file}`);
@@ -661,6 +674,24 @@ function setup(ctx) {
   async function thumb(id) {
     const item = itemOf(id);
     if (!item) return null;
+    if (item.kind === 'system') {
+      // The picture file it was set from, else Windows' own copy of what's shown (the file may be gone;
+      // the copy is ours while ours are on, so then only the saved original counts).
+      const set = state.original?.path || (await host.call('getwall').catch(() => null))?.path || '';
+      const cached = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
+      const p = [set, state.enabled ? '' : cached].find((f) => f && !f.startsWith(STILLS) && fs.existsSync(f));
+      if (!p) return null;
+      const file = path.join(THUMBS, `${sha(`system|${p}|${mtimeOf(p)}`)}.jpg`);
+      if (!fs.existsSync(file)) {
+        const img = nativeImage.createFromBuffer(fs.readFileSync(p));
+        if (img.isEmpty()) return null;
+        const { width, height } = img.getSize();
+        const k = Math.max(320 / width, 180 / height);
+        fs.mkdirSync(THUMBS, { recursive: true });
+        fs.writeFileSync(file, img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'good' }).toJPEG(85));
+      }
+      return pathToFileURL(file).href;
+    }
     if (item.preview) return pathToFileURL(item.preview).href;
     if (item.kind === 'web') return null;
     const prim = screen.getPrimaryDisplay().bounds;
