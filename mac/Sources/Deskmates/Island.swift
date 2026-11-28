@@ -533,7 +533,7 @@ struct CardBody: View, Equatable {
         case "music":
             if let m = s.music { panel { musicView(m) }.onHover { s.overMusic = $0 } }
             else { panel { MusicPlaceholder() } }
-        case "clock": panel { clock(compact: w < 330) }
+        case "clock": panel { clock(compact: w < 330) }.contentShape(Rectangle()).contextMenu { ClockMateMenu(desk: s.desk) }   // 右鍵選時間旁邊放誰
         case "battery": panel { batteryGrid }
         case "tray":
             if w >= 640 && s.clips.limit > 0 {      // 夠寬：右邊多一欄剛剛複製的文字
@@ -1029,13 +1029,7 @@ struct CardBody: View, Equatable {
     // 角色＋時間（別的程式叫它說話時，時間換成那句話）；compact＝旁邊有音樂，角色小一點
     private func clock(compact: Bool) -> some View {
         HStack(spacing: compact ? 12 : 18) {
-            if let pet = s.art.pet ?? s.art.idle {
-                // 高、寬都塞得進（右邊要留給時間），整數倍不糊
-                let k = min(4, ((CardLayout.body - 32) * 0.95 / pet.size.height).rounded(.down), ((compact ? 64 : 130) / pet.size.width).rounded(.down))
-                Sprite(pick: { _ in pet }, scale: max(1, k))
-            } else {
-                Bunbun(awake: true, size: compact ? 72 : 110)      // 旁邊有音樂時小一點，時間才放得下
-            }
+            ClockMate(desk: s.desk, compact: compact, fallback: s.art.pet ?? s.art.idle)
             if let m = s.message {
                 Text(m)
                     .font(.system(size: 22, weight: .semibold, design: .rounded))
@@ -1427,12 +1421,13 @@ final class IslandController: NSObject {
         state.refreshMusic = { [weak self] in self?.readMusic() }
         state.focusSession = { [weak self] c in self?.focus(c) }
         registerHotKey()
+        var style = Config.shared.islandStyle
         ConfigStore.shared.onChange = { [weak self] in   // 設定卡改了：快捷鍵、截圖、剪貼簿跟著開關
             guard let self else { return }
             if !self.state.settingsUI.recording { self.registerHotKey() }
             self.shots.start()
             self.state.clips.start()
-            self.layout()   // 島的樣子可能換了
+            if Config.shared.islandStyle != style { style = Config.shared.islandStyle; self.layout() }   // 島的樣子換了
         }
         state.layoutUI.onBegin = { [weak self] in     // 在設定卡上按「編輯版面」：先回到某一頁
             guard let st = self?.state else { return }
@@ -1528,8 +1523,9 @@ final class IslandController: NSObject {
         screen = scr
         generation += 1
         queue.async { [tracker] in tracker.reset() }
-        let hole = IslandTracker.hole(scr), sz = Self.size
-        let frame = NSRect(x: hole.midX - sz.width / 2, y: scr.frame.maxY - sz.height, width: sz.width, height: sz.height)
+        // 面板跟螢幕一樣寬：島邊的角色可以一路走到螢幕兩邊；卡片還是照 Self.size 的寬度長
+        let hole = IslandTracker.hole(scr), sz = CGSize(width: scr.frame.width, height: Self.size.height)
+        let frame = NSRect(x: scr.frame.minX, y: scr.frame.maxY - sz.height, width: sz.width, height: sz.height)
 
         if panel == nil {
             let p = IslandPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
@@ -1548,6 +1544,7 @@ final class IslandController: NSObject {
             l.add(to: .main, forMode: .common)
             link = l
         }
+        if let h = panel?.contentView as? FirstClickHost<IslandView>, h.rootView.size != sz { h.rootView = IslandView(s: state, size: sz) }
         panel?.setFrame(frame, display: true)
         panel?.orderFrontRegardless()
         if tapPanel == nil {
@@ -1654,7 +1651,7 @@ final class IslandController: NSObject {
             state.layoutUI.unstick()
             let editing = state.layoutUI.editing && (NSEvent.pressedMouseButtons & 1 != 0 || card.insetBy(dx: -120, dy: -120).contains(p))
             let typing = (panel as? IslandPanel)?.typing ?? false       // 正在打名字：滑鼠滑出去也不收
-            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing && !typing {
+            if !touchMode && !card.contains(p) && !drawn.contains(p) && !touching && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing && !typing {
                 setExpanded(false)
             }
         } else if dragging && approach.contains(p) {
@@ -1814,27 +1811,33 @@ final class IslandController: NSObject {
         let jolt = lastRawHalf > 0 && raw - lastRawHalf > 7 ? lastRawHalf : nil
         lastRawHalf = raw
         let look: CGFloat? = p.y < gi.maxY + 90 && abs(p.x - gi.midX) < half + 260 ? p.x - gi.midX : nil   // 滑鼠在附近：停著的轉頭看
+        // 走到螢幕邊邊為止（島不在正中間時，照比較近的那一邊）
+        let edge = min(gi.midX, (panel?.frame.width ?? Self.size.width) - gi.midX)
+        let far = { (inner: CGFloat, w: CGFloat) in max(inner + 40, edge - w / 2 - 6) }
         let wk = WalkingLayer.width(knight, bun: b), innerK = half + wk / 2 + 2
+        knight.clamp(far(innerK, wk))
         if let old = jolt { knight.jolt(old: old, new: raw, w: wk) }
         knight.busy = state.unity.compiling
         let quiet = (Config.shared.pomodoroQuiet ?? true) && state.pomodoro.phase == .focus   // 專注中：站著不亂跑
-        _ = knight.step(dt, inner: innerK, outer: innerK + 150, w: wk, sleeping: state.art.resting(at: Date()) || quiet, look: look)
+        _ = knight.step(dt, inner: innerK, outer: far(innerK, wk), w: wk, sleeping: state.art.resting(at: Date()) || quiet, look: look)
         syncMates()
         var gone: [String] = []
         for i in mates.indices {
             let w = WalkingLayer.width(mates[i], bun: b), inner = half + w / 2 + 2
             if let old = jolt { mates[i].jolt(old: old, new: raw, w: w) }
+            mates[i].clamp(far(inner, w))
             mates[i].busy = i == 0 && state.unity.compiling
-            if !mates[i].step(dt, inner: inner, outer: inner + 150, w: w, sleeping: mates[i].asleep || quiet, look: look) { gone.append(mates[i].id) }
+            if !mates[i].step(dt, inner: inner, outer: far(inner, w), w: w, sleeping: mates[i].asleep || quiet, look: look) { gone.append(mates[i].id) }
         }
         if !gone.isEmpty { mates.removeAll { gone.contains($0.id) } }
         var i = 0, slot = 0, removed = false
         while i < walkers.count {
             let w = WalkingLayer.width(walkers[i], bun: b), inner = half + w / 2 + 2
             if let old = jolt { walkers[i].jolt(old: old, new: raw, w: w) }
+            walkers[i].clamp(far(inner, w))
             let waiting = walkers[i].state == .waiting && !walkers[i].leaving
             let hush = quiet && walkers[i].state == .working && !walkers[i].leaving   // 等你、做完的照樣跳（要讓你知道）
-            let alive = walkers[i].step(dt, inner: inner, outer: inner + 140, w: w, slot: waiting ? slot : 0, sleeping: hush, look: look)
+            let alive = walkers[i].step(dt, inner: inner, outer: far(inner, w), w: w, slot: waiting ? slot : 0, sleeping: hush, look: look)
             if waiting { slot += 1 }
             if alive { i += 1 } else { walkers.remove(at: i); removed = true }
         }
@@ -1843,10 +1846,12 @@ final class IslandController: NSObject {
         // 卡片打開時大家都看不到，不用每格叫畫面更新
         if all != state.crowd.walkers && !(expanded && open.value > 0.3) { state.crowd.walkers = all }
         if state.battery != state.crowd.battery { state.crowd.battery = state.battery }
-        guard !expanded else { return false }
-        // 摸到島兩邊的電量、時間也打開
-        let lobes = CGRect(x: gi.midX - half, y: gi.minY, width: half * 2, height: min(gi.height, 40))
-        if gi.height <= 50 && lobes.contains(p) && !lobes.insetBy(dx: Crowd.lobe, dy: 0).contains(p) { return true }
+        // 卡片開著時也算：摸著角色打開的，滑鼠還在角色那裡就不收（角色可能走到卡片外面）
+        if !expanded {
+            // 摸到島兩邊的電量、時間也打開
+            let lobes = CGRect(x: gi.midX - half, y: gi.minY, width: half * 2, height: min(gi.height, 40))
+            if gi.height <= 50 && lobes.contains(p) && !lobes.insetBy(dx: Crowd.lobe, dy: 0).contains(p) { return true }
+        }
         // 跟畫的位置同一套（WalkingLayer）
         return all.contains { w in
             WalkingLayer.shown(w, half: half, bun: b) &&
@@ -2328,5 +2333,67 @@ final class IslandPanel: NSPanel {
             return super.sendEvent(far)
         }
         super.sendEvent(e)
+    }
+}
+
+
+// 時間旁邊的角色：預設是你在夥伴裡選的角色（跟島邊走的那隻同一張圖）；可以換成居民、或不放
+struct ClockMate: View {
+    @ObservedObject var desk: DeskmatesLink
+    @ObservedObject var store = ConfigStore.shared
+    let compact: Bool
+    let fallback: Anim?
+
+    static func pick(_ desk: DeskmatesLink, _ want: String?) -> MateInfo? {
+        let me = desk.mates.first { $0.kind == "user" }
+        guard let want, want != "user" else { return me }
+        return desk.mates.first { $0.id == want && $0.kind == "resident" } ?? me   // 那位居民搬走了：換回你
+    }
+
+    var body: some View {
+        if store.c.clockMate == "none" {
+            EmptyView()
+        } else if let m = Self.pick(desk, store.c.clockMate), let sheet = desk.sheets[m.id] {
+            // 整數倍放大，只框身體那塊
+            let fig = sheet.figure, sz = sheet.size
+            let k = max(1, min(4, ((CardLayout.body - 32) * 0.95 / fig.height).rounded(.down), ((compact ? 64 : 130) / fig.width).rounded(.down)))
+            MateSprite(sheet: sheet, pose: "rest", dir: 1)
+                .frame(width: sz.width, height: sz.height)
+                .scaleEffect(k)
+                .frame(width: sz.width * k, height: sz.height * k)
+                .offset(x: (sz.width / 2 - fig.midX) * k, y: (sz.height / 2 - fig.midY) * k)
+                .frame(width: fig.width * k + 2 * k, height: fig.height * k + 2 * k)
+        } else if let pet = fallback {
+            // 高、寬都塞得進（右邊要留給時間），整數倍不糊
+            let k = min(4, ((CardLayout.body - 32) * 0.95 / pet.size.height).rounded(.down), ((compact ? 64 : 130) / pet.size.width).rounded(.down))
+            Sprite(pick: { _ in pet }, scale: max(1, k))
+        } else {
+            Bunbun(awake: true, size: compact ? 72 : 110)      // 旁邊有音樂時小一點，時間才放得下
+        }
+    }
+}
+
+// 時間那格按右鍵：選時間旁邊放誰
+struct ClockMateMenu: View {
+    @ObservedObject var desk: DeskmatesLink
+    @ObservedObject var store = ConfigStore.shared
+
+    var body: some View {
+        let now = store.c.clockMate == "none" ? "none" : ClockMate.pick(desk, store.c.clockMate)?.id
+        Section(L("時間旁邊放", "Next to the clock")) {
+            let me = desk.mates.first { $0.kind == "user" }
+            Button { store.update { $0.clockMate = nil } } label: {
+                let name = me?.name ?? L("你", "You")
+                if now != "none" && (now == nil || now == me?.id) { Label(name, systemImage: "checkmark") } else { Text(name) }
+            }
+            ForEach(desk.mates.filter { $0.kind == "resident" }, id: \.id) { m in
+                Button { store.update { $0.clockMate = m.id } } label: {
+                    if now == m.id { Label(m.name, systemImage: "checkmark") } else { Text(m.name) }
+                }
+            }
+            Button { store.update { $0.clockMate = "none" } } label: {
+                if now == "none" { Label(L("不放角色", "Nobody"), systemImage: "checkmark") } else { Text(L("不放角色", "Nobody")) }
+            }
+        }
     }
 }

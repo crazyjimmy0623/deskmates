@@ -83,6 +83,7 @@ Everything the settings card changes lives in `~/.deskmates/config.json`. Edit i
 | `language` | system | `"en"` or `"zh"` |
 | `islandStyle` | `"island"` | Screens without a notch: `"island"` floating pill, `"notch"` attached to the top edge |
 | `theme` | `"amber"` | Accent colour (selected tab, buttons, progress): `"amber"` `"rose"` `"sky"` `"mint"` `"violet"` `"mono"`, or your own colour as `"#rrggbb"`; also in the settings card |
+| `clockMate` | your character | Who stands next to the clock: a resident's id, or `"none"` for nobody; right-click the clock to choose |
 | `name` | "You" | Your name (the tag over your character in the room), up to 12 characters |
 
 ### Your own character

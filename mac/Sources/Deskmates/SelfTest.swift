@@ -1,7 +1,7 @@
 import AppKit
 
 // 除錯：DESKMATES_TEST 一串滑鼠動作，直接送給卡片的視窗（不動真的滑鼠），用來自己測長按、拖曳。
-// 一步一段，分號隔開，座標是面板左上角算起的點：
+// 一步一段，分號隔開，座標是島正中間那塊 1080 點寬的範圍、左上角算起的點：
 //   4            等幾秒
 //   d:300,60     在那裡按下
 //   m:500,60     按著移過去（0.4 秒走完）
@@ -12,6 +12,7 @@ import AppKit
 //   k:abc        往正在打字的地方打這幾個字
 //   e            Esc
 //   t:mates      換到放著那個元素的那一頁（收著的時候也可以，下次打開就在那一頁）
+//   w:名字       換成那張桌布（清單上的名字；像素營火是 w:pixel）
 //   h:key        假裝滑鼠指著那個東西（Hover 的 key，例：h:mate.own.mix:abc；假事件不會讓「指到」發生）
 //   s            把現在的樣子寫進暫存資料夾的 deskmates-selftest.log（面板收著鍵盤嗎、誰在收字、名字那一格寫著什麼）
 // 例：DESKMATES_PIN=1 DESKMATES_TEST="4;d:300,150;0.7;m:600,150;2;u"
@@ -37,7 +38,8 @@ enum SelfTest {
             let number = n
             DispatchQueue.main.asyncAfter(deadline: .now() + t) {
                 guard let w = window() else { return }
-                let loc = CGPoint(x: p.x, y: w.frame.height - p.y)
+                // 座標照島正中間那塊 1080 點寬的範圍算（面板現在跟螢幕一樣寬）
+                let loc = CGPoint(x: p.x + (w.frame.width - IslandController.size.width) / 2, y: w.frame.height - p.y)
                 if let e = NSEvent.mouseEvent(with: type, location: loc, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                               windowNumber: w.windowNumber, context: nil, eventNumber: number, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
                     if type == .leftMouseDown { down = true } else if type == .leftMouseUp { down = false }
@@ -89,6 +91,13 @@ enum SelfTest {
             case "t":
                 let element = String(rest)
                 DispatchQueue.main.asyncAfter(deadline: .now() + at) { show(element) }
+            case "w":
+                let name = String(rest)
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                    let lib = WallpaperLibrary.shared
+                    lib.refresh()
+                    if let item = lib.items.first(where: { $0.id == name || $0.name == name }) { lib.select(item) }
+                }
             case "o": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(true) }
             case "x": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(false) }
             default: break

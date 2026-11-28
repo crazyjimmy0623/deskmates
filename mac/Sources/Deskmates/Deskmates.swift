@@ -83,7 +83,7 @@ final class DeskmatesLink: ObservableObject {
     private var dprSent: CGFloat = 0
     private var sentAgents: Set<String> = []
     private var agentRun: [String: Int] = [:]   // 每跑一次加一：舊的「20 秒後下班」不會趕走新的那次
-    private var retired: [String: Date] = [:]   // 剛離開名單的角色：圖再留 10 秒，走回島裡那段才畫得出來
+    private var retired: [String: Date] = [:]   // 剛離開名單的角色：圖再留 180 秒，走回島裡那段才畫得出來
 
     private var checking = false
     private var checked = Date.distantPast
@@ -190,7 +190,7 @@ final class DeskmatesLink: ObservableObject {
         let ids = Set(mates.map(\.id))
         for (id, s) in sheets where !ids.contains(id) {
             if retired[id] == nil { retired[id] = Date() }
-            if Date().timeIntervalSince(retired[id]!) < 10 { fresh[id] = s }
+            if Date().timeIntervalSince(retired[id]!) < 180 { fresh[id] = s }   // 島邊可以走到螢幕邊邊，走回島裡要比較久
         }
         retired = retired.filter { fresh[$0.key] != nil && !ids.contains($0.key) }
         sheets = fresh

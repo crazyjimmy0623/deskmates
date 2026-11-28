@@ -169,6 +169,11 @@ struct Walker: Identifiable, Equatable {
         }
     }
 
+    /// 走得到的範圍變小了（換到比較窄的螢幕）：站在外面的拉回來
+    mutating func clamp(_ outer: CGFloat) {
+        x = min(max(x, -outer), outer)
+    }
+
     private mutating func startWalk() {
         mode = .walk
         timer = .random(in: 2...6)
@@ -323,14 +328,17 @@ struct WalkingLayer: View {
 
     // 小騎士旁邊的對話框，放在離島遠的那一邊
     private func bubble(_ text: String, knight f: CGRect) -> some View {
-        let left = f.midX < g.seen.midX
+        var left = f.midX < g.seen.midX
+        // 走到螢幕邊邊時，泡泡換到另一邊才不會被切掉
+        if left && f.minX - 164 < 2 { left = false } else if !left && f.maxX + 164 > size.width - 2 { left = true }
         return Text(text)
             .font(.system(size: 11, weight: .bold, design: .rounded))
             .foregroundStyle(.white)
+            .lineLimit(1)
+            .frame(maxWidth: 146)      // 不超過 160 點寬：靠螢幕邊時換邊才算得準
             .padding(.horizontal, 7)
             .frame(height: 18)
             .background(Capsule().fill(Critter.dark).overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 1)))
-            .fixedSize()
             .frame(width: 160, alignment: left ? .trailing : .leading)
             .offset(x: px(left ? f.minX - 164 : f.maxX + 4), y: px(max(f.minY + 2, g.island.minY + 7)))   // 高的角色頂到螢幕外面時，泡泡不跟著出去
     }

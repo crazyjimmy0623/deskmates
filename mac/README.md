@@ -83,6 +83,7 @@ tools/login-item.sh      # 想要開機自動開（拿掉：tools/login-item.sh 
 | `language` | 跟系統 | `"zh"`、`"en"` |
 | `islandStyle` | `"island"` | 沒有瀏海的螢幕：`"island"` 浮起來的膠囊、`"notch"` 貼著頂端 |
 | `theme` | `"amber"` | 主題色（選到的分頁、按鈕、進度條）：`"amber"` `"rose"` `"sky"` `"mint"` `"violet"` `"mono"`，或自己的顏色 `"#rrggbb"`；設定卡也能點、能調 |
+| `clockMate` | 你的角色 | 時間旁邊放誰：居民的 id，或 `"none"` 不放；在時間那格按右鍵就能選 |
 | `name` | 「你」 | 你的名字（房間裡你頭上那塊牌子），最多 12 個字 |
 
 ### 換角色

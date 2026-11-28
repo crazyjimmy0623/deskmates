@@ -3,8 +3,8 @@ import CoreMedia
 import Foundation
 import ScreenCaptureKit
 
-// 只錄一個視窗（整個視窗的框，不管裡面畫到哪）：rec <視窗編號> <秒> <out.mov> [fps] [倍率]
-// 每一格原樣丟給 ffmpeg；視窗透明的地方是黑的
+// 連桌布一起錄（液態玻璃要有底下的桌布才看得到）：只合成 Deskmates 自己的視窗——島、桌布，別的 app、選單列、桌面圖示都不會進來
+// rec <秒> <out.mp4> [fps] [倍率] [x,y,w,h]   框是島那個螢幕左上角算起的點；不給＝整個螢幕
 
 final class Rec: NSObject, SCStreamOutput {
     let w: Int, h: Int
@@ -28,36 +28,40 @@ final class Rec: NSObject, SCStreamOutput {
 
 _ = NSApplication.shared
 let args = CommandLine.arguments
-guard args.count >= 4, let id = UInt32(args[1]), let secs = Double(args[2]) else {
-    FileHandle.standardError.write(Data("rec <window id> <seconds> <out.mov> [fps] [scale]\n".utf8)); exit(2)
+guard args.count >= 3, let secs = Double(args[1]) else {
+    FileHandle.standardError.write(Data("rec <seconds> <out.mp4> [fps] [scale] [x,y,w,h]\n".utf8)); exit(2)
 }
-let out = args[3]
-let fps = args.count > 4 ? Int(args[4]) ?? 25 : 25
-let scale = args.count > 5 ? Int(args[5]) ?? 2 : 2
+let out = args[2]
+let fps = args.count > 3 ? Int(args[3]) ?? 25 : 25
+let scale = args.count > 4 ? Double(args[4]) ?? 2 : 2
+let box = args.count > 5 ? args[5].split(separator: ",").compactMap { Double($0) } : []
 
 Task {
     do {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard let win = content.windows.first(where: { $0.windowID == id }) else {
-            FileHandle.standardError.write(Data("no such window\n".utf8)); exit(3)
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let app = content.applications.first(where: { $0.applicationName == "Deskmates" }),
+              let panel = content.windows.first(where: { $0.owningApplication?.processID == app.processID && Int($0.frame.height) == 480 && $0.frame.width >= 1080 }),
+              let display = content.displays.first(where: { $0.frame.contains(CGPoint(x: panel.frame.midX, y: panel.frame.midY)) }) else {
+            FileHandle.standardError.write(Data("no island\n".utf8)); exit(3)
         }
-        let w = Int(win.frame.width) * scale, h = Int(win.frame.height) * scale
+        let r = box.count == 4 ? CGRect(x: box[0], y: box[1], width: box[2], height: box[3]) : CGRect(origin: .zero, size: display.frame.size)
+        let w = Int(r.width * scale) / 2 * 2, h = Int(r.height * scale) / 2 * 2
         let cfg = SCStreamConfiguration()
+        cfg.sourceRect = r
         cfg.width = w
         cfg.height = h
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps * 2))
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
+        cfg.colorSpaceName = CGColorSpace.sRGB
         cfg.showsCursor = false
-        cfg.backgroundColor = .clear
-        cfg.ignoreShadowsSingleWindow = true
         let rec = Rec(w: w, h: h)
-        let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: win), configuration: cfg, delegate: nil)
+        let stream = SCStream(filter: SCContentFilter(display: display, including: [app], exceptingWindows: []), configuration: cfg, delegate: nil)
         try stream.addStreamOutput(rec, type: .screen, sampleHandlerQueue: DispatchQueue(label: "rec"))
 
         let ff = Process()
         ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
         ff.arguments = ["-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(w)x\(h)", "-r", "\(fps)", "-i", "-",
-                        "-c:v", "utvideo", "-pix_fmt", "gbrap", out]
+                        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv444p", out]
         let pipe = Pipe()
         ff.standardInput = pipe
         try ff.run()

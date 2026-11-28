@@ -14,7 +14,7 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-1f1f24)](LICENSE)
 
-[**下載 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](mac/README.en.md)
+[**下載 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](README.en.md)
 
 <img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
 
@@ -38,6 +38,8 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 <td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="番茄鐘"><br><b>番茄鐘</b>　專注時倒數，休息時小人去喝咖啡</td>
 </tr>
 </table>
+
+<p align="center"><img src="docs/images/switch.gif" width="640" alt="換桌布"><br><b>換桌布</b>　舊的糊掉淡出，新的慢慢清楚；卡片是透明的玻璃，看得到後面的桌布（圖上的桌布是我們的遊戲《怪物食光》）</p>
 
 還有音樂、時鐘、電量、每個 AI 在做什麼、托盤、桌布、Git、房間，以及用一組同步碼讓幾台電腦共用同一份存檔。
 

@@ -1,0 +1,169 @@
+<div align="center">
+
+<img src="build/icon.png" width="88" alt="Deskmates">
+
+# Deskmates
+
+**Pixel buddies that live at the top of your screen**
+
+You write code, he types. Claude reads a file, he reads a book.<br>
+Claude is waiting for your OK, he jumps up and waves at you.
+
+[![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-1f1f24)
+[![MIT](https://img.shields.io/badge/license-MIT-1f1f24)](LICENSE)
+
+[**Download for Mac**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
+
+<img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
+
+</div>
+
+You can keep one without using AI. Turn on "Computer activity" and your little person follows whatever app you are using. You can also press "＋ Invite a resident" in the buddy handbook and have up to 6 characters move into the room. They read, drink coffee and play games on their own, and go to bed at night.
+
+The screenshots show the Traditional Chinese interface. The Mac app also has English.
+
+## What's on the island
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/cheer.gif" alt="Recruit"><br><b>Recruit</b>　Save coins by using your computer, then draw new characters, accessories and furniture</td>
+<td width="50%" valign="top"><img src="docs/images/studio.gif" alt="Character maker"><br><b>Character maker</b>　Put parts together, or draw one pixel by pixel</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/wardrobe.png" alt="Wardrobe"><br><b>Wardrobe</b>　You and every AI are each a pixel character</td>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/achievements.png" alt="Achievements"><br><b>Achievements</b>　They unlock slowly while it keeps you company</td>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
+</tr>
+</table>
+
+<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The old one blurs and fades, the new one comes into focus; the card is clear glass over it (the wallpapers are from our game, Monster Meal Time)</p>
+
+There is also music, a clock, battery, what each AI is doing, a file tray, wallpapers, Git, the room, and a sync code that lets several computers share one save.
+
+## Download
+
+- **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.en.md#install).
+- **Windows**: there is no installer yet. Build it yourself as described in [Development](#development).
+
+## What the characters act out
+
+| Source | What happens |
+|---|---|
+| Claude Code | Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
+| Computer activity | Looks at the app you are using: VS Code and Unity are coding, Photoshop and Aseprite are drawing, a browser is browsing, Spotify makes him dance. All of this can be changed in settings. When you leave the computer he goes to sleep |
+| Pomodoro | Counts down while you focus, goes for coffee on breaks |
+| Your own programs | Any program can control a buddy by POSTing to `http://127.0.0.1:47321/api/event` |
+| Codex CLI | `notify = ["curl", "-s", "-m", "1", "http://127.0.0.1:47321/codex", "-H", "Content-Type: application/json", "-d"]` |
+
+Privacy: it only looks at which app you are using and whether you are active. It does not record what you type or look inside windows. Everything stays on your own computer.
+
+## Details
+
+Click to open.
+
+<details>
+<summary><b>Make your own character</b></summary>
+
+"✨ Character maker" in the buddy handbook has three ways:
+
+- **Dress-up**: pick the head, hair, body, accessory and colours one by one, or press 🎲 if you can't decide. When you recruit a new character, the parts he wears (white helmet, space helmet, cape…) unlock too
+- **Draw**: there is a body guide, and you can mirror left and right. Drawing the front is enough: walking, breathing, dozing and happy jumps move on their own. If you want more detail, add poses for walking, working, sleeping and being happy
+- **Photo**: drag in a doll, a figure or a drawing. The background is removed and it is shrunk into pixels; touch it up a little and you're done
+
+Press "Done" when it's ready. You, a resident or an AI buddy can wear it.
+
+To give one to a friend, go to "💌 Friends" and turn the character into a character card, then copy it and paste it into LINE or Discord. If your friend drags the card onto their room, the character moves straight in; dragging it into "💌 Friends" only adds it to their friend collection. It still reads fine after a chat app has compressed the image.
+
+Houses can be shared too: press "📸 Make a room card" in "💌 Friends". A friend who drags it onto their room comes over to visit, and presses "🏠 Go home" when done. If they have drawn all the parts, they can also pay to "build the same" (the current house is torn down for half its price back).
+
+</details>
+
+<details>
+<summary><b>Modes</b></summary>
+
+- **Taskbar**: characters stand right on the taskbar. Drag them, fling them, click once for status, double-click to pat their head
+- **Room**: a little house in the bottom-right corner of the desktop; you can drag it elsewhere
+- **Island** (Windows): a black capsule at the top centre of the screen with characters walking on both sides. Touch it with the mouse and it grows into a card with a clock, battery, what the AIs are doing, pomodoro, buddies and settings. Choose it under display mode in settings
+
+Both have a button to switch: the taskbar's is in the small toolbar at the bottom right, the room's is at the top right.
+
+</details>
+
+<details>
+<summary><b>Build a house</b></summary>
+
+When editing the room there are ready-made houses to pick: corner shop, cyber apartment, lakeside greenhouse, tropical beach hut, cosy forest cabin. If all the parts are unlocked and you have the coins, one press builds it. To do it yourself, build with blocks:
+
+- Click the top of a block to stack upward, click a side to extend sideways. There are bricks, grass, wooden decks, interiors, attics, glasshouses and pools
+- Put stairs on the floor next to a raised platform and they connect by themselves; a spiral staircase needs only one cell
+- Trees, bamboo and rocks are under "Plants"; plant a ring around the outside for a backdrop
+- After pressing "Delete", whatever the mouse points at turns red; click to remove it
+
+Walls, foundations, railings and shadows appear on their own. Lighting follows the time of day, and you can choose the weather (rain, snow, cherry blossom, falling leaves).
+
+Characters walk to the matching furniture, climbing stairs if they have to: the computer for coding, the server for commands, the bookshelf for reading files, the typewriter desk for writing docs, the counter bell when waiting for approval, and the sofa or bed when sleepy. Idle residents chat around the heated table, play guitar or put on a vinyl record.
+
+</details>
+
+<details>
+<summary><b>Collecting</b></summary>
+
+- **Coins**: you can only save them slowly by using your computer; they can't be bought. You get them when an AI finishes a task, from pomodoros, for keeping the app open (1 every 5 minutes), for staying in one app for 25 minutes, for daily check-in (more for longer streaks), for catching bugs and for opening parcels. You earn them without AI too
+- **Recruit**: 10 🪙 a draw. Characters, accessories, furniture, plants, building materials, floors, walls and bigger plots can all come out. A duplicate refunds 3 🪙; drawing 10 at once guarantees at least one rare
+- **Building**: everyone starts on the same 8×8 patch of grass and has to draw the 10×10 and 12×12 plots. Blocks, stairs, furniture and plants cost coins; removing them refunds half
+- **Collection, achievements, weekly record card**: the record card can be saved as an image to show others
+- **Random events**: a bug crawls out when an AI hits an error, a parcel arrives when an AI finally finishes a long job, and a UFO flies past while Claude tidies its memory
+
+</details>
+
+<details>
+<summary><b>Customising</b></summary>
+
+- 9 characters and 8 accessories; AI buddies start as the rampage robot. The legendary character is our own team member, Cool Jimmy (white helmet, red cape), and can only be drawn
+- Room editor: place furniture, paint floors, change walls, adjust heights
+- Put your own assets in `%APPDATA%\Deskmates\custom\`:
+  - `characters/<name>/`: PNG + JSON exported from Aseprite, with frame tags naming the actions (idle, walk, work, type, command, game, read, wait, done, sleep…)
+  - `tiles/`: 16x16 PNGs, which the room editor's "Custom floor" can paint with directly
+
+</details>
+
+## Mac
+
+On the Mac, Deskmates is an island living in the notch (written in Swift, code in `mac/`): characters walk on both sides of the island, it grows into a card when the mouse touches it, and the room, buddies, pomodoro and wallpapers are all in the card. Get a ready-made build from [Releases](https://github.com/crazyjimmy0623/deskmates/releases); for installing, building and settings see [`mac/README.en.md`](mac/README.en.md).
+
+It reads and writes the same save format as Windows (`~/Library/Application Support/Deskmates/deskmates.json`), with the same items, characters and rules.
+
+## Development
+
+```
+npm install
+npm start              # run
+npm run demo           # play the demo
+npm run test-mode      # test mode: unlimited coins, everything unlocked, on a copy of the save (deskmates-test.json) that leaves the real one alone
+npm run install-hooks  # install the Claude Code hooks (there is also a button in the settings window)
+npm run preview -- chars out.png   # render a preview of characters or furniture (chars | lineup | minis | anim | fx | iso)
+npm run dist           # package an installer at dist/Deskmates-Setup-<version>.exe
+```
+
+Launch flags: `--demo`, `--mode=room|strip`, `--open=settings|guild`. Set `DESKMATES_DEBUG=1` to print hook events and the window console.
+
+```
+src/main/        main process: actors (character state), progress (coins, achievements, recruiting), fx (random events),
+                 focus (pomodoro), activity (foreground app detection: foreground.ps1 on Windows, foreground-mac.js on Mac), server (HTTP), windows (taskbar window), store
+src/shared/      shared by the main process and the views: catalog (items, achievements), sprites (characters), iso (isometric room and furniture)
+src/renderer/    strip (taskbar), room (room and editor), isle (the Windows island), settings, guild (buddy handbook)
+mac/             the macOS island (Swift): the same Deskmates living in the notch; see mac/README.en.md for the guide and how to build
+```
+
+Windows (Electron, `src/`) and the macOS island (Swift, `mac/`) are two codebases for one product, reading and writing the same save format. `src/shared/` is the reference for the item list, character art and game rules; `mac/Sources/DeskCore` and `mac/Sources/DeskArt` are Swift versions written to match it, and the recorder in `mac/tools/deskart/` together with `deskart-check` compares what both sides draw, frame by frame. Change one side and the other has to follow.
+
+All the art is drawn by code; there are no external assets. Everything is drawn on a double-resolution grid (characters 64x56, floor tiles 32x32 fine cells) with no black outlines: each part is edged with a darker step of its own colour. Characters are two heads tall: big head, flat face, dot eyes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
