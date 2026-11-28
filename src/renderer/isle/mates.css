@@ -1,0 +1,173 @@
+/* The card's 夥伴 page (mates.js): a copy of the macOS MatesView (Mates.swift) and its drawing board
+   (Drawing.swift). Sizes, colours and spacing are the Swift ones; keep them in step. */
+.plate.mates { line-height: 1.2; }
+.mates .mt { display: flex; flex-direction: column; gap: 12px; height: 100%; }
+/* Next to other elements the grids wrap into more rows: the page scrolls down, without a bar. Full width,
+   a long wardrobe scrolls too rather than running off the card (the Mac's just runs on). */
+.mates.narrow .mt, .mates .mt-body.scroll { overflow-y: auto; scrollbar-width: none; }
+.mates.narrow .mt::-webkit-scrollbar, .mates .mt-body.scroll::-webkit-scrollbar { display: none; }
+.mates .mt-body { min-height: 0; flex: 1; }
+.mates.narrow .mt-body { flex: none; }
+.mates .mt-loading { font-size: 13px; color: rgba(255, 255, 255, 0.5); }
+
+/* Pressed: shrinks a little and dims (PressScale; 0.975 for the big buttons). The drawing tools have none. */
+.mt-cap, .mt-tile, .mt-small, .mt-sw, .mt-big { transition: background 0.28s var(--snap), color 0.28s var(--snap), transform 0.2s var(--press), opacity 0.2s; }
+.mt-cap:active, .mt-tile:active, .mt-small:active, .mt-sw:active { transform: scale(0.94); opacity: 0.8; }
+.mt-big:active { transform: scale(0.975); opacity: 0.8; }
+
+/* ---- Top row: capsules, coins, level ---- */
+.mt-head { display: flex; align-items: center; gap: 6px; height: 26px; flex: none; }
+.mt-sp { flex: 1; }
+.mt-cap {
+  height: 26px; padding: 0 12px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: 13px; font-weight: 600; white-space: nowrap; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.75);
+}
+.mt-cap.on { background: rgba(255, 255, 255, 0.9); color: #000; }
+.mt-cap svg.ic { width: 13px; height: 13px; }
+.mt-note { font-size: 12px; color: var(--red); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mt-coin { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.85); font-variant-numeric: tabular-nums; }
+.mt-coin svg.ic { width: 9px; height: 9px; color: var(--yellow); }
+.mt-lv { font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.7); white-space: nowrap; }
+
+/* ---- Pictures: 64 x 56 boxes, the canvas placed on whole device pixels by mates.js ---- */
+.mt-ic { position: relative; display: block; width: 64px; height: 56px; flex: none; font-style: normal; }
+.mt-ic canvas { position: absolute; }
+.mt-ic.big { width: 128px; height: 112px; }
+.mt-ic.none { display: grid; place-items: center; }
+.mt-ic.none svg.ic { width: 20px; height: 20px; }
+
+/* ---- Wardrobe ---- */
+.mt-ward { display: flex; flex-direction: column; gap: 10px; }
+.mt-people { display: flex; gap: 8px; }
+.mt-tile {
+  padding: 4px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none;
+  background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.8);
+}
+.mt-tile.on { background: rgba(255, 255, 255, 0.9); color: #000; }
+.mt-tile.locked { opacity: 0.25; pointer-events: none; }
+.mt-tile b { font-size: 11px; font-weight: 600; line-height: 13px; white-space: nowrap; }
+/* A labelled row that wraps (never scrolls sideways): 72-wide cells, 6 apart. */
+.mt-row { display: flex; gap: 6px; align-items: flex-start; }
+.mt-row > label, .mt-prow > label { width: 34px; flex: none; font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.5); white-space: nowrap; }
+.mt-row > label { height: 64px; display: flex; align-items: center; }
+.mt-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 72px); gap: 6px; justify-items: center; }
+
+/* ---- Create ---- */
+.mt-studio { display: flex; gap: 18px; align-items: flex-start; }
+.mt-left { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: none; }
+.mt-prev { position: relative; width: 140px; height: 120px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); display: grid; place-items: center; }
+.mt-pair, .mt-mode, .mt-pills { display: flex; align-items: center; gap: 6px; }
+.mt-mode > span { font-size: 12px; color: rgba(255, 255, 255, 0.45); white-space: nowrap; }
+.mt-right { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.mt-prow { display: flex; align-items: center; gap: 5px; }
+.mt-prow.sw { gap: 6px; }
+.mt-small {
+  height: 20px; padding: 0 8px; border-radius: 10px; display: inline-flex; align-items: center; flex: none;
+  font-size: 11px; font-weight: 600; white-space: nowrap; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75);
+}
+.mt-small.on { background: rgba(255, 255, 255, 0.9); color: #000; }
+.mt-small.locked { color: rgba(255, 255, 255, 0.25); pointer-events: none; }
+/* Swatches: 16 round, the chosen one ringed 2 wide, 3 out. */
+.mt-sw { position: relative; width: 16px; height: 16px; border-radius: 50%; flex: none; }
+.mt-sw.on::after, .mt-pc.on i::after { content: ""; position: absolute; inset: -4px; border: 2px solid #fff; border-radius: 50%; }
+
+/* Drawing: the board (6 px a cell), tools on the right down to the board's foot. */
+.mt-board { width: 192px; height: 264px; border-radius: 6px; flex: none; touch-action: none; }
+.mt-dright { display: flex; flex-direction: column; gap: 10px; height: 264px; min-width: 0; }
+.mt-tools { display: flex; flex-direction: column; gap: 9px; flex: 1; min-height: 0; }
+.mt-pill {
+  height: 24px; padding: 0 10px; border-radius: 12px; display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--chip); color: rgba(255, 255, 255, 0.75);
+}
+.mt-pill.on { background: rgba(255, 255, 255, 0.9); color: #000; }
+.mt-pill svg.ic { width: 12px; height: 12px; }
+.mt-pal { display: grid; grid-template-columns: repeat(10, 22px); column-gap: 5px; row-gap: 6px; }
+.mt-pc { width: 22px; height: 22px; display: grid; place-items: center; }
+.mt-pc i { position: relative; display: block; width: 18px; height: 18px; border-radius: 50%; }
+.mt-save { display: flex; align-items: center; gap: 8px; margin-top: auto; min-width: 0; }
+.mt-save > span { font-size: 12px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Recruit ---- */
+.mt-gacha { display: flex; gap: 18px; align-items: flex-start; }
+.mt-gl { width: 210px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.mt-big {
+  min-height: 46px; padding: 0 16px; border-radius: 16px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  background: rgba(255, 255, 255, 0.9); color: #000;
+}
+.mt-big b { font-size: 15px; font-weight: 700; }
+.mt-big small { font-size: 11px; opacity: 0.6; }
+.mt-gl > span { font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+.mt-book { font-size: 22px; font-weight: 700; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
+.mt-res { display: grid; grid-template-columns: repeat(5, 80px); gap: 8px; }
+.mt-res > div { width: 80px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mt-res b { max-width: 80px; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Trophies ---- */
+.mt-ach { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 10px; row-gap: 8px; }
+.mt-a { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mt-a > svg.ic { width: 15px; height: 15px; color: rgba(255, 255, 255, 0.3); }
+.mt-a.done > svg.ic { color: var(--green); }
+.mt-a > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mt-a b { font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-a.done b { color: rgba(255, 255, 255, 0.9); }
+.mt-a small { font-size: 10px; color: rgba(255, 255, 255, 0.4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bar { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.mt-bar i { display: block; height: 100%; border-radius: 2px; background: var(--green); }
+
+/* ---- The name box in the studio ---- */
+.mt-name {
+  width: 140px; height: 26px; padding: 0 10px; border: none; outline: none; border-radius: 13px; flex: none;
+  background: var(--chip); color: #fff; font: 600 12px/26px Round, sans-serif; text-align: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); transition: box-shadow 0.2s;
+}
+.mt-name::placeholder { color: rgba(255, 255, 255, 0.4); }
+.mt-name:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.mt-save .mt-name { width: 150px; text-align: left; }
+
+/* ---- Celebrations (made, secret, recruited) ---- */
+.mt-fx {
+  position: absolute; inset: 0; z-index: 20; border-radius: inherit; overflow: hidden; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: rgba(8, 8, 12, 0.72); animation: mt-fx-in 0.22s ease-out both;
+}
+.mt-fx.out { animation: mt-fx-out 0.3s ease-in both; }
+.mt-fx canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.mt-glow {
+  position: absolute; left: 50%; top: 42%; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fx) 55%, transparent), transparent);
+  animation: mt-glow 1.6s ease-in-out infinite alternate;
+}
+.mt-rays {
+  position: absolute; left: 50%; top: 42%; width: 900px; height: 900px; margin: -450px 0 0 -450px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--fx) 28%, transparent) 0 8deg, transparent 8deg 20deg);
+  -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 70%); mask: radial-gradient(closest-side, #000 10%, transparent 70%);
+  animation: mt-spin 9s linear infinite;
+}
+.mt-hero { position: relative; z-index: 2; height: 112px; display: grid; place-items: end center; animation: mt-pop 0.62s cubic-bezier(0.2, 1.6, 0.4, 1) both 0.05s; }
+.mt-hero .mt-ic { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--fx) 80%, transparent)); animation: mt-bob 1.4s ease-in-out infinite 0.7s; }
+.mt-fx b { position: relative; z-index: 2; font-size: 22px; font-weight: 800; color: #fff; text-shadow: 0 0 14px color-mix(in srgb, var(--fx) 90%, transparent); animation: mt-rise 0.4s ease-out both 0.2s; }
+.mt-fx small { position: relative; z-index: 2; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.7); animation: mt-rise 0.4s ease-out both 0.3s; }
+.mt-fx.big b { font-size: 26px; }
+.mt-fx.big .mt-hero { animation: mt-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both 0.05s, mt-shake 0.5s ease-in-out 0.75s; }
+@keyframes mt-fx-in { from { opacity: 0; } }
+@keyframes mt-fx-out { to { opacity: 0; transform: scale(1.03); } }
+@keyframes mt-glow { from { transform: scale(0.85); opacity: 0.75; } to { transform: scale(1.08); opacity: 1; } }
+@keyframes mt-spin { to { transform: rotate(360deg); } }
+@keyframes mt-pop { 0% { transform: scale(0) rotate(-12deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+@keyframes mt-bob { 50% { transform: translateY(-5px); } }
+@keyframes mt-rise { from { transform: translateY(8px); opacity: 0; } }
+@keyframes mt-shake { 20%, 60% { transform: rotate(-4deg); } 40%, 80% { transform: rotate(4deg); } }
+
+/* ---- Recruit: the row flips over one by one; the good ones glow ---- */
+.mt-res > div { position: relative; }
+.mt-res > div::before {
+  content: ''; position: absolute; left: 50%; top: 28px; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 45%, transparent), transparent); opacity: 0; pointer-events: none;
+}
+.mt-res > .r-rare::before, .mt-res > .r-epic::before, .mt-res > .r-legend::before, .mt-res > .r-secret::before { opacity: 1; }
+.mt-res > .r-epic::before, .mt-res > .r-legend::before, .mt-res > .r-secret::before { animation: mt-glow 1.2s ease-in-out infinite alternate; }
+.mt-res > div > .mt-ic { position: relative; }
+.mt-res > .r-dup { opacity: 0.55; }
+.mt-res.flip > div { animation: mt-flip 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both var(--d); }
+.mt-res.flip > .r-epic, .mt-res.flip > .r-legend { animation: mt-flip 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both var(--d), mt-shake 0.45s ease-in-out calc(var(--d) + 0.5s); }
+@keyframes mt-flip { 0% { transform: perspective(300px) rotateY(90deg) scale(0.6); opacity: 0; } 100% { transform: none; } }

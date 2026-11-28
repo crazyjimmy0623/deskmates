@@ -30,7 +30,8 @@
     ],
     "asarUnpack": [
       "src/main/foreground.ps1",
-      "src/main/foreground-mac.js"
+      "src/main/foreground-mac.js",
+      "src/main/wallpaper-host.ps1"
     ],
     "npmRebuild": false,
     "win": {

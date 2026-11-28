@@ -1,5 +1,5 @@
 // Bridge between the sandboxed pages and the main process. Only whitelisted channels pass.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const INVOKE = new Set([
   'init', 'settings:set', 'room:set', 'room:resize', 'gacha:pull', 'equip', 'project:forget', 'chest:open',
@@ -7,13 +7,19 @@ const INVOKE = new Set([
   'assets:open-folder', 'demo', 'share:save', 'share:copy',
   'autostart:get', 'autostart:set', 'actors:clear', 'actors:regroup', 'app:quit', 'focus:toggle',
   'coins:spend', 'resident:add', 'resident:rename', 'resident:remove', 'custom:save', 'custom:remove',
-  'drawing:save', 'drawing:remove', 'card:save', 'sync:state', 'sync:code', 'sync:create', 'sync:join', 'sync:leave',
+  'drawing:save', 'drawing:remove', 'card:save', 'isle:cursor', 'isle:terminal', 'isle:menu', 'git:list', 'git:refresh', 'git:open', 'git:menu', 'media:get', 'media:cmd',
+  'tray:get', 'tray:add', 'tray:open', 'tray:clear', 'tray:prune', 'clip:copy', 'clip:clear',
+  'wallpaper:state', 'wallpaper:select', 'wallpaper:step', 'wallpaper:enable', 'wallpaper:carousel', 'wallpaper:engine', 'wallpaper:add', 'wallpaper:thumb', 'room:win', 'settings:reveal', 'secret:try',
+  'sync:state', 'sync:code', 'sync:create', 'sync:join', 'sync:leave',
 ]);
-const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:pat', 'actor:menu', 'isle:room']);
-const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'assets', 'command', 'dock:open', 'island', 'isle', 'sync']);
+const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:pat', 'actor:menu', 'isle:room', 'tray:drag', 'tray:menu']);
+const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'assets', 'command', 'dock:open', 'island', 'isle', 'power', 'git', 'media', 'tray', 'clips', 'wallpaper', 'sync']);
 
 contextBridge.exposeInMainWorld('desk', {
   invoke: (channel, ...args) => (INVOKE.has(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error(`blocked: ${channel}`))),
   send: (channel, ...args) => SEND.has(channel) && ipcRenderer.send(channel, ...args),
   on: (channel, cb) => LISTEN.has(channel) && ipcRenderer.on(channel, (_e, data) => cb(data)),
+  // A dropped file's path on disk (File.path is gone in newer Electron).
+  pathFor: (file) => webUtils.getPathForFile(file),
+  pathForFile: (file) => webUtils.getPathForFile(file),
 });

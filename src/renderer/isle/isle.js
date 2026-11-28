@@ -1,47 +1,122 @@
 /* global desk, Sprites, Common */
 // The island: mates walk beside a black capsule at the top of the screen; touching it grows the
-// capsule into a card of pages. Geometry and behaviour follow the macOS app.
+// capsule into a card of pages. A copy of the macOS one (mac/Sources/KnightNotch): CardLayout and
+// the card's tabs and elements in Island.swift, widths in Layout.swift, the pomodoro in
+// Pomodoro.swift, the lobes in Helpers.swift. When one changes, change the other.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const P = {
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    battery: '<rect x="3" y="8" width="16" height="9" rx="2.5"/><path d="M21.5 11v3"/>',
-    sparkle: '<path d="M12 2l2.2 6.3L20.5 10.5l-6.3 2.2L12 19l-2.2-6.3L3.5 10.5l6.3-2.2zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
-    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 3h4"/>',
-    cup: '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/>',
-    house: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
-    people: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.3"/><path d="M16.5 13.6c2.6.2 4.5 2 4.5 4.9"/>',
-    gear: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3.5M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M5.3 18.7l2.5-2.5M16.2 7.8l2.5-2.5"/>',
-    play: '<path d="M8 5l11 7-11 7z"/>',
-    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-    laptop: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 19h18"/>',
-    bolt: '<path d="M13 2L5 13h5l-1 9 8-11h-5z"/>',
-    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    spin: '<path d="M12 3a9 9 0 1 0 9 9"/>',
-    bang: '<path d="M12 5v9M12 18.5v.01"/>',
-    dot: '<circle cx="12" cy="12" r="4"/>',
-  };
-  const FILLED = new Set(['sparkle', 'play', 'stop', 'bolt', 'dot']);
-  const ic = (n, extra = '', style = '') => `<svg class="ic ${FILLED.has(n) ? 'f' : ''} ${extra}" viewBox="0 0 24 24"${style ? ` style="${style}"` : ''}>${P[n]}</svg>`;
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const { mmss } = Common;
 
-  // The drawn island (no notch on this screen): 186 x 32, 6 down; the bar adds a 76-wide lobe each side.
+  // ---- Icons: the SF Symbols the Mac uses, drawn on a 24 grid ------------------------
+
+  // gearshape.fill: eight rounded teeth around a hole.
+  const GEAR = (() => {
+    const pts = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      for (const [da, r] of [[-0.2, 7.4], [-0.13, 10.2], [0.13, 10.2], [0.2, 7.4]]) pts.push([12 + r * Math.cos(a + da), 12 + r * Math.sin(a + da)]);
+    }
+    return `M${pts.map((p) => p.map((v) => v.toFixed(2)).join(' ')).join('L')}Z M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z`;
+  })();
+  const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
+  const batteryIcon = (level, bolt = false) => `<rect x="1.8" y="6.8" width="17.6" height="10.4" rx="3.2" ${S} stroke-width="1.6"/>`
+    + `<rect x="21" y="10" width="1.8" height="4" rx="0.9"/>`
+    + (level > 0 ? `<rect x="4" y="9" width="${(13.2 * level) / 100}" height="6" rx="1.5"/>` : '')
+    + (bolt ? '<path d="M11.6 7.6 7.8 12.6h3l-1 3.8 4-5h-3z" fill="#000" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/>' : '');
+  const SYM = {
+    clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 5.5h2v7.5h-2zM13 11h4.6v2H13z"/>',
+    sparkle: '<path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12C16.4 12.7 12.7 16.4 12 22.5C11.3 16.4 7.6 12.7 1.5 12C7.6 11.3 11.3 7.6 12 1.5Z"/>',
+    timer: `<circle cx="12" cy="13" r="8.2" ${S} stroke-width="2"/><path d="M12 13l3.2-3.2M12 2.6v2.6" ${S} stroke-width="2"/>`,
+    cup: '<path d="M4 7.5h12.5v5.2a5.2 5.2 0 0 1-5.2 5.2h-2.1A5.2 5.2 0 0 1 4 12.7z"/><path d="M16.5 9h1.2a2.6 2.6 0 0 1 0 5.2h-1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="2.5" y="19.4" width="16" height="2" rx="1"/>',
+    house: '<path d="M12 2.8 1.9 11.4l1.3 1.5 1.3-1.1v8.7c0 .6.5 1 1 1h4.3v-5.8h4.4v5.8h4.3c.5 0 1-.4 1-1v-8.7l1.3 1.1 1.3-1.5-3.1-2.6V4.2h-2.6v2.4z"/>',
+    people: '<circle cx="8.6" cy="7.6" r="3.4"/><path d="M2 19c0-3.7 3-6.2 6.6-6.2s6.6 2.5 6.6 6.2c0 .6-.4 1-1 1H3c-.6 0-1-.4-1-1z"/><circle cx="17" cy="8.4" r="2.8"/><path d="M16.3 13.3c3.4-.3 5.7 1.9 5.7 5.1 0 .5-.4.9-.9.9h-4.4c.1-2.5-.2-4.5-1.6-5.9z"/>',
+    gear: `<path fill-rule="evenodd" d="${GEAR}"/>`,
+    hand: '<path d="M7.6 11.4V4.6a1.4 1.4 0 0 1 2.8 0v5.6h.5V3.3a1.4 1.4 0 0 1 2.8 0v6.9h.5V4.4a1.4 1.4 0 0 1 2.8 0v6.8h.5V7.3a1.4 1.4 0 0 1 2.8 0v6.5c0 4.7-3.1 8-7.4 8-2.7 0-4.6-1.4-6-3.7l-3.1-5c-.8-1.2.9-2.6 2-1.5l1.8 1.9z"/>',
+    check: `<path d="M5 12.6l4.6 4.6L19.2 7" ${S} stroke-width="3.2"/>`,
+    plus: `<path d="M12 5v14M5 12h14" ${S} stroke-width="2.6"/>`,
+    terminal: `<rect x="2.5" y="4" width="19" height="16" rx="3.5" ${S} stroke-width="1.9"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5" ${S} stroke-width="1.9"/>`,
+    laptop: `<rect x="4.2" y="5" width="15.6" height="10.6" rx="1.6" ${S} stroke-width="1.8"/><path d="M1.8 18.6h20.4" ${S} stroke-width="2"/>`,
+    bolt: '<path d="M13.6 1.8 4.6 13.4h6.2L9.6 22.2l9.4-12.4h-6.3z"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="2.4"/>',
+    bang: `<path d="M12 4.5v10M12 19.4v.1" ${S} stroke-width="3.4"/>`,
+    battery0: batteryIcon(0), battery25: batteryIcon(25), battery50: batteryIcon(50), battery75: batteryIcon(75), battery100: batteryIcon(100), batteryBolt: batteryIcon(100, true),
+    checkFill: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM10.6 16.4l6.5-6.6-1.5-1.5-5 5-2.3-2.3-1.5 1.5z"/>',
+    ring: `<circle cx="12" cy="12" r="9" ${S} stroke-width="1.8"/>`,
+    grid: '<rect x="3" y="3" width="7.8" height="7.8" rx="2"/><rect x="13.2" y="3" width="7.8" height="7.8" rx="2"/><rect x="3" y="13.2" width="7.8" height="7.8" rx="2"/><rect x="13.2" y="13.2" width="7.8" height="7.8" rx="2"/>',
+    layers: `<rect x="3" y="3" width="18" height="7" rx="2" ${S} stroke-width="1.9"/><rect x="3" y="13" width="7.5" height="8" rx="2" ${S} stroke-width="1.9"/><rect x="13.5" y="13" width="7.5" height="8" rx="2" ${S} stroke-width="1.9"/>`,
+    palette: '<path fill-rule="evenodd" d="M12 2.2c5.5 0 9.8 3.9 9.8 8.6 0 3-2.4 5.2-5.3 5.2h-1.8c-.9 0-1.5.7-1.5 1.5 0 .4.2.7.4 1 .3.3.4.7.4 1.1 0 .9-.7 1.6-1.7 1.6C6.6 21.2 2.2 16.9 2.2 11.7 2.2 6.4 6.6 2.2 12 2.2zM7 13.2a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2zM9.4 8.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2zM14.6 8.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2zM17.4 12.6a1.6 1.6 0 1 0 0-3.2a1.6 1.6 0 0 0 0 3.2z"/>',
+    globe: `<circle cx="12" cy="12" r="9.2" ${S} stroke-width="1.8"/><path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.8 5.6 3.8 9.2s-1.2 6.6-3.8 9.2c-2.6-2.6-3.8-5.6-3.8-9.2S9.4 5.4 12 2.8z" ${S} stroke-width="1.8"/>`,
+    capsule: '<rect x="2" y="7" width="20" height="10" rx="5"/>',
+    command: `<path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H17.5A2.5 2.5 0 1 0 15 6.5V17.5A2.5 2.5 0 1 0 17.5 15H6.5A2.5 2.5 0 1 0 9 17.5z" ${S} stroke-width="1.8"/>`,
+    camera: `<path d="M3 8V5.5A2.5 2.5 0 0 1 5.5 3H8M16 3h2.5A2.5 2.5 0 0 1 21 5.5V8M21 16v2.5a2.5 2.5 0 0 1-2.5 2.5H16M8 21H5.5A2.5 2.5 0 0 1 3 18.5V16" ${S} stroke-width="1.9"/><circle cx="12" cy="12" r="3.4"/>`,
+    clipboard: `<rect x="5" y="4" width="14" height="17" rx="2.5" ${S} stroke-width="1.8"/><rect x="8.5" y="2.5" width="7" height="3.5" rx="1.2"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4" ${S} stroke-width="1.6"/>`,
+    moon: '<path d="M14.5 3.2A8.6 8.6 0 1 0 20.8 15 7 7 0 0 1 14.5 3.2z"/><path d="M16 4h3.5L16 8h3.5M20 9.5h2.5L20 12.5h2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>',
+    display: `<rect x="2.5" y="4" width="19" height="12.5" rx="2" ${S} stroke-width="1.8"/><path d="M8.5 20.5h7M12 16.5v4" ${S} stroke-width="1.8"/>`,
+    activity: `<path d="M3 12h4l2.5-6 5 12 2.5-6h4" ${S} stroke-width="2"/>`,
+    power: `<path d="M12 3v8.5M7.2 6.2a7.5 7.5 0 1 0 9.6 0" ${S} stroke-width="2"/>`,
+    sun: `<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" ${S} stroke-width="1.9"/>`,
+    cloud: '<path d="M7 19.5a5 5 0 0 1-.6-10A6.5 6.5 0 0 1 18.8 9.6 4.9 4.9 0 0 1 17.6 19.5z"/>',
+    person: '<circle cx="12" cy="7.5" r="4"/><path d="M4 20c0-4.2 3.6-7 8-7s8 2.8 8 7c0 .6-.4 1-1 1H5c-.6 0-1-.4-1-1z"/>',
+    xmark: `<path d="M6 6l12 12M18 6 6 18" ${S} stroke-width="4"/>`,
+    plusFill: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 7h2v4h4v2h-4v4h-2v-4H7v-2h4z"/>',
+    music: '<path d="M15.6 2.4c-.6.2-1 .7-1 1.3v10.8a4.6 4.6 0 0 0-2.4-.6c-2.3 0-4.1 1.5-4.1 3.4s1.8 3.4 4.1 3.4 4.1-1.5 4.1-3.4V8.6l3.4-1.1c.6-.2 1-.7 1-1.3V2.9c0-.7-.7-1.2-1.4-1z"/>',
+    tray: '<path d="M3 13.2 5.4 5.6C5.7 4.6 6.6 4 7.6 4h8.8c1 0 1.9.6 2.2 1.6l2.4 7.6V18c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2zm2.2-.2h4.1a2.7 2.7 0 0 0 5.4 0h4.1L16.7 6.4H7.3z"/><rect x="8" y="7.5" width="8" height="1.6" rx=".8"/><rect x="7.4" y="10" width="9.2" height="1.6" rx=".8"/>',
+    photo: `<rect x="6" y="2.8" width="15.4" height="12.4" rx="2.2" ${S} stroke-width="1.7"/><path d="M3.8 7.2v10.6c0 1.2 1 2.2 2.2 2.2h12.4" ${S} stroke-width="1.7"/><path d="M8.4 13.2l3.4-3.8 2.4 2.4 1.7-1.6 3.1 3"/><circle cx="16.6" cy="6.6" r="1.4"/>`,
+    branch: `<circle cx="6.5" cy="5" r="2.3" ${S} stroke-width="1.9"/><circle cx="6.5" cy="19" r="2.3" ${S} stroke-width="1.9"/><circle cx="17.5" cy="7.5" r="2.3" ${S} stroke-width="1.9"/><path d="M6.5 7.3v9.4M17.5 9.8c0 4.2-11 2.6-11 6.6" ${S} stroke-width="1.9"/>`,
+  };
+  const ic = (n, style = '') => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor"${style ? ` style="${style}"` : ''}>${SYM[n]}</svg>`;
+  // battery.0/25/50/75/100percent, or with the bolt when plugged in (Status.swift Battery.symbol).
+  const batterySym = (pct, charging) => (charging ? 'batteryBolt' : pct < 13 ? 'battery0' : pct < 38 ? 'battery25' : pct < 63 ? 'battery50' : pct < 88 ? 'battery75' : 'battery100');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const mss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+  // ---- Geometry (Island.swift CardLayout) -------------------------------------------
+
+  // The drawn island (no notch here): 186 x 32, 6 down. The bar adds a 76-wide lobe each side.
   const ISLAND = { w: 186, h: 32, top: 6 };
-  const BAR_HALF = ISLAND.w / 2 + 76;
+  const LOBE = 76;
+  const BAR = { half: ISLAND.w / 2 + LOBE, top: 3.5, h: 36 };
   const FEET = ISLAND.top + ISLAND.h;
-  const CARD = { w: 1060, side: 20, gap: 12, h: 245, tall: 399 };
+  const CARD = { half: 530, pad: 20, barPad: 30, gap: 12, margin: 5, tabsW: 520 };
+  // The row under the tabs: 176 high, 330 on the mates page, 230 for settings.
+  const BODY = { mates: 330, settings: 230 };
   const WALK = 22; // px a second
-  const TALL = new Set(['mates', 'settings']);
-  const FRAME = { mates: 'guild', settings: 'settings' };
-  // What each page holds. Music, tray and Git wait for their Windows sources.
-  const PAGES = [
-    { id: 'home', icons: ['clock', 'battery', 'sparkle'], els: ['clock', 'battery', 'ai'] },
-    { id: 'pomo', icons: ['timer'], title: '番茄鐘', els: ['pomodoro'] },
-  ];
-  const MIN = { battery: 180, pomodoro: 190, clock: 240, ai: 250 };
-  const GROW = ['ai'];
-  const FILL = ['clock', 'pomodoro', 'battery'];
+  // Pages still shown as the old handbook page (until their own element is there).
+  const FRAME = {};
+  // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
+  // and a page left empty has no tab.
+  const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray'], ['wallpaper'], ['pomodoro'], ['git']];
+  // Element.info: each one's icon and name.
+  const INFO = {
+    music: ['music', '音樂', 'Music'], clock: ['clock', '時鐘', 'Clock'], battery: ['battery75', '電量', 'Battery'], ai: ['sparkle', 'AI', 'AI'], tray: ['tray', '托盤', 'Tray'],
+    wallpaper: ['photo', '桌布', 'Wallpaper'], pomodoro: ['timer', '番茄鐘', 'Pomodoro'], git: ['branch', 'Git', 'Git'], mates: ['people', '夥伴', 'Mates'],
+  };
+  const ext = (e) => window.IsleElements?.[e];
+  const PAGES = [];
+  const available = (e) => !!(MAKE[e] || ext(e)?.make);
+  // The pages as saved (settings.island.layout, else the default), each with an id that stays put while
+  // the app runs (a page keeps its id when its items don't change).
+  let pagesModel = [];
+  let layoutKey = '';
+  let nextPage = 0;
+  const newPageId = () => `p${nextPage++}`;
+  function loadLayout() {
+    const lists = Array.isArray(settings?.island?.layout) && settings.island.layout.length ? settings.island.layout : LAYOUT;
+    const key = JSON.stringify(lists);
+    if (key === layoutKey) return false;
+    layoutKey = key;
+    const old = [...pagesModel];
+    pagesModel = lists.map((items) => {
+      const i = old.findIndex((p) => JSON.stringify(p.items) === JSON.stringify(items));
+      return { id: i >= 0 ? old.splice(i, 1)[0].id : newPageId(), items: [...items] };
+    });
+    return true;
+  }
+  const pagesNow = () => pagesModel.map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) })).filter((p) => p.els.length);
+  const homeId = () => pagesNow()[0]?.id;
+  // Element.min, Element.grow, Element.spare.
+  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, ai: 250, wallpaper: 250 };
+  const GROW = ['mates', 'git', 'ai', 'tray'];
+  const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];
 
   const shell = $('shell');
   const tabsEl = $('tabs');
@@ -51,22 +126,51 @@
   let settings = null;
   let progress = null;
   let actors = [];
-  let battery = null;
+  let battery = null; // navigator.getBattery(), when this computer has one
+  let hasBattery = null; // what the main process found (Windows); null = not asked
+  let sysLang = 'zh'; // the system's language, for 跟系統
   let roomOpen = false;
   let open = false;
   let sticky = false; // opened from a menu: stays until the mouse has been in and out
+  let pinned = false; // opened by the shortcut: stays until it is pressed again or the window loses focus
   let entered = false;
   let closedAt = 0;
-  let page = 'home';
+  let page = '';
   let message = null; // { text, until }
   let parts = [];
   let ignored = true;
+  let liftUntil = 0;
   let rev = 0; // bumped when the looks themselves change (home-made characters, custom sheets)
   const views = new Map();
 
   const user = () => actors.find((a) => a.kind === 'user');
-  const cardW = () => Math.min(CARD.w, window.innerWidth - 20);
+  // 'zh' or 'en': the settings' language, or the system's (跟系統).
+  const lang = () => {
+    const l = settings?.language || 'system';
+    return l === 'system' ? sysLang : l;
+  };
   const mid = () => window.innerWidth / 2;
+  // Half the card: wide enough for the tabs left of the island, never past the window.
+  const half = () => Math.min(Math.max(CARD.half, ISLAND.w / 2 + 12 + CARD.tabsW + CARD.barPad), window.innerWidth / 2 - 2);
+  const cardTop = () => Math.max(1, ISLAND.top - CARD.margin);
+  const bodyH = (id = page) => BODY[id] || 176;
+  const cardH = (id = page) => FEET + CARD.gap + bodyH(id) + (editing ? SHELF.gap + SHELF.h : 0) + CARD.pad - cardTop();
+  const bodyW = () => half() * 2 - CARD.pad * 2;
+  const tabsW = () => half() - CARD.barPad - ISLAND.w / 2 - 12;
+  const pomoColor = (f) => (f?.phase === 'break' ? 'var(--green)' : 'var(--accent-deep)');
+  const pomoLeft = (f, now) => Math.max(0, Math.ceil((f.endsAt - now) / 1000));
+  const fmts = {};
+  const fmt = (kind) => {
+    const loc = lang() === 'en' ? 'en-US' : 'zh-TW';
+    fmts[loc + kind] ||= new Intl.DateTimeFormat(loc, kind === 'time' ? { hour: 'numeric', minute: '2-digit' } : { month: kind === 'date' && loc === 'en-US' ? 'short' : 'long', day: 'numeric', weekday: 'short' });
+    return fmts[loc + kind];
+  };
+  const timeFmt = { format: (d) => fmt('time').format(d), formatToParts: (d) => fmt('time').formatToParts(d) };
+  const dateFmt = { format: (d) => fmt('date').format(d) };
+  // The bar's clock: the hour without 上午/下午.
+  const barTime = (d) => timeFmt.formatToParts(d).filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
+  // The battery to show, or null for none (a desktop PC).
+  const power = () => (hasBattery === false || !battery ? null : { pct: Math.round(battery.level * 100), charging: battery.charging });
 
   // ---- Pictures of the mates ---------------------------------------------------
 
@@ -113,137 +217,302 @@
     return { w: (Sprites.MINI.W * u + 2 * whole()) / dpr, h: (Sprites.MINI.H * u + 2 * whole()) / dpr, rim: whole() / dpr };
   };
 
-  // ---- Walkers ----------------------------------------------------------------
+  // ---- Walkers (Helpers.swift Walker, Island.swift stepWalkers/syncMates/updateTalk) ------
+  // Everyone stands on the island's bottom edge and walks either side of it, passing behind it in the
+  // middle. Working: wander, stop, peek round the island's edge, look at the pointer. Waiting for you:
+  // go just outside and hop. Just done: cheer 3 s outside, sit 40 s, walk back into the island.
+  // New ones come out of the island; those who leave walk back into it.
 
-  function createView(actor, slot) {
+  const rand = (a, b) => a + Math.random() * (b - a);
+  // The island's half and its lobes: a mate is seen once some of it is outside this.
+  const HALF = BAR.half;
+  const shownAt = (v, w) => Math.abs(v.x) + w / 2 > HALF - 2;
+  let pointerAt = null; // { x, y } in the window, for mates to look at
+
+  function createView(actor) {
     const el = document.createElement('div');
     el.className = 'walker';
     const pic = document.createElement('canvas');
     pic.className = 'pic';
-    const bub = document.createElement('div');
-    bub.className = 'bub hidden';
-    const badge = document.createElement('div');
+    const badge = document.createElement('canvas');
     badge.className = 'badge hidden';
-    el.append(pic, bub, badge);
+    el.append(pic, badge);
     walkersEl.append(el);
-    // You and the residents keep to the left; AI partners take the right first, then alternate.
-    const side = actor.kind === 'ai' ? (slot % 2 ? -1 : 1) : -1;
-    const { w } = mateSize();
-    const inner = BAR_HALF + w / 2 + 2;
-    const v = { id: actor.id, actor, el, pic, bub, badge, side, slot, x: side * (inner + Math.min(190, Math.max(0, mid() - w / 2 - inner) + w)), target: null, pauseUntil: 0, facing: -side, key: '', badgeKey: '', say: '' };
+    const v = {
+      id: actor.id, actor, el, pic, badge, x: 0, dir: Math.random() < 0.5 ? 1 : -1, mode: 'walk', timer: rand(1, 4), goal: null, fast: 1,
+      cheer: 0, rest: 0, startle: 0, peekClock: 0, leaving: false, state: 'working', since: Date.now(), asleep: false, key: '', badgeKey: '',
+    };
     views.set(v.id, v);
     return v;
   }
 
-  function syncActors() {
-    const seen = new Set();
-    let ai = 0;
-    for (const a of actors) if (a.kind !== 'ai' || ++ai <= 6) seen.add(a.id);
-    // Those who left go first, so a newcomer takes the place they stood in.
-    for (const v of [...views.values()]) {
-      if (seen.has(v.id)) continue;
-      v.el.remove();
-      views.delete(v.id);
-    }
-    for (const a of actors) {
-      if (!seen.has(a.id)) continue;
-      let v = views.get(a.id);
-      if (!v) {
-        const used = new Set([...views.values()].filter((o) => o.actor.kind === 'ai').map((o) => o.slot));
-        let slot = 0;
-        while (a.kind === 'ai' && used.has(slot)) slot++;
-        v = createView(a, slot);
-      }
-      v.actor = a;
-    }
+  // Just done (within 15 s): cheer. A session done long ago doesn't jump when the app opens.
+  const cheers = (state, since) => (state === 'done' && Date.now() - since < 15000 ? 3 : 0);
+  function setState(v, s) {
+    if (s === v.state) return;
+    v.state = s;
+    v.since = Date.now();
+    v.mode = 'walk';
+    v.goal = null;
+    v.timer = rand(2, 5);
+    v.cheer = cheers(s, v.since);
+    v.rest = 0;
   }
 
-  function stepWalker(v, dt, now) {
-    const a = v.actor;
-    const size = mateSize();
-    const inner = BAR_HALF + size.w / 2 + 2;
-    // No further than the window goes (a narrow screen).
-    const reach = Math.max(0, Math.min(a.kind === 'ai' ? 140 : 150, mid() - size.w / 2 - inner));
-    let speed = WALK;
-    if (a.state === 'leaving') {
-      v.target = v.side * (inner + reach + 90);
-      speed *= 1.5;
-    } else if (a.state === 'wait') {
-      v.target = v.side * (inner + 8 + Math.floor(v.slot / 2) * (size.w + 4));
-      speed *= 1.6;
-    } else if (a.state === 'done' || a.state === 'sleep') {
-      v.target = null;
-    } else if (v.target === null && now > v.pauseUntil) {
-      // Somewhere nobody else on this side stands or is heading, so they don't walk into each other.
-      const taken = [...views.values()].filter((o) => o !== v && o.side === v.side).map((o) => o.target ?? o.x);
-      for (let tries = 0; tries < 8; tries++) {
-        v.target = v.side * (inner + Math.min(4, reach) + Math.random() * Math.max(0, reach - 4));
-        if (taken.every((t) => Math.abs(t - v.target) > size.w + 4)) break;
+  function syncActors() {
+    let ai = 0;
+    const list = actors.filter((a) => a.kind !== 'ai' || ++ai <= 6);
+    for (const a of list) {
+      let v = views.get(a.id);
+      if (!v && a.state === 'leaving') continue; // already gone back in
+      v ||= createView(a);
+      v.actor = a;
+      v.asleep = a.state === 'sleep';
+      if (a.state === 'leaving') v.leaving = true;
+      else {
+        v.leaving = false;
+        setState(v, a.state === 'wait' ? 'waiting' : a.state === 'done' ? 'done' : 'working');
       }
     }
-    let moving = false;
-    if (v.target !== null) {
-      const d = v.target - v.x;
-      const step = speed * dt;
-      if (Math.abs(d) <= step) {
-        v.x = v.target;
-        if (a.state !== 'wait' && a.state !== 'leaving') {
-          v.target = null;
-          v.pauseUntil = now + 1500 + Math.random() * 3500;
-        }
-      } else {
-        v.x += Math.sign(d) * step;
-        v.facing = Math.sign(d);
-        moving = true;
-      }
-    }
-    if (!moving && (a.state === 'wait' || a.state === 'done')) v.facing = -v.side;
+    // Not on the list any more: walk back into the island.
+    for (const v of views.values()) if (!list.some((a) => a.id === v.id)) v.leaving = true;
+  }
 
-    const { pose, frame } = Common.poseFor(a, { moving, dragging: false, now, atStation: false });
-    const key = [a.skin, a.accessory, a.hue, pose, frame, v.facing, window.devicePixelRatio, rev].join('|');
+  // Walk towards target; true once there.
+  function walkTo(v, target, dt, fast = 1) {
+    const d = target - v.x;
+    if (Math.abs(d) < 1) {
+      v.x = target;
+      return true;
+    }
+    v.dir = d > 0 ? 1 : -1;
+    v.x += v.dir * Math.min(Math.abs(d), WALK * fast * dt);
+    v.mode = 'walk';
+    return false;
+  }
+  const sideOf = (v) => (v.x < 0 || (v.x === 0 && v.dir < 0) ? -1 : 1);
+  const face = (v, look) => { if (look !== null && Math.abs(look - v.x) > 4) v.dir = look > v.x ? 1 : -1; };
+  function startWalk(v) {
+    v.mode = 'walk';
+    v.timer = rand(2, 6);
+    if (Math.random() < 0.5) v.dir = -v.dir;
+  }
+  function wander(v, dt, inner, outer, w, look) {
+    v.timer -= dt;
+    if (v.mode === 'walk') {
+      v.x += v.dir * WALK * dt;
+      if (v.x > outer) { v.x = outer; v.dir = -1; } else if (v.x < -outer) { v.x = -outer; v.dir = 1; }
+      if (v.timer > 0) return;
+      if (Math.abs(v.x) < inner) { v.timer = 0.5; return; }
+      if (Math.random() < 0.4) {
+        v.mode = 'idle';
+        v.timer = rand(1, 3);
+      } else {
+        v.goal = sideOf(v) * (inner - w * 0.55); // most of the body behind the island, the head out
+        v.timer = 1;
+      }
+    } else if (v.mode === 'peek') {
+      v.peekClock += dt;
+      const spot = sideOf(v) * (inner - w * 0.55);
+      v.x = v.peekClock % 2.6 > 2.0 ? spot - sideOf(v) * w * 0.3 : spot;
+      v.dir = sideOf(v);
+      if (v.timer <= 0) startWalk(v);
+    } else if (v.mode === 'idle') {
+      face(v, look);
+      if (v.timer <= 0 || Math.abs(v.x) < inner) startWalk(v);
+    } else startWalk(v);
+  }
+
+  // One step; false once a leaver is back inside the island.
+  function stepMate(v, dt, inner, outer, w, slot, sleeping, look) {
+    if (v.leaving) return !walkTo(v, 0, dt, 1.5);
+    if (v.startle > 0) {
+      v.startle -= dt;
+      v.mode = 'startle';
+      return true;
+    }
+    if (sleeping) { // away from the keyboard, or focusing: stand just outside
+      v.goal = null;
+      if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt, v.fast);
+      else { v.mode = 'idle'; v.fast = 1; face(v, look); }
+      return true;
+    }
+    if (v.goal !== null && v.mode !== 'peek') {
+      if (walkTo(v, v.goal, dt, v.fast)) {
+        v.goal = null;
+        v.fast = 1;
+        if (v.mode === 'walk' && v.state === 'working' && Math.abs(v.x) < inner) {
+          v.mode = 'peek';
+          v.timer = rand(3, 7);
+          v.peekClock = 0;
+        }
+      }
+      return true;
+    }
+    if (v.state === 'waiting') {
+      const spot = (slot % 2 === 0 ? -1 : 1) * (inner + 8 + Math.floor(slot / 2) * (w + 4));
+      if (walkTo(v, spot, dt, 1.6)) v.mode = 'hop';
+    } else if (v.state === 'done') {
+      if (v.cheer > 0) {
+        if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt, 1.6);
+        else {
+          v.mode = 'cheer';
+          v.cheer -= dt;
+          if (v.cheer <= 0) v.rest = 40;
+        }
+      } else if (v.rest > 0) {
+        v.rest -= dt;
+        if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt);
+        else { v.mode = 'idle'; face(v, look); }
+      } else if (walkTo(v, 0, dt)) v.mode = 'idle';
+    } else wander(v, dt, inner, outer, w, look);
+    return true;
+  }
+
+  // The 12 x 12 pixel marks above an AI: yellow "!" while it waits, green tick while it cheers.
+  const MARKS = { bang: ['o', 'o', 'o', '.', 'o'], check: ['....o', '...o.', 'o.o..', '.o...'] };
+  function drawMark(canvas, kind) {
+    const rows = MARKS[kind].flatMap((r) => { const wide = [...r].map((c) => c + c).join(''); return [wide, wide]; });
+    const dpr = window.devicePixelRatio || 1;
+    const u = Math.max(1, Math.round(dpr));
+    const w = rows[0].length + 2;
+    const h = rows.length + 2;
+    canvas.width = w * u;
+    canvas.height = h * u;
+    canvas.style.width = `${(w * u) / dpr}px`;
+    canvas.style.height = `${(h * u) / dpr}px`;
+    const g = canvas.getContext('2d');
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    const cells = [];
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') cells.push([x + 1, y + 1]); }));
+    g.fillStyle = '#1C1C1C'; // a dark rim first, so the mark shows on light windows too
+    for (const [x, y] of cells) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.fillRect((x + dx) * u, (y + dy) * u, u, u);
+    g.fillStyle = kind === 'bang' ? '#FBB954' : '#91DB69';
+    for (const [x, y] of cells) g.fillRect(x * u, y * u, u, u);
+  }
+
+  // What an AI says (Island.swift aiLine/doing): "Edit · Island.swift" -> "改 Island.swift".
+  const VERB = {
+    Edit: ['改', 'Editing'], Write: ['改', 'Editing'], MultiEdit: ['改', 'Editing'], NotebookEdit: ['改', 'Editing'], Read: ['看', 'Reading'], NotebookRead: ['看', 'Reading'],
+    Grep: ['找', 'Searching'], Glob: ['找', 'Searching'], LS: ['找', 'Searching'], ToolSearch: ['找', 'Searching'], Bash: ['跑', 'Running'], PowerShell: ['跑', 'Running'],
+    WebFetch: ['查', 'Looking up'], WebSearch: ['查', 'Looking up'], Agent: ['派小幫手', 'Delegating'], Task: ['派小幫手', 'Delegating'],
+    TodoWrite: ['排待辦', 'Planning'], AskUserQuestion: ['問你', 'Asking you'],
+  };
+  const doing = (label) => {
+    const [tool, ...rest] = String(label).split(' · ');
+    const verb = VERB[tool] ? kit.L(...VERB[tool]) : tool;
+    return rest.length ? `${verb} ${rest.join(' · ')}` : verb;
+  };
+  function aiLine(a, now) {
+    if (a.say && a.say.until > now) return a.say.text;
+    if (a.state === 'wait') return `🔔 ${a.label ? kit.L('等你允許：', 'Needs your OK: ') + doing(a.label) : kit.L('在等你', 'Waiting for you')}`;
+    if (a.state === 'work') return a.label ? `${a.icon || '🛠️'} ${doing(a.label)}` : '';
+    if (a.state === 'done') return kit.L('✅ 做完了', '✅ Done');
+    return '';
+  }
+  // One AI talks at a time: a new line for 3.5 s, otherwise the one waiting for you. Lines over 26
+  // characters are cut.
+  const talk = { id: null, text: '', until: 0, lines: new Map() };
+  function updateTalk(now) {
+    let fresh = null;
+    let waiting = null;
+    const alive = new Set();
+    for (const v of views.values()) {
+      const a = v.actor;
+      if (a.kind !== 'ai' || v.leaving) continue;
+      alive.add(v.id);
+      if (!shownAt(v, mateSize().w)) continue;
+      const line = aiLine(a, now);
+      if (!line) { talk.lines.delete(v.id); continue; }
+      const t = { id: v.id, text: [...line].length > 26 ? `${[...line].slice(0, 25).join('')}…` : line };
+      if (a.state === 'wait' && !waiting) waiting = t;
+      if (talk.lines.get(v.id) !== line) { fresh = t; talk.lines.set(v.id, line); }
+    }
+    for (const id of talk.lines.keys()) if (!alive.has(id)) talk.lines.delete(id);
+    if (fresh) Object.assign(talk, fresh, { until: now + 3500 });
+    else if (!(talk.id && now < talk.until && alive.has(talk.id))) Object.assign(talk, waiting || { id: null, text: '' });
+  }
+
+  function stepWalkers(dt, now) {
+    const size = mateSize();
+    const w = size.w;
+    const inner = HALF + w / 2 + 2;
+    const outer = Math.min(inner + 150, mid() - w / 2 - 2);
+    // The pointer near the island: those standing turn to look.
+    const p = pointerAt;
+    const look = p && p.y < FEET + 90 && Math.abs(p.x - mid()) < HALF + 260 ? p.x - mid() : null;
+    // Focusing: everyone stands still outside (the ones waiting or done still hop, to tell you).
+    const quiet = (settings?.island?.pomodoroQuiet ?? true) && user()?.focus?.phase === 'focus';
+    let slot = 0;
+    for (const v of [...views.values()]) {
+      const waiting = v.state === 'waiting' && !v.leaving;
+      const hush = quiet && v.state === 'working' && !v.leaving;
+      if (!stepMate(v, dt, inner, outer, w, waiting ? slot : 0, v.asleep || hush, look)) {
+        v.el.remove();
+        views.delete(v.id);
+        continue;
+      }
+      if (waiting) slot += 1;
+      drawWalker(v, size, now);
+    }
+    updateTalk(now);
+    placeBubbles(size);
+  }
+
+  function drawWalker(v, size, now) {
+    const a = v.actor;
+    const seen = shownAt(v, size.w);
+    v.el.classList.toggle('hidden', !seen);
+    if (!seen) return;
+    // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose).
+    const state = v.asleep ? 'sleep' : v.mode === 'cheer' || v.mode === 'hop' ? 'done' : 'idle';
+    const { pose, frame } = Common.poseFor({ ...a, state }, { moving: v.mode === 'walk' && !v.asleep, dragging: false, now, atStation: false });
+    const key = [a.skin, a.accessory, a.hue, pose, frame, v.dir, window.devicePixelRatio, rev].join('|');
     if (key !== v.key) {
       v.key = key;
-      drawMate(v.pic, a, pose, frame, v.facing, 1, now);
+      drawMate(v.pic, a, pose, frame, v.dir, 1, now);
     }
-    const top = FEET - size.h + size.rim;
+    const top = FEET - size.h + size.rim + (v.mode === 'startle' ? -5 : 0);
     v.el.style.transform = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${top}px)`;
-    v.el.classList.toggle('hop', a.state === 'wait' && !moving);
-    v.el.classList.toggle('gone', a.state === 'leaving' && Math.abs(v.x) > inner + reach + 40);
-
-    const badge = a.state === 'wait' ? 'bang' : a.state === 'done' ? 'check' : '';
-    if (badge !== v.badgeKey) {
-      v.badgeKey = badge;
-      v.badge.classList.toggle('hidden', !badge);
-      v.badge.innerHTML = badge ? ic(badge, '', `color:var(--${badge === 'bang' ? 'yellow' : 'green'})`) : '';
+    // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
+    // screen here, so the mark sits at the top edge on the shoulder away from the island.
+    const mark = a.kind !== 'ai' ? '' : v.state === 'waiting' ? 'bang' : v.mode === 'cheer' ? 'check' : '';
+    if (mark !== v.badgeKey) {
+      v.badgeKey = mark;
+      v.badge.classList.toggle('hidden', !mark);
+      if (mark) drawMark(v.badge, mark);
     }
-    // Above the head is above the top of the screen here, so the mark sits at the top edge, on the
-    // shoulder away from the island.
-    v.badge.style.top = `${Math.max(-6, 1 - top)}px`;
-    v.badge.style.left = `${v.side > 0 ? size.w - 6 : -8}px`;
-    v.say = Common.bubbleFor(a, now)?.text || '';
-    if (!v.say && a.kind === 'user' && message && message.until > now) v.say = message.text;
-    // On the side away from the island.
-    const gap = size.w + (badge ? 12 : 4);
-    v.bub.style.left = v.side > 0 ? `${gap}px` : '';
-    v.bub.style.right = v.side > 0 ? '' : `${gap}px`;
-  }
-
-  // One bubble a side, or they pile up on each other: whoever waits for you first, then what you
-  // say yourself, then whoever stands furthest out.
-  function arrangeBubbles() {
-    for (const side of [-1, 1]) {
-      const rank = (v) => (v.actor.state === 'wait' ? 2000 : v.actor.kind === 'user' ? 1000 : 0) + Math.abs(v.x);
-      const talkers = [...views.values()].filter((v) => v.side === side && v.say).sort((a, b) => rank(b) - rank(a));
-      for (const v of views.values()) {
-        if (v.side !== side) continue;
-        const text = v === talkers[0] ? v.say : '';
-        if (text !== v.bub.textContent) v.bub.textContent = text;
-        v.bub.classList.toggle('hidden', !text);
-      }
+    if (mark) {
+      v.badge.style.top = `${Math.max(0, 1 - top)}px`;
+      v.badge.style.left = `${sideOf(v) > 0 ? size.w - 4 : -parseFloat(v.badge.style.width) + 4}px`;
     }
   }
 
-  // ---- Elements ---------------------------------------------------------------
+  // The talking AI's bubble, and yours (what you say: the pomodoro, a toast), on the side away from
+  // the island, never above the island's top + 7.
+  const bubbles = [document.createElement('div'), document.createElement('div')];
+  bubbles.forEach((b) => { b.className = 'bub hidden'; walkersEl.append(b); });
+  function placeBubbles(size) {
+    const now = Date.now();
+    const me = [...views.values()].find((v) => v.actor.kind === 'user');
+    const mine = me && (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text);
+    const lines = [[me, mine], [views.get(talk.id), talk.text]];
+    lines.forEach(([v, text], i) => {
+      const b = bubbles[i];
+      const on = !!(v && text && shownAt(v, size.w));
+      b.classList.toggle('hidden', !on);
+      if (!on) return;
+      if (b.textContent !== text) b.textContent = text;
+      const left = v.x < 0;
+      const fx = mid() + v.x - size.w / 2;
+      const top = FEET - size.h + size.rim;
+      b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
+      b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
+      b.style.right = left ? `${Math.round(window.innerWidth - fx + 4)}px` : '';
+    });
+  }
+
+  // ---- Elements (Island.swift CardBody.element) -----------------------------------
 
   const plate = (cls, w) => {
     const el = document.createElement('div');
@@ -251,13 +520,24 @@
     el.style.width = `${Math.floor(w)}px`;
     return el;
   };
-  const ring = (pct, color, size = 46, sw = 5) => {
+  const ring = (frac, color, size, sw) => {
     const r = (size - sw) / 2;
     const c = 2 * Math.PI * r;
-    return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="${sw}"/>`
-      + `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${(c * Math.max(0, Math.min(100, pct))) / 100} ${c}"/></svg>`;
+    const f = Math.max(0, Math.min(1, frac));
+    return `<svg viewBox="0 0 ${size} ${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="${sw}"/>`
+      + `<circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}"${f <= 0 ? ' opacity="0"' : ''}/></svg>`;
   };
-  const clockText = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // PomodoroButton: start (light) or stop (dark).
+  const pomoButton = (f) => (f
+    ? `<div class="btn" data-go="1">${ic('stop')}${L('停止', 'Stop')}</div>`
+    : `<div class="btn light" data-go="1">${ic('timer')}${L(`開始 ${settings.pomodoro?.focus || 25} 分`, `Start ${settings.pomodoro?.focus || 25} min`)}</div>`);
+  // Text that can't be wider than its box shrinks, down to `least` of its size (minimumScaleFactor).
+  const fitText = (el, least) => {
+    el.style.transform = '';
+    const box = el.parentElement.clientWidth;
+    const k = el.scrollWidth > box && box > 0 ? Math.max(least, box / el.scrollWidth) : 1;
+    if (k < 1) el.style.transform = `scale(${k})`;
+  };
 
   const MAKE = {
     clock(w) {
@@ -265,7 +545,9 @@
       const el = plate(`clock${compact ? ' compact' : ''}`, w);
       const pic = document.createElement('canvas');
       const box = document.createElement('div');
+      box.className = 'box';
       el.append(pic, box);
+      box.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) desk.invoke('focus:toggle'); });
       let key = '';
       let text = '';
       return {
@@ -273,7 +555,8 @@
         update(now) {
           const me = user();
           if (me) {
-            const k = Math.max(1, Math.min(4, Math.floor((CARD.h - 69 - 32) * 0.95 / (Sprites.MINI.H * 2)), Math.floor((compact ? 64 : 130) / (Sprites.MINI.W * 2))));
+            // Fits the height and leaves the time its room, in whole steps so it stays crisp.
+            const k = Math.max(1, Math.min(4, Math.floor(((176 - 32) * 0.95) / (Sprites.MINI.H * 2)), Math.floor((compact ? 64 : 130) / (Sprites.MINI.W * 2))));
             const { pose, frame } = Common.poseFor(me, { moving: false, dragging: false, now, atStation: false });
             const kk = [me.skin, me.accessory, me.hue, pose, frame, k, window.devicePixelRatio, rev].join('|');
             if (kk !== key) {
@@ -282,77 +565,108 @@
             }
           }
           const d = new Date(now);
-          const html = message && message.until > now
-            ? `<div class="msg">${esc(message.text)}</div>`
-            : `<div class="time num">${clockText(d)}</div><div class="date">${d.getMonth() + 1}月${d.getDate()}日 週${'日一二三四五六'[d.getDay()]}</div>`;
+          const f = me?.focus;
+          let html;
+          if (message && message.until > now) html = `<div class="msg">${esc(message.text)}</div>`;
+          else if (f) {
+            // The pomodoro runs: the whole card turns into its countdown.
+            const c = pomoColor(f);
+            html = `<div class="countdown"><small style="color:${c}">${f.phase === 'break' ? L('休息中', 'Break') : L('專注中', 'Focus')}</small>`
+              + `<div class="digits num" style="color:${c}">${mss(pomoLeft(f, now))}</div>${pomoButton(f)}</div>`;
+          } else html = `<div class="time num">${timeFmt.format(d)}</div><div class="date">${dateFmt.format(d)}</div>`;
           if (html !== text) {
             text = html;
             box.innerHTML = html;
+            const t = box.querySelector('.time, .digits');
+            if (t) fitText(t, t.classList.contains('time') ? 0.45 : 0.6);
           }
         },
       };
     },
     battery(w) {
-      const el = plate('battery one', w);
+      const el = plate('battery', w);
       let key = '';
       return {
         el,
         update() {
-          if (!battery) return;
-          const pct = Math.round(battery.level * 100);
-          const k = `${pct}|${battery.charging}`;
+          const b = power();
+          const k = b ? `${b.pct}|${b.charging}` : 'none';
           if (k === key) return;
           key = k;
-          const color = battery.charging ? 'var(--green)' : pct <= 20 ? 'var(--red)' : 'rgba(255,255,255,.9)';
-          el.innerHTML = `<div class="dev"><div class="ring">${ring(pct, color)}${ic('laptop')}</div><small class="num">${pct}%${battery.charging ? ic('bolt') : ''}</small></div>`;
+          if (!b) {
+            el.innerHTML = `<div class="none">${ic('battery100')}</div>`;
+            return;
+          }
+          const tint = b.charging ? 'var(--green)' : b.pct <= 20 ? 'var(--red)' : 'rgba(145,219,105,.9)';
+          el.innerHTML = `<div class="grid one"><div class="dev"><div class="ring">${ring(b.pct / 100, tint, 46, 5)}${ic('laptop')}</div>`
+            + `<small class="num">${b.charging ? ic('bolt') : ''}${b.pct}%</small></div></div>`;
         },
       };
     },
     ai(w) {
-      const el = plate(w < 400 ? 'compact' : '', w);
-      el.innerHTML = `<div class="head">${ic('sparkle', '', 'color:var(--accent-deep)')}AI</div><div class="rows"></div>`;
-      const rows = el.querySelector('.rows');
-      const LOOK = { think: ['spin', 'orange'], work: ['spin', 'orange'], wait: ['bang', 'yellow'], done: ['check', 'green'] };
+      const compact = w < 400;
+      const el = plate('ai', w);
+      el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><div class="btn term" data-term="1">${ic('plus')}${ic('terminal')}${L('終端', 'Terminal')}</div></div><div class="list"></div>`;
+      const list = el.querySelector('.list');
+      el.querySelector('[data-term]').addEventListener('click', () => desk.invoke('isle:terminal'));
+      const KIND = { think: 'working', work: 'working', wait: 'waiting' };
+      const RANK = { waiting: 0, working: 1, done: 2 };
+      const LABEL = { waiting: [['等你回覆', 'waiting'], 'yellow'], working: [['做事中', 'working'], 'orange'], done: [['做完了', 'done'], 'green'] };
+      const ICON = {
+        working: '<span class="dots"><i></i><i></i><i></i></span>',
+        waiting: ic('hand', 'color:var(--yellow)'),
+        done: ic('check', 'color:var(--green)'),
+      };
       let key = '';
       return {
         el,
         update(now) {
-          const list = actors.filter((a) => a.kind === 'ai' && a.state !== 'leaving').slice(0, 8);
           const ago = (a) => {
             const m = Math.floor((now - (a.since || a.startedAt || now)) / 60000);
-            return m < 1 ? '剛剛' : m < 60 ? `${m} 分` : `${Math.floor(m / 60)} 時`;
+            return m < 1 ? L('剛剛', 'now') : m < 60 ? L(`${m} 分`, `${m}m`) : L(`${Math.floor(m / 60)} 小時`, `${Math.floor(m / 60)}h`);
           };
-          const k = list.map((a) => [a.id, a.name, a.state, a.label, ago(a)].join('~')).join('|') || 'none';
+          // Waiting for you first, then working, then done; newer first within each.
+          const rows = actors.filter((a) => a.kind === 'ai' && a.state !== 'leaving')
+            .map((a) => ({ a, kind: KIND[a.state] || 'done' }))
+            .sort((x, y) => RANK[x.kind] - RANK[y.kind] || (y.a.since || 0) - (x.a.since || 0));
+          const k = rows.map(({ a, kind }) => [a.id, a.name, kind, a.label, ago(a)].join('~')).join('|') || 'none';
           if (k === key) return;
           key = k;
-          rows.className = list.length ? 'rows' : 'empty';
-          rows.innerHTML = list.length ? list.map((a) => {
-            const [icon, color] = LOOK[a.state] || ['dot', ''];
-            const tint = color ? `color:var(--${color})` : 'color:rgba(255,255,255,.3)';
-            const label = a.state === 'work' && a.label ? a.label : Common.STATE_LABEL[a.state] || '';
-            return `<div class="row"><em>${ic(icon, icon === 'spin' ? 'spin' : '', tint)}</em><b>${esc(a.name || 'AI')}</b><u style="${tint}">${esc(label)}</u><i>${ago(a)}</i></div>`;
-          }).join('') : '還沒有 AI 在工作';
+          if (!rows.length) {
+            list.className = 'empty';
+            list.textContent = L('現在沒有在做事', 'Nothing running');
+            return;
+          }
+          list.className = 'rows';
+          list.innerHTML = rows.map(({ a, kind }) => {
+            const [words, color] = LABEL[kind];
+            const label = L(...words);
+            const agent = a.agent ? `<span class="agent">${esc(a.agent)}</span>` : '';
+            const note = kind === 'waiting' && a.label ? `<div class="note">${esc(a.label)}</div>` : '';
+            return `<div class="row"><div class="line"><em>${ICON[kind]}</em>${agent}<b>${esc(a.name || 'AI')}</b><span class="sp"></span>`
+              + `${compact ? '' : `<u style="color:var(--${color})">${label}</u>`}<i>${ago(a)}</i></div>${note}</div>`;
+          }).join('');
         },
       };
     },
     pomodoro(w) {
       const small = w < 440;
       const el = plate(`pomo${small ? ' small' : ''}`, w);
-      const caps = (k, list) => list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${n}</div>`).join('');
-      el.innerHTML = `<div class="pring"><svg viewBox="0 0 136 136"><circle cx="68" cy="68" r="63" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="10"/>`
-        + `<circle class="arc" cx="68" cy="68" r="63" fill="none" stroke-width="10" stroke-linecap="round"/></svg><div class="num"><small></small><span></span></div></div>`
-        + `<div class="opts"><div class="opt"><span>專注</span>${caps('focus', [15, 25, 50])}</div><div class="opt"><span>休息</span>${caps('break', [5, 10, 15])}</div>`
-        + '<div class="opt go-row"><div class="cap go" data-go="1"></div></div></div>';
-      const arc = el.querySelector('.arc');
+      const size = small ? 102 : 150;
+      const sw = small ? 8 : 10;
+      const opt = (k, title, list) => `<div class="opt" data-row="${k}"><span>${title}</span>${list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${L(`${n} 分`, `${n} min`)}</div>`).join('')}</div>`;
+      el.innerHTML = `<div class="pring"><div><small></small><span class="num"></span></div></div>`
+        + (small ? '<div class="go"></div>'
+          : `<div class="opts">${opt('focus', L('專注', 'Focus'), [15, 25, 45, 60])}${opt('break', L('休息', 'Break'), [5, 10, 15])}<div class="go-row"><div class="go"></div><div class="today"></div></div></div>`);
+      const pring = el.querySelector('.pring');
       const label = el.querySelector('small');
       const digits = el.querySelector('.pring span');
       const go = el.querySelector('.go');
-      const C = 2 * Math.PI * 63;
+      const today = el.querySelector('.today');
       el.addEventListener('click', (e) => {
-        const cap = e.target.closest('.cap');
-        if (!cap) return;
-        if (cap.dataset.go) desk.invoke('focus:toggle');
-        else desk.invoke('settings:set', { pomodoro: { ...settings.pomodoro, [cap.dataset.k]: Number(cap.dataset.n) } });
+        if (e.target.closest('[data-go]')) return desk.invoke('focus:toggle');
+        const cap = e.target.closest('.cap[data-k]');
+        if (cap) desk.invoke('settings:set', { pomodoro: { ...settings.pomodoro, [cap.dataset.k]: Number(cap.dataset.n) } });
       });
       let key = '';
       return {
@@ -360,55 +674,487 @@
         update(now) {
           const f = user()?.focus;
           const pomo = settings.pomodoro || { focus: 25, break: 5 };
-          const left = f ? Math.max(0, f.endsAt - now) : pomo.focus * 60000;
-          const k = [f?.phase, Math.ceil(left / 1000), pomo.focus, pomo.break].join('|');
+          const left = f ? pomoLeft(f, now) : pomo.focus * 60;
+          const rounds = progress?.days?.[progress.today]?.rounds || 0;
+          const k = [f?.phase, left, pomo.focus, pomo.break, rounds].join('|');
           if (k === key) return;
+          const was = key;
           key = k;
-          arc.setAttribute('stroke', f?.phase === 'break' ? 'var(--green)' : f ? 'var(--accent)' : 'rgba(255,255,255,.3)');
-          arc.setAttribute('stroke-dasharray', `${C * (f ? left / f.total : 1)} ${C}`);
-          label.textContent = f?.phase === 'break' ? '休息' : '專注';
-          digits.textContent = mmss(left);
-          go.innerHTML = f ? `${ic('stop')}停止` : `${ic('play')}開始`;
-          el.querySelectorAll('.cap[data-k]').forEach((c) => c.classList.toggle('sel', pomo[c.dataset.k] === Number(c.dataset.n)));
+          const c = pomoColor(f);
+          // The ring fills as the time goes (0 when idle).
+          const svg = pring.querySelector('svg');
+          const html = ring(f ? 1 - (left * 1000) / f.total : 0, c, size, sw);
+          if (svg) svg.outerHTML = html;
+          else pring.insertAdjacentHTML('afterbegin', html);
+          if (!was) pring.querySelector('.arc').style.transition = 'none';
+          label.textContent = f ? (f.phase === 'break' ? L('休息中', 'Break') : L('專注中', 'Focus')) : small ? L('番茄鐘', 'Pomodoro') : L('準備好了', 'Ready');
+          label.style.color = f ? c : 'var(--dim)';
+          digits.textContent = mss(left);
+          digits.style.color = f ? c : '#fff';
+          go.innerHTML = pomoButton(f);
+          el.querySelectorAll('.opt').forEach((r) => r.classList.toggle('off', !!f));
+          el.querySelectorAll('.cap[data-k]').forEach((cap) => {
+            const on = pomo[cap.dataset.k] === Number(cap.dataset.n);
+            cap.classList.toggle('sel', on);
+            cap.style.background = on ? (cap.dataset.k === 'focus' ? 'var(--accent-deep)' : 'var(--green)') : '';
+          });
+          if (today) today.innerHTML = '<i></i>'.repeat(Math.min(rounds, 8)) + `<span>${rounds ? L(`今天 ${rounds} 輪`, `${rounds} today`) : L('今天還沒做完一輪', 'None finished today')}</span>`;
         },
       };
     },
   };
 
-  // Everyone starts at their narrowest; the clock takes its wide form when there is room, then the
-  // growers share what is left (with none on the page, the first filler takes it all).
+  // ---- Settings (Settings.swift SettingsPage) ------------------------------------------
+  const L = (zh, en) => kit.L(zh, en);
+  // Two columns in one plate, nothing more (as the Mac's card): features, layout, theme colour |
+  // language, screens without a notch, the shortcut, then where the finer settings live and Done.
+  // Every change is saved at once.
+
+  const THEMES = [
+    ['amber', '暖黃', 'Amber', '#FBB954', '#E6904E'], ['rose', '玫瑰', 'Rose', '#F68181', '#F04F78'], ['sky', '天藍', 'Sky', '#8FD3FF', '#4D9BE6'],
+    ['mint', '薄荷', 'Mint', '#8FF8E2', '#30E1B9'], ['violet', '紫', 'Violet', '#C9A8FF', '#A884F3'], ['mono', '白', 'Mono', '#FFFFFF', '#C7DCD0'],
+  ];
+  const theme = () => THEMES.find((t) => t[0] === settings?.island?.theme) || THEMES[0];
+  function applyLook() {
+    const t = theme();
+    document.documentElement.style.setProperty('--accent', t[3]);
+    document.documentElement.style.setProperty('--accent-deep', t[4]);
+    shell.classList.toggle('notch', settings?.island?.islandStyle === 'notch');
+  }
+  const setIsland = (patch) => desk.invoke('settings:set', { island: { ...settings.island, ...patch } });
+  // 'ctrl+alt+space' -> 'Ctrl+Alt+Space'.
+  const prettyKey = (s) => s.split('+').map((k) => ({ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win', space: 'Space' }[k] || k.toUpperCase())).join('+');
+  let recording = false;
+  let hookOn = false;
+  let hookError = '';
+  let settingsFile = 'deskmates.json'; // the save's name, from init; a click shows it in Explorer
+
+  function makeSettings(w) {
+    const el = plate('settings', w);
+    let key = '';
+    const title = (icon, zh, en) => `<div class="stitle">${ic(icon)}<span>${L(zh, en)}</span></div>`;
+    const pill = (text, on, attrs) => `<div class="cap pill${on ? ' on' : ''}" ${attrs}>${text}</div>`;
+    const toggle = (zh, en, icon, on, attrs) => `<div class="stoggle${on ? ' on' : ''}" ${attrs}>${ic(on ? 'checkFill' : 'ring', on ? 'color:var(--green)' : 'color:rgba(255,255,255,.5)')}`
+      + `<i>${ic(icon)}</i><span>${L(zh, en)}</span></div>`;
+    function render() {
+      const s = settings;
+      const isl = s.island || {};
+      el.innerHTML = `<div class="scols"><div class="scol">`
+        + `${title('grid', '要哪些功能', 'Features')}<div class="sgrid">`
+        + `${toggle('截圖進托盤', 'Screenshots to tray', 'camera', isl.screenshotsToTray ?? true, 'data-flip="screenshotsToTray"')}`
+        + `${toggle('剪貼簿紀錄', 'Clipboard history', 'clipboard', (isl.clipboardHistory ?? 8) > 0, 'data-flip="clipboardHistory"')}`
+        + `${toggle('專注時小人安靜', 'Quiet while focusing', 'moon', isl.pomodoroQuiet ?? true, 'data-flip="pomodoroQuiet"')}`
+        + `${toggle('Claude 狀態', 'Claude status', 'sparkle', hookOn, 'data-flip="hook"')}</div>`
+        + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
+        + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t === theme() ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}</div>`
+        + `${hookError ? `<div class="serr">${esc(hookError)}</div>` : ''}`
+        + `</div><div class="scol right">`
+        + `${title('globe', '語言', 'Language')}<div class="srow">${pill(L('跟系統', 'System'), (s.language || 'system') === 'system', 'data-lang="system"')}${pill('中文', s.language === 'zh', 'data-lang="zh"')}${pill('English', s.language === 'en', 'data-lang="en"')}</div>`
+        + `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>`
+        + `${title('command', '打開卡片的快捷鍵', 'Shortcut to open the card')}<div class="srow">${pill(recording ? L('按下新的組合鍵…', 'Press a new shortcut…') : prettyKey(isl.hotkey ?? 'ctrl+alt+space') || L('沒有', 'None'), recording, 'data-rec="1"')}`
+        + `${(isl.hotkey ?? 'x') ? pill(L('關掉', 'Off'), false, 'data-keyoff="1"') : ''}</div>`
+        + `<div class="sp"></div><div class="sfoot"><span class="slink" data-reveal="1">${esc(L(`細的設定在 ${settingsFile}`, `More options in ${settingsFile}`))}</span><div class="sdone" data-done="1">${L('完成', 'Done')}</div></div>`
+        + `</div></div>`;
+    }
+    el.addEventListener('click', async (e) => {
+      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal]');
+      if (!t) return;
+      const d = t.dataset;
+      const isl = settings.island || {};
+      if (d.rec) { recording = !recording; key = ''; return; }
+      recording = false;
+      if (d.flip === 'hook') {
+        const st = await desk.invoke(hookOn ? 'hooks:uninstall' : 'hooks:install').catch((err) => ({ error: String(err) }));
+        hookError = st?.error || '';
+        if (!st?.error) hookOn = !!st?.installed;
+      } else if (d.flip === 'clipboardHistory') setIsland({ clipboardHistory: (isl.clipboardHistory ?? 8) > 0 ? 0 : 8 });
+      else if (d.flip) setIsland({ [d.flip]: !(isl[d.flip] ?? true) });
+      else if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
+      else if (d.lang) desk.invoke('settings:set', { language: d.lang });
+      else if (d.style !== undefined) setIsland({ islandStyle: d.style || null });
+      else if (d.keyoff) setIsland({ hotkey: '' });
+      else if (d.reveal) desk.invoke('settings:reveal');
+      else if (d.edit) editLayout();
+      else if (d.done) { sticky = false; message = null; setOpen(false); }
+      key = '';
+    });
+    return {
+      el,
+      update() {
+        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, settingsFile, lang()].join('|');
+        if (k === key) return;
+        key = k;
+        render();
+      },
+      reset() { recording = false; key = ''; },
+    };
+  }
+  // 編輯版面 (Layout.swift): see the layout editor below.
+  function editLayout() { if (typeof startEdit === 'function') startEdit(); }
+
+  // ---- Editing the layout (Layout.swift) --------------------------------------------
+  // Like a phone's home screen: long-press a tab or an element (0.45 s) and everything wiggles, with
+  // a red cross top-left to take it off. Drag an element along its row to reorder it, onto another
+  // tab to move it there, onto empty space in the tab row to make it a page of its own, below the row
+  // to take it off; drag a tab down onto the page to merge its page into this one. What isn't placed
+  // waits in a shelf below; 完成 ends it. Saved as settings.island.layout ([[element, ...], ...]).
+
+  const SHELF = { gap: 10, h: 34 };
+  let editing = false;
+  let note = ''; // the shelf's reminder (no room there)
+  let hint = ''; // while dragging: what letting go would do
+  let drag = null; // { kind: 'e' | 't' | 's', name, el, x0, y0, moved }
+  let press = null; // a long-press in progress
+  const editLayer = document.createElement('div');
+  editLayer.className = 'editlayer';
+  const shelf = document.createElement('div');
+  shelf.className = 'shelf hidden';
+  document.querySelector('.content').append(editLayer, shelf);
+
+  const need = (items) => items.reduce((s, e) => s + (MIN[e] || 250), 0) + CARD.gap * Math.max(0, items.length - 1);
+  const fits = (items) => need(items.filter(available)) <= bodyW();
+  const curPage = () => pagesModel.find((p) => p.id === page);
+  const offShelf = () => Object.keys(INFO).filter((e) => e !== 'mates' && available(e) && !pagesModel.some((p) => p.items.includes(e)));
+  function saveLayout(pages) {
+    pagesModel = pages.filter((p) => p.items.length);
+    if (!pagesModel.some((p) => p.id === page)) page = pagesNow()[0]?.id || page;
+    setIsland({ layout: pagesModel.map((p) => p.items) });
+    build();
+    drawEdit();
+  }
+  const without = (e, pages) => pages.map((p) => ({ ...p, items: p.items.filter((x) => x !== e) }));
+  // PageOps.put / split / merge / remove.
+  function put(e, id, slot, pages) {
+    const out = without(e, pages);
+    const p = out.find((q) => q.id === id);
+    if (!p) return pages;
+    const shown = p.items.filter(available);
+    if (slot !== null && slot < shown.length) p.items.splice(p.items.indexOf(shown[slot]), 0, e);
+    else p.items.push(e);
+    return out;
+  }
+  function split(e, pages) {
+    const out = without(e, pages);
+    const was = pages.find((p) => p.items.includes(e));
+    const id = was && was.items.length === 1 ? was.id : newPageId();
+    return [...out.filter((p) => p.items.length), { id, items: [e] }];
+  }
+  function merge(a, b, slot, pages) {
+    const src = pages.find((p) => p.id === a);
+    if (!src || a === b) return pages;
+    const out = pages.filter((p) => p.id !== a).map((p) => ({ ...p, items: [...p.items] }));
+    const dst = out.find((p) => p.id === b);
+    const shown = dst.items.filter(available);
+    const at = slot !== null && slot < shown.length ? dst.items.indexOf(shown[slot]) : dst.items.length;
+    dst.items.splice(at, 0, ...src.items);
+    return out;
+  }
+
+  function startEdit() {
+    if (editing) return;
+    if (FRAME[page] || page === 'settings' || page === 'mates') go(pagesNow()[0]?.id);
+    editing = true;
+    note = '';
+    sticky = true;
+    entered = true;
+    setOpen(true);
+    shell.classList.add('editing');
+    layout();
+    drawEdit();
+  }
+  function endEdit() {
+    if (!editing) return;
+    editing = false;
+    drag = null;
+    hint = note = '';
+    shell.classList.remove('editing');
+    layout();
+    drawEdit();
+  }
+
+  // Where the hand is: on a tab, on empty space in the tab row (a new page), on this page's row, below it.
+  function spot(x, y) {
+    const tr = tabsEl.getBoundingClientRect();
+    if (y >= tr.top - 14 && y <= tr.bottom + 14 && x >= tr.left - 8 && x <= tr.left + tabsW() + 8) {
+      const t = [...tabsEl.querySelectorAll('.tab[data-p]')].find((el) => {
+        const r = el.getBoundingClientRect();
+        return el.dataset.p !== 'mates' && el.dataset.p !== 'settings' && x >= r.left - 3 && x <= r.right + 3;
+      });
+      return t ? { kind: 'tab', id: t.dataset.p } : { kind: 'fresh' };
+    }
+    const row = bodyEl.querySelector('.page.on');
+    if (!row) return { kind: 'none' };
+    const r = row.getBoundingClientRect();
+    if (y > r.top + bodyH() + 6) return { kind: 'below' };
+    return x >= r.left - 8 && x <= r.right + 8 && y >= r.top ? { kind: 'page' } : { kind: 'none' };
+  }
+  // The place in this page's row: how many elements are left of the hand.
+  const slotAt = (x) => [...bodyEl.querySelectorAll('.page.on > [data-e]')].filter((el) => el !== drag?.el && el.getBoundingClientRect().left + el.offsetWidth / 2 < x).length;
+  const itemsOf = (id) => pagesModel.find((p) => p.id === id)?.items || [];
+
+  function hintFor(x, y) {
+    const s = spot(x, y);
+    const cur = curPage();
+    if (drag.kind === 't') {
+      return s.kind === 'page' && cur && cur.id !== drag.name ? (fits([...cur.items, ...itemsOf(drag.name)]) ? L('放開：整頁併進這一頁', 'Release to merge it into this page') : L('這一頁放不下那麼多', 'This page has no room for all of it')) : '';
+    }
+    const e = drag.name;
+    if (s.kind === 'tab' && s.id !== cur?.id) return fits([...itemsOf(s.id), e]) ? L(drag.kind === 's' ? '放開：放進那一頁' : '放開：搬去那一頁', drag.kind === 's' ? 'Release to put it on that page' : 'Release to move it to that page') : L('那一頁放不下了', 'No room on that page');
+    if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) return L('放開：自己變成新的一頁', 'Release to make it a new page');
+    if (s.kind === 'below' && drag.kind === 'e') return L('放開：拿掉', 'Release to take it off');
+    if (s.kind === 'page' && drag.kind === 's') return fits([...(cur?.items || []), e]) ? L('放開：放進這一頁', 'Release to put it on this page') : L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page');
+    return '';
+  }
+
+  function dropAt(x, y) {
+    const s = spot(x, y);
+    const cur = curPage();
+    const all = pagesModel;
+    const lastOne = pagesNow().length === 1 && cur?.items.length === 1;
+    if (drag.kind === 't') {
+      if (s.kind !== 'page' || !cur || cur.id === drag.name) return;
+      if (!fits([...cur.items, ...itemsOf(drag.name)])) { note = L('這一頁放不下那麼多，先拿掉一個', 'This page has no room for all of it. Remove something first'); return; }
+      note = '';
+      saveLayout(merge(drag.name, cur.id, slotAt(x), all));
+      return;
+    }
+    const e = drag.name;
+    if (s.kind === 'tab' && s.id !== cur?.id) {
+      if (!fits([...itemsOf(s.id), e])) { note = L('那一頁放不下了，先拿掉一個', 'No room on that page. Remove something first'); return; }
+      note = '';
+      const follow = drag.kind === 'e' && cur?.items.length === 1;
+      saveLayout(put(e, s.id, null, all));
+      if (follow) go(s.id);
+    } else if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) {
+      note = '';
+      saveLayout(split(e, all));
+    } else if (s.kind === 'below' && drag.kind === 'e' && !lastOne) {
+      note = '';
+      saveLayout(without(e, all));
+    } else if (s.kind === 'page' && cur) {
+      if (drag.kind === 's' && !fits([...cur.items, e])) { note = L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page'); return; }
+      note = '';
+      saveLayout(put(e, cur.id, slotAt(x), all));
+    }
+  }
+
+  // The crosses, the wiggle phases, the shelf.
+  function drawEdit() {
+    editLayer.innerHTML = '';
+    shelf.classList.toggle('hidden', !editing);
+    if (!editing) return;
+    const content = document.querySelector('.content').getBoundingClientRect();
+    const cross = (el, act) => {
+      const r = el.getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'xbadge';
+      b.innerHTML = ic('xmark');
+      b.style.left = `${r.left - content.left - 6}px`;
+      b.style.top = `${r.top - content.top - 6}px`;
+      b.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); note = ''; act(); });
+      editLayer.append(b);
+    };
+    const shown = pagesNow();
+    const cur = curPage();
+    const last = shown.length === 1 && cur?.items.filter(available).length === 1;
+    bodyEl.querySelectorAll('.page.on > [data-e]').forEach((el, i) => {
+      el.style.setProperty('--phase', `${-(i * 2.3) % 0.3}s`);
+      if (!last) cross(el, () => saveLayout(without(el.dataset.e, pagesModel)));
+    });
+    tabsEl.querySelectorAll('.tab[data-p]').forEach((el, i) => {
+      el.style.setProperty('--phase', `${-(i * 1.9) % 0.3}s`);
+      const id = el.dataset.p;
+      if (shown.length > 1 && shown.some((p) => p.id === id)) cross(el, () => saveLayout(pagesModel.map((p) => (p.id === id ? { ...p, items: p.items.filter((e) => !available(e)) } : p))));
+    });
+    const off = offShelf();
+    const tip = hint || note || L('拖到上面那排：搬去別頁，或自己變成新的一頁', 'Drag onto the top row to move it to another page, or to make a new page');
+    shelf.style.top = `${49 + bodyH() + SHELF.gap}px`;
+    shelf.innerHTML = `${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
+      + off.map((e) => `<div class="chip-off" data-s="${e}">${ic('plusFill', 'color:var(--green)')}${ic(INFO[e][0])}<span>${L(INFO[e][1], INFO[e][2])}</span></div>`).join('')
+      + `<span class="shelf-tip${hint || note ? ' warn' : ''}">${esc(tip)}</span><div class="sdone" data-end="1">${L('完成', 'Done')}</div>`;
+  }
+  shelf.addEventListener('click', (e) => { if (e.target.closest('[data-end]')) endEdit(); });
+
+  // Pointer handling: long-press to start, drag to move, tap a tab to turn to it, tap a shelf chip to add it.
+  const grab = (target) => {
+    const t = target.closest('.tab[data-p]');
+    if (t && t.dataset.p !== 'mates' && t.dataset.p !== 'settings') return { kind: 't', name: t.dataset.p, el: t };
+    const s = target.closest('.chip-off');
+    if (s) return { kind: 's', name: s.dataset.s, el: s };
+    const el = target.closest('.page.on > [data-e]');
+    if (el) return { kind: 'e', name: el.dataset.e, el };
+    return null;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.xbadge, [data-end], input, iframe')) return;
+    const g = grab(e.target);
+    if (!g) return;
+    const start = { ...g, x0: e.clientX, y0: e.clientY, moved: false };
+    if (editing) {
+      drag = start;
+      e.preventDefault();
+      return;
+    }
+    if (g.kind === 's') return;
+    // Not editing: hold still for 0.45 s to start, and keep dragging the same item.
+    press = { ...start, timer: setTimeout(() => {
+      startEdit();
+      drag = { ...start, el: g.kind === 't' ? tabsEl.querySelector(`.tab[data-p="${g.name}"]`) : bodyEl.querySelector(`.page.on > [data-e="${g.name}"]`) || g.el };
+      press = null;
+      // The release that ends this press must not click whatever is under it.
+      window.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+    }, 450) };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 6) { clearTimeout(press.timer); press = null; }
+    if (!drag) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    drag.moved = true;
+    drag.el.classList.add('dragging');
+    drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
+    const h = hintFor(e.clientX, e.clientY);
+    if (h !== hint) { hint = h; drawEdit(); }
+  });
+  document.addEventListener('pointerup', (e) => {
+    if (press) { clearTimeout(press.timer); press = null; }
+    if (!drag) return;
+    const d = drag;
+    d.el.classList.remove('dragging');
+    d.el.style.transform = '';
+    if (d.moved) dropAt(e.clientX, e.clientY);
+    else if (d.kind === 't') go(d.name);
+    else if (d.kind === 's') {
+      // A tap on a shelf chip: onto this page, or a page of its own when there's no room.
+      const cur = curPage();
+      if (cur && fits([...cur.items, d.name])) { note = ''; saveLayout(put(d.name, cur.id, null, pagesModel)); } else {
+        note = L('這一頁放不下，放到新的一頁了', 'No room on this page, so it got a new page');
+        const next = split(d.name, pagesModel);
+        saveLayout(next);
+        go(next[next.length - 1].id);
+      }
+    }
+    drag = null;
+    hint = '';
+    drawEdit();
+  });
+
+  // Recording a shortcut: the next key with at least one of Ctrl / Alt / Win becomes it.
+  window.addEventListener('keydown', (e) => {
+    if (!recording) return;
+    e.preventDefault();
+    if (e.key === 'Escape') { recording = false; return; }
+    if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+    const mods = [e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift', e.metaKey && 'win'].filter(Boolean);
+    if (!mods.some((m) => m !== 'shift')) return;
+    const k = e.code === 'Space' ? 'space' : e.code.replace(/^Key|^Digit/, '').toLowerCase();
+    recording = false;
+    setIsland({ hotkey: [...mods, k].join('+') });
+  }, true);
+
+  // Element.widths: everyone at their narrowest; the clock goes wide (330) with 90 to spare; the
+  // growers share the rest like water, the narrow ones filling up to the wider ones first.
   function widths(els, total) {
     const w = Object.fromEntries(els.map((e) => [e, MIN[e]]));
     let left = total - els.reduce((s, e) => s + MIN[e], 0) - CARD.gap * (els.length - 1);
-    let grow = els.filter((e) => GROW.includes(e));
-    if (els.includes('clock') && grow.length && left >= 90) {
+    if (left <= 0) return w;
+    let growers = els.filter((e) => GROW.includes(e));
+    if (!growers.length) growers = [SPARE.find((e) => els.includes(e))].filter(Boolean);
+    if (els.includes('clock') && !growers.includes('clock') && left >= 90) {
       w.clock = 330;
       left -= 90;
     }
-    if (!grow.length) grow = [FILL.find((e) => els.includes(e))].filter(Boolean);
-    for (const e of grow) w[e] += Math.max(0, left) / grow.length;
+    growers.sort((a, b) => MIN[a] - MIN[b]);
+    const g = growers.map((e) => MIN[e]);
+    for (let i = 0; i < g.length; i++) {
+      const next = i + 1 < g.length ? g[i + 1] : Infinity;
+      const room = (next - g[i]) * (i + 1);
+      if (room >= left) {
+        for (let j = 0; j <= i; j++) g[j] += left / (i + 1);
+        break;
+      }
+      for (let j = 0; j <= i; j++) g[j] = next;
+      left -= room;
+    }
+    growers.forEach((e, i) => { w[e] = g[i]; });
     return w;
   }
 
+  // What an element in a file of its own gets (window.IsleElements[name].make(width, kit) returns
+  // { el, update(now), destroy?() }; optional shown() and title() too).
+  const kit = {
+    ic, esc, mss, plate, ring, desk,
+    // Every word on screen, both ways (Lang.swift L): the language setting picks one.
+    L: (zh, en) => (lang() === 'en' ? en : zh),
+    addIcons: (map) => Object.assign(SYM, map),
+    settings: () => settings,
+    progress: () => progress,
+    actors: () => actors,
+    user,
+    page: () => page,
+    isOpen: () => open,
+    go: (id) => go(id),
+    refresh: () => setTimeout(build, 0),
+    // The card opens on this element's page and stays while the mouse is on it (dropping files).
+    show: (id) => { if (PAGES.some((p) => p.id === id)) go(id); setOpen(true); },
+    // Clicks inside an element: not while the layout is being edited (Island.swift live()).
+    live: (fn) => fn(),
+    body: () => bodyH(),
+  };
+  let slotKey = '';
+
+  function layout() {
+    const s = document.documentElement.style;
+    s.setProperty('--card-w', `${half() * 2}px`);
+    s.setProperty('--h', `${cardH()}px`);
+    s.setProperty('--body', `${bodyH()}px`);
+    s.setProperty('--tabs-w', `${tabsW()}px`);
+  }
+
   function build() {
-    document.documentElement.style.setProperty('--card-w', `${cardW()}px`);
+    layout();
     bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
+    for (const p of parts) p.destroy?.();
     parts = [];
-    for (const p of PAGES) {
-      const els = p.els.filter((e) => e !== 'battery' || battery);
-      const total = cardW() - CARD.side * 2;
-      // Too narrow for all of them: the last ones wait for a wider screen.
-      while (els.length > 1 && els.reduce((s, e) => s + MIN[e], 0) + CARD.gap * (els.length - 1) > total) els.pop();
+    PAGES.splice(0, PAGES.length, ...pagesNow());
+    if (!PAGES.some((p) => p.id === page) && !FRAME[page]) page = PAGES[0]?.id || 'mates';
+    const total = bodyW();
+    for (const p of [...PAGES].reverse()) {
+      // Music takes a place only while something plays, or when it is alone on its page.
+      const els = p.els.filter((e) => e !== 'music' || musicSlot(p));
+      // Too many for the width: the last ones wait (Element.fitting).
+      while (els.length > 1 && els.reduce((sum, e) => sum + MIN[e], 0) + CARD.gap * (els.length - 1) > total) els.pop();
       const w = widths(els, total);
       const pg = document.createElement('div');
       pg.className = 'page made';
       pg.dataset.id = p.id;
       for (const e of els) {
-        const part = MAKE[e](w[e]);
+        const part = MAKE[e] ? MAKE[e](w[e]) : ext(e).make(w[e], kit);
+        part.el.dataset.e = e;
         pg.append(part.el);
         parts.push({ page: p.id, ...part });
       }
       bodyEl.prepend(pg);
+    }
+    // Settings: its own page, the whole width.
+    const sp = document.createElement('div');
+    sp.className = 'page made';
+    sp.dataset.id = 'settings';
+    const set = makeSettings(total);
+    sp.append(set.el);
+    parts.push({ page: 'settings', ...set });
+    bodyEl.append(sp);
+    // Mates (MatesPage): its own page too, reached from the [房間 | 夥伴] pair.
+    if (ext('mates')?.make) {
+      const mp = document.createElement('div');
+      mp.className = 'page made';
+      mp.dataset.id = 'mates';
+      const m = ext('mates').make(total, kit);
+      mp.append(m.el);
+      parts.push({ page: 'mates', ...m });
+      bodyEl.append(mp);
     }
     for (const id of Object.keys(FRAME)) {
       if (bodyEl.querySelector(`.page[data-id="${id}"]`)) continue;
@@ -419,25 +1165,64 @@
       bodyEl.append(pg);
     }
     go(page);
+    if (editing) requestAnimationFrame(drawEdit);
   }
 
-  function drawTabs() {
-    tabsEl.innerHTML = PAGES.map((p) => `<div class="tab ${p.id === page ? 'sel' : ''}" data-p="${p.id}">${p.icons.map((i) => ic(i)).join('')}${p.title ? `<span class="t">${p.title}</span>` : ''}</div>`).join('')
-      + `<div class="pair"><div class="half ${roomOpen ? 'sel' : ''}" data-room="1">${ic('house')}<span class="t">房間</span></div>`
-      + `<div class="half ${page === 'mates' ? 'sel' : ''}" data-p="mates">${ic('people')}<span class="t">夥伴</span></div></div>`
-      + `<div class="tab ${page === 'settings' ? 'sel' : ''}" data-p="settings">${ic('gear')}</div>`;
+  // ---- Tabs: one per page; [房間 | 夥伴] share a capsule; the gear last ------------------
+
+  const musicSlot = (p) => !!ext('music')?.shown?.() || p.els.every((e) => e === 'music');
+  // A page of one element is called by it (the pomodoro's says whether it runs, the tray how full it
+  // is, Git how many repos have changes); a page of several shows their icons, up to four.
+  const tabTitle = (p) => {
+    if (p.els.length !== 1) return null;
+    const e = p.els[0];
+    if (e === 'pomodoro') {
+      const f = user()?.focus;
+      return f ? (f.phase === 'break' ? L('番茄 休', 'Break') : L('番茄 專', 'Focus')) : L('番茄鐘', 'Pomodoro');
+    }
+    return ext(e)?.title?.() || (INFO[e] ? L(INFO[e][1], INFO[e][2]) : null);
+  };
+  const tabIcons = (p) => {
+    const icons = p.els.map((e) => INFO[e]?.[0] || 'sparkle');
+    return icons.length > 4 ? [...icons.slice(0, 3), `+${icons.length - 3}`] : icons;
+  };
+  // full: every one-element tab says its name; compact: only the chosen one; tight: none, packed.
+  function tabRow(mode) {
+    const compact = mode !== 'full';
+    const tight = mode === 'tight';
+    const t = tight ? ' tight' : '';
+    const button = (on, icons, title, attrs, seg = '') => `<div class="tab${seg}${t}${on ? ' sel' : ''}" ${attrs}>${icons.map((i) => (i[0] === '+' ? `<span>${i}</span>` : ic(i))).join('')}`
+      + `${title && !tight && (!compact || on) ? `<span class="t">${title}</span>` : ''}</div>`;
+    return `<div class="row${t}">${PAGES.map((p) => button(page === p.id, tabIcons(p), tabTitle(p), `data-p="${p.id}"`)).join('')}`
+      + `<div class="pair">${button(roomOpen, ['house'], compact ? null : L('房間', 'Room'), 'data-room="1"', ' seg-l')}`
+      + `${button(page === 'mates', ['people'], L('夥伴', 'Mates'), 'data-p="mates"', ' seg-r')}</div>`
+      + `${editing ? `<div class="tab plusslot${t}">${ic('plus')}</div>` : button(page === 'settings', ['gear'], null, 'data-p="settings"')}</div>`;
   }
-  function drawStatus() {
-    if (!progress) return;
-    $('status').innerHTML = `<div class="chip">Lv ${progress.level}</div><div class="chip coin num"><i></i>${progress.coins}</div>`;
+  let tabsKey = '';
+  function drawTabs() {
+    const k = [page, roomOpen, tabsW(), editing, ...PAGES.map((p) => p.id + tabTitle(p))].join('|');
+    if (k === tabsKey) return;
+    tabsKey = k;
+    for (const mode of ['full', 'compact', 'tight']) {
+      tabsEl.innerHTML = tabRow(mode);
+      if (tabsEl.firstChild.offsetWidth <= tabsW()) break;
+    }
   }
 
   // `arg`: the guild book's tab to turn to (e.g. 'gacha', 'equip:user').
   function go(id, arg) {
+    if (id === 'mates' && arg) ext('mates')?.open?.(arg);
+    const moved = id !== page;
     page = id;
     drawTabs();
     bodyEl.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.dataset.id === id));
-    shell.style.setProperty('--h', `${TALL.has(id) ? CARD.tall : CARD.h}px`);
+    // The card takes the new page's height at once.
+    if (moved && open) {
+      shell.classList.add('snap');
+      requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.remove('snap')));
+    }
+    layout();
+    if (editing) requestAnimationFrame(drawEdit);
     const frame = FRAME[id] && bodyEl.querySelector(`.page[data-id="${id}"] iframe`);
     if (!frame) return;
     if (!frame.getAttribute('src')) frame.src = `../${FRAME[id]}/index.html?docked=1${arg ? `&tab=${encodeURIComponent(arg)}` : ''}`;
@@ -450,22 +1235,47 @@
     if (t) go(t.dataset.p);
   });
 
-  // ---- Opening and closing ------------------------------------------------------
+  // ---- Opening and closing (IslandController.poll) ----------------------------------
+
+  // A soft pop when the island speaks up (the Mac plays the system's Pop).
+  let audio = null;
+  function pop() {
+    try {
+      audio ||= new AudioContext();
+      const t = audio.currentTime;
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(880, t);
+      o.frequency.exponentialRampToValueAtTime(320, t + 0.09);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 0.13);
+    } catch { /* no sound then */ }
+  }
 
   function setOpen(on) {
     if (on === open) return;
-    // Away for more than three minutes: back to the first page.
-    if (on && !sticky && closedAt && Date.now() - closedAt > 180000) go('home');
+    // Closed for more than three minutes: back to the first page (rememberTabMinutes).
+    if (on && !sticky && closedAt && Date.now() - closedAt > 180000) go(homeId());
     open = on;
     shell.classList.toggle('open', on);
     walkersEl.classList.toggle('away', on);
-    if (!on) {
+    if (on) poll();
+    else {
       sticky = false;
+      pinned = false;
       entered = false;
       closedAt = Date.now();
+      for (const p of parts) p.reset?.();
+      endEdit();
     }
   }
-  // Clicks pass through the window except over the island, the card or a mate.
+  // Clicks reach the card only while it is open and the pointer is on it; everything else passes
+  // through to the windows underneath.
   function setIgnore(on) {
     if (on === ignored) return;
     ignored = on;
@@ -474,43 +1284,77 @@
     document.body.classList.toggle('pass', on);
     desk.send('mouse:ignore', on);
   }
-  const inside = (el, x, y, slack = 0) => {
-    const r = el.getBoundingClientRect();
-    return x >= r.left - slack && x <= r.right + slack && y >= r.top - slack && y <= r.bottom + slack;
+  const inCard = (x, y) => Math.abs(x - mid()) <= half() && y >= cardTop() && y <= cardTop() + cardH();
+  // The lobes either side of the island (not the island itself) open it, and so do the mates.
+  const onLobes = (x, y) => {
+    const dx = Math.abs(x - mid());
+    return dx > ISLAND.w / 2 && dx <= BAR.half && y >= ISLAND.top && y <= ISLAND.top + Math.min(ISLAND.h, 40);
   };
-  // Over the island as it is going to be, not as it is halfway through growing or shrinking:
-  // a pointer on a mate beside the bar is on the card it opens from the first frame, so the card
-  // doesn't close again under it.
-  const onIsland = (x, y, slack = 0) => {
-    const w = open ? cardW() : 2 * BAR_HALF;
-    const top = open ? 1 : 3.5;
-    const h = open ? (TALL.has(page) ? CARD.tall : CARD.h) : 36;
-    return Math.abs(x - mid()) <= w / 2 + slack && y >= top - slack && y <= top + h + slack;
-  };
-  document.addEventListener('mousemove', (e) => {
-    let over = onIsland(e.clientX, e.clientY, open ? 6 : 0);
-    if (!over && !open) for (const v of views.values()) over ||= inside(v.pic, e.clientX, e.clientY);
-    if (over) {
-      entered = true;
-      setOpen(true);
-      setIgnore(false);
+  const onMate = (x, y) => [...views.values()].some((v) => {
+    if (v.el.classList.contains('hidden')) return false;
+    const r = v.pic.getBoundingClientRect();
+    return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
+  });
+  // Over the island itself: it swells a little and stays so for 0.6 s.
+  const onIsland = (x, y) => Math.abs(x - mid()) <= ISLAND.w / 2 + 4 && y >= ISLAND.top - 5 && y <= FEET + 4;
+
+  function pointer(x, y) {
+    const now = Date.now();
+    pointerAt = { x, y };
+    if (onIsland(x, y)) liftUntil = now + 600;
+    shell.classList.toggle('lift', !open && now < liftUntil);
+    if (open) {
+      const inside = inCard(x, y);
+      if (inside) entered = true;
+      // Editing: stays while the mouse is within 120 of the card (dragging often slips out a little).
+      const nearCard = Math.abs(x - mid()) <= half() + 120 && y <= cardTop() + cardH() + 120;
+      const held = (message && message.until > now) || (sticky && !entered) || pinned || (editing && (nearCard || !!drag));
+      if (!inside && !held) setOpen(false);
+      setIgnore(!(open && inside));
     } else {
-      if (!(sticky && !entered)) setOpen(false);
-      setIgnore(true);
+      if (onLobes(x, y) || onMate(x, y)) {
+        entered = true;
+        setOpen(true);
+      }
+      setIgnore(!(open && inCard(x, y)));
     }
-  });
-  document.documentElement.addEventListener('mouseleave', (e) => {
-    // Onto an embedded page, not out of the window.
-    if (open && e.clientY >= 1 && onIsland(e.clientX, e.clientY)) return;
-    if (!(sticky && !entered)) setOpen(false);
-    setIgnore(true);
-  });
+  }
+  document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));
+  // While open, ask where the pointer is: mouse moves stop coming once it is over another window.
+  let polling = false;
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    while (open || Date.now() < liftUntil) {
+      const p = await desk.invoke('isle:cursor').catch(() => null);
+      if (p) pointer(p.x, p.y);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    shell.classList.remove('lift');
+    polling = false;
+  }
+  document.documentElement.addEventListener('mouseleave', () => poll());
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    message = null;
+    sticky = false;
     setOpen(false);
     setIgnore(true); // the next mouse move says where the pointer really is
   });
   window.addEventListener('resize', build);
+  // Right-click on the card: change your character, edit the layout, quit.
+  shell.addEventListener('contextmenu', async (e) => {
+    if (!open || e.target.closest('input, textarea, iframe')) return;
+    e.preventDefault();
+    const owned = new Set(progress?.owned || []);
+    const mine = settings?.characters?.user?.skin;
+    const skins = (window.Catalog?.ITEMS || []).filter((i) => i.type === 'skin' && owned.has(i.id))
+      .map((i) => ({ id: i.id.slice(5), label: i.name, on: i.id.slice(5) === mine }));
+    const pick = await desk.invoke('isle:menu', { skins, words: { character: L('換角色', 'Character'), edit: L('編輯版面', 'Edit Layout'), quit: L('結束 Deskmates', 'Quit Deskmates') } }).catch(() => null);
+    if (pick === 'edit') editLayout();
+    else if (pick === 'quit') desk.invoke('app:quit');
+    else if (pick?.startsWith('skin:')) desk.invoke('equip', { target: 'user', skin: pick.slice(5) });
+  });
 
   // ---- The loop -----------------------------------------------------------------
 
@@ -521,20 +1365,27 @@
     last = t;
     const now = Date.now();
     requestAnimationFrame(frame); // first: one bad frame must not stop the island for good
-    for (const v of views.values()) stepWalker(v, dt, now);
-    arrangeBubbles();
+    stepWalkers(dt, now);
     if (open) for (const p of parts) if (p.page === page) p.update(now);
+    // Music starting or stopping changes what the home page holds.
+    const slots = PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
+    if (slots !== slotKey) {
+      if (slotKey) build();
+      slotKey = slots;
+    }
+    drawTabs();
 
+    // The lobes: battery left, clock right (the pomodoro's countdown while it runs).
     const f = user()?.focus;
-    const pct = battery ? Math.round(battery.level * 100) : null;
-    const right = f ? `${mmss(Math.max(0, f.endsAt - now))}|${f.phase}` : clockText(new Date(now));
-    const key = `${pct}|${battery?.charging}|${right}`;
+    const b = power();
+    const right = f ? `${mss(pomoLeft(f, now))}|${f.phase}` : barTime(new Date(now));
+    const key = `${b?.pct}|${b?.charging}|${right}`;
     if (key !== lobeKey) {
       lobeKey = key;
-      const tint = battery?.charging ? 'color:var(--green)' : pct !== null && pct <= 20 ? 'color:var(--red)' : '';
-      $('lobe-left').innerHTML = pct === null ? '' : `${ic('battery', '', tint)}<span class="num">${pct}%</span>`;
-      const color = f ? `color:var(--${f.phase === 'break' ? 'green' : 'accent'})` : '';
-      $('lobe-right').innerHTML = f ? `${ic(f.phase === 'break' ? 'cup' : 'timer', '', color)}<span style="${color}">${right.split('|')[0]}</span>` : right;
+      const tint = b?.charging ? 'color:var(--green)' : b && b.pct <= 20 ? 'color:var(--red)' : 'color:rgba(255,255,255,.85)';
+      $('lobe-left').innerHTML = b ? `${ic(batterySym(b.pct, b.charging), tint)}<span class="num">${b.pct}%</span>` : '';
+      const color = f ? `color:${pomoColor(f)}` : '';
+      $('lobe-right').innerHTML = f ? `<span style="display:flex;gap:3px;align-items:center;${color}">${ic(f.phase === 'break' ? 'cup' : 'timer')}${right.split('|')[0]}</span>` : right;
     }
   }
 
@@ -544,18 +1395,18 @@
     actors = list;
     syncActors();
   });
-  desk.on('progress', (p) => {
-    progress = p;
-    drawStatus();
-  });
+  desk.on('progress', (p) => { progress = p; });
   const useLooks = (s) => {
     Sprites.useCustoms(s.characters?.customs);
     Sprites.useDrawings(s.characters?.drawings);
     rev += 1;
   };
   desk.on('settings', (s) => {
+    const relang = s.language !== settings?.language;
     settings = s;
     useLooks(s);
+    applyLook();
+    if (loadLayout() || relang) { tabsKey = ''; build(); }
   });
   desk.on('assets', (a) => {
     Common.loadSheets(a);
@@ -563,10 +1414,33 @@
   });
   desk.on('fx', (f) => {
     if (f.type === 'toast' && f.text) message = { text: f.text, until: Date.now() + 4000 };
+    // The pomodoro is done: the card opens and says so for 4 s (IslandController.say).
+    if (f.type === 'announce') {
+      const gain = f.coins > 0 ? `（+${f.coins} 🪙）` : '';
+      const text = f.kind === 'focusDone' ? L(`專注完成${gain}，休息 ${f.minutes} 分鐘`, `Focus done${gain}. Take ${f.minutes} minutes off`)
+        : f.kind === 'breakDone' ? L('休息結束，回來吧', "Break's over") : f.text;
+      if (!text) return;
+      message = { text, until: Date.now() + 4000 };
+      const clockPage = pagesNow().find((p) => p.els.includes('clock'));
+      if (clockPage && page !== clockPage.id) go(clockPage.id);
+      setOpen(true);
+      pop();
+    }
   });
+  desk.on('power', (p) => { hasBattery = p.hasBattery; });
   desk.on('isle', (s) => {
+    // The shortcut: open and stay open until it is pressed again or you click somewhere else.
+    if (s.hotkey) {
+      if (open && pinned) { pinned = false; setOpen(false); } else { pinned = true; setOpen(true); setIgnore(false); }
+      return;
+    }
     roomOpen = !!s.roomOpen;
     drawTabs();
+  });
+  window.addEventListener('blur', () => {
+    if (!pinned) return;
+    pinned = false;
+    setOpen(false);
   });
   // "Change character…" and friends: the card opens on that page and waits for the mouse.
   desk.on('dock:open', ({ pane, tab }) => {
@@ -576,19 +1450,39 @@
     setOpen(true);
   });
 
+  // For DESKMATES_DEBUG_ISLE steps: open the card on a page and keep it open (as a menu would).
+  window.isleDebug = {
+    show(id) {
+      sticky = true;
+      entered = false;
+      // 'home', or an element's name for the page that holds it.
+      go(id === 'home' ? homeId() : pagesNow().find((p) => p.els.includes(id))?.id || id);
+      setOpen(true);
+      return id;
+    },
+    edit: (on = true) => { if (on) { startEdit(); entered = false; } else endEdit(); return on; },
+  };
+
   desk.invoke('init').then((init) => {
     settings = init.settings;
     progress = init.progress;
     actors = init.actors;
+    hasBattery = init.power?.hasBattery ?? null;
+    hookOn = !!init.hooks?.installed;
+    applyLook();
+    sysLang = init.systemLang || 'zh';
+    if (init.settingsFile) settingsFile = init.settingsFile;
     useLooks(settings);
+    loadLayout();
+    page = homeId() || 'mates';
     Common.loadSheets(init.assets);
     build();
-    drawStatus();
     syncActors();
     requestAnimationFrame(frame);
-    navigator.getBattery?.().then((b) => {
-      battery = b;
-      build();
+    navigator.getBattery?.().then((bt) => {
+      battery = bt;
     }).catch(() => {});
+    // Widths depend on the font: measure the tabs again once it has loaded.
+    document.fonts?.ready.then(() => { tabsKey = ''; drawTabs(); });
   });
 })();

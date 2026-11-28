@@ -1,0 +1,51 @@
+/* The music card (Island.swift musicView): cover 112, the column beside it 112 high, 14 apart. */
+.music { display: flex; align-items: center; gap: 14px; }
+.mu-cover { position: relative; width: 112px; height: 112px; flex: none; }
+/* The theme's deep colour into red, under the picture (or the note when there is none). */
+.mu-art {
+  position: absolute; inset: 0; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(to bottom right, color-mix(in srgb, var(--accent-deep) 70%, transparent), rgba(232, 59, 59, 0.4));
+}
+.mu-layer { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity 0.35s ease-in-out; }
+.mu-layer.on { opacity: 1; }
+.mu-layer img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mu-layer svg.ic { width: 40px; height: 40px; color: rgba(255, 255, 255, 0.85); }
+/* The player's icon over the corner, 6 out each way. */
+.mu-app { position: absolute; right: -6px; bottom: -6px; width: 30px; height: 30px; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.5)); pointer-events: none; }
+
+/* Title 17 bold (one line beside the bar, two without), artist 14 dim, then the bar and the buttons
+   at the bottom; more than 112 tall spills evenly up and down, as SwiftUI's frame does. */
+.mu-info { flex: 1; min-width: 0; height: 112px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.mu-title { font-size: 17px; font-weight: 700; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.mu-artist { font-size: 14px; line-height: 17px; min-height: 17px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.mu-title, .mu-artist { align-self: flex-start; max-width: 100%; } /* clickable where the words are */
+.mu-title.two { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; align-self: stretch; }
+.mu-sp { flex: 1 1 0; min-height: 0; }
+.mu-fade { animation: mu-fade 0.3s ease-in-out; }
+@keyframes mu-fade { from { opacity: 0; } }
+
+/* Seek bar: 4 high in a 14 high strip you can hit, white .18 under white .9; the times 10 under it. */
+.mu-prog { display: grid; gap: 2px; flex: none; }
+.mu-bar { height: 14px; display: flex; align-items: center; }
+.mu-track { position: relative; width: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.mu-track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px; background: rgba(255, 255, 255, 0.9); transition: width 1s linear; }
+.mu-track i.snap { transition: width 0.3s var(--snap); }
+.mu-track i.still { transition: none; }
+.mu-times { display: flex; justify-content: space-between; font-size: 10px; font-weight: 500; line-height: 12px; color: var(--dim); }
+
+/* Back 16, play / pause 24, forward 16, each in a box 14 bigger; pressed: 0.82 and a little faint. */
+.mu-ctl { display: flex; align-items: center; gap: 16px; flex: none; }
+.mu-b { display: grid; place-items: center; color: #fff; transition: transform 0.2s var(--press), opacity 0.2s; }
+.mu-b.s16 { width: 30px; height: 30px; }
+.mu-b.s24 { width: 38px; height: 38px; }
+.mu-b.s16 svg.ic { width: 25px; height: 25px; }
+.mu-b.s24 svg.ic { width: 31px; height: 31px; }
+.mu-b:active { transform: scale(0.82); opacity: 0.8; }
+/* play <-> pause swaps in place (symbolEffect .replace). */
+.mu-swap { animation: mu-swap 0.28s var(--snap); }
+@keyframes mu-swap { from { opacity: 0; transform: scale(0.5); } }
+
+/* MusicPlaceholder: the note 26 and one line 12, dim, in the middle. */
+.mu-empty { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--dim); }
+.mu-empty svg.ic { width: 30px; height: 30px; }
+.mu-empty span { font-size: 12px; font-weight: 500; }

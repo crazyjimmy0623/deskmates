@@ -1,0 +1,264 @@
+/* global Campfire */
+// The desktop wallpaper page (one window per display, behind the desktop icons). Three kinds, like
+// the Mac (VideoWallpaper.swift): a looping muted video, a web wallpaper (index.html, served by the
+// main process from its own folder), or the pixel campfire. There is no bridge: the main process
+// drives it with executeJavaScript(`wall.show(...)`) and friends.
+(function () {
+  const stage = document.getElementById('stage');
+  let current = null; // { spec, layer }
+  let covered = false;
+  const FADE = 1200; // WallpaperTransition.duration
+
+  // ---- The pixel campfire ----------------------------------------------------------------------
+
+  const loadImage = (url) => new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => fail(new Error(`image: ${url}`));
+    img.src = url;
+  });
+
+  // The Mac's own art when it was copied over (spec.art = { png, layout }), else painted to fit
+  // the screen at 4 points a cell.
+  async function artFor(spec, sw, sh) {
+    if (spec.art?.png) {
+      try {
+        const img = await loadImage(spec.art.png);
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        return { W: c.width, H: c.height, data: g.getImageData(0, 0, c.width, c.height).data, layout: spec.art.layout };
+      } catch { /* fall back to the painted one */ }
+    }
+    return Campfire.paint(Math.max(64, Math.ceil(sw / 4)), Math.max(48, Math.ceil(sh / 4)));
+  }
+
+  function pixelLayer(spec, el) {
+    const back = document.createElement('canvas');
+    const bun = document.createElement('canvas');
+    el.append(back, bun);
+    let anim = null;
+    let timer = null;
+    let bunFrame = -1;
+    let geo = null;
+    const place = () => {
+      if (!anim) return;
+      const sw = window.innerWidth;
+      const sh = window.innerHeight;
+      const dpr = window.devicePixelRatio || 1;
+      // Aspect fill: one background cell = s points.
+      const s = Math.max(sw / anim.W, sh / anim.H);
+      const ox = (sw - anim.W * s) / 2;
+      const oy = (sh - anim.H * s) / 2;
+      Object.assign(back.style, { left: `${ox}px`, top: `${oy}px`, width: `${anim.W * s}px`, height: `${anim.H * s}px` });
+      // 邦邦 at half a cell a pixel, feet on his spot.
+      const unit = Math.max(1, Math.round((s / 2) * dpr));
+      Campfire.drawBunbun(bun, unit, Date.now());
+      const bw = bun.width / dpr;
+      const bh = bun.height / dpr;
+      Object.assign(bun.style, { left: `${ox + anim.bunbunAt.x * s - bw / 2}px`, top: `${oy + anim.bunbunAt.y * s - bh}px`, width: `${bw}px`, height: `${bh}px` });
+      geo = { unit };
+    };
+    const tick = () => {
+      const t = Date.now() / 1000;
+      back.getContext('2d').putImageData(anim.tick(t), 0, 0);
+      const f = Math.floor(Date.now() / 160) % 8;
+      if (f !== bunFrame && geo) bunFrame = Campfire.drawBunbun(bun, geo.unit, Date.now());
+    };
+    const run = () => {
+      clearInterval(timer);
+      timer = covered || !anim ? null : setInterval(tick, 100);
+    };
+    const ready = artFor(spec, window.innerWidth, window.innerHeight).then((art) => {
+      anim = new Campfire.Campfire(art);
+      back.width = anim.W;
+      back.height = anim.H;
+      place();
+      tick();
+      run();
+    });
+    window.addEventListener('resize', place);
+    return {
+      ready,
+      pause: run,
+      resume: run,
+      destroy() { clearInterval(timer); window.removeEventListener('resize', place); },
+    };
+  }
+
+  // ---- Video and web ---------------------------------------------------------------------------
+
+  const settle = (target, events, ms) => new Promise((ok) => {
+    const done = () => { clearTimeout(t); ok(); };
+    const t = setTimeout(ok, ms);
+    for (const e of events) target.addEventListener(e, done, { once: true });
+  });
+
+  function videoLayer(spec, el) {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.disablePictureInPicture = true;
+    v.src = spec.url;
+    el.append(v);
+    const play = () => { if (!covered) v.play().catch(() => {}); };
+    play();
+    return {
+      // The first frame is there before the change-over starts, so it fades in from the picture, not black.
+      ready: settle(v, ['loadeddata', 'error'], 2500),
+      pause: () => v.pause(),
+      resume: play,
+      destroy() { v.pause(); v.removeAttribute('src'); v.load(); },
+    };
+  }
+
+  function webLayer(spec, el) {
+    const f = document.createElement('iframe');
+    // Someone else's page: scripts yes, but no popups, no taking over this window, no forms.
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    f.setAttribute('allow', 'autoplay');
+    f.src = spec.url;
+    el.append(f);
+    return {
+      ready: settle(f, ['load'], 4000),
+      // Hidden, Chromium stops drawing it (the Mac hides the WKWebView and suspends its media).
+      pause: () => { f.style.visibility = 'hidden'; },
+      resume: () => { f.style.visibility = ''; },
+      destroy() { f.src = 'about:blank'; },
+    };
+  }
+
+  function makeLayer(spec) {
+    const el = document.createElement('div');
+    el.className = 'layer';
+    const make = spec.kind === 'video' ? videoLayer : spec.kind === 'web' ? webLayer : pixelLayer;
+    const layer = make(spec, el);
+    layer.el = el;
+    return layer;
+  }
+
+  let seq = 0;
+  // Change to spec. The new one opens underneath; the old one on top blurs out and fades while the
+  // new one comes into focus (WallpaperTransition.run). opts.instant: no change-over (first show).
+  async function show(spec, opts = {}) {
+    const my = ++seq;
+    if (current && current.spec.key === spec.key) return 'same';
+    const layer = makeLayer(spec);
+    const old = current;
+    current = { spec, layer };
+    const fade = !!old && !opts.instant;
+    if (fade) layer.el.classList.add('in-start');
+    stage.prepend(layer.el); // under the old one
+    await layer.ready.catch(() => {});
+    if (my !== seq) {
+      // A newer change came while this one loaded: it fades this one out; the one before goes now.
+      if (old) { old.layer.destroy(); old.layer.el.remove(); }
+      return 'superseded';
+    }
+    if (!old) return 'shown';
+    if (!fade) {
+      old.layer.destroy();
+      old.layer.el.remove();
+      return 'shown';
+    }
+    // Two frames so the starting blur is painted before the transition begins.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    old.layer.el.classList.add('out');
+    layer.el.classList.add('in');
+    layer.el.classList.remove('in-start');
+    setTimeout(() => {
+      old.layer.destroy();
+      old.layer.el.remove();
+      // In focus: drop the filter so nothing keeps working on it.
+      if (layer.el.isConnected) layer.el.classList.remove('in');
+    }, FADE + 60);
+    return 'faded';
+  }
+
+  // A window covers this whole display: stop the video, the campfire, the web page.
+  function setCovered(on) {
+    if (covered === !!on) return;
+    covered = !!on;
+    if (!current) return;
+    if (covered) current.layer.pause();
+    else current.layer.resume();
+  }
+
+  // ---- Stills: the system wallpaper and the island's thumbnails --------------------------------
+
+  // A still of spec at w x h (JPEG data URL): a video at 3 s (WallpaperPicker: thumbnails and the
+  // system wallpaper both take the 3rd second), a web wallpaper's preview picture, or the campfire.
+  async function still(spec, w, h, screen) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    const cover = (src, sw, sh, smooth = true) => {
+      const s = Math.max(w / sw, h / sh);
+      g.imageSmoothingEnabled = smooth;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(src, (w - sw * s) / 2, (h - sh * s) / 2, sw * s, sh * s);
+    };
+    if (spec.kind === 'video') {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.preload = 'auto';
+      v.src = spec.url;
+      await settle(v, ['loadedmetadata', 'error'], 8000);
+      if (!v.videoWidth) throw new Error('video did not load');
+      // A seek alone can leave nothing decoded to draw: wait until a frame is actually presented.
+      const shown = new Promise((ok) => { v.requestVideoFrameCallback?.(() => ok()); setTimeout(ok, 8000); });
+      v.currentTime = Math.min(3, (v.duration || 6) / 2);
+      await settle(v, ['seeked', 'error'], 8000);
+      await shown;
+      cover(v, v.videoWidth, v.videoHeight);
+      v.removeAttribute('src');
+      v.load();
+    } else if (spec.kind === 'web') {
+      if (!spec.preview) throw new Error('no preview');
+      const img = await loadImage(spec.preview);
+      cover(img, img.naturalWidth, img.naturalHeight);
+    } else {
+      // Painted for the screen it is for (screen = its size in points), then scaled up whole.
+      const sw = screen?.width || w;
+      const sh = screen?.height || h;
+      const art = await artFor(spec, sw, sh);
+      const anim = new Campfire.Campfire(art);
+      let img = null;
+      for (let i = 0; i < 12; i++) img = anim.tick(i / 10); // a few frames in: flames, steam
+      const tmp = document.createElement('canvas');
+      tmp.width = anim.W;
+      tmp.height = anim.H;
+      tmp.getContext('2d').putImageData(img, 0, 0);
+      cover(tmp, anim.W, anim.H, false);
+      const s = Math.max(w / anim.W, h / anim.H);
+      const ox = (w - anim.W * s) / 2;
+      const oy = (h - anim.H * s) / 2;
+      const bun = document.createElement('canvas');
+      Campfire.drawBunbun(bun, Math.max(1, Math.round(s / 2)), 0);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(bun, ox + anim.bunbunAt.x * s - bun.width / 2, oy + anim.bunbunAt.y * s - bun.height);
+    }
+    return c.toDataURL('image/jpeg', 0.92);
+  }
+
+  window.wall = {
+    show,
+    covered: setCovered,
+    still,
+    current: () => current?.spec.key || null,
+    // Nothing on screen (wallpapers turned off while the window is still fading away).
+    clear() {
+      seq++;
+      for (const el of [...stage.children]) el.remove();
+      current?.layer.destroy();
+      current = null;
+    },
+  };
+})();

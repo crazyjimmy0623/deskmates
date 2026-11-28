@@ -18,7 +18,7 @@
   <main>
     <section class="card">
       <h2>顯示</h2>
-      <div class="field"><label class="name">顯示模式</label>
+      <div class="field" id="mode-row"><label class="name">顯示模式</label>
         <div class="segmented" id="mode">
           <button data-mode="strip">工作列<small>站在工作列上</small></button>
           <button data-mode="room">房間<small>桌角的一間小屋</small></button>
@@ -27,7 +27,7 @@
       </div>
       <div class="field"><label class="name">一直在最上面</label><input type="checkbox" id="alwaysOnTop"><span class="help">不會被其他視窗蓋住</span></div>
       <div class="field"><label class="name">全螢幕時隱藏</label><input type="checkbox" id="hideInFullscreen"><span class="help">玩遊戲、看影片時自動躲起來</span></div>
-      <div class="field"><label class="name">工作列角色大小</label>
+      <div class="field not-island"><label class="name">工作列角色大小</label>
         <select id="scale"><option value="2">小</option><option value="3">中</option><option value="4">大</option></select>
       </div>
       <div class="field"><label class="name">房間縮放</label>

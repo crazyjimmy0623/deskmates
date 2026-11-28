@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -53,8 +53,28 @@ const PORT = Number(process.env.DESKMATES_PORT) || 47321;
 
 let ctx = null;
 
+// Whether this computer has a battery at all. Without one (a desktop PC) Chromium still reports a
+// full battery on charge, so on Windows ask the system once; elsewhere the page's own reading stands.
+let hasBattery = null;
+
+// 'ctrl+alt+space' (how the island writes it, like the macOS config) -> 'Control+Alt+Space'.
+const accelerator = (s) => String(s).split('+').map((k) => ({ ctrl: 'Control', alt: 'Alt', option: 'Alt', shift: 'Shift', cmd: 'Super', win: 'Super', space: 'Space' }[k.toLowerCase()] || (k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1)))).join('+');
+
+// 跟系統: Chinese when any of the system's languages, or its region, is Chinese (an English Windows set
+// to Taiwan still gets Chinese), else English.
+const systemLang = () => ([...app.getPreferredSystemLanguages(), app.getSystemLocale()].some((l) => /^zh/i.test(l)) ? 'zh' : 'en');
+function checkBattery(done) {
+  if (process.platform !== 'win32') return;
+  const cmd = '(Get-CimInstance Win32_Battery | Measure-Object).Count';
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 15000 }, (err, out) => {
+    if (err) return;
+    hasBattery = Number(String(out).trim()) > 0;
+    done(hasBattery);
+  });
+}
+
 function boot() {
-  if (process.platform === 'darwin') app.dock?.setIcon(require('./icon').buildIcon(16));
+  if (process.platform === 'darwin') app.dock?.setIcon(require('./icon').buildIcon(256));
   // Only from the source tree: an installed copy never has a way to unlimited coins.
   const testMode = !app.isPackaged && process.argv.includes('--test-mode');
   const store = new Store({ test: testMode });
@@ -94,11 +114,32 @@ function boot() {
   progress.on('coins', (d) => windows.broadcast('fx', { type: 'coins', ...d }));
   progress.on('toast', (t) => windows.broadcast('fx', { type: 'toast', ...t }));
   fx.on('fx', (f) => windows.broadcast('fx', f));
+  focus.on('announce', (a) => windows.broadcast('fx', { type: 'announce', ...a }));
+  checkBattery((has) => windows.broadcast('power', { hasBattery: has }));
   // Settings as the windows get them: without the link to other computers (its code is the key to the save).
   const outward = (s) => { const { sync: _, ...rest } = s; return rest; };
-  store.on('progress', () => windows.broadcast('progress', progress.snapshot()));
+  store.on('progress',() => windows.broadcast('progress', progress.snapshot()));
   store.on('room', (room) => windows.broadcast('room', room));
+  // The shortcut that opens the island's card (and keeps it open until pressed again).
+  let hotkey = null;
+  const applyHotkey = () => {
+    const want = store.settings.island?.hotkey || '';
+    if (want === hotkey) return;
+    if (hotkey) globalShortcut.unregister(accelerator(hotkey));
+    hotkey = want;
+    if (!want) return;
+    try {
+      const fire = () => {
+        windows.broadcast('isle', { hotkey: true });
+        // Focused, so clicking anywhere else (the window losing focus) closes it again.
+        if (windows.isle && !windows.isle.isDestroyed()) windows.isle.focus();
+      };
+      if (!globalShortcut.register(accelerator(want), fire)) note(`shortcut ${want} is taken`);
+    } catch (e) { note(`shortcut ${want}: ${e.message}`); }
+  };
+  applyHotkey();
   store.on('settings', (s) => {
+    applyHotkey();
     windows.broadcast('settings', outward(s));
     windows.applyMode();
     windows.refreshVisibility();
@@ -282,7 +323,9 @@ function boot() {
   handle('init', () => ({
     settings: outward(store.settings), progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
-    platform: process.platform, island: { limit: windows.islandLimit || null },
+    platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery }, systemLang: systemLang(),
+    // The settings card's last line, as the Mac's shows ~/.knightnotch/config.json.
+    settingsFile: path.basename(store.file),
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
   const unlockSecret = (skin) => {
@@ -326,6 +369,15 @@ function boot() {
   sync.on('took', ({ losing }) => windows.broadcast('fx', { type: 'toast', text: losing ? '🔄 另一台電腦的進度比較新，換成那一份了' : '🔄 已同步另一台電腦的進度' }));
   powerMonitor.on('resume', () => sync.run());
   sync.start();
+  // The character studio's name box: a secret name brings its character (once into the collection)
+  // and puts it on whoever is being dressed. Anything else: null, and the studio saves as usual.
+  handle('secret:try', ({ name, target } = {}) => {
+    const skin = require('../shared/catalog').secretSkin(name);
+    if (!skin) return null;
+    const fresh = unlockSecret(skin);
+    equip({ target: typeof target === 'string' ? target : 'user', skin });
+    return { skin, fresh, name: require('../shared/catalog').ITEMS.find((i) => i.id === `skin:${skin}`)?.name || skin };
+  });
   handle('room:set', (room) => store.setRoom(room));
   handle('room:resize', (size) => windows.resizeRoom(size.width, size.height, size.drawerH || 0));
   handle('gacha:pull', (count) => progress.pull(count === 10 ? 10 : 1));
@@ -457,10 +509,56 @@ function boot() {
   handle('actors:clear', () => actors.clearAll());
   handle('actors:regroup', () => windows.broadcast('command', { type: 'regroup' }));
   handle('share:save', (dataUrl) => savePicture(`deskmates-${dayKey()}`, dataUrl));
-  handle('share:copy', (dataUrl) => {
-    clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
+  handle('share:copy', async (dataUrl) => {
+    // Electron 44's clipboard only has the promise API (write with ClipboardItems); older ones writeImage.
+    if (clipboard.writeImage) clipboard.writeImage(nativeImage.createFromDataURL(dataUrl));
+    else {
+      const png = nativeImage.createFromDataURL(dataUrl).toPNG();
+      await clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+    }
     return true;
   });
+
+  // The island checks where the pointer is while its card is open, like the macOS one polls it:
+  // forwarded mouse moves stop once the pointer is over another window.
+  handle('isle:cursor', (e) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w) return null;
+    const p = screen.getCursorScreenPoint();
+    const b = w.getBounds();
+    return { x: p.x - b.x, y: p.y - b.y };
+  });
+  // The card's right-click menu (Island.swift menu): 換角色 › ..., 編輯版面, 結束. The page sends the
+  // words in its language and gets back what was picked.
+  handle('isle:menu', ({ skins, words }, e) => new Promise((resolve) => {
+    let picked = null;
+    const menu = Menu.buildFromTemplate([
+      { label: words.character, submenu: skins.map((s) => ({ label: s.label, type: 'checkbox', checked: !!s.on, click: () => { picked = `skin:${s.id}`; } })) },
+      { label: words.edit, click: () => { picked = 'edit'; } },
+      { type: 'separator' },
+      { label: words.quit, click: () => { picked = 'quit'; } },
+    ]);
+    menu.popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => resolve(picked), 0) });
+  }));
+  // The AI card's "＋ 終端": a new Windows Terminal (or a plain console without it).
+  handle('settings:reveal', () => shell.showItemInFolder(store.file));
+  handle('isle:terminal', () => {
+    const { spawn } = require('child_process');
+    const run = (cmd, args) => {
+      const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false });
+      p.unref();
+      return p;
+    };
+    run('wt.exe', []).on('error', () => run('cmd.exe', ['/c', 'start', 'cmd.exe']));
+  });
+
+  // Island elements with a main-process side of their own (src/main/<name>.js setup()).
+  const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note };
+  const islandModules = [];
+  for (const name of ['git', 'media', 'tray', 'wallpaper', 'room-window']) {
+    try { islandModules.push(require(`./${name}`).setup(moduleCtx)); } catch (e) { note(`${name}: ${e.stack || e}`); }
+  }
+  ctx.islandModules = islandModules;
 
   ipcMain.on('mouse:ignore', (e, ignore) => {
     BrowserWindow.fromWebContents(e.sender)?.setIgnoreMouseEvents(!!ignore, { forward: true });
@@ -543,6 +641,10 @@ let lastSync = 'no'; // no | going | done
 app.on('before-quit', (e) => {
   ctx?.store.flush();
   ctx?.activity.stop();
+  if (lastSync === 'no') { // once, also when quitting waits for the last upload below
+    globalShortcut.unregisterAll();
+    for (const m of ctx?.islandModules || []) { try { m?.stop?.(); } catch { /* quitting anyway */ } }
+  }
   // One last upload of what changed, then really quit (a few seconds at most). Asking to quit
   // again while that is under way waits for it too.
   if (lastSync === 'done' || !ctx?.sync.link) return;

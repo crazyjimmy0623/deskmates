@@ -38,9 +38,12 @@ class Focus extends EventEmitter {
         const minutes = this.store.settings.pomodoro.break;
         this.set({ phase: 'break', endsAt: now + minutes * 60000, total: minutes * 60000 });
         this.actors.sayTo('user', `🍅 專注完成！休息一下吧${coins ? `（+${coins} 🪙）` : ''}`, 6000, 'success');
+        // The island opens and says it, as the macOS one does.
+        this.emit('announce', { kind: 'focusDone', coins, minutes });
       } else {
         this.set(null);
         this.actors.sayTo('user', '⏰ 休息完了，回來囉', 6000);
+        this.emit('announce', { kind: 'breakDone' });
       }
     }
 

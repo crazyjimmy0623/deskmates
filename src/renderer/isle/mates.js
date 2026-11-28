@@ -1,0 +1,798 @@
+/* global Sprites, Common, Catalog */
+// The card's 夥伴 page: dress-up, make a character, recruit, trophies, all drawn in the card (no
+// window, no sideways scrolling). A copy of the macOS MatesView (mac/Sources/KnightNotch/Mates.swift)
+// and its drawing board (Drawing.swift); the list of what is shown is DeskCore Cast.collection(),
+// which is the same as the engine's collection() in src/main/index.js. Keep the numbers in step.
+(function () {
+  // iso.js sits next to sprites.js; found from this file, whichever page loads it.
+  const ISO_URL = new URL('../../shared/iso.js', document.currentScript?.src || location.href).href;
+  // Item, part and achievement names come from the data tables in Chinese; English is looked up
+  // here when it is shown (DeskArt Words.table, the part of it this page shows).
+  const NAMES = {
+    初始: 'Starter', 普通: 'Common', 稀有: 'Rare', 史詩: 'Epic', 傳說: 'Legendary', 秘密: 'Secret',
+    上班族: 'Office Worker', 研究員: 'Researcher', 貓貓: 'Kitty', 機器人: 'Robot', 暴走機器人: 'Rogue Robot', 小騎士: 'Little Knight',
+    忍者: 'Ninja', 廚師: 'Chef', 太空人: 'Astronaut', 冷酷吉米: 'Cool Jimmy', 你: 'You', 'AI 夥伴': 'AI Mate', 我的角色: 'My Character',
+    派對帽: 'Party Hat', 小花: 'Flower', 眼鏡: 'Glasses', 蝴蝶結: 'Bow', 耳機: 'Headphones', 墨鏡: 'Sunglasses', 光環: 'Halo', 'VR 眼鏡': 'VR Headset',
+    金屬網格: 'Metal Grid', 霓虹地磚: 'Neon Tiles', 木地板: 'Wood Floor', 磁磚: 'Tiles', 地毯: 'Carpet', 石磚: 'Stone Bricks', 大理石: 'Marble',
+    紅陶磚: 'Terracotta', 木棧板: 'Decking', 沙灘: 'Sand', 星星地毯: 'Star Carpet', 草地: 'Grass',
+    酒紅牆: 'Wine Wall', 霓虹金屬牆: 'Neon Metal Wall', 米色牆: 'Beige Wall', 紅磚牆: 'Red Brick Wall', 深藍牆: 'Navy Wall', 薄荷牆: 'Mint Wall',
+    木板牆: 'Plank Wall', 竹牆: 'Bamboo Wall', 圓木牆: 'Log Wall', 石牆: 'Stone Wall', 玻璃溫室: 'Glass Greenhouse',
+    電腦桌: 'Computer Desk', 伺服器: 'Server', 書櫃: 'Bookshelf', 地球儀: 'Globe', 會議桌: 'Meeting Table', 櫃台鈴: 'Counter Bell', 沙發: 'Sofa',
+    咖啡機: 'Coffee Machine', 盆栽: 'Potted Plant', 床: 'Bed', 紙箱: 'Cardboard Box', 壁架: 'Wall Shelf', 窗戶: 'Window', 發光冰櫃: 'Glowing Fridge',
+    店門: 'Shop Door', 招牌: 'Sign', 垃圾桶: 'Trash Can', 路燈: 'Street Lamp', 冷氣室外機: 'AC Unit', 望遠鏡: 'Telescope', 樹: 'Tree', 灌木: 'Bush',
+    荷葉: 'Lily Pad', 小船: 'Rowboat', 花台: 'Planter', 魔藥鍋: 'Cauldron', 藥水架: 'Potion Rack', 木箱: 'Crate', 木桶: 'Barrel', 椅子: 'Chair',
+    吧台椅: 'Bar Stool', 書堆: 'Book Pile', 立牌: 'Standing Sign', 水塔: 'Water Tower', 天線: 'Antenna', 壁燈: 'Wall Lamp', 椰子樹: 'Palm Tree',
+    海灘陽傘: 'Beach Umbrella', 躺椅: 'Deck Chair', 衝浪板: 'Surfboard', 火把: 'Torch', 營火: 'Campfire', 柴堆: 'Woodpile', 蘑菇: 'Mushroom',
+    提燈: 'Lantern', 瀑布: 'Waterfall', 吊盆: 'Hanging Pot', 電錶箱: 'Meter Box', 爬藤: 'Vines', 窗台花箱: 'Window Box', 掛旗: 'Bunting',
+    畫架: 'Easel', 小地毯: 'Rug', 立燈: 'Floor Lamp', 時鐘: 'Clock', 海報: 'Poster', 白板: 'Whiteboard', 販賣機: 'Vending Machine', 貓窩: 'Cat Bed',
+    街機: 'Arcade Cabinet', 鋼琴: 'Piano', 電視遊樂器: 'Game Console', 水族箱: 'Aquarium', 獎盃櫃: 'Trophy Case', 壁爐: 'Fireplace',
+    單人沙發: 'Armchair', 床頭櫃: 'Nightstand', 飲水機: 'Water Cooler', 懶骨頭: 'Beanbag', 電風扇: 'Fan', 蠟燭: 'Candle', 熊熊玩偶: 'Teddy Bear',
+    流理台: 'Kitchen Counter', 熔岩燈: 'Lava Lamp', 月曆: 'Calendar', 軟木公告板: 'Cork Board', 風景畫: 'Landscape Painting', 照片牆: 'Photo Wall',
+    飛鏢靶: 'Dartboard', 串燈: 'String Lights', 公園長椅: 'Park Bench', 信箱: 'Mailbox', 白色柵欄: 'White Fence', 花園小矮人: 'Garden Gnome',
+    鳥屋: 'Birdhouse', 水井: 'Well', 鞦韆: 'Swing', 雪人: 'Snowman', 噴水池: 'Fountain', 樹籬: 'Hedge', 花圃: 'Flower Bed', 向日葵: 'Sunflower',
+    仙人掌: 'Cactus', 南瓜: 'Pumpkin', 衣櫃: 'Wardrobe', 五斗櫃: 'Dresser', 吉他: 'Guitar', 黑膠唱機: 'Record Player', 打字機書桌: 'Typewriter Desk',
+    暖桌: 'Kotatsu', 霓虹燈: 'Neon Sign', 松樹: 'Pine', 岩石: 'Rock', 白樺: 'Birch', 竹子: 'Bamboo', 熱帶灌木: 'Tropical Bush', 楓樹: 'Maple', 櫻花樹: 'Cherry Tree',
+    磚地基: 'Brick Foundation', 草地方塊: 'Grass Block', 室內地板: 'Indoor Floor', 樓梯: 'Stairs', 木平台: 'Wooden Deck', 閣樓: 'Loft', 水池: 'Pond',
+    玻璃屋: 'Glass House', 旋轉樓梯: 'Spiral Stairs', '8×8 空地': '8×8 Plot', '10×10 空地': '10×10 Plot', '12×12 空地': '12×12 Plot',
+    第一個任務: 'First Task', 'AI 夥伴做完第一件事': 'Your AI mate finishes its first job',
+    做完一百件: 'A Hundred Done', 'AI 一共做完 100 件事': 'AI mates finish 100 jobs in total',
+    工具狂人: 'Tool Maniac', 'AI 一共動手 1000 次': 'AI mates use tools 1,000 times',
+    改檔職人: 'File Smith', '一共改了 500 次檔案': '500 file edits in total',
+    博覽群書: 'Well Read', '一共看了 500 次檔案': '500 file reads in total',
+    人多好辦事: 'Many Hands', '同時有 5 位小幫手': '5 helpers at the same time',
+    夜貓子: 'Night Owl', '凌晨 0–5 點還在上工': 'Still at work between midnight and 5 am',
+    早起的鳥兒: 'Early Bird', '早上 5–7 點就開工': 'At work between 5 and 7 am',
+    除蟲專家: 'Exterminator', '抓到 10 隻 bug': 'Catch 10 bugs',
+    專注新手: 'Focus Beginner', 完成第一個番茄鐘: 'Finish your first pomodoro',
+    心流大師: 'Flow Master', '完成 25 個番茄鐘': 'Finish 25 pomodoros',
+    全勤獎: 'Perfect Attendance', '連續 7 天上工': 'Work 7 days in a row',
+    收藏家: 'Collector', '收集 10 件物品': 'Collect 10 items',
+    圖鑑完成: 'Collection Complete', 收集所有物品: 'Collect every item',
+    第一抽: 'First Pull', 第一次招募: 'Recruit for the first time',
+    拆箱達人: 'Unboxer', '打開 10 個包裹': 'Open 10 packages',
+    第三類接觸: 'Close Encounter', '目睹 UFO 飛過': 'See a UFO fly by',
+    百小時夥伴: 'Hundred-Hour Mates', '一起待了 100 小時': 'Spend 100 hours together',
+    進入心流: 'In the Flow', '同一件事專注 25 分鐘': 'Stay on one thing for 25 minutes',
+    專注職人: 'Focus Pro', '專心滿 25 分鐘，累積 50 次': 'Stay focused for 25 minutes, 50 times',
+    天天報到: 'Daily Regular', '連續簽到 7 天': 'Check in 7 days in a row',
+    人臉: 'Face', 忍者頭巾: 'Ninja Hood', 太空頭盔: 'Space Helmet', 白盔: 'White Helm', 光頭: 'Bald', 短髮: 'Short Hair', 亂髮: 'Messy Hair',
+    廚師帽: 'Chef Hat', 襯衫: 'Shirt', 實驗袍: 'Lab Coat', 毛茸茸: 'Fluffy', 金屬: 'Metal', 機甲: 'Mech', 忍者服: 'Ninja Suit', 圍裙: 'Apron',
+    太空衣: 'Space Suit', 素面: 'Plain', 無: 'None', 貓尾巴: 'Cat Tail', 披風: 'Cape', 背包: 'Backpack',
+  };
+
+  // SF Symbols this page uses, on the island's 24 grid (kit.addIcons).
+  const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
+  const ICONS = {
+    'mt-coin': '<circle cx="12" cy="12" r="10.5"/>',
+    'mt-nosign': `<circle cx="12" cy="12" r="8.8" ${S} stroke-width="2"/><path d="M5.8 5.8l12.4 12.4" ${S} stroke-width="2"/>`,
+    'mt-grid': `<rect x="3.2" y="3.2" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/><rect x="13.4" y="3.2" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/>`
+      + `<rect x="3.2" y="13.4" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/><rect x="13.4" y="13.4" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/>`,
+    'mt-brush': '<path d="M21.2 2.8c.5.5.4 1.2-.1 1.8l-7.6 9.1-2.9-2.9 9.1-7.6c.6-.5 1.3-.6 1.5-.4z"/><path d="M9.6 12.1l2.3 2.3c-.2 3-2.6 5.6-6.4 6.6L2.6 21.7l1.4-2.9c1-2.1.8-3.5 1.9-4.9 1-1.3 2.4-1.8 3.7-1.8z"/>',
+    'mt-dice': '<path fill-rule="evenodd" d="M6 2.5h12A3.5 3.5 0 0 1 21.5 6v12a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 18V6A3.5 3.5 0 0 1 6 2.5zM7.8 6.2a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM16.2 6.2a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM12 10.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM7.8 14.6a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM16.2 14.6a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2z"/>',
+    'mt-pencil': `<path d="M15.6 4.4l4 4L8.4 19.6 3.4 20.6l1-5z" ${S} stroke-width="1.9"/><path d="M13.4 6.6l4 4" ${S} stroke-width="1.9"/>`,
+    'mt-eraser': `<path d="M14.2 3.6l6.2 6.2-9.6 9.6H6.6L3.6 16.4c-.8-.8-.8-2 0-2.8z" ${S} stroke-width="1.9"/><path d="M8.8 9l6.2 6.2M10.8 19.4H20.4" ${S} stroke-width="1.9"/>`,
+    'mt-drop': '<path d="M12 2.4c3.6 4.6 6.6 8.4 6.6 12.2a6.6 6.6 0 0 1-13.2 0C5.4 10.8 8.4 7 12 2.4z"/>',
+    'mt-lr': `<path d="M3 12h18M7 7.6 3 12l4 4.4M17 7.6l4 4.4-4 4.4" ${S} stroke-width="2"/>`,
+    'mt-undo': `<path d="M8.6 5.2 4 9.8l4.6 4.6" ${S} stroke-width="2"/><path d="M4.4 9.8H14a5.6 5.6 0 0 1 0 11.2h-3.4" ${S} stroke-width="2"/>`,
+    'mt-dashsq': `<rect x="3.4" y="3.4" width="17.2" height="17.2" rx="3.6" ${S} stroke-width="1.9" stroke-dasharray="3.4 3"/>`,
+    'mt-person': '<circle cx="12" cy="7.4" r="4.4"/><path d="M3.6 20.2c0-4.4 3.8-7.2 8.4-7.2s8.4 2.8 8.4 7.2c0 .6-.4 1-1 1H4.6c-.6 0-1-.4-1-1z"/>',
+    'mt-checkc': '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM10.4 16.6 6 12.2l1.5-1.5 2.9 2.9 6.1-6.1 1.5 1.5z"/>',
+    'mt-dashc': `<circle cx="12" cy="12" r="9.2" ${S} stroke-width="1.9" stroke-dasharray="2.6 2.8"/>`,
+  };
+
+  // ---- State that outlives the element (MatesUI): the card is built again on resize and when music
+  // starts, and the page, the person being dressed and the drawing must stay as they were.
+  const ui = {
+    page: 'wardrobe', target: 'user', pulled: [], note: null, drawMode: false,
+    name: '', revealAt: 0, // the name typed for the next character; when the last pull came out
+    recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
+  };
+  const PAGES = [['wardrobe', '換裝', 'Wardrobe'], ['studio', '創角', 'Create'], ['gacha', '招募', 'Recruit'], ['trophies', '成就', 'Trophies']];
+
+  // ---- Drawing board (Drawing.swift): 32 x 44, the same picture as the guild book's drawing board ----
+  const DW = 32;
+  const DH = 44;
+  const DCOLORS = [
+    '#f6cfa6', '#e8b48a', '#c98e64', '#8d5a3c', '#ffffff', '#f4f4f6', '#c9ced8',
+    '#8a91a3', '#4a4f5e', '#2a2b33', '#e2564a', '#b8323a', '#ff8fb1', '#f5a3a3',
+    '#f0a35e', '#f0b54d', '#ffe066', '#a8d86a', '#7cc47f', '#4a8a4a', '#9ed8f0',
+    '#5aa7ff', '#2c3a5a', '#8a6ad8', '#c27bff', '#b07a4a', '#6b4423', '#d97757',
+  ];
+  const blank = () => new Array(DW * DH).fill(null);
+  const d = {
+    px: blank(), tool: 'pen', color: '#3a2a20', mirror: true, note: null, saving: false,
+    id: null, // which drawing is being changed (null: saved as a new one)
+    loadedFor: null, // whose look, in what, it was opened for (another person or outfit opens it again)
+    undo: [], ticket: 0, last: null, down: false, rev: 0,
+    get empty() { return !this.px.some(Boolean); },
+    remember() {
+      this.undo.push([this.px, this.id]);
+      if (this.undo.length > 60) this.undo.shift();
+    },
+    load(p, id) {
+      this.remember();
+      this.px = p.slice();
+      this.id = id;
+      this.note = null;
+      this.rev += 1;
+    },
+    // Going to read a picture: take a ticket; a late one doesn't paint over strokes made meanwhile.
+    ask() { this.ticket += 1; return this.ticket; },
+    loadTicket(p, id, t, L) {
+      if (t !== this.ticket) return;
+      if (p) this.load(p, id);
+      else this.note = L('讀不到圖，等一下再試', "Couldn't load the picture. Try again in a moment");
+    },
+    clear() {
+      this.ticket += 1;
+      this.load(blank(), null);
+    },
+    back() {
+      const top = this.undo.pop();
+      if (!top) return;
+      this.ticket += 1;
+      [this.px, this.id] = top;
+      this.rev += 1;
+    },
+    inside: (x, y) => x >= 0 && y >= 0 && x < DW && y < DH,
+    set(p, x, y, c) {
+      for (const xx of this.mirror ? [x, DW - 1 - x] : [x]) if (this.inside(xx, y)) p[y * DW + xx] = c;
+    },
+    fill(p, x, y, c) {
+      const from = p[y * DW + x];
+      if (from === c) return;
+      const stack = [[x, y]];
+      while (stack.length) {
+        const [a, b] = stack.pop();
+        if (!this.inside(a, b) || p[b * DW + a] !== from) continue;
+        p[b * DW + a] = c;
+        stack.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
+      }
+    },
+    // The pointer is on cell (x, y); first = just pressed.
+    stroke(x, y, first) {
+      if (first) { this.remember(); this.last = null; this.note = null; this.ticket += 1; }
+      const p = this.px.slice();
+      if (this.tool === 'fill') {
+        if (!first || !this.inside(x, y)) return;
+        this.fill(p, x, y, this.color);
+        if (this.mirror) this.fill(p, DW - 1 - x, y, this.color);
+      } else {
+        const c = this.tool === 'erase' ? null : this.color;
+        const [x0, y0] = this.last || [x, y];
+        const n = Math.max(Math.abs(x - x0), Math.abs(y - y0), 1);
+        for (let i = 0; i <= n; i++) { // joined up: a fast drag leaves no gaps
+          const t = i / n;
+          this.set(p, Math.round(x0 + (x - x0) * t), Math.round(y0 + (y - y0) * t), c);
+        }
+      }
+      this.last = [x, y];
+      if (p.some((v, i) => v !== this.px[i])) { this.px = p; this.rev += 1; }
+    },
+    press(x, y) {
+      const first = !this.down;
+      this.down = true;
+      this.stroke(x, y, first);
+    },
+    end() { this.last = null; this.down = false; },
+  };
+
+  // ---- Pictures: 1:1 pixel art (one fine pixel = 1 px), in whole device pixels ----------------
+
+  let looksRev = 0; // home-made looks or custom sheets changed: pictures are drawn again
+  let isoAsked = false;
+  const icons = new Map();
+  const OUTLINED = ['skin:', 'mix:', 'draw:', 'acc:'];
+  // Device pixels per fine pixel for `s` px per fine pixel: whole, rounded down, so a picture is
+  // never bigger than its box (at 125 % a 64 x 56 icon is drawn 1:1 in device pixels).
+  const fine = (s) => Math.max(1, Math.floor(s * (window.devicePixelRatio || 1) + 1e-6));
+  const whole = () => Math.max(1, Math.round(window.devicePixelRatio || 1));
+
+  // The furniture and floors the gacha can give: the room engine draws them (loaded the first time
+  // one is pulled; the island doesn't need it otherwise).
+  function needIso() {
+    if (window.Iso || isoAsked) return;
+    isoAsked = true;
+    const s = document.createElement('script');
+    s.src = ISO_URL;
+    s.onload = () => { icons.clear(); looksRev += 1; };
+    document.head.append(s);
+  }
+
+  // The picture for an item or look id, as an offscreen canvas in device pixels (cached).
+  function picture(id, s = 1) {
+    const dpr = window.devicePixelRatio || 1;
+    const key = `${id}|${s}|${dpr}|${looksRev}`;
+    if (icons.has(key)) return icons.get(key);
+    const [type, rest] = String(id).split(/:(.*)/s);
+    let art = null; // the drawing, k device px per fine px
+    const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; };
+    const character = (skin, opts) => {
+      const k = fine(s);
+      const [c, x] = canvas(Sprites.W * 2 * k, Sprites.H * 2 * k);
+      Common.drawActorAt(x, 2 * k, 0, 0, { hue: 210, skin, accessory: opts.accessory }, 'rest', 0, 1, opts, Date.now());
+      return c;
+    };
+    if (type === 'skin') art = character(rest, {});
+    else if (type === 'acc' || type === 'accessory') art = character('office', { accessory: rest });
+    else if (type === 'mix' || type === 'draw' || type === 'custom') art = character(id, { prop: false });
+    else if (window.Iso) {
+      // Big furniture is drawn at half (PixelIcon's fit): it has to sit in the 64 x 56 box.
+      let src = null;
+      if (type === 'obj') src = Iso.objectSprite(rest, false, { frame: 0, active: true, now: Date.now(), hour: 12, meeting: true })?.canvas;
+      else if (type === 'block' && Iso.BLOCKS[rest]) src = Iso.blockSprite(rest)?.canvas;
+      else if (type === 'floor' || type === 'wall') {
+        const [c, x] = canvas(32, 32);
+        const f = (type === 'floor' ? Iso.FLOORS : Iso.WALLS)[rest];
+        x.fillStyle = f?.base || '#888';
+        if (type === 'floor') { x.beginPath(); x.moveTo(16, 6); x.lineTo(31, 14); x.lineTo(16, 22); x.lineTo(1, 14); x.fill(); } else {
+          x.fillRect(4, 3, 24, 24);
+          x.fillStyle = f?.trim || '#444';
+          x.fillRect(4, 23, 24, 4);
+        }
+        src = c;
+      }
+      if (src) {
+        const big = src.width > 64 || src.height > 56;
+        const k = fine(big ? s / 2 : s);
+        const [c, x] = canvas(src.width * k, src.height * k);
+        x.drawImage(src, 0, 0, c.width, c.height);
+        art = c;
+        // Shown at its size in px (half for a big one), even where a device pixel can't be halved (100 %).
+        art.css = [src.width * s * (big ? 0.5 : 1), src.height * s * (big ? 0.5 : 1)];
+      }
+    } else if (type === 'obj' || type === 'floor' || type === 'wall' || type === 'block') needIso();
+    if (!art) return null;
+    // Characters get a 1 px dark rim (black 55 %, four offsets): the white knight shows on the white tile.
+    if (!OUTLINED.some((p) => id.startsWith(p))) { icons.set(key, art); return art; }
+    const o = whole();
+    const sil = canvas(art.width, art.height);
+    sil[1].drawImage(art, 0, 0);
+    sil[1].globalCompositeOperation = 'source-in';
+    sil[1].fillStyle = '#000';
+    sil[1].fillRect(0, 0, art.width, art.height);
+    const [c, x] = canvas(art.width + 2 * o, art.height + 2 * o);
+    x.globalAlpha = 0.55;
+    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) x.drawImage(sil[0], o + dx, o + dy);
+    x.globalAlpha = 1;
+    x.drawImage(art, o, o);
+    icons.set(key, c);
+    return c;
+  }
+
+  // A placeholder <i class="mt-ic" data-ic=id> gets its picture, centred in its box on whole device pixels.
+  function fillIcons(root) {
+    const dpr = window.devicePixelRatio || 1;
+    for (const box of root.querySelectorAll('[data-ic]')) {
+      const src = picture(box.dataset.ic, Number(box.dataset.s) || 1);
+      if (!src) continue;
+      const c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      c.getContext('2d').drawImage(src, 0, 0);
+      const bw = box.offsetWidth * dpr || 64 * dpr;
+      const bh = box.offsetHeight * dpr || 56 * dpr;
+      const [cw, ch] = src.css ? src.css.map((v) => v * dpr) : [c.width, c.height];
+      c.style.width = `${cw / dpr}px`;
+      c.style.height = `${ch / dpr}px`;
+      c.style.left = `${Math.round((bw - cw) / 2) / dpr}px`;
+      c.style.top = `${Math.round((bh - ch) / 2) / dpr}px`;
+      box.append(c);
+    }
+  }
+
+  // A character as the 32 x 44 drawing to start from: a drawn one comes back as it was, with its id;
+  // anyone else is drawn standing still and the drawing box cut out over the body at (13, 10).
+  function artOf(skin, settings) {
+    const dr = skin.startsWith('draw:') && (settings.characters?.drawings || []).find((x) => `draw:${x.id}` === skin);
+    if (dr?.art?.base) return { px: Array.isArray(dr.art.base) ? dr.art.base.slice() : Sprites.decodeArt(dr.art.base), id: dr.id };
+    const c = document.createElement('canvas');
+    c.width = Sprites.W * Sprites.RES;
+    c.height = Sprites.H * Sprites.RES;
+    const x = c.getContext('2d');
+    Common.drawActorAt(x, Sprites.RES, 0, 0, { hue: 210, skin }, 'rest', 0, 1, { prop: false }, Date.now());
+    const px = x.getImageData(13, 10, DW, DH).data;
+    const hex = (i) => `#${[px[i], px[i + 1], px[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    return { px: Array.from({ length: DW * DH }, (_, i) => (px[i * 4 + 3] > 128 ? hex(i * 4) : null)), id: null };
+  }
+
+  // ---- What the page shows (Cast.collection / collection() in src/main/index.js) --------------
+
+  let cache = { s: null, p: null, lang: null, m: null, looks: '' };
+  function collection(kit) {
+    const s = kit.settings();
+    const p = kit.progress();
+    if (!s || !p) return null;
+    const lang = kit.L('zh', 'en');
+    if (cache.s === s && cache.p === p && cache.lang === lang) return cache.m;
+    const nm = (zh) => kit.L(zh, NAMES[zh] || zh);
+    const chars = s.characters || {};
+    const looks = JSON.stringify([chars.customs, chars.drawings]);
+    if (looks !== cache.looks) { cache.looks = looks; icons.clear(); looksRev += 1; }
+    const owned = new Set(p.owned || []);
+    const listed = Catalog.ITEMS.filter((i) => i.rarity !== 'secret' || owned.has(i.id)); // a secret one shows once owned
+    const stats = { ...(p.stats || {}), owned: owned.size, totalItems: listed.length };
+    const slot = (target, name, x) => ({ target, name, skin: x?.skin || '', accessory: x?.accessory || null });
+    const m = {
+      coins: p.coins || 0, level: p.level || 1, pullCost: Catalog.PULL_COST, refund: Catalog.DUPLICATE_REFUND,
+      items: listed.map((i) => ({ id: i.id, type: i.type, rarity: i.rarity, name: nm(i.name), owned: owned.has(i.id) })),
+      achievements: Catalog.ACHIEVEMENTS.map((a) => ({
+        id: a.id, name: nm(a.name), desc: nm(a.desc), done: !!p.achievements?.[a.id],
+        count: stats[a.count] || 0, goal: typeof a.goal === 'string' ? stats[a.goal] || 0 : a.goal,
+      })),
+      homemade: [
+        ...(chars.customs || []).map((x) => ({ id: `mix:${x.id}`, name: x.name })),
+        ...(chars.drawings || []).filter((x) => !x.friend).map((x) => ({ id: `draw:${x.id}`, name: x.name })),
+      ],
+      people: [
+        // Your name: only the stock one is translated (Words.userName).
+        slot('user', !s.userName || s.userName === '你' ? nm('你') : s.userName, chars.user),
+        slot('ai', nm('AI 夥伴'), chars.ai),
+        ...(chars.residents || []).map((r) => slot(`resident:${r.id}`, r.name, r)),
+      ],
+      parts: Object.fromEntries(Object.entries(Sprites.PARTS).map(([kind, opts]) => [kind, Object.entries(opts).map(([key, name]) => {
+        const from = Sprites.PART_FROM[`${kind}:${key}`];
+        return { key, name: nm(name), open: !from || owned.has(`skin:${from}`) };
+      })])),
+      swatches: Sprites.SWATCHES,
+    };
+    m.item = (id) => m.items.find((i) => i.id === id);
+    // What each page shows, as text: a page is drawn again only when this (or the page's own state) changes,
+    // not on every progress tick (a button replaced between press and release swallows the click).
+    m.keys = {
+      wardrobe: JSON.stringify([m.people, m.homemade, m.items.filter((i) => i.type === 'skin' || i.type === 'accessory')]),
+      studio: JSON.stringify([m.people, m.parts]),
+      gacha: JSON.stringify([m.items.length, m.items.filter((i) => i.owned).length]),
+      trophies: JSON.stringify(m.achievements),
+    };
+    cache = { s, p, lang, m, looks: cache.looks };
+    return m;
+  }
+
+  // The engine's refusals are in Chinese; the Mac says them in either language (Words.t).
+  function says(err, L) {
+    const cost = /^金幣不足（需要 (\d+) 🪙）$/.exec(err || '');
+    if (cost) return L(err, `Not enough coins (it costs ${cost[1]} 🪙)`);
+    const EN = {
+      '最多做 12 個角色，先刪掉一個吧': 'You can make up to 12 characters. Delete one first',
+      '最多畫 12 個角色，先刪掉一個吧': 'You can draw up to 12 characters. Delete one first',
+      '先畫點東西吧': 'Draw something first', '這張圖是空的': 'Draw something first', '圖的大小不對': 'The picture is the wrong size',
+    };
+    return L(err, EN[err] || err);
+  }
+
+  let added = false;
+  let assetsHooked = false;
+
+  function make(w, kit) {
+    const { L, esc, ic, desk } = kit;
+    if (!added) { kit.addIcons(ICONS); added = true; }
+    // Custom sheets arrive later than the first picture: draw again then (listened once, not per build).
+    if (!assetsHooked) { assetsHooked = true; desk.on('assets', () => { icons.clear(); looksRev += 1; }); }
+    // Next to other elements the grids take more rows: it scrolls down (Island.swift, w < 1000).
+    const el = kit.plate(`mates${w < 1000 ? ' narrow' : ''}`, w);
+    el.innerHTML = '<div class="mt"><div class="mt-head"></div><div class="mt-body"></div></div>';
+    const head = el.querySelector('.mt-head');
+    const body = el.querySelector('.mt-body');
+    let board = null;
+    let tools = null;
+    let prev = null;
+    let headKey = '';
+    let bodyKey = '';
+    let toolsKey = '';
+    let boardKey = '';
+    let shownAt = 0;
+    let appeared = null; // the draw studio was opened for this person (onAppear)
+
+    const person = (m) => m.people.find((p) => p.target === ui.target) || m.people[0];
+    const skinID = (skin) => (skin.includes(':') ? skin : `skin:${skin || 'office'}`);
+    const pic = (id, s = 1) => `<i class="mt-ic" data-ic="${esc(id)}"${s !== 1 ? ` data-s="${s}"` : ''}></i>`;
+    const cap = (title, on, act, icon = null) => `<div class="mt-cap${on ? ' on' : ''}" ${act}>${icon ? ic(icon) : ''}${esc(title)}</div>`;
+    const tile = (on, act, inner, locked = false) => `<div class="mt-tile${on ? ' on' : ''}${locked ? ' locked' : ''}" ${act}>${inner}</div>`;
+    const row = (label, inner) => `<div class="mt-row"><label>${esc(label)}</label><div class="mt-grid">${inner}</div></div>`;
+    // What the new character is called (empty: the usual 我的角色 N). A secret name works here too.
+    const nameField = (dflt) => `<input class="mt-name" maxlength="16" spellcheck="false" placeholder="✎ ${esc(dflt)}" title="${esc(L('取個名字', 'Name it'))}" value="${esc(ui.name)}">`;
+    const partsName = (m) => L(`我的角色 ${m.homemade.filter((h) => h.id.startsWith('mix:')).length + 1}`, `My Character ${m.homemade.filter((h) => h.id.startsWith('mix:')).length + 1}`);
+
+    // ---- Top: four capsules, then coins and level on the right ----
+    function drawHead(m) {
+      head.innerHTML = PAGES.map(([id, zh, en]) => cap(L(zh, en), ui.page === id, `data-page="${id}"`)).join('')
+        + '<span class="mt-sp"></span>'
+        + (ui.note ? `<span class="mt-note">${esc(ui.note)}</span>` : '')
+        + (m ? `<span class="mt-coin">${ic('mt-coin')}<span>${m.coins}</span></span><span class="mt-lv">Lv ${m.level}</span>` : '');
+    }
+
+    // ---- Wardrobe: who, then look, then extra ----
+    function wardrobe(m) {
+      const p = person(m);
+      const byOwned = (a, b) => (b.owned ? 1 : 0) - (a.owned ? 1 : 0);
+      const skins = m.items.filter((i) => i.type === 'skin').sort(byOwned);
+      const accs = m.items.filter((i) => i.type === 'accessory').sort(byOwned);
+      return '<div class="mt-ward">'
+        + `<div class="mt-people">${m.people.map((x) => tile(x.target === p.target, `data-who="${esc(x.target)}"`, `${pic(skinID(x.skin))}<b>${esc(x.name)}</b>`)).join('')}</div>`
+        + row(L('角色', 'Look'), skins.map((i) => tile(p.skin === i.id.slice(5), `data-skin="${esc(i.id.slice(5))}"`, pic(i.id), !i.owned)).join('')
+          + m.homemade.map((h) => tile(p.skin === h.id, `data-skin="${esc(h.id)}"`, pic(h.id))).join(''))
+        + row(L('配件', 'Extra'), tile(p.accessory == null, 'data-acc=""', `<i class="mt-ic none">${ic('mt-nosign')}</i>`)
+          + accs.map((i) => tile(p.accessory === i.id.slice(4), `data-acc="${esc(i.id.slice(4))}"`, pic(i.id), !i.owned)).join(''))
+        + '</div>';
+    }
+
+    // ---- Create: parts (preview left, rows right) or drawing (board left, tools right) ----
+    function modeSwitch(m) {
+      const who = person(m)?.name || '';
+      return `<div class="mt-mode">${cap(L('拼零件', 'Parts'), !ui.drawMode, 'data-mode="parts"', 'mt-grid')}`
+        + `${cap(L('自己畫', 'Draw'), ui.drawMode, 'data-mode="draw"', 'mt-brush')}<span>${esc(L(`做好穿在${who}身上`, `${who} will wear it`))}</span></div>`;
+    }
+    function parts(m) {
+      const kinds = [['head', L('頭', 'Head')], ['hat', L('頭髮', 'Hair')], ['body', L('身體', 'Body')], ['extra', L('配件', 'Extra')]];
+      const colours = [['skin', L('膚色', 'Skin')], ['body', L('衣服', 'Top')], ['leg', L('褲子', 'Legs')], ['boot', L('鞋子', 'Shoes')], ['hair', L('髮色', 'Hair')]];
+      return `<div class="mt-studio"><div class="mt-left"><div class="mt-prev"></div>${nameField(partsName(m))}`
+        + `<div class="mt-pair">${cap(L('隨機', 'Random'), false, 'data-random="1"', 'mt-dice')}${cap(L('完成', 'Done'), true, 'data-done="1"', 'check')}</div></div>`
+        + `<div class="mt-right">${modeSwitch(m)}`
+        + kinds.map(([kind, label]) => `<div class="mt-prow"><label>${esc(label)}</label>${(m.parts[kind] || []).map((x) => `<div class="mt-small${ui.recipe[kind] === x.key ? ' on' : ''}${x.open ? '' : ' locked'}" data-part="${kind}" data-key="${esc(x.key)}">${esc(x.name)}</div>`).join('')}</div>`).join('')
+        + colours.map(([kind, label]) => `<div class="mt-prow sw"><label>${esc(label)}</label>${(m.swatches[kind] || []).map((hex) => `<div class="mt-sw${ui.colors[kind] === hex ? ' on' : ''}" data-colour="${kind}" data-hex="${hex}" style="background:${hex}"></div>`).join('')}</div>`).join('')
+        + '</div></div>';
+    }
+    const recipe = () => ({ head: ui.recipe.head || 'face', hat: ui.recipe.hat || 'hair', body: ui.recipe.body || 'shirt', extra: ui.recipe.extra || 'none', colors: { ...ui.colors } });
+    // The preview: the recipe as a 64 x 56 character, two px per fine pixel, in its 140 x 120 box.
+    function drawPreview() {
+      if (!prev) return;
+      Sprites.SKINS['mix:__isle'] = Sprites.skinFor(recipe());
+      icons.forEach((_, k) => { if (k.startsWith('mix:__isle|')) icons.delete(k); });
+      prev.innerHTML = `<i class="mt-ic big" data-ic="mix:__isle" data-s="2"></i>`;
+      fillIcons(prev);
+    }
+    function randomize(m) {
+      for (const kind of ['head', 'hat', 'body', 'extra']) {
+        const open = (m.parts[kind] || []).filter((x) => x.open);
+        if (open.length) ui.recipe[kind] = open[Math.floor(Math.random() * open.length)].key;
+      }
+      for (const [kind, list] of Object.entries(m.swatches)) ui.colors[kind] = list[Math.floor(Math.random() * list.length)];
+    }
+
+    function draw(m) {
+      return `<div class="mt-studio"><canvas class="mt-board"></canvas><div class="mt-dright">${modeSwitch(m)}<div class="mt-tools"></div></div></div>`;
+    }
+    const pill = (title, icon, on, act) => `<div class="mt-pill${on ? ' on' : ''}" ${act}>${ic(icon)}${esc(title)}</div>`;
+    function drawTools() {
+      if (!tools) return;
+      const chars = kit.settings().characters || {};
+      const old = d.id && (chars.drawings || []).find((x) => x.id === d.id && !x.friend);
+      const mine = (chars.drawings || []).filter((x) => !x.friend).length;
+      tools.innerHTML = `<div class="mt-pills">${pill(L('筆', 'Pen'), 'mt-pencil', d.tool === 'pen', 'data-tool="pen"')}${pill(L('橡皮擦', 'Eraser'), 'mt-eraser', d.tool === 'erase', 'data-tool="erase"')}`
+        + `${pill(L('油漆桶', 'Fill'), 'mt-drop', d.tool === 'fill', 'data-tool="fill"')}${pill(L('左右對稱', 'Mirror'), 'mt-lr', d.mirror, 'data-mirror="1"')}</div>`
+        + `<div class="mt-pal">${DCOLORS.map((hex) => `<div class="mt-pc${d.color === hex && d.tool !== 'erase' ? ' on' : ''}" data-pen="${hex}"><i style="background:${hex}"></i></div>`).join('')}</div>`
+        + `<div class="mt-pills">${pill(L('復原', 'Undo'), 'mt-undo', false, 'data-undo="1"')}${pill(L('空白重來', 'Clear'), 'mt-dashsq', false, 'data-clear="1"')}`
+        + `${pill(L('用現在的樣子', 'Start from current look'), 'mt-person', false, 'data-look="1"')}</div>`
+        + `<div class="mt-save">${nameField(old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`))}${pill(d.saving ? L('存檔中…', 'Saving…') : L('完成，穿上', 'Done, wear it'), 'check', true, 'data-save="1"')}`
+        + `${d.note ? `<span>${esc(d.note)}</span>` : ''}</div>`;
+    }
+    // The board: 6 px a cell on a dark checkerboard, the mirror line down the middle.
+    function drawBoard() {
+      if (!board) return;
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.round(DW * 6 * dpr);
+      const H = Math.round(DH * 6 * dpr);
+      if (board.width !== W || board.height !== H) { board.width = W; board.height = H; }
+      const x = board.getContext('2d');
+      x.clearRect(0, 0, W, H);
+      const at = (v) => Math.round(v * 6 * dpr);
+      for (let y = 0; y < DH; y++) {
+        for (let xx = 0; xx < DW; xx++) {
+          const c = d.px[y * DW + xx];
+          x.fillStyle = c || ((xx + y) % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.09)');
+          x.fillRect(at(xx), at(y), at(xx + 1) - at(xx), at(y + 1) - at(y));
+        }
+      }
+      if (d.mirror) {
+        x.fillStyle = 'rgba(255,255,255,0.15)';
+        x.fillRect(Math.round(W / 2 - dpr / 2), 0, Math.max(1, Math.round(dpr)), H);
+      }
+    }
+    async function saveDrawing(m) {
+      const p = person(m);
+      if (!p || d.saving) return;
+      if (await trySecret(m, p.target)) return;
+      if (d.empty) { d.note = L('先畫點東西吧', 'Draw something first'); return; }
+      d.saving = true;
+      const chars = kit.settings().characters || {};
+      // Only the front is drawn here: poses drawn in the guild book stay as they were.
+      const old = d.id && (chars.drawings || []).find((x) => x.id === d.id && !x.friend);
+      const mine = (chars.drawings || []).filter((x) => !x.friend).length;
+      const px = d.px.map((c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null));
+      const art = { ...(old?.art || {}), base: Sprites.encodeArt(px) };
+      const target = p.target;
+      const typed = ui.name.trim();
+      desk.invoke('drawing:save', { id: old ? d.id : undefined, name: typed || old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`), art })
+        .then((r) => {
+          d.saving = false;
+          if (!r?.id) { d.note = says(r?.error || '這張圖是空的', L); return; }
+          d.id = r.id;
+          d.loadedFor = `${target}|draw:${r.id}`; // the one worn is this one: coming back doesn't start over
+          d.note = L('存好了，穿上了', 'Saved and worn');
+          ui.name = '';
+          toolsKey = '';
+          desk.invoke('equip', { target, skin: `draw:${r.id}` });
+          const who = m.people.find((x) => x.target === target)?.name || '';
+          celebrate({ id: `draw:${r.id}`, title: L('畫好了！', 'Drawn!'), sub: L(`${typed || old?.name || '新角色'}・穿在${who}身上`, `${typed || old?.name || 'New look'} · worn by ${who}`) });
+        })
+        .catch(() => { d.saving = false; });
+    }
+    // Opened for this person (in this outfit) the first time: a drawn look is carried on, else blank.
+    function appearDraw(m) {
+      const p = person(m);
+      if (!p) return;
+      const key = `${p.target}|${p.skin}`;
+      if (d.loadedFor === key) return;
+      d.loadedFor = key;
+      d.clear();
+      if (p.skin.startsWith('draw:')) {
+        const t = d.ask();
+        const a = artOf(p.skin, kit.settings());
+        d.loadTicket(a.px, a.id, t, L);
+      }
+    }
+
+    // ---- Recruit: two buttons left, what came out right ----
+    function gacha(m) {
+      const big = (title, sub, act) => `<div class="mt-big" ${act}><b>${esc(title)}</b><small>${esc(sub)}</small></div>`;
+      const have = m.items.filter((i) => i.owned).length;
+      return `<div class="mt-gacha"><div class="mt-gl">${big(L('招募 1 次', 'Recruit ×1'), L(`${m.pullCost} 金幣`, `${m.pullCost} coins`), 'data-pull="1"')}`
+        + big(L('招募 10 次', 'Recruit ×10'), L(`${m.pullCost * 10} 金幣・至少一個稀有`, `${m.pullCost * 10} coins · at least one Rare`), 'data-pull="10"')
+        + `<span>${esc(L(`抽到重複的退 ${m.refund} 金幣`, `Duplicates give ${m.refund} coins back`))}</span></div>`
+        + (!ui.pulled.length
+          ? `<div class="mt-book">${esc(L(`圖鑑 ${have} / ${m.items.length}`, `Collection ${have} / ${m.items.length}`))}</div>`
+          : `<div class="mt-res${Date.now() - ui.revealAt < 1200 ? ' flip' : ''}">${ui.pulled.map((r, i) => {
+            const item = m.item(r.id);
+            const color = r.duplicate ? 'rgba(255,255,255,0.45)' : Catalog.RARITY[item?.rarity]?.color || '#ffffff';
+            const rank = r.duplicate ? 'dup' : item?.rarity || 'common';
+            return `<div class="r-${rank}" style="--d:${i * 90}ms;--rc:${color}">${pic(r.id)}<b style="color:${color}">${esc(r.duplicate ? L(`重複 +${m.refund}`, `Duplicate +${m.refund}`) : item?.name || r.id)}</b></div>`;
+          }).join('')}</div>`)
+        + '</div>';
+    }
+    function pull(n) {
+      ui.note = null;
+      desk.invoke('gacha:pull', n).then((r) => {
+        if (r?.error) ui.note = says(r.error, L);
+        else {
+          ui.pulled = r?.results || [];
+          ui.revealAt = Date.now();
+          const m = collection(kit);
+          if (m && ui.pulled.length) showPull(m, ui.pulled);
+        }
+      });
+    }
+
+    // ---- Celebrations: a character made, a secret name, something good recruited ----
+    // Over the whole plate: a glow in the colour, turning rays when it's big, the character popping
+    // up at twice the size, pixel confetti, and two lines. A click (or 2.4 s) puts it away.
+    function celebrate({ id, title, sub = '', color = 'var(--accent)', big = false }) {
+      el.querySelector('.mt-fx')?.remove();
+      const fx = document.createElement('div');
+      fx.className = `mt-fx${big ? ' big' : ''}`;
+      fx.style.setProperty('--fx', color);
+      fx.innerHTML = `<canvas></canvas>${big ? '<div class="mt-rays"></div>' : ''}<div class="mt-glow"></div>`
+        + `<div class="mt-hero">${id ? pic(id, 2) : ''}</div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
+      el.append(fx);
+      fillIcons(fx);
+      confetti(fx.querySelector('canvas'), color, big ? 90 : 46);
+      const bye = () => { fx.classList.add('out'); setTimeout(() => fx.remove(), 320); };
+      fx.addEventListener('click', bye);
+      setTimeout(bye, big ? 2800 : 2000);
+    }
+    // Square bits flung up from the middle, falling back with a little spin of colour.
+    function confetti(cv, color, n) {
+      const dpr = window.devicePixelRatio || 1;
+      const r = cv.getBoundingClientRect();
+      cv.width = Math.round(r.width * dpr);
+      cv.height = Math.round(r.height * dpr);
+      const g = cv.getContext('2d');
+      const tone = getComputedStyle(cv).getPropertyValue('--fx').trim() || color;
+      const cols = [tone, tone, '#ffffff', '#ffe066', 'var(--accent)'].map((c) => (c.startsWith('var(') ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() || '#fbb954' : c));
+      const cx = r.width / 2;
+      const cy = r.height * 0.42;
+      const bits = Array.from({ length: n }, () => {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
+        const v = 180 + Math.random() * 320;
+        return { x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: 2 + Math.floor(Math.random() * 3), c: cols[Math.floor(Math.random() * cols.length)], t: Math.random() * 6 };
+      });
+      let last = performance.now();
+      const start = last;
+      const step = (now) => {
+        if (!cv.isConnected) return;
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const age = (now - start) / 1000;
+        g.clearRect(0, 0, cv.width, cv.height);
+        g.globalAlpha = Math.max(0, 1 - Math.max(0, age - 1.1) / 0.7);
+        for (const b of bits) {
+          b.vy += 620 * dt;
+          b.vx *= 0.985;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.t += dt * 10;
+          // Pixel art: whole pixels, and a flicker as it "turns".
+          const w = Math.max(1, Math.round(b.s * Math.abs(Math.cos(b.t)))) * 2;
+          g.fillStyle = b.c;
+          g.fillRect(Math.round(b.x * dpr), Math.round(b.y * dpr), w * dpr / 2 + dpr, b.s * dpr * 2);
+        }
+        if (age < 1.8) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    const rarityOf = (m, r) => m.item(r.id)?.rarity || 'common';
+    const RANK = { starter: 0, common: 1, rare: 2, epic: 3, legend: 4, secret: 5 };
+    // What came out of the machine: one pull shows itself big; out of ten, the best new one does once
+    // the row has flipped over.
+    function showPull(m, results) {
+      const fresh = results.filter((r) => !r.duplicate);
+      const best = fresh.sort((a, b) => RANK[rarityOf(m, b)] - RANK[rarityOf(m, a)])[0];
+      const wait = results.length > 1 ? results.length * 90 + 500 : 380;
+      if (results.length > 1 && (!best || RANK[rarityOf(m, best)] < 3)) return;
+      const r = best || results[0];
+      const item = m.item(r.id);
+      const rar = Catalog.RARITY[item?.rarity] || {};
+      setTimeout(() => celebrate(r.duplicate
+        ? { id: r.id, title: L(`重複了，退 ${m.refund} 金幣`, `Duplicate, ${m.refund} coins back`), sub: item?.name || '', color: 'rgba(255,255,255,0.6)' }
+        : { id: r.id, title: item?.name || r.id, sub: L(`${rar.name || ''}・新夥伴！`, `${NAMES[rar.name] || ''} · new!`), color: rar.color || '#ffffff', big: RANK[item?.rarity] >= 3 }), wait);
+    }
+    // 完成 in the studio. A secret name first: it brings its character instead of making one.
+    async function trySecret(m, target) {
+      const name = ui.name.trim();
+      if (!name) return false;
+      const r = await desk.invoke('secret:try', { name, target }).catch(() => null);
+      if (!r?.skin) return false;
+      ui.name = '';
+      const who = m.people.find((p) => p.target === target)?.name || '';
+      celebrate({ id: `skin:${r.skin}`, title: L('✨ 密技成功！', '✨ Secret found!'), sub: L(`${r.name}來了，穿在${who}身上`, `${NAMES[r.name] || r.name} is here, worn by ${who}`), color: '#ffc83d', big: true });
+      return true;
+    }
+
+    // ---- Trophies: four columns, done ones ticked, the rest with how far along ----
+    function trophies(m) {
+      return `<div class="mt-ach">${m.achievements.map((a) => `<div class="mt-a${a.done ? ' done' : ''}">${ic(a.done ? 'mt-checkc' : 'mt-dashc')}<div><b>${esc(a.name)}</b>`
+        + (!a.done && a.goal > 0
+          ? `<span class="mt-bar"><i style="width:${(Math.min(1, a.count / a.goal) * 100).toFixed(2)}%"></i></span>`
+          : `<small>${esc(a.desc)}</small>`)
+        + '</div></div>').join('')}</div>`;
+    }
+
+    function drawBody(m) {
+      board = null;
+      tools = null;
+      prev = null;
+      if (!m) {
+        body.innerHTML = `<div class="mt-loading">${esc(L('讀取中…', 'Loading…'))}</div>`;
+        return;
+      }
+      const page = ui.page;
+      // The drawing board hangs 4 px past the bottom, as on the Mac: only the other pages scroll.
+      body.classList.toggle('scroll', page !== 'studio');
+      body.innerHTML = page === 'wardrobe' ? wardrobe(m)
+        : page === 'studio' ? (ui.drawMode ? draw(m) : parts(m))
+          : page === 'gacha' ? gacha(m) : trophies(m);
+      fillIcons(body);
+      prev = body.querySelector('.mt-prev');
+      if (prev) drawPreview();
+      board = body.querySelector('.mt-board');
+      tools = body.querySelector('.mt-tools');
+      if (board) { boardKey = ''; toolsKey = ''; }
+    }
+
+    // ---- Clicks ----
+    el.addEventListener('click', (e) => kit.live(() => {
+      const m = collection(kit);
+      const t = e.target.closest('[data-page],[data-who],[data-skin],[data-acc],[data-mode],[data-random],[data-done],[data-part],[data-colour],[data-pull],[data-tool],[data-mirror],[data-pen],[data-undo],[data-clear],[data-look],[data-save]');
+      if (!t || !m) return;
+      const q = t.dataset;
+      const p = person(m);
+      if (q.page) { ui.page = q.page; ui.note = null; } else if (q.who) ui.target = q.who;
+      else if (q.skin !== undefined) desk.invoke('equip', { target: p.target, skin: q.skin });
+      else if (q.acc !== undefined) desk.invoke('equip', { target: p.target, accessory: q.acc || null });
+      else if (q.mode) ui.drawMode = q.mode === 'draw';
+      else if (q.random) randomize(m);
+      else if (q.done) {
+        // Saved under the typed name, or "我的角色 N", and worn at once (DeskmatesLink.saveCustom).
+        const target = p.target;
+        const name = ui.name.trim() || partsName(m);
+        trySecret(m, target).then((secret) => {
+          if (secret) return;
+          const rec = recipe();
+          desk.invoke('custom:save', { name, recipe: rec }).then((r) => {
+            if (r?.id) {
+              ui.name = '';
+              bodyKey = '';
+              desk.invoke('equip', { target, skin: `mix:${r.id}` });
+              Sprites.SKINS['mix:__fx'] = Sprites.skinFor(rec);
+              icons.forEach((_, k) => { if (k.startsWith('mix:__fx|')) icons.delete(k); });
+              const who = m.people.find((x) => x.target === target)?.name || '';
+              celebrate({ id: 'mix:__fx', title: L('做好了！', 'Made it!'), sub: L(`${name}・穿在${who}身上`, `${name} · worn by ${who}`) });
+            } else if (r?.error) { ui.note = says(r.error, L); }
+          });
+        });
+      } else if (q.part) ui.recipe[q.part] = q.key;
+      else if (q.colour) ui.colors[q.colour] = q.hex;
+      else if (q.pull) pull(Number(q.pull));
+      else if (q.tool) d.tool = q.tool;
+      else if (q.mirror) d.mirror = !d.mirror;
+      else if (q.pen) { d.color = q.pen; if (d.tool === 'erase') d.tool = 'pen'; } else if (q.undo) d.back();
+      else if (q.clear) d.clear();
+      else if (q.look) {
+        if (!p) return;
+        const t2 = d.ask();
+        const a = artOf(p.skin || 'office', kit.settings());
+        d.loadTicket(a.px, a.id, t2, L);
+      } else if (q.save) saveDrawing(m);
+    }));
+
+    el.addEventListener('input', (e) => { if (e.target.classList.contains('mt-name')) ui.name = e.target.value; });
+    el.addEventListener('keydown', (e) => {
+      if (!e.target.classList.contains('mt-name') || e.key !== 'Enter') return;
+      e.preventDefault();
+      e.target.blur();
+      el.querySelector('[data-done],[data-save]')?.click();
+    });
+    // Drawing on the board: press, drag (joined up), release.
+    const cell = (e) => {
+      const r = board.getBoundingClientRect();
+      return [Math.floor((e.clientX - r.left) / 6), Math.floor((e.clientY - r.top) / 6)];
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (!e.target.classList.contains('mt-board') || e.button !== 0) return;
+      kit.live(() => {
+        try { e.target.setPointerCapture(e.pointerId); } catch { /* the drag still draws while over the board */ }
+        d.press(...cell(e));
+      });
+    });
+    el.addEventListener('pointermove', (e) => { if (d.down && e.target === board) d.press(...cell(e)); });
+    const up = () => d.end();
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+
+    return {
+      el,
+      update(now) {
+        const m = collection(kit);
+        const lang = L('zh', 'en');
+        const dpr = window.devicePixelRatio || 1;
+        // Shown again after being away (card closed, another page): the draw studio's onAppear runs again.
+        if (now - shownAt > 250) { appeared = null; d.end(); }
+        shownAt = now;
+        const hk = [ui.page, ui.note, m?.coins, m?.level, lang].join('|');
+        if (hk !== headKey) { headKey = hk; drawHead(m); }
+        const drawing = m && ui.page === 'studio' && ui.drawMode;
+        const who = drawing ? person(m)?.target : null;
+        if (who !== appeared) { appeared = who; if (who) appearDraw(m); }
+        const bk = m ? [ui.page, ui.drawMode, m.keys[ui.page], ui.target, ui.page === 'gacha' ? JSON.stringify(ui.pulled) : '',
+          ui.page === 'studio' ? JSON.stringify([ui.recipe, ui.colors]) : '', lang, dpr, looksRev].join('|') : `none|${lang}`;
+        const typing = document.activeElement?.classList?.contains('mt-name') && el.contains(document.activeElement);
+        if (bk !== bodyKey && !typing) { bodyKey = bk; drawBody(m); }
+        if (board) {
+          const ok = [d.rev, d.mirror, dpr].join('|');
+          if (ok !== boardKey) { boardKey = ok; drawBoard(); }
+          const tk = [d.tool, d.color, d.mirror, d.note, d.saving, lang].join('|');
+          if (tk !== toolsKey && !typing) { toolsKey = tk; drawTools(); }
+        }
+      },
+      destroy() { d.end(); },
+    };
+  }
+
+  // "換角色…" and other menus ask for one of the guild book's tabs ('equip:user', 'equip:resident:x',
+  // 'gacha', ...): the page and person it means. A project has no slot here, so it dresses the AI mate.
+  function open(tab) {
+    const t = String(tab || '');
+    if (t === 'equip' || t.startsWith('equip:')) {
+      ui.page = 'wardrobe';
+      const who = t.slice(6);
+      if (who) ui.target = who === 'user' || who.startsWith('resident:') ? who : 'ai';
+    } else if (t === 'studio' || t === 'friends') ui.page = 'studio';
+    else if (t === 'gacha' || t === 'book') ui.page = 'gacha';
+    else if (t === 'achievements' || t === 'stats') ui.page = 'trophies';
+    else return;
+    ui.note = null;
+  }
+
+  (window.IsleElements ||= {}).mates = { make, open };
+})();
