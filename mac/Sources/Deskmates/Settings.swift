@@ -21,13 +21,22 @@ final class SettingsUI: ObservableObject {
     /// 設定卡打開時叫：接上引擎的同步狀態
     func readSync() {
         guard let s = syncer else { return }
-        s.onState = { [weak self, weak s] in if let s { self?.sync = s.state } }
+        // 同步自己變了樣（連不上了、對方比較新）：上一下按的結果讓位給現在的狀態
+        s.onState = { [weak self, weak s] in
+            guard let self, let s else { return }
+            let now = s.state
+            if !self.syncBusy, now.status != self.sync.status || now.on != self.sync.on { self.syncNote = nil }
+            self.sync = now
+        }
         sync = s.state
     }
 
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+    /// 同步碼是存檔的鑰匙：標成機密，剪貼簿紀錄（島自己的、別的管理員）不會記下來
+    private func copy(_ text: String) -> Bool {
+        let pb = NSPasteboard.general, secret = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+        pb.declareTypes([.string, secret], owner: nil)
+        pb.setString("", forType: secret)
+        return pb.setString(text, forType: .string)
     }
 
     private func ask(_ work: (Sync, @escaping (String?) -> Void) -> Void, done: @escaping () -> String?) {
@@ -44,9 +53,9 @@ final class SettingsUI: ObservableObject {
 
     func syncCreate() {
         ask({ $0.create($1) }) { [weak self] in
-            guard let code = self?.sync.code else { return nil }
-            self?.copy(code)
-            return L("同步碼複製好了：到另一台電腦貼上", "Sync code copied: paste it on your other computer")
+            guard let self, let code = self.sync.code else { return nil }
+            return self.copy(code) ? L("同步碼複製好了：到另一台電腦貼上", "Sync code copied: paste it on your other computer")
+                : L("同步開始了：按「複製同步碼」拿同步碼", "Syncing now: press Copy code to get the code")
         }
     }
 
@@ -57,8 +66,8 @@ final class SettingsUI: ObservableObject {
 
     func syncCopy() {
         guard let code = sync.code else { return }
-        copy(code)
-        syncNote = L("同步碼複製好了。它是存檔的鑰匙，不要給別人", "Sync code copied. It is the key to your save: keep it to yourself")
+        syncNote = copy(code) ? L("同步碼複製好了。它是存檔的鑰匙，不要給別人", "Sync code copied. It is the key to your save: keep it to yourself")
+            : L("複製不了，再按一次", "Couldn't copy. Press it again")
     }
 
     func syncLeave() {

@@ -362,13 +362,18 @@ final class DeskmatesLink: ObservableObject {
         done(engine?.cast.preview(recipe: JSON(any: recipe)).map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) })
     }
 
-    /// 做好的角色存起來、直接穿到 target 身上
-    func saveCustom(recipe: [String: Any], target: String) {
-        guard let d = engine else { return }
-        let n = (collection?.homemade.count ?? 0) + 1
-        let r = d.cast.saveCustom(id: nil, name: L("我的角色 \(n)", "My Character \(n)"), recipe: JSON(any: recipe))
+    /// 做好的角色存起來、直接穿到 target 身上；回它的 id 和名字，存不了回原因。
+    /// id 有給＝改那一個（同一套零件又按一次「完成」：不多做一個）；name 空的＝「我的角色 N」
+    func saveCustom(recipe: [String: Any], target: String, id: String? = nil, name: String = "") -> (id: String?, name: String, error: String?) {
+        guard let d = engine else { return (nil, "", L("還在準備，等一下再存", "Still getting ready. Save again in a moment")) }
+        let n = (collection?.homemade.filter { $0.id.hasPrefix("mix:") }.count ?? 0) + 1
+        let old = id.flatMap { id in collection?.homemade.first { $0.id == "mix:\(id)" }?.name }
+        let typed = name.trimmingCharacters(in: .whitespaces)
+        let called = typed.isEmpty ? (old ?? L("我的角色 \(n)", "My Character \(n)")) : typed
+        let r = d.cast.saveCustom(id: id, name: called, recipe: JSON(any: recipe))
         if let id = r.id { d.cast.equip(target: target, skin: "mix:\(id)") }
         localCollection(d); onHomemadeChanged(); localRead(d)
+        return (r.id, r.id.flatMap { id in collection?.homemade.first { $0.id == "mix:\(id)" }?.name } ?? called, r.error)
     }
 
     /// 畫畫板的起點：某個角色變成 32×44 的格子（自己畫的那張回原圖和它的 id，可以接著改）

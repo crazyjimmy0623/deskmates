@@ -1,4 +1,5 @@
 import AppKit
+import DeskArt
 import SwiftUI
 
 // 卡片的「夥伴」分頁：換裝、創角、招募、成就，全部在卡片裡畫，不跳視窗、不左右滑。
@@ -50,6 +51,44 @@ final class MatesUI: ObservableObject {
     @Published var drawMode = false                 // 創角：false＝拼零件、true＝自己畫
     let drawing = Drawing()
     var previewAsked = 0                            // 預覽編號：晚回來的舊預覽不蓋掉新的
+
+    @Published var name = ""                        // 替下一個角色打的名字（空的＝我的角色 N）
+    /// 剛做好的那個：同一個人、同一套零件再按「完成」不多做一個
+    var lastMade: (key: String, id: String)?
+
+    // 慶祝（Cheer.swift）：做好了、招募到好東西。一次一個，過兩三秒自己收
+    @Published var cheer: Cheer?
+    private var cheerTimer: Timer?
+    func celebrate(_ c: Cheer) {
+        cheerTimer?.invalidate()
+        cheer = c
+        let t = Timer(timeInterval: c.lasts, repeats: false) { [weak self] _ in self?.dismissCheer() }
+        RunLoop.main.add(t, forMode: .common)
+        cheerTimer = t
+    }
+    func dismissCheer() {
+        cheerTimer?.invalidate()
+        cheerTimer = nil
+        guard cheer != nil else { return }
+        withAnimation(.easeIn(duration: 0.3)) { cheer = nil }
+    }
+
+    // 招募：這一批什麼時候出來的（一張一張翻開從這裡算），還在翻嗎
+    @Published var revealAt = Date.distantPast
+    @Published var flipping = false
+    @Published var breathing = false                // 史詩以上後面的光還在呼吸（幾秒就停，不一直畫）
+    private var flipTimers: [Timer] = []
+    func reveal(_ count: Int) {
+        flipTimers.forEach { $0.invalidate() }
+        revealAt = Date()
+        flipping = true
+        breathing = true
+        flipTimers = [
+            Timer(timeInterval: Double(count) * 0.09 + 1.1, repeats: false) { [weak self] _ in self?.flipping = false },
+            Timer(timeInterval: PullGlow.lasts, repeats: false) { [weak self] _ in self?.breathing = false },
+        ]
+        flipTimers.forEach { RunLoop.main.add($0, forMode: .common) }
+    }
 }
 
 // 角色的小圖（像素一格＝1 點，引擎畫的）
@@ -124,6 +163,15 @@ struct MatesView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay {
+            if let cheer = ui.cheer {
+                CheerView(cheer: cheer, icons: icons) { ui.dismissCheer() }
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(-16)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity.combined(with: .scale(scale: 1.03))))
+            }
+        }
+        .onDisappear { ui.dismissCheer() }
         .onAppear {
             desk.readCollection()
             icons.forgetHomemade()
@@ -235,6 +283,9 @@ struct MatesView: View {
                             d.id = id
                             d.loadedFor = "\(person.target)|draw:\(id ?? "")"     // 穿上的就是這張，回來不重開
                             d.note = L("存好了，穿上了", "Saved and worn")
+                            let called = desk.collection?.homemade.first { $0.id == "draw:\(id ?? "")" }?.name ?? L("新角色", "New look")
+                            ui.celebrate(Cheer(icon: "draw:\(id ?? "")", title: L("畫好了！", "Drawn!"),
+                                               sub: L("\(called)・穿在\(person.name)身上", "\(called) · worn by \(person.name)")))
                         }
                     }
                 })
@@ -266,7 +317,7 @@ struct MatesView: View {
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.05)))
                 HStack(spacing: 6) {
                     capsule(L("隨機", "Random"), icon: "dice.fill", on: false) { randomize(c) }
-                    capsule(L("完成", "Done"), icon: "checkmark", on: true) { desk.saveCustom(recipe: currentRecipe, target: ui.target) }
+                    capsule(L("完成", "Done"), icon: "checkmark", on: true) { finishParts(c) }
                 }
             }
             VStack(alignment: .leading, spacing: 7) {
@@ -305,6 +356,22 @@ struct MatesView: View {
     private var currentRecipe: [String: Any] { ["head": ui.recipe["head"] ?? "face", "hat": ui.recipe["hat"] ?? "hair",
                                                 "body": ui.recipe["body"] ?? "shirt", "extra": ui.recipe["extra"] ?? "none", "colors": ui.colors] }
 
+    /// 「完成」：存起來、穿上、跳出來說做好了。同一個人、同一套零件再按一次不多做一個（改名字或只是再穿上）
+    private func finishParts(_ drawn: DeskCollection) {
+        let c = desk.collection ?? drawn        // 現在的名單（連按兩下時，畫按鈕那時的還沒有剛做的那個）
+        guard let person = c.people.first(where: { $0.target == ui.target }) ?? c.people.first else { return }
+        ui.note = nil
+        let recipe = currentRecipe
+        let text = (try? JSONSerialization.data(withJSONObject: recipe, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let key = "\(person.target)|\(text)"
+        let again = ui.lastMade.flatMap { last in last.key == key && c.homemade.contains { $0.id == "mix:\(last.id)" } ? last.id : nil }
+        let r = desk.saveCustom(recipe: recipe, target: person.target, id: again, name: ui.name)
+        guard let id = r.id else { ui.note = r.error ?? L("存不了，等一下再試", "Couldn't save. Try again in a moment"); return }
+        ui.lastMade = (key, id)
+        ui.name = ""
+        ui.celebrate(Cheer(icon: "mix:\(id)", title: L("做好了！", "Made it!"), sub: L("\(r.name)・穿在\(person.name)身上", "\(r.name) · worn by \(person.name)")))
+    }
+
     private func refreshPreview() {
         ui.previewAsked += 1
         let n = ui.previewAsked
@@ -333,15 +400,19 @@ struct MatesView: View {
                     .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.8))
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(80), spacing: 8), count: 5), spacing: 8) {
-                    ForEach(Array(ui.pulled.enumerated()), id: \.offset) { _, r in
+                    ForEach(Array(ui.pulled.enumerated()), id: \.offset) { i, r in
                         let item = c.item(r.id)
-                        VStack(spacing: 2) {
-                            PixelIcon(icons: icons, id: r.id).frame(width: 64, height: 56)
-                            Text(r.duplicate ? L("重複 +\(c.refund)", "Duplicate +\(c.refund)") : (item?.name ?? r.id))
-                                .font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1)
-                                .foregroundStyle(r.duplicate ? .white.opacity(0.45) : Color(hex: c.rarity[item?.rarity ?? ""]?.color ?? "#ffffff"))
+                        let rank = r.duplicate ? "dup" : (item?.rarity ?? "common")
+                        let color = Color(hex: c.rarity[item?.rarity ?? ""]?.color ?? "#ffffff")
+                        PullTile(index: i, rank: rank, color: color, since: ui.revealAt, flipping: ui.flipping, breathing: ui.breathing) {
+                            VStack(spacing: 2) {
+                                PixelIcon(icons: icons, id: r.id).frame(width: 64, height: 56)
+                                Text(r.duplicate ? L("重複 +\(c.refund)", "Duplicate +\(c.refund)") : (item?.name ?? r.id))
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1)
+                                    .foregroundStyle(r.duplicate ? .white.opacity(0.45) : color)
+                            }
+                            .frame(width: 80)
                         }
-                        .frame(width: 80)
                     }
                 }
             }
@@ -351,7 +422,33 @@ struct MatesView: View {
     private func pull(_ n: Int) {
         ui.note = nil
         desk.pull(n) { results, error in
-            if let error { ui.note = error } else { ui.pulled = results }
+            if let error { ui.note = error; return }
+            ui.pulled = results
+            ui.reveal(results.count)
+            if let c = desk.collection, !results.isEmpty { showPull(c, results) }
+        }
+    }
+
+    private static let rank = ["starter": 0, "common": 1, "rare": 2, "epic": 3, "legend": 4, "secret": 5]
+
+    /// 抽出來的：抽一次，那一個自己放大出來；十連抽等整排翻完，最好的那個新的是史詩以上才放大
+    private func showPull(_ c: DeskCollection, _ results: [PullResult]) {
+        func rank(_ r: PullResult) -> Int { Self.rank[c.item(r.id)?.rarity ?? "common"] ?? 1 }
+        let best = results.filter { !$0.duplicate }.max { rank($0) < rank($1) }
+        if results.count > 1 && (best == nil || rank(best!) < 3) { return }
+        let r = best ?? results[0]
+        let item = c.item(r.id), rarity = c.rarity[item?.rarity ?? ""]
+        let cheer = r.duplicate
+            ? Cheer(icon: r.id, title: L("重複了，退 \(c.refund) 金幣", "Duplicate, \(c.refund) coins back"), sub: item?.name ?? "", color: .white.opacity(0.6))
+            : Cheer(icon: r.id, title: item?.name ?? r.id, sub: L("\(rarity?.name ?? "")・新夥伴！", "\(Words.name(rarity?.name ?? "")) · new!"),
+                    color: Color(hex: rarity?.color ?? "#ffffff"), big: rank(r) >= 3)
+        let batch = ui.revealAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + (results.count > 1 ? Double(results.count) * 0.09 + 0.5 : 0.38)) {
+            // 這段時間又抽了一次、或走到別頁了：不跳
+            guard ui.revealAt == batch, ui.page == .gacha else { return }
+            var c = cheer
+            c.start = Date()
+            ui.celebrate(c)
         }
     }
 

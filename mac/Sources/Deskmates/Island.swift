@@ -1367,10 +1367,10 @@ final class IslandController: NSObject {
     private var mouseMonitors: [Any] = []   // 觸控模式時聽滑鼠真的在動（事件監聽器收不到手指）
 
     static let size = CGSize(width: 1080, height: 480)
-    // 除錯：DESKMATES_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／room／mates 開在托盤／桌布／番茄鐘／房間／夥伴分頁，=house 蓋房子的土地藍圖、=draw 自己畫
+    // 除錯：DESKMATES_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／room／mates 開在托盤／桌布／番茄鐘／房間／夥伴分頁，=house 蓋房子的土地藍圖、=draw 自己畫、=cheer 招募頁演一次翻牌和慶祝（假的，不動存檔）
     private let pin: String? = {
         let v = ProcessInfo.processInfo.environment["DESKMATES_PIN"]
-        return v == "1" || v == "wallpaper" || v == "tray" || v == "pomodoro" || v == "git" || v == "settings" || v == "room" || v == "mates" || v == "house" || v == "draw" || v == "layout" ? v : nil
+        return v == "1" || v == "wallpaper" || v == "tray" || v == "pomodoro" || v == "git" || v == "settings" || v == "room" || v == "mates" || v == "house" || v == "draw" || v == "layout" || v == "cheer" ? v : nil
     }()
 
     func start() {
@@ -1447,6 +1447,23 @@ final class IslandController: NSObject {
             if pin == "room" { state.tab = .room }
             if pin == "house" { state.tab = .room; state.roomUI.shelf = "house"; state.desk.buildOp("edit", ["on": true]) }
             if pin == "draw" { state.show("mates"); state.matesUI.page = .studio; state.matesUI.drawMode = true }
+            if pin == "cheer" {
+                state.show("mates")
+                state.matesUI.page = .gacha
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [state] in
+                    guard let c = state.desk.collection else { return }
+                    // 每種稀有度挑幾個湊十個，第二個當重複的
+                    let picks = ["common", "rare", "epic", "legend"].flatMap { r in c.items.filter { $0.rarity == r }.prefix(3) }.prefix(10)
+                    state.matesUI.pulled = picks.enumerated().map { PullResult(id: $1.id, duplicate: $0 == 1) }
+                    state.matesUI.reveal(picks.count)
+                    let best = picks.last { $0.rarity == "legend" } ?? picks.last
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                        guard let best else { return }
+                        state.matesUI.celebrate(Cheer(icon: best.id, title: best.name, sub: L("傳說・新夥伴！", "Legendary · new!"),
+                                                      color: Color(hex: c.rarity[best.rarity]?.color ?? "#ffffff"), big: true))
+                    }
+                }
+            }
         }
         if !AXIsProcessTrusted() {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -1798,7 +1815,8 @@ final class IslandController: NSObject {
             let h = Element.height(state.page?.items ?? [])
             return (h + (state.layoutUI.editing ? CardLayout.shelfGap + CardLayout.shelf : 0), 0)
         }
-        if state.tab == .settings { return (230, 0) }
+        // 設定卡：有跨電腦同步那一列（兩行）時高一點，左邊那欄才放得完
+        if state.tab == .settings { return (DeskmatesLink.engine?.sync.available == true ? 304 : 230, 0) }
         guard state.desk.active else { return (CardLayout.body, 0) }
         guard state.tab == .room else { return (CardLayout.body, 0) }
         return (min(max(RoomPage.height(state.desk), 120), DeskmatesLink.maxBody), 0)

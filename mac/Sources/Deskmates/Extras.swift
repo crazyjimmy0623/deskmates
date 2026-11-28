@@ -1,5 +1,6 @@
 import AppKit
 import DeskArt
+import DeskCore
 import Carbon.HIToolbox
 import SwiftUI
 
@@ -341,6 +342,7 @@ final class ClipHistory: ObservableObject {
         if pb.types?.contains(where: { secret.contains($0.rawValue) }) ?? false { return }
         // 原樣記（縮排、前後空白都留著，點回去才一模一樣）；太大的不記
         guard let s = pb.string(forType: .string), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.utf16.count <= 200_000 else { return }
+        if SyncCode.normalize(s) != nil { return }      // 同步碼（從別台複製過來要貼的）：存檔的鑰匙，不記
         push(s)
     }
 
