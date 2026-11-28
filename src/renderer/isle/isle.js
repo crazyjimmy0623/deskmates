@@ -23,6 +23,9 @@
     + (level > 0 ? `<rect x="4" y="9" width="${(13.2 * level) / 100}" height="6" rx="1.5"/>` : '')
     + (bolt ? '<path d="M11.6 7.6 7.8 12.6h3l-1 3.8 4-5h-3z" fill="#000" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/>' : '');
   const SYM = {
+    // arrow.triangle.2.circlepath
+    sync: `<path d="M4.6 10.2A7.6 7.6 0 0 1 18 7.2" ${S} stroke-width="2"/><path d="M19.4 3.6v4.8h-4.8" ${S} stroke-width="2"/>`
+      + `<path d="M19.4 13.8A7.6 7.6 0 0 1 6 16.8" ${S} stroke-width="2"/><path d="M4.6 20.4v-4.8h4.8" ${S} stroke-width="2"/>`,
     clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 5.5h2v7.5h-2zM13 11h4.6v2H13z"/>',
     sparkle: '<path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12C16.4 12.7 12.7 16.4 12 22.5C11.3 16.4 7.6 12.7 1.5 12C7.6 11.3 11.3 7.6 12 1.5Z"/>',
     timer: `<circle cx="12" cy="13" r="8.2" ${S} stroke-width="2"/><path d="M12 13l3.2-3.2M12 2.6v2.6" ${S} stroke-width="2"/>`,
@@ -79,6 +82,7 @@
   const CARD = { half: 530, pad: 20, barPad: 30, gap: 12, margin: 5, tabsW: 520 };
   // The row under the tabs: 176 high, 330 on the mates page, 230 for settings.
   const BODY = { mates: 330, settings: 230 };
+  let syncState = { available: false, on: false, status: 'idle' }; // 跨電腦同步: the settings card is taller with it
   const WALK = 22; // px a second
   // Pages still shown as the old handbook page (until their own element is there).
   const FRAME = {};
@@ -153,7 +157,7 @@
   // Half the card: wide enough for the tabs left of the island, never past the window.
   const half = () => Math.min(Math.max(CARD.half, ISLAND.w / 2 + 12 + CARD.tabsW + CARD.barPad), window.innerWidth / 2 - 2);
   const cardTop = () => Math.max(1, ISLAND.top - CARD.margin);
-  const bodyH = (id = page) => BODY[id] || 176;
+  const bodyH = (id = page) => (id === 'settings' && syncState.available ? 280 : BODY[id] || 176);
   const cardH = (id = page) => FEET + CARD.gap + bodyH(id) + (editing ? SHELF.gap + SHELF.h : 0) + CARD.pad - cardTop();
   const bodyW = () => half() * 2 - CARD.pad * 2;
   const tabsW = () => half() - CARD.barPad - ISLAND.w / 2 - 12;
@@ -727,6 +731,42 @@
   let recording = false;
   let hookOn = false;
   let hookError = '';
+  // 跨電腦同步 (Settings.swift SettingsUI.sync): syncState (up by BODY) comes from main; the code itself never comes here.
+  let syncNote = '';
+  let syncBusy = false;
+  const SYNC_EN = {
+    '這個版本沒有同步': 'This version has no sync', '等一下再試': 'Try again in a moment', '存檔太大，同步不了': 'The save is too big to sync',
+    '連不上同步伺服器，等一下再試': "Can't reach the sync server. Try again later", '同步碼是 20 個字，再看一次有沒有打錯': 'A sync code is 20 characters. Check it again',
+    '找不到這個同步碼': 'No save has this code', '同步伺服器現在怪怪的，等一下再試': 'The sync server is acting up. Try again later',
+    '這個同步碼打不開那份存檔': "This code doesn't open that save", '那份存檔讀不懂': "Couldn't read that save",
+    '另一台電腦的 Deskmates 比較新，先更新這一台': 'Your other computer runs a newer Deskmates. Update this one',
+    '另一台電腦的 Deskmates 比較舊，先更新那一台': 'Your other computer runs an older Deskmates. Update that one',
+    '這台的存檔備份不了，先不換': "Couldn't back up this save, so it wasn't replaced", '還沒有同步碼': 'No code yet',
+  };
+  const syncLine = () => {
+    if (syncNote) return syncNote;
+    if (syncBusy) return L('連線中…', 'Connecting…');
+    if (!syncState.on) return L('另一台有同步碼了？複製它，再按「貼上」（這台會換成那份進度）', 'Have a code already? Copy it, then press Paste (this PC takes that save)');
+    if (syncState.status === 'offline') return L('連不上同步伺服器，等一下會再試', "Can't reach the sync server. Trying again later");
+    if (syncState.status === 'newer') return L('另一台電腦的 Deskmates 比較新，先更新這一台', 'Your other computer runs a newer Deskmates. Update this one');
+    if (syncState.status === 'full') return L('存檔太大，同步不了', 'The save is too big to sync');
+    return L('同步中：每台的金幣、收藏、房子、角色都一樣', 'Syncing: coins, collection, room and characters match everywhere');
+  };
+  async function syncDo(what) {
+    if (syncBusy && what !== 'leave') return;
+    syncBusy = what !== 'copy' && what !== 'leave';
+    syncNote = '';
+    const r = await desk.invoke('sync:isle', what).catch((err) => ({ error: String(err) }));
+    syncBusy = false;
+    syncState = await desk.invoke('sync:state').catch(() => syncState);
+    if (r?.error) syncNote = L(r.error, SYNC_EN[r.error] || r.error);
+    else if (what === 'create') syncNote = L('同步碼複製好了：到另一台電腦貼上', 'Sync code copied: paste it on your other computer');
+    else if (what === 'paste') syncNote = L('連上了，進度換成同步碼那一份', 'Connected: this PC now has that save');
+    else if (what === 'copy') syncNote = L('同步碼複製好了。它是存檔的鑰匙，不要給別人', 'Sync code copied. It is the key to your save: keep it to yourself');
+    else if (what === 'leave') syncNote = L('停止同步了，這台的進度留著', 'Stopped syncing. This PC keeps what it has');
+  }
+  desk.on('sync', (s) => { if (s) syncState = s; });
+  desk.invoke('sync:state').then((s) => { if (s) syncState = s; layout(); }).catch(() => {});
   let settingsFile = 'deskmates.json'; // the save's name, from init; a click shows it in Explorer
 
   function makeSettings(w) {
@@ -745,6 +785,12 @@
         + `${toggle('剪貼簿紀錄', 'Clipboard history', 'clipboard', (isl.clipboardHistory ?? 8) > 0, 'data-flip="clipboardHistory"')}`
         + `${toggle('專注時小人安靜', 'Quiet while focusing', 'moon', isl.pomodoroQuiet ?? true, 'data-flip="pomodoroQuiet"')}`
         + `${toggle('Claude 狀態', 'Claude status', 'sparkle', hookOn, 'data-flip="hook"')}</div>`
+        + (syncState.available
+          ? `<div class="srow ssync">${title('sync', '跨電腦同步', 'Sync')}`
+            + (syncState.on ? pill(L('複製同步碼', 'Copy code'), false, 'data-sync="copy"') + pill(L('停止同步', 'Stop'), false, 'data-sync="leave"')
+              : pill(L('產生同步碼', 'Make a code'), false, 'data-sync="create"') + pill(L('貼上', 'Paste'), false, 'data-sync="paste"'))
+            + `</div><div class="sline">${esc(syncLine())}</div>`
+          : '')
         + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
         + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t === theme() ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}</div>`
         + `${hookError ? `<div class="serr">${esc(hookError)}</div>` : ''}`
@@ -757,7 +803,7 @@
         + `</div></div>`;
     }
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal]');
+      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
       if (!t) return;
       const d = t.dataset;
       const isl = settings.island || {};
@@ -774,6 +820,7 @@
       else if (d.style !== undefined) setIsland({ islandStyle: d.style || null });
       else if (d.keyoff) setIsland({ hotkey: '' });
       else if (d.reveal) desk.invoke('settings:reveal');
+      else if (d.sync) { syncDo(d.sync).then(() => { key = ''; layout(); }); key = ''; layout(); }
       else if (d.edit) editLayout();
       else if (d.done) { sticky = false; message = null; setOpen(false); }
       key = '';
@@ -781,12 +828,12 @@
     return {
       el,
       update() {
-        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, settingsFile, lang()].join('|');
+        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
         if (k === key) return;
         key = k;
         render();
       },
-      reset() { recording = false; key = ''; },
+      reset() { recording = false; syncNote = ''; key = ''; },
     };
   }
   // 編輯版面 (Layout.swift): see the layout editor below.

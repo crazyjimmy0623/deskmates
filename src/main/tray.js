@@ -160,6 +160,8 @@ function setup(ctx) {
       return false;
     }
   }
+  // A sync code copied by the settings card: the key to the save, so not kept here.
+  ctx.app?.on?.('deskmates:secret-copy', (s) => { last = s; });
   let polling = false;
   async function pollClip() {
     if (polling) return;

@@ -10,7 +10,7 @@ const INVOKE = new Set([
   'drawing:save', 'drawing:remove', 'card:save', 'isle:cursor', 'isle:terminal', 'isle:menu', 'git:list', 'git:refresh', 'git:open', 'git:menu', 'media:get', 'media:cmd',
   'tray:get', 'tray:add', 'tray:open', 'tray:clear', 'tray:prune', 'clip:copy', 'clip:clear',
   'wallpaper:state', 'wallpaper:select', 'wallpaper:step', 'wallpaper:enable', 'wallpaper:carousel', 'wallpaper:engine', 'wallpaper:add', 'wallpaper:thumb', 'room:win', 'settings:reveal', 'secret:try',
-  'sync:state', 'sync:code', 'sync:create', 'sync:join', 'sync:leave',
+  'sync:state', 'sync:isle', 'sync:code', 'sync:create', 'sync:join', 'sync:leave',
 ]);
 const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:pat', 'actor:menu', 'isle:room', 'tray:drag', 'tray:menu']);
 const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'assets', 'command', 'dock:open', 'island', 'isle', 'power', 'git', 'media', 'tray', 'clips', 'wallpaper', 'sync']);

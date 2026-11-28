@@ -365,6 +365,29 @@ function boot() {
   handle('sync:create', (...a) => (fromSettings(a.at(-1)) ? sync.create() : refused));
   handle('sync:join', (code, ...a) => (fromSettings(a.at(-1)) ? sync.join(code) : refused));
   handle('sync:leave', (...a) => (fromSettings(a.at(-1)) ? sync.leave() : refused));
+  // The island's settings card (as the Mac's): the code goes by the clipboard and never reaches the
+  // page. Made: copied for you to paste on the other computer; 貼上: taken from the clipboard.
+  const fromIsle = (e) => !!windows.isle && !windows.isle.isDestroyed() && e?.sender === windows.isle.webContents;
+  const copySecret = async (text) => {
+    app.emit('deskmates:secret-copy', text); // the clipboard history leaves it out
+    await clipboard.writeText(text);
+  };
+  handle('sync:isle', async (what, ...a) => {
+    if (!fromIsle(a.at(-1))) return refused;
+    if (what === 'create') {
+      const r = await sync.create();
+      if (r?.ok && sync.code) await copySecret(sync.code);
+      return r;
+    }
+    if (what === 'paste') return sync.join(String(await clipboard.readText() || ''));
+    if (what === 'copy') {
+      if (!sync.code) return { error: '還沒有同步碼' };
+      await copySecret(sync.code);
+      return { ok: true };
+    }
+    if (what === 'leave') return sync.leave();
+    return null;
+  });
   sync.on('state', (s) => windows.broadcast('sync', s));
   sync.on('took', ({ losing }) => windows.broadcast('fx', { type: 'toast', text: losing ? '🔄 另一台電腦的進度比較新，換成那一份了' : '🔄 已同步另一台電腦的進度' }));
   powerMonitor.on('resume', () => sync.run());
