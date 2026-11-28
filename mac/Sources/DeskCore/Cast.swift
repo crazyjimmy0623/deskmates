@@ -109,7 +109,8 @@ public final class Cast {
     }
 
     /// Saves the front of a drawing (other poses drawn before stay), new or over `id`.
-    public func saveDrawing(id: String?, px: [String?]) -> (id: String?, error: String?) {
+    public func saveDrawing(id: String?, px: [String?], name: String = "") -> (id: String?, error: String?) {
+        let typed = String(name.trimmingCharacters(in: .whitespaces).prefix(12))
         let clean = px.map { c in c.flatMap { $0.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil ? $0.lowercased() : nil } }
         guard clean.count == Sprites.ART.W * Sprites.ART.H else { return (nil, Words.t("圖的大小不對", "The picture is the wrong size")) }
         guard clean.contains(where: { $0 != nil }) else { return (nil, Words.t("先畫點東西吧", "Draw something first")) }
@@ -123,11 +124,12 @@ public final class Cast {
                 art["base"] = enc
                 list[i]["art"] = .object(art)
                 list[i].remove("recipe")
+                if !typed.isEmpty { list[i]["name"] = .string(typed) }
                 out = (id, nil)
             } else {
                 if mine.count >= 12 { out = (nil, Words.t("最多畫 12 個角色，先刪掉一個吧", "You can draw up to 12 characters. Delete one first")); return false }
                 let nid = Self.newId()
-                list.append(.object(["id": .string(nid), "name": .string(Words.t("我畫的角色 \(mine.count + 1)", "My drawing \(mine.count + 1)")), "art": .object(["base": enc])]))
+                list.append(.object(["id": .string(nid), "name": .string(typed.isEmpty ? Words.t("我畫的角色 \(mine.count + 1)", "My drawing \(mine.count + 1)") : typed), "art": .object(["base": enc])]))
                 out = (nid, nil)
             }
             chars["drawings"] = .array(list)
@@ -143,6 +145,15 @@ public final class Cast {
         store.editProgress { $0["owned"] = .array(($0["owned"].array ?? []) + [.string(id)]) }
         progress.commit()
         progress.onToast(Words.t("✨ \(item.name)來了！", "✨ \(Words.name(item.name)) is here!"), "user")
+    }
+
+    /// The studio's name box: a secret name brings its character (into the collection, once) and puts it
+    /// on `target` instead of making one. nil for any other name.
+    public func trySecret(name: String, target: String) -> (skin: String, name: String)? {
+        guard let skin = Catalog.secretSkin(for: name) else { return nil }
+        unlockSecret(skin)
+        equip(target: target, skin: skin)
+        return (skin, Catalog.items.first { $0.id == "skin:\(skin)" }?.name ?? skin)
     }
 
     /// Your own name, the tag over your character. A secret name brings its character along and puts it on you.

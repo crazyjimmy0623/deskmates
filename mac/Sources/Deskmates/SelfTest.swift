@@ -8,10 +8,22 @@ import AppKit
 //   u            放開
 //   c:300,60     點一下
 //   o、x         打開、收起卡片
+//   n            點名字那一格（DESKMATES_PIN=name 開在創角）
+//   k:abc        往正在打字的地方打這幾個字
+//   e            Esc
+//   s            把現在的樣子寫進暫存資料夾的 deskmates-selftest.log（面板收著鍵盤嗎、誰在收字、名字那一格寫著什麼）
 // 例：DESKMATES_PIN=1 DESKMATES_TEST="4;d:300,150;0.7;m:600,150;2;u"
 enum SelfTest {
     static let frames = ProcessInfo.processInfo.environment["DESKMATES_FRAMES"] != nil     // 除錯：開合動畫每一格隔多久印出來（找掉格）
     static let bubble = ProcessInfo.processInfo.environment["DESKMATES_BUBBLE"] != nil     // 除錯：假裝系統的島右邊多一顆小泡泡（放音樂時那顆），看電量、時間有沒有讓開
+    static let testing = ProcessInfo.processInfo.environment["DESKMATES_TEST"] != nil
+    /// 測試在跑時：一行寫進暫存資料夾的 deskmates-selftest.log
+    static func log(_ line: @autoclosure () -> String) {
+        guard testing else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("deskmates-selftest.log")
+        let data = Data((line() + "\n").utf8)
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() } else { try? data.write(to: url) }
+    }
     static var down: Bool?      // 測試在跑時：假的滑鼠現在按著嗎（真的按鍵狀態不會跟著假事件變）
     static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }) {
         guard let script = ProcessInfo.processInfo.environment["DESKMATES_TEST"] else { return }
@@ -49,6 +61,26 @@ enum SelfTest {
                 at += 0.4; last = p
             case "u": send(.leftMouseUp, last, after: at)
             case "c": if let p = point(rest) { send(.leftMouseDown, p, after: at); send(.leftMouseUp, p, after: at + 0.06); at += 0.06; last = p }
+            case "n", "k", "e", "s":
+                let text = String(rest)
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                    guard let w = window() else { return }
+                    func field(_ v: NSView?) -> NameInput? { (v as? NameInput) ?? v?.subviews.lazy.compactMap(field).first }
+                    let f = field(w.contentView)
+                    switch kind {
+                    case "n":
+                        guard let f else { return }
+                        let at = f.convert(CGPoint(x: f.bounds.midX, y: f.bounds.midY), to: nil)
+                        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                            if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                                          context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) { w.sendEvent(e) }
+                        }
+                    case "k": (w.firstResponder as? NSTextView)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+                    case "e": (w.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+                    default:
+                        SelfTest.log("state key=\(w.isKeyWindow) typing=\((w as? IslandPanel)?.typing ?? false) first=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") field=\(f.map { "'\($0.stringValue)'" } ?? "none") visible=\(w.isVisible) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+                    }
+                }
             case "o": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(true) }
             case "x": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(false) }
             default: break

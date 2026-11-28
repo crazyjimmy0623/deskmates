@@ -376,6 +376,13 @@ final class DeskmatesLink: ObservableObject {
         return (r.id, r.id.flatMap { id in collection?.homemade.first { $0.id == "mix:\(id)" }?.name } ?? called, r.error)
     }
 
+    /// 名字那一格打的是密技名字：那個角色來了（第一次進收藏）、穿到 target 身上；不是密技回 nil
+    func trySecret(name: String, target: String) -> (skin: String, name: String)? {
+        guard let d = engine, let r = d.cast.trySecret(name: name, target: target) else { return nil }
+        localCollection(d); localRead(d)
+        return r
+    }
+
     /// 畫畫板的起點：某個角色變成 32×44 的格子（自己畫的那張回原圖和它的 id，可以接著改）
     func art(skin: String, done: @escaping (_ px: [String?]?, _ id: String?) -> Void) {
         guard let d = engine else { return done(nil, nil) }
@@ -384,9 +391,9 @@ final class DeskmatesLink: ObservableObject {
     }
 
     /// 畫好的角色存起來、直接穿到 target 身上；回它的 id（同一張再存是改它）或錯誤
-    func saveDrawing(_ px: [String?], id: String?, target: String, done: @escaping (_ id: String?, _ error: String?) -> Void) {
+    func saveDrawing(_ px: [String?], id: String?, target: String, name: String = "", done: @escaping (_ id: String?, _ error: String?) -> Void) {
         guard let d = engine else { return done(nil, L("還在準備，等一下再存", "Still getting ready. Save again in a moment")) }
-        let r = d.cast.saveDrawing(id: id, px: px)
+        let r = d.cast.saveDrawing(id: id, px: px, name: name)
         if let nid = r.id { d.cast.equip(target: target, skin: "draw:\(nid)") }
         localCollection(d)
         if r.error == nil { onHomemadeChanged(); localRead(d) }

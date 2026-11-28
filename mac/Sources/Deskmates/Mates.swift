@@ -91,16 +91,29 @@ final class MatesUI: ObservableObject {
     }
 }
 
-// 角色的小圖（像素一格＝1 點，引擎畫的）
+// 小圖（像素一格＝1 點，引擎畫的）：角色和配件當場畫；家具、方塊、地板、牆、土地是房間的引擎在自己的佇列上畫，畫好才出現
 final class DeskIcons: ObservableObject {
     @Published private(set) var images: [String: NSImage] = [:]
+    private var asking: Set<String> = []
+    static let people = ["skin:", "acc:", "accessory:", "mix:", "draw:", "custom:"]
 
     func image(_ id: String) -> NSImage? {
         if let i = images[id] { return i }
-        guard let cg = DeskmatesLink.engine?.cast.icon(id) else { return nil }
-        let img = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
-        DispatchQueue.main.async { self.images[id] = img }
-        return img
+        guard let d = DeskmatesLink.engine else { return nil }
+        if Self.people.contains(where: id.hasPrefix) {
+            guard let cg = d.cast.icon(id) else { return nil }
+            let img = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
+            DispatchQueue.main.async { self.images[id] = img }
+            return img
+        }
+        guard !asking.contains(id) else { return nil }
+        asking.insert(id)
+        d.room.icon(id) { [weak self] cg in
+            guard let self, let cg else { return }      // 畫不出來的不再問
+            self.asking.remove(id)
+            self.images[id] = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
+        }
+        return nil
     }
 
     /// 自己做的角色換了樣子：重抓
@@ -122,7 +135,9 @@ struct PixelIcon: View {
 
     var body: some View {
         if let img = icons.image(id) {
-            let k = max(img.size.width, img.size.height) * scale > fit ? scale / 2 : scale
+            // 不是角色的（家具…）比 64×56 那一格大就畫一半，跟 Windows 一樣
+            let big = !DeskIcons.people.contains(where: id.hasPrefix) && (img.size.width > 64 || img.size.height > 56)
+            let k = big || max(img.size.width, img.size.height) * scale > fit ? scale / 2 : scale
             let w = img.size.width * k, h = img.size.height * k
             ZStack {
                 // 角色描一圈深色框：白色的（小騎士）放在選中的白底上才看得到
@@ -273,22 +288,10 @@ struct MatesView: View {
                     guard let person else { return }
                     let t = d.ask()
                     desk.art(skin: person.skin.isEmpty ? "office" : person.skin) { px, id in d.load(px, id: id, ticket: t) }
-                }, save: {
-                    guard let person, !d.saving else { return }
-                    if d.empty { d.note = L("先畫點東西吧", "Draw something first"); return }
-                    d.saving = true
-                    desk.saveDrawing(d.px, id: d.id, target: person.target) { id, err in
-                        d.saving = false
-                        if let err { d.note = err } else {
-                            d.id = id
-                            d.loadedFor = "\(person.target)|draw:\(id ?? "")"     // 穿上的就是這張，回來不重開
-                            d.note = L("存好了，穿上了", "Saved and worn")
-                            let called = desk.collection?.homemade.first { $0.id == "draw:\(id ?? "")" }?.name ?? L("新角色", "New look")
-                            ui.celebrate(Cheer(icon: "draw:\(id ?? "")", title: L("畫好了！", "Drawn!"),
-                                               sub: L("\(called)・穿在\(person.name)身上", "\(called) · worn by \(person.name)")))
-                        }
-                    }
-                })
+                }, save: { saveDrawn(person) },
+                name: AnyView(nameField(c.homemade.first { $0.id == "draw:\(d.id ?? "")" }?.name
+                                            ?? L("我畫的角色 \(c.homemade.filter { $0.id.hasPrefix("draw:") }.count + 1)", "My drawing \(c.homemade.filter { $0.id.hasPrefix("draw:") }.count + 1)"),
+                                        width: 150) { saveDrawn(person) }))
             }
         }
         .onAppear {
@@ -305,6 +308,26 @@ struct MatesView: View {
         }
     }
 
+    /// 「完成，穿上」：存起來（同一張再存是改它）、穿上、跳出來說畫好了
+    private func saveDrawn(_ person: DeskCollection.Person?) {
+        let d = ui.drawing
+        guard let person, !d.saving else { return }
+        if trySecret(person) { return }
+        if d.empty { d.note = L("先畫點東西吧", "Draw something first"); return }
+        d.saving = true
+        desk.saveDrawing(d.px, id: d.id, target: person.target, name: ui.name) { id, err in
+            d.saving = false
+            if let err { d.note = err; return }
+            d.id = id
+            d.loadedFor = "\(person.target)|draw:\(id ?? "")"     // 穿上的就是這張，回來不重開
+            d.note = L("存好了，穿上了", "Saved and worn")
+            ui.name = ""
+            let called = desk.collection?.homemade.first { $0.id == "draw:\(id ?? "")" }?.name ?? L("新角色", "New look")
+            ui.celebrate(Cheer(icon: "draw:\(id ?? "")", title: L("畫好了！", "Drawn!"),
+                               sub: L("\(called)・穿在\(person.name)身上", "\(called) · worn by \(person.name)")))
+        }
+    }
+
     private func partsStudio(_ c: DeskCollection) -> some View {
         HStack(alignment: .top, spacing: 18) {
             VStack(spacing: 10) {
@@ -315,6 +338,7 @@ struct MatesView: View {
                 }
                 .frame(width: 140, height: 120)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.05)))
+                nameField(L("我的角色 \(c.homemade.filter { $0.id.hasPrefix("mix:") }.count + 1)", "My Character \(c.homemade.filter { $0.id.hasPrefix("mix:") }.count + 1)"), width: 140) { finishParts(c) }
                 HStack(spacing: 6) {
                     capsule(L("隨機", "Random"), icon: "dice.fill", on: false) { randomize(c) }
                     capsule(L("完成", "Done"), icon: "checkmark", on: true) { finishParts(c) }
@@ -361,6 +385,7 @@ struct MatesView: View {
         let c = desk.collection ?? drawn        // 現在的名單（連按兩下時，畫按鈕那時的還沒有剛做的那個）
         guard let person = c.people.first(where: { $0.target == ui.target }) ?? c.people.first else { return }
         ui.note = nil
+        if trySecret(person) { return }
         let recipe = currentRecipe
         let text = (try? JSONSerialization.data(withJSONObject: recipe, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
         let key = "\(person.target)|\(text)"
@@ -370,6 +395,25 @@ struct MatesView: View {
         ui.lastMade = (key, id)
         ui.name = ""
         ui.celebrate(Cheer(icon: "mix:\(id)", title: L("做好了！", "Made it!"), sub: L("\(r.name)・穿在\(person.name)身上", "\(r.name) · worn by \(person.name)")))
+    }
+
+    /// 名字那一格：空著就用預設的名字（淡淡寫在裡面），Enter 等於按「完成」
+    private func nameField(_ usual: String, width: CGFloat, submit: @escaping () -> Void) -> some View {
+        NameField(text: Binding(get: { ui.name }, set: { ui.name = $0 }), placeholder: "✎ \(usual)", submit: submit)
+            .frame(width: width - 16, height: 26)
+            .padding(.horizontal, 8)
+            .background(Capsule().fill(Palette.chip))
+            .help(L("取個名字", "Name it"))
+    }
+
+    /// 名字打的是密技：那個角色來了、穿上，不另外做一個
+    private func trySecret(_ person: DeskCollection.Person) -> Bool {
+        let name = ui.name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, let r = desk.trySecret(name: name, target: person.target) else { return false }
+        ui.name = ""
+        ui.celebrate(Cheer(icon: "skin:\(r.skin)", title: L("✨ 密技成功！", "✨ Secret found!"),
+                           sub: L("\(r.name)來了，穿在\(person.name)身上", "\(Words.name(r.name)) is here, worn by \(person.name)"), color: Color(hex: "#ffc83d"), big: true))
+        return true
     }
 
     private func refreshPreview() {

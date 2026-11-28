@@ -149,6 +149,7 @@ struct DrawTools: View {
     @ObservedObject var d: Drawing
     let startFromLook: () -> Void
     let save: () -> Void
+    var name: AnyView? = nil        // 名字那一格（Mates.swift 給的），在「完成」左邊
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -179,6 +180,7 @@ struct DrawTools: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
+                if let name { name }
                 pill(d.saving ? L("存檔中…", "Saving…") : L("完成，穿上", "Done, wear it"), "checkmark", on: true, save)
                 if let n = d.note {
                     Text(n).font(.system(size: 12, design: .rounded)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)

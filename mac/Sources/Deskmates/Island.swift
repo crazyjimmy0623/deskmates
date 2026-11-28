@@ -1370,7 +1370,7 @@ final class IslandController: NSObject {
     // 除錯：DESKMATES_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／room／mates 開在托盤／桌布／番茄鐘／房間／夥伴分頁，=house 蓋房子的土地藍圖、=draw 自己畫、=cheer 招募頁演一次翻牌和慶祝（假的，不動存檔）
     private let pin: String? = {
         let v = ProcessInfo.processInfo.environment["DESKMATES_PIN"]
-        return v == "1" || v == "wallpaper" || v == "tray" || v == "pomodoro" || v == "git" || v == "settings" || v == "room" || v == "mates" || v == "house" || v == "draw" || v == "layout" || v == "cheer" ? v : nil
+        return v == "1" || v == "wallpaper" || v == "tray" || v == "pomodoro" || v == "git" || v == "settings" || v == "room" || v == "mates" || v == "house" || v == "draw" || v == "layout" || v == "cheer" || v == "name" ? v : nil
     }()
 
     func start() {
@@ -1447,6 +1447,7 @@ final class IslandController: NSObject {
             if pin == "room" { state.tab = .room }
             if pin == "house" { state.tab = .room; state.roomUI.shelf = "house"; state.desk.buildOp("edit", ["on": true]) }
             if pin == "draw" { state.show("mates"); state.matesUI.page = .studio; state.matesUI.drawMode = true }
+            if pin == "name" { state.show("mates"); state.matesUI.page = .studio; state.matesUI.drawMode = false }     // 創角（拼零件）：測名字那一格
             if pin == "cheer" {
                 state.show("mates")
                 state.matesUI.page = .gacha
@@ -1542,7 +1543,7 @@ final class IslandController: NSObject {
             readMusic()
             readBatteries()
         }
-        if !v { closedAt = Date(); sticky = false; state.overMusic = false; state.settingsUI.recording = false; state.layoutUI.end() }
+        if !v { closedAt = Date(); sticky = false; state.overMusic = false; state.settingsUI.recording = false; state.layoutUI.end(); (panel as? IslandPanel)?.endTyping() }
         open.target = v ? 1 : 0
         open.damping = v ? 0.72 : 1      // 打開彈一下，收回不彈（不然在 0 附近閃）
         if v { reveal.snap(0) }          // 打開時字馬上收掉（卡片從黑條長出來會蓋住）
@@ -1607,7 +1608,8 @@ final class IslandController: NSObject {
             // 編輯版面中：拖著不收；滑鼠要離卡片 120 點遠才收（拖的時候常常滑出去一點）
             state.layoutUI.unstick()
             let editing = state.layoutUI.editing && (NSEvent.pressedMouseButtons & 1 != 0 || card.insetBy(dx: -120, dy: -120).contains(p))
-            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing {
+            let typing = (panel as? IslandPanel)?.typing ?? false       // 正在打名字：滑鼠滑出去也不收
+            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing && !typing {
                 setExpanded(false)
             }
         } else if dragging && approach.contains(p) {
@@ -2224,9 +2226,56 @@ final class IslandPanel: NSPanel {
 
     var releaseHold: (CGPoint) -> Bool = { _ in false }
 
+    // 平常不收鍵盤（不搶你正在打字的視窗）。只有創角的名字那一格在打字時收（NameField.swift），打完還回去
+    private(set) var typing = false
+    override var canBecomeKey: Bool { typing }
+
+    func beginTyping() {
+        typing = true
+        makeKey()
+        SelfTest.log("beginTyping key=\(isKeyWindow)")
+    }
+
+    func endTyping() {
+        guard typing else { return }
+        SelfTest.log("endTyping key=\(isKeyWindow) from \(Thread.callStackSymbols.dropFirst().prefix(5).map { $0.split(separator: " ").dropFirst(3).first.map(String.init) ?? "" }.joined(separator: " < "))")
+        typing = false
+        if firstResponder is NSText { makeFirstResponder(nil) }
+        // 不在這一下點擊的中間還（收起來再放回去會吃掉那一下）：等它處理完、滑鼠放開
+        DispatchQueue.main.async { [weak self] in self?.giveBackKeyboard() }
+    }
+
+    /// 還握著鍵盤：收起來再放回去，鍵盤就回到原本在用的那個程式
+    private func giveBackKeyboard() {
+        guard !typing, isKeyWindow else { return }      // 又點回名字那一格了，或已經不在我們這
+        if NSEvent.pressedMouseButtons & 1 != 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.giveBackKeyboard() }
+            return
+        }
+        orderOut(nil)
+        orderFrontRegardless()
+        SelfTest.log("gave the keyboard back key=\(isKeyWindow)")
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        endTyping()         // 點了別的視窗
+    }
+
+    /// 這一下點在名字那一格（或它裡面正在打字的地方）嗎
+    private func onNameField(_ e: NSEvent) -> Bool {
+        var v = contentView?.hitTest(e.locationInWindow)
+        while let now = v {
+            if now is NameInput { return true }
+            v = now.superview
+        }
+        return false
+    }
+
     /// 長按進編輯版面的那一下放開（LayoutUI.releaseHold 回 true）：把「放開」改成放在卡片外面再交給畫面，
     /// 手下面剛好是按鈕（開 repo、換桌布、開始番茄鐘…）也不會被當成點了一下
     override func sendEvent(_ e: NSEvent) {
+        if typing, e.type == .leftMouseDown, !onNameField(e) { endTyping() }      // 打字中點了卡片別的地方
         // 畫面的座標從左上角算（事件的從左下角）
         if e.type == .leftMouseUp, releaseHold(CGPoint(x: e.locationInWindow.x, y: (contentView?.bounds.height ?? frame.height) - e.locationInWindow.y)),
            let far = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -4000, y: -4000), modifierFlags: e.modifierFlags, timestamp: e.timestamp,
