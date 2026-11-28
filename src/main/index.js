@@ -342,6 +342,15 @@ function boot() {
     if (secret && unlockSecret(secret)) equip({ target: 'user', skin: secret });
     return out;
   });
+  // The character studio's name box: a secret name brings its character (once into the collection)
+  // and puts it on whoever is being dressed. Anything else: null, and the studio saves as usual.
+  handle('secret:try', ({ name, target } = {}) => {
+    const skin = require('../shared/catalog').secretSkin(name);
+    if (!skin) return null;
+    const fresh = unlockSecret(skin);
+    equip({ target: typeof target === 'string' ? target : 'user', skin });
+    return { skin, fresh, name: require('../shared/catalog').ITEMS.find((i) => i.id === `skin:${skin}`)?.name || skin };
+  });
   handle('room:set', (room) => store.setRoom(room));
   handle('room:resize', (size) => windows.resizeRoom(size.width, size.height, size.drawerH || 0));
   handle('gacha:pull', (count) => progress.pull(count === 10 ? 10 : 1));

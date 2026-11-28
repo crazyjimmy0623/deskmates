@@ -84,6 +84,7 @@
   // starts, and the page, the person being dressed and the drawing must stay as they were.
   const ui = {
     page: 'wardrobe', target: 'user', pulled: [], note: null, drawMode: false,
+    name: '', revealAt: 0, // the name typed for the next character; when the last pull came out
     recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
   };
   const PAGES = [['wardrobe', '換裝', 'Wardrobe'], ['studio', '創角', 'Create'], ['gacha', '招募', 'Recruit'], ['trophies', '成就', 'Trophies']];
@@ -389,6 +390,9 @@
     const cap = (title, on, act, icon = null) => `<div class="mt-cap${on ? ' on' : ''}" ${act}>${icon ? ic(icon) : ''}${esc(title)}</div>`;
     const tile = (on, act, inner, locked = false) => `<div class="mt-tile${on ? ' on' : ''}${locked ? ' locked' : ''}" ${act}>${inner}</div>`;
     const row = (label, inner) => `<div class="mt-row"><label>${esc(label)}</label><div class="mt-grid">${inner}</div></div>`;
+    // What the new character is called (empty: the usual 我的角色 N). A secret name works here too.
+    const nameField = (dflt) => `<input class="mt-name" maxlength="16" spellcheck="false" placeholder="✎ ${esc(dflt)}" title="${esc(L('取個名字', 'Name it'))}" value="${esc(ui.name)}">`;
+    const partsName = (m) => L(`我的角色 ${m.homemade.filter((h) => h.id.startsWith('mix:')).length + 1}`, `My Character ${m.homemade.filter((h) => h.id.startsWith('mix:')).length + 1}`);
 
     // ---- Top: four capsules, then coins and level on the right ----
     function drawHead(m) {
@@ -422,7 +426,7 @@
     function parts(m) {
       const kinds = [['head', L('頭', 'Head')], ['hat', L('頭髮', 'Hair')], ['body', L('身體', 'Body')], ['extra', L('配件', 'Extra')]];
       const colours = [['skin', L('膚色', 'Skin')], ['body', L('衣服', 'Top')], ['leg', L('褲子', 'Legs')], ['boot', L('鞋子', 'Shoes')], ['hair', L('髮色', 'Hair')]];
-      return '<div class="mt-studio"><div class="mt-left"><div class="mt-prev"></div>'
+      return `<div class="mt-studio"><div class="mt-left"><div class="mt-prev"></div>${nameField(partsName(m))}`
         + `<div class="mt-pair">${cap(L('隨機', 'Random'), false, 'data-random="1"', 'mt-dice')}${cap(L('完成', 'Done'), true, 'data-done="1"', 'check')}</div></div>`
         + `<div class="mt-right">${modeSwitch(m)}`
         + kinds.map(([kind, label]) => `<div class="mt-prow"><label>${esc(label)}</label>${(m.parts[kind] || []).map((x) => `<div class="mt-small${ui.recipe[kind] === x.key ? ' on' : ''}${x.open ? '' : ' locked'}" data-part="${kind}" data-key="${esc(x.key)}">${esc(x.name)}</div>`).join('')}</div>`).join('')
@@ -452,12 +456,15 @@
     const pill = (title, icon, on, act) => `<div class="mt-pill${on ? ' on' : ''}" ${act}>${ic(icon)}${esc(title)}</div>`;
     function drawTools() {
       if (!tools) return;
+      const chars = kit.settings().characters || {};
+      const old = d.id && (chars.drawings || []).find((x) => x.id === d.id && !x.friend);
+      const mine = (chars.drawings || []).filter((x) => !x.friend).length;
       tools.innerHTML = `<div class="mt-pills">${pill(L('筆', 'Pen'), 'mt-pencil', d.tool === 'pen', 'data-tool="pen"')}${pill(L('橡皮擦', 'Eraser'), 'mt-eraser', d.tool === 'erase', 'data-tool="erase"')}`
         + `${pill(L('油漆桶', 'Fill'), 'mt-drop', d.tool === 'fill', 'data-tool="fill"')}${pill(L('左右對稱', 'Mirror'), 'mt-lr', d.mirror, 'data-mirror="1"')}</div>`
         + `<div class="mt-pal">${DCOLORS.map((hex) => `<div class="mt-pc${d.color === hex && d.tool !== 'erase' ? ' on' : ''}" data-pen="${hex}"><i style="background:${hex}"></i></div>`).join('')}</div>`
         + `<div class="mt-pills">${pill(L('復原', 'Undo'), 'mt-undo', false, 'data-undo="1"')}${pill(L('空白重來', 'Clear'), 'mt-dashsq', false, 'data-clear="1"')}`
         + `${pill(L('用現在的樣子', 'Start from current look'), 'mt-person', false, 'data-look="1"')}</div>`
-        + `<div class="mt-save">${pill(d.saving ? L('存檔中…', 'Saving…') : L('完成，穿上', 'Done, wear it'), 'check', true, 'data-save="1"')}`
+        + `<div class="mt-save">${nameField(old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`))}${pill(d.saving ? L('存檔中…', 'Saving…') : L('完成，穿上', 'Done, wear it'), 'check', true, 'data-save="1"')}`
         + `${d.note ? `<span>${esc(d.note)}</span>` : ''}</div>`;
     }
     // The board: 6 px a cell on a dark checkerboard, the mirror line down the middle.
@@ -482,9 +489,10 @@
         x.fillRect(Math.round(W / 2 - dpr / 2), 0, Math.max(1, Math.round(dpr)), H);
       }
     }
-    function saveDrawing(m) {
+    async function saveDrawing(m) {
       const p = person(m);
       if (!p || d.saving) return;
+      if (await trySecret(m, p.target)) return;
       if (d.empty) { d.note = L('先畫點東西吧', 'Draw something first'); return; }
       d.saving = true;
       const chars = kit.settings().characters || {};
@@ -494,14 +502,19 @@
       const px = d.px.map((c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null));
       const art = { ...(old?.art || {}), base: Sprites.encodeArt(px) };
       const target = p.target;
-      desk.invoke('drawing:save', { id: old ? d.id : undefined, name: old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`), art })
+      const typed = ui.name.trim();
+      desk.invoke('drawing:save', { id: old ? d.id : undefined, name: typed || old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`), art })
         .then((r) => {
           d.saving = false;
           if (!r?.id) { d.note = says(r?.error || '這張圖是空的', L); return; }
           d.id = r.id;
           d.loadedFor = `${target}|draw:${r.id}`; // the one worn is this one: coming back doesn't start over
           d.note = L('存好了，穿上了', 'Saved and worn');
+          ui.name = '';
+          toolsKey = '';
           desk.invoke('equip', { target, skin: `draw:${r.id}` });
+          const who = m.people.find((x) => x.target === target)?.name || '';
+          celebrate({ id: `draw:${r.id}`, title: L('畫好了！', 'Drawn!'), sub: L(`${typed || old?.name || '新角色'}・穿在${who}身上`, `${typed || old?.name || 'New look'} · worn by ${who}`) });
         })
         .catch(() => { d.saving = false; });
     }
@@ -529,10 +542,11 @@
         + `<span>${esc(L(`抽到重複的退 ${m.refund} 金幣`, `Duplicates give ${m.refund} coins back`))}</span></div>`
         + (!ui.pulled.length
           ? `<div class="mt-book">${esc(L(`圖鑑 ${have} / ${m.items.length}`, `Collection ${have} / ${m.items.length}`))}</div>`
-          : `<div class="mt-res">${ui.pulled.map((r) => {
+          : `<div class="mt-res${Date.now() - ui.revealAt < 1200 ? ' flip' : ''}">${ui.pulled.map((r, i) => {
             const item = m.item(r.id);
             const color = r.duplicate ? 'rgba(255,255,255,0.45)' : Catalog.RARITY[item?.rarity]?.color || '#ffffff';
-            return `<div>${pic(r.id)}<b style="color:${color}">${esc(r.duplicate ? L(`重複 +${m.refund}`, `Duplicate +${m.refund}`) : item?.name || r.id)}</b></div>`;
+            const rank = r.duplicate ? 'dup' : item?.rarity || 'common';
+            return `<div class="r-${rank}" style="--d:${i * 90}ms;--rc:${color}">${pic(r.id)}<b style="color:${color}">${esc(r.duplicate ? L(`重複 +${m.refund}`, `Duplicate +${m.refund}`) : item?.name || r.id)}</b></div>`;
           }).join('')}</div>`)
         + '</div>';
     }
@@ -540,8 +554,98 @@
       ui.note = null;
       desk.invoke('gacha:pull', n).then((r) => {
         if (r?.error) ui.note = says(r.error, L);
-        else ui.pulled = r?.results || [];
+        else {
+          ui.pulled = r?.results || [];
+          ui.revealAt = Date.now();
+          const m = collection(kit);
+          if (m && ui.pulled.length) showPull(m, ui.pulled);
+        }
       });
+    }
+
+    // ---- Celebrations: a character made, a secret name, something good recruited ----
+    // Over the whole plate: a glow in the colour, turning rays when it's big, the character popping
+    // up at twice the size, pixel confetti, and two lines. A click (or 2.4 s) puts it away.
+    function celebrate({ id, title, sub = '', color = 'var(--accent)', big = false }) {
+      el.querySelector('.mt-fx')?.remove();
+      const fx = document.createElement('div');
+      fx.className = `mt-fx${big ? ' big' : ''}`;
+      fx.style.setProperty('--fx', color);
+      fx.innerHTML = `<canvas></canvas>${big ? '<div class="mt-rays"></div>' : ''}<div class="mt-glow"></div>`
+        + `<div class="mt-hero">${id ? pic(id, 2) : ''}</div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`;
+      el.append(fx);
+      fillIcons(fx);
+      confetti(fx.querySelector('canvas'), color, big ? 90 : 46);
+      const bye = () => { fx.classList.add('out'); setTimeout(() => fx.remove(), 320); };
+      fx.addEventListener('click', bye);
+      setTimeout(bye, big ? 2800 : 2000);
+    }
+    // Square bits flung up from the middle, falling back with a little spin of colour.
+    function confetti(cv, color, n) {
+      const dpr = window.devicePixelRatio || 1;
+      const r = cv.getBoundingClientRect();
+      cv.width = Math.round(r.width * dpr);
+      cv.height = Math.round(r.height * dpr);
+      const g = cv.getContext('2d');
+      const tone = getComputedStyle(cv).getPropertyValue('--fx').trim() || color;
+      const cols = [tone, tone, '#ffffff', '#ffe066', 'var(--accent)'].map((c) => (c.startsWith('var(') ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() || '#fbb954' : c));
+      const cx = r.width / 2;
+      const cy = r.height * 0.42;
+      const bits = Array.from({ length: n }, () => {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
+        const v = 180 + Math.random() * 320;
+        return { x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: 2 + Math.floor(Math.random() * 3), c: cols[Math.floor(Math.random() * cols.length)], t: Math.random() * 6 };
+      });
+      let last = performance.now();
+      const start = last;
+      const step = (now) => {
+        if (!cv.isConnected) return;
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const age = (now - start) / 1000;
+        g.clearRect(0, 0, cv.width, cv.height);
+        g.globalAlpha = Math.max(0, 1 - Math.max(0, age - 1.1) / 0.7);
+        for (const b of bits) {
+          b.vy += 620 * dt;
+          b.vx *= 0.985;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.t += dt * 10;
+          // Pixel art: whole pixels, and a flicker as it "turns".
+          const w = Math.max(1, Math.round(b.s * Math.abs(Math.cos(b.t)))) * 2;
+          g.fillStyle = b.c;
+          g.fillRect(Math.round(b.x * dpr), Math.round(b.y * dpr), w * dpr / 2 + dpr, b.s * dpr * 2);
+        }
+        if (age < 1.8) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    const rarityOf = (m, r) => m.item(r.id)?.rarity || 'common';
+    const RANK = { starter: 0, common: 1, rare: 2, epic: 3, legend: 4, secret: 5 };
+    // What came out of the machine: one pull shows itself big; out of ten, the best new one does once
+    // the row has flipped over.
+    function showPull(m, results) {
+      const fresh = results.filter((r) => !r.duplicate);
+      const best = fresh.sort((a, b) => RANK[rarityOf(m, b)] - RANK[rarityOf(m, a)])[0];
+      const wait = results.length > 1 ? results.length * 90 + 500 : 380;
+      if (results.length > 1 && (!best || RANK[rarityOf(m, best)] < 3)) return;
+      const r = best || results[0];
+      const item = m.item(r.id);
+      const rar = Catalog.RARITY[item?.rarity] || {};
+      setTimeout(() => celebrate(r.duplicate
+        ? { id: r.id, title: L(`重複了，退 ${m.refund} 金幣`, `Duplicate, ${m.refund} coins back`), sub: item?.name || '', color: 'rgba(255,255,255,0.6)' }
+        : { id: r.id, title: item?.name || r.id, sub: L(`${rar.name || ''}・新夥伴！`, `${NAMES[rar.name] || ''} · new!`), color: rar.color || '#ffffff', big: RANK[item?.rarity] >= 3 }), wait);
+    }
+    // 完成 in the studio. A secret name first: it brings its character instead of making one.
+    async function trySecret(m, target) {
+      const name = ui.name.trim();
+      if (!name) return false;
+      const r = await desk.invoke('secret:try', { name, target }).catch(() => null);
+      if (!r?.skin) return false;
+      ui.name = '';
+      const who = m.people.find((p) => p.target === target)?.name || '';
+      celebrate({ id: `skin:${r.skin}`, title: L('✨ 密技成功！', '✨ Secret found!'), sub: L(`${r.name}來了，穿在${who}身上`, `${NAMES[r.name] || r.name} is here, worn by ${who}`), color: '#ffc83d', big: true });
+      return true;
     }
 
     // ---- Trophies: four columns, done ones ticked, the rest with how far along ----
@@ -588,12 +692,23 @@
       else if (q.mode) ui.drawMode = q.mode === 'draw';
       else if (q.random) randomize(m);
       else if (q.done) {
-        // Saved as "我的角色 N" and worn at once (DeskmatesLink.saveCustom).
-        const n = m.homemade.length + 1;
+        // Saved under the typed name, or "我的角色 N", and worn at once (DeskmatesLink.saveCustom).
         const target = p.target;
-        desk.invoke('custom:save', { name: L(`我的角色 ${n}`, `My Character ${n}`), recipe: recipe() }).then((r) => {
-          if (r?.id) desk.invoke('equip', { target, skin: `mix:${r.id}` });
-          else if (r?.error) { ui.note = says(r.error, L); }
+        const name = ui.name.trim() || partsName(m);
+        trySecret(m, target).then((secret) => {
+          if (secret) return;
+          const rec = recipe();
+          desk.invoke('custom:save', { name, recipe: rec }).then((r) => {
+            if (r?.id) {
+              ui.name = '';
+              bodyKey = '';
+              desk.invoke('equip', { target, skin: `mix:${r.id}` });
+              Sprites.SKINS['mix:__fx'] = Sprites.skinFor(rec);
+              icons.forEach((_, k) => { if (k.startsWith('mix:__fx|')) icons.delete(k); });
+              const who = m.people.find((x) => x.target === target)?.name || '';
+              celebrate({ id: 'mix:__fx', title: L('做好了！', 'Made it!'), sub: L(`${name}・穿在${who}身上`, `${name} · worn by ${who}`) });
+            } else if (r?.error) { ui.note = says(r.error, L); }
+          });
         });
       } else if (q.part) ui.recipe[q.part] = q.key;
       else if (q.colour) ui.colors[q.colour] = q.hex;
@@ -610,6 +725,13 @@
       } else if (q.save) saveDrawing(m);
     }));
 
+    el.addEventListener('input', (e) => { if (e.target.classList.contains('mt-name')) ui.name = e.target.value; });
+    el.addEventListener('keydown', (e) => {
+      if (!e.target.classList.contains('mt-name') || e.key !== 'Enter') return;
+      e.preventDefault();
+      e.target.blur();
+      el.querySelector('[data-done],[data-save]')?.click();
+    });
     // Drawing on the board: press, drag (joined up), release.
     const cell = (e) => {
       const r = board.getBoundingClientRect();
@@ -644,12 +766,13 @@
         if (who !== appeared) { appeared = who; if (who) appearDraw(m); }
         const bk = m ? [ui.page, ui.drawMode, m.keys[ui.page], ui.target, ui.page === 'gacha' ? JSON.stringify(ui.pulled) : '',
           ui.page === 'studio' ? JSON.stringify([ui.recipe, ui.colors]) : '', lang, dpr, looksRev].join('|') : `none|${lang}`;
-        if (bk !== bodyKey) { bodyKey = bk; drawBody(m); }
+        const typing = document.activeElement?.classList?.contains('mt-name') && el.contains(document.activeElement);
+        if (bk !== bodyKey && !typing) { bodyKey = bk; drawBody(m); }
         if (board) {
           const ok = [d.rev, d.mirror, dpr].join('|');
           if (ok !== boardKey) { boardKey = ok; drawBoard(); }
           const tk = [d.tool, d.color, d.mirror, d.note, d.saving, lang].join('|');
-          if (tk !== toolsKey) { toolsKey = tk; drawTools(); }
+          if (tk !== toolsKey && !typing) { toolsKey = tk; drawTools(); }
         }
       },
       destroy() { d.end(); },
