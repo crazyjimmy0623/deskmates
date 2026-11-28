@@ -256,8 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
             self?.island.layout()
-            self?.wallpaper?.buildWindows()
-            WallpaperLibrary.shared.syncSystemWallpaper()     // 新接上的螢幕也換成同一張
+            self?.screensChanged()
         }
 
         // 切 Space：系統桌布一次只換一個 Space，切過去時把那個 Space 的也換成現在這張（下次切過來就對了）
@@ -268,6 +267,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(
             forName: notifyName, object: nil, queue: .main
         ) { [weak self] note in self?.island.say(note.object as? String ?? "") }
+    }
+
+    // 系統說「螢幕變了」：等它說完（0.4 秒內沒有再說；一直說個不停最多等 2 秒），桌布的視窗真的跟螢幕對不上才重蓋。
+    // 拍一張螢幕截圖系統會連說幾十次、螢幕其實沒變；每次都重蓋，桌布就一直閃
+    private var screensCheck: DispatchWorkItem?
+    private var screensSince: TimeInterval?
+    private func screensChanged() {
+        screensCheck?.cancel()
+        let now = ProcessInfo.processInfo.systemUptime, since = screensSince ?? now
+        screensSince = since
+        let check = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.screensSince = nil
+            func sorted(_ frames: [NSRect]) -> [String] { frames.map { NSStringFromRect($0) }.sorted() }
+            if let w = self.wallpaper, sorted(w.desktopWindows.map(\.frame)) != sorted(NSScreen.screens.map(\.frame)) { w.buildWindows() }
+            WallpaperLibrary.shared.syncSystemWallpaper()     // 新接上的螢幕也換成同一張（已經是那張的不動）
+        }
+        screensCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + (now - since > 1.6 ? 0 : 0.4), execute: check)
     }
 
     // 有選影片就用影片（旁邊有深度圖就用會跟滑鼠互動的）、選 html 就用網頁，不然用像素桌布

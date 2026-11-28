@@ -17,7 +17,7 @@ On a Mac with a Dynamic Island it grows from the system island. On a notch Mac i
 | **New desktop** | One button per display in the AI card: adds a desktop and opens a Ghostty window that fills it (needs [Ghostty](https://ghostty.org)) |
 | **Tray** | Park files by dragging them onto the island; new screenshots land here; recent copied text on the side |
 | **Pomodoro** | Ring countdown, focus / break lengths, today's rounds; characters stay still while you focus; finishing a focus pays coins for Mates |
-| **Mates** | You and every AI agent are pixel characters: change outfits, build or draw your own, spend coins to recruit characters and furniture, collect achievements |
+| **Mates** | You and every AI agent are pixel characters: change outfits, build or draw your own (you can name it; to delete one, point at it on the outfit page and press the ✕), spend coins to recruit characters and furniture, collect achievements |
 | **Room** | The little house your mates live in, in its own window: they walk around and show what they are doing in bubbles; pick a character up and drop it, double-click to follow one, press Edit to place furniture or change the land. When the pointer is not over the window it turns transparent and only the house stays on your desktop |
 | **Git** | Every repo in your folders: yellow = changes, orange = unpushed, green = clean; click to open in GitHub Desktop |
 | **Wallpaper** | Video and web wallpapers; rotation; depth maps add mouse parallax and click ripples |
@@ -26,6 +26,18 @@ On a Mac with a Dynamic Island it grows from the system island. On a notch Mac i
 `⌃⌥Space` opens or closes the card from anywhere.
 
 ## Install
+
+### Download
+
+Needs macOS 14+; Apple silicon and Intel Macs both work.
+
+1. Get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it, drag `Deskmates.app` into Applications and open it.
+2. The app is not signed by Apple, so macOS blocks the first launch: go to System Settings → Privacy & Security, scroll down, and press "Open Anyway" next to Deskmates.
+3. To start it at login: System Settings → General → Login Items & Extensions → "+" → Deskmates.
+
+Grant the permissions described at the end of "Build it yourself" below. After every update you have to switch Accessibility on again (without an Apple signature, macOS treats each version as a different app).
+
+### Build it yourself
 
 Needs macOS 14+ and the Command Line Tools (`xcode-select --install`).
 
@@ -44,7 +56,9 @@ On a Dynamic Island Mac, set System Settings → Menu Bar → "Automatically hid
 
 ## First launch
 
-The island opens a **settings card**. Tick what you want: screenshots to tray, clipboard history, quiet while focusing, and Claude status (this installs the Claude Code hook for you). You can also pick the language, the island style for screens without a notch, and the shortcut.
+The island opens a **settings card**: language, accent colour (six ready-made ones, or mix your own on the colour pad next to them), the island style for screens without a notch, the shortcut, and sync between computers.
+
+Each feature's switch sits on its own card, lit when on: screenshots to tray and clipboard history on the Tray card's title, quiet while focusing on Pomodoro, and Claude status on the AI card (turning it on installs the Claude Code hook for you; when that card is too narrow to show the switch, right-click its title).
 
 **Layout** is separate from features: the card is a set of pages (one tab each in the top row), and every page holds a few elements — Music, Clock, Battery, AI, Tray, Wallpaper, Pomodoro, Git, Mates. Pages are just empty boxes, so any element can go on any page; an element draws its full view when it has the width and shrinks to a small card when it shares a page. Long-press anything (or use "Edit layout" in the settings card) and everything wiggles: tap the red ✕ to remove; drag left or right to reorder (you can keep dragging straight after the long press); drag an element onto another tab to move it to that page, onto the "+" in the tab row to give it a page of its own, or down to remove it; drag a tab down to merge that whole page into the current one; items not placed yet sit in the row below — tap or drag them up. Press Done to finish. The page that holds Mates gets a "Room" button attached to its tab.
 
@@ -66,7 +80,7 @@ Everything the settings card changes lives in `~/.deskmates/config.json`. Edit i
 | `rememberTabMinutes` | `3` | Reopen on the last tab within this many minutes |
 | `language` | system | `"en"` or `"zh"` |
 | `islandStyle` | `"island"` | Screens without a notch: `"island"` floating pill, `"notch"` attached to the top edge |
-| `theme` | `"amber"` | Accent colour (selected tab, buttons, progress): `"amber"` `"rose"` `"sky"` `"mint"` `"violet"` `"mono"`; also in the settings card |
+| `theme` | `"amber"` | Accent colour (selected tab, buttons, progress): `"amber"` `"rose"` `"sky"` `"mint"` `"violet"` `"mono"`, or your own colour as `"#rrggbb"`; also in the settings card |
 | `name` | "You" | Your name (the tag over your character in the room), up to 12 characters |
 
 ### Your own character

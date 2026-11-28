@@ -28,7 +28,7 @@
 
 ## Mac
 
-Mac 上的 Deskmates 是住在瀏海裡的島（Swift 寫的，程式在 `mac/`）：角色在島兩邊走，滑鼠碰到島長成卡片，房間、夥伴、番茄鐘、桌布都在卡片裡。怎麼編譯、怎麼設定看 `mac/README.md`。
+Mac 上的 Deskmates 是住在瀏海裡的島（Swift 寫的，程式在 `mac/`）：角色在島兩邊走，滑鼠碰到島長成卡片，房間、夥伴、番茄鐘、桌布都在卡片裡。現成的在 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載；怎麼裝、怎麼編譯、怎麼設定看 `mac/README.md`。
 
 跟 Windows 讀寫同一種存檔（`~/Library/Application Support/Deskmates/deskmates.json`），物品、角色、規則都是同一套。
 

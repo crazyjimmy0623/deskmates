@@ -60,6 +60,7 @@ func makeDesktopWindow(for scr: NSScreen) -> NSWindow {
     w.isOpaque = true
     w.backgroundColor = .black
     w.hasShadow = false
+    w.animationBehavior = .none           // 換掉的時候直接換，不要系統那個縮小淡出
     let v = NSView(frame: NSRect(origin: .zero, size: scr.frame.size))
     v.wantsLayer = true
     w.contentView = v

@@ -1,14 +1,19 @@
 #!/bin/bash
 # 編譯並包成 build/Deskmates.app
+# 給別人下載的那一包用 tools/release.sh（它會叫這支，帶 DESKMATES_BIN＝編好的執行檔、DESKMATES_APP＝包到哪）
 set -e
 cd "$(dirname "$0")"
 
-swift build -c release
+BIN="${DESKMATES_BIN:-}"
+if [ -z "$BIN" ]; then
+    swift build -c release
+    BIN=.build/release/Deskmates
+fi
 
-APP=build/Deskmates.app
+APP="${DESKMATES_APP:-build/Deskmates.app}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
-cp .build/release/Deskmates "$APP/Contents/MacOS/"
+cp "$BIN" "$APP/Contents/MacOS/Deskmates"
 mkdir -p "$APP/Contents/Resources"
 cp tools/claude-hooks/claude-status.sh "$APP/Contents/Resources/"   # 設定卡幫 Claude Code 裝 hook 時指到這支
 mkdir -p "$APP/Contents/Resources/wallpaper-tools"
@@ -35,6 +40,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+# 給別人下載的：不用這台電腦自己的簽名（別台不認得），到這裡就好，不動正在跑的那一隻
+if [ -n "${DESKMATES_BIN:-}" ]; then
+    codesign --force -s - "$APP"
+    echo "完成：$APP"
+    exit 0
+fi
 
 # 有 tools/setup-signing.sh 做的固定簽名就用它：重編後系統給過的「輔助使用」權限不會失效
 # 名字是「Deskmates Local」；以前做的叫「KnightNotch Local」「BunbunNotch Local」，有的話照用（換一張系統給過的權限要重給）

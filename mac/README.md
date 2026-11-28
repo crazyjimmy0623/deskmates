@@ -27,6 +27,18 @@ Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走�
 
 ## 裝起來
 
+### 下載現成的
+
+需要 macOS 14 以上，M 系列和 Intel 的 Mac 都可以。
+
+1. 到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」，打開。
+2. 這個 app 沒有 Apple 的簽名，第一次打開系統會擋：到「系統設定 → 隱私權與安全性」往下捲，在 Deskmates 那一行按「強制打開」。
+3. 想要開機自動開：「系統設定 → 一般 → 登入項目與延伸功能」按「＋」選 Deskmates。
+
+權限照下面〈自己編〉最後那一段給。每次換新版，「輔助使用」要重新打開一次（沒有 Apple 簽名的 app，系統把每一版當成不同的 app）。
+
+### 自己編
+
 需要 macOS 14 以上、命令列工具（`xcode-select --install`）。
 
 ```bash
