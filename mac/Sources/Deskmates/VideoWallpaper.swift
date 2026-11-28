@@ -90,13 +90,23 @@ final class VideoWallpaper: DesktopWallpaper {
     private var looper: AVPlayerLooper?
     private var windows: [NSWindow] = []
     private var timer: Timer?
+    private var videoSize: CGSize?          // 影片多大（讀到才知道要不要墊糊的那層）
+    private var layers: [(fill: BlurFill, video: AVPlayerLayer)] = []
 
     init?() {
         guard let path = UserDefaults.standard.string(forKey: "videoPath"),
               !path.lowercased().hasSuffix(".html"),
               FileManager.default.fileExists(atPath: path) else { return nil }
-        let item = AVPlayerItem(url: URL(fileURLWithPath: path))
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        let item = AVPlayerItem(asset: asset)
         looper = AVPlayerLooper(player: player, templateItem: item)
+        Task { @MainActor [weak self] in
+            guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+                  let (size, t) = try? await track.load(.naturalSize, .preferredTransform) else { return }
+            let r = CGRect(origin: .zero, size: size).applying(t)
+            self?.videoSize = CGSize(width: abs(r.width), height: abs(r.height))
+            self?.fit()
+        }
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
     }
@@ -111,16 +121,23 @@ final class VideoWallpaper: DesktopWallpaper {
 
     func buildWindows() {
         windows.forEach { $0.orderOut(nil) }
+        layers = []
         windows = NSScreen.screens.map { scr in
             let w = makeDesktopWindow(for: scr)
+            let v = w.contentView!
+            v.layerUsesCoreImageFilters = true
+            let fill = BlurFill(player: player, size: v.bounds.size)
+            v.layer!.addSublayer(fill)
+            // 影片整張放進螢幕（不裁）；比例跟螢幕不一樣時，空出來的邊是後面那層糊開的同一支影片
             let layer = AVPlayerLayer(player: player)
-            layer.videoGravity = .resizeAspectFill
-            layer.frame = w.contentView!.bounds
-            layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-            w.contentView!.layer!.addSublayer(layer)
+            layer.videoGravity = .resizeAspect
+            layer.frame = v.bounds
+            v.layer!.addSublayer(layer)
+            layers.append((fill, layer))
             w.orderFront(nil)
             return w
         }
+        fit()
     }
 
     func stop() {
@@ -132,11 +149,60 @@ final class VideoWallpaper: DesktopWallpaper {
 
     var desktopWindows: [NSWindow] { windows }
 
+    /// 比例跟螢幕一樣：不墊糊的那層（省電）。不一樣：影片的邊淡掉，跟後面糊開的那層順順接起來
+    private func fit() {
+        for (fill, video) in layers {
+            let b = video.bounds
+            guard let vs = videoSize, vs.width > 0, vs.height > 0, b.width > 0, b.height > 0 else {
+                fill.isHidden = true; video.mask = nil; continue
+            }
+            let r = AVMakeRect(aspectRatio: vs, insideRect: b)
+            let wide = r.height < b.height - 2, tall = r.width < b.width - 2
+            fill.isHidden = !(wide || tall)
+            guard wide || tall else { video.mask = nil; continue }
+            let feather: CGFloat = min(120, (wide ? r.height : r.width) * 0.15)
+            let m = CAGradientLayer()
+            m.frame = b
+            m.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+            if wide {
+                let lo = r.minY / b.height, hi = r.maxY / b.height, f = feather / b.height
+                m.startPoint = CGPoint(x: 0.5, y: 0); m.endPoint = CGPoint(x: 0.5, y: 1)
+                m.locations = [lo, lo + f, hi - f, hi].map { NSNumber(value: Double($0)) }
+            } else {
+                let lo = r.minX / b.width, hi = r.maxX / b.width, f = feather / b.width
+                m.startPoint = CGPoint(x: 0, y: 0.5); m.endPoint = CGPoint(x: 1, y: 0.5)
+                m.locations = [lo, lo + f, hi - f, hi].map { NSNumber(value: Double($0)) }
+            }
+            video.mask = m
+        }
+    }
+
     private lazy var gate = OcclusionGate { [weak self] in self?.checkVisible() }
     private func checkVisible() {
         let visible = windows.contains { gate.visible($0) }
         if visible && player.rate == 0 { player.play() }
         if !visible && player.rate != 0 { player.pause() }
+    }
+}
+
+// 墊在影片後面的那層：同一支影片撐滿整個螢幕、糊掉，補比例不合空出來的邊。
+// 先縮成 1/8 大小糊（便宜），再放大回去；多放大一點，糊開的邊緣才不會露出黑邊。前面那張的邊淡掉疊在上面，看起來順順接過去
+final class BlurFill: AVPlayerLayer {
+    private static let shrink: CGFloat = 8
+
+    convenience init(player: AVPlayer, size: CGSize) {
+        self.init()
+        self.player = player
+        videoGravity = .resizeAspectFill
+        let k = Self.shrink
+        bounds = CGRect(x: 0, y: 0, width: size.width / k, height: size.height / k)
+        position = CGPoint(x: size.width / 2, y: size.height / 2)
+        transform = CATransform3DMakeScale(k * 1.25, k * 1.25, 1)
+        if let f = CIFilter(name: "CIGaussianBlur") {
+            f.setValue(4, forKey: kCIInputRadiusKey)
+            filters = [f]
+        }
+        isHidden = true      // 讀到影片多大、比例不合才打開（fit）
     }
 }
 

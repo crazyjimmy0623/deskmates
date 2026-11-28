@@ -26,6 +26,7 @@ struct Walker: Identifiable, Equatable {
     var peekClock: Double = 0
     var busy = false                    // 小騎士：Unity 在編譯，站著等
     var leaving = false                 // 結束了：走回島裡就拿掉
+    var held = false                    // 被滑鼠抓著拖：腳離地、不自己走
 
     static let speed: CGFloat = 22      // 每秒走幾點
     static let knightID = "knight"
@@ -82,6 +83,7 @@ struct Walker: Identifiable, Equatable {
     /// sleeping＝深夜，look＝滑鼠在附近時的 x（停著的會轉頭看）。回傳 false＝可以拿掉了
     mutating func step(_ dt: Double, inner: CGFloat, outer: CGFloat, w: CGFloat, slot: Int = 0,
                        sleeping: Bool = false, look: CGFloat? = nil) -> Bool {
+        if held { mode = .startle; goal = nil; return true }      // 被抓起來：提高一點、晃著（x 由拖的人給）
         if leaving { return !walk(to: 0, dt, fast: 1.5) }
         if startle > 0 {
             startle -= dt

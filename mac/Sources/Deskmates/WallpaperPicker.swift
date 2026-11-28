@@ -35,13 +35,14 @@ final class WallpaperLibrary: ObservableObject {
     private var offObservers: [Any] = []
     private var makingStill: Set<String> = []   // 正在做系統桌布靜態圖的桌布（同一張不重複做）
 
-    private let dir = Art.dir.appendingPathComponent("wallpaper")
+    // 除錯：DESKMATES_WALLPAPER_DIR＝清單改看這個資料夾（錄 README 的圖時只放自己的桌布）
+    private let dir = ProcessInfo.processInfo.environment["DESKMATES_WALLPAPER_DIR"].map { URL(fileURLWithPath: $0) } ?? Art.dir.appendingPathComponent("wallpaper")
     private let queue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.thumbs", qos: .utility)
 
     func refresh() {
         current = UserDefaults.standard.string(forKey: "videoPath") ?? "pixel"
         var found: [WallpaperItem] = []
-        if FileManager.default.fileExists(atPath: dir.appendingPathComponent("static.png").path) {
+        if FileManager.default.fileExists(atPath: Art.dir.appendingPathComponent("wallpaper/static.png").path) {   // 像素營火只認原本那個資料夾
             found.append(WallpaperItem(id: "pixel", name: L("像素營火", "Pixel campfire"), kind: .pixel))
         }
         let fm = FileManager.default

@@ -24,7 +24,10 @@ You can keep one without using AI. Turn on "Computer activity" and your little p
 
 The screenshots show the Traditional Chinese interface. The Mac app also has English.
 
-## What's on the island
+## Features
+
+- **Clock, music, battery, AI**: touch the island and it opens, all at a glance (the picture at the top)
+- **Little people by the island**: you and every AI walk on both sides of it, and you can pick them up and drag them
 
 <table>
 <tr>
@@ -43,7 +46,7 @@ The screenshots show the Traditional Chinese interface. The Mac app also has Eng
 
 <p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The old one blurs and fades, the new one comes into focus; the card is clear glass over it (the wallpapers are from our game, Monster Meal Time)</p>
 
-There is also music, a clock, battery, what each AI is doing, a file tray, wallpapers, Git, the room, and a sync code that lets several computers share one save.
+There is also a file tray, Git, the room, and a sync code that lets several computers share one save.
 
 ## Download
 

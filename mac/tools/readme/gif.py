@@ -1,6 +1,6 @@
 # README 的 GIF 和圖是這樣做的（圖放在 docs/images/）：
 #   1. swiftc -O rec.swift -o rec        連桌布一起錄（液態玻璃要有底下的桌布）：只合成 Deskmates 自己的視窗，別的 app、選單列、桌面圖示不會進來（要給終端機「螢幕錄製」權限）
-#   2. 桌布換成自己的圖（別人的桌布不能放上公開的頁面），DESKMATES_PIN=mates DESKMATES_TEST="…" 開島，假滑鼠照劇本點（步驟看 Sources/Deskmates/SelfTest.swift）
+#   2. 桌布換成自己的圖（別人的桌布不能放上公開的頁面），DESKMATES_DEMO=1（音樂、AI 清單用假的）DESKMATES_WALLPAPER_DIR=<只放自己桌布的資料夾> DESKMATES_PIN=mates DESKMATES_TEST="…" 開島，假滑鼠照劇本點（步驟看 Sources/Deskmates/SelfTest.swift）
 #      ./rec 50 rec/tour2.mp4 25 2 268,0,1200,520      框是螢幕左上角算起的點；招募那段用 DESKMATES_PIN=cheer、換桌布那段用 w:名字、整個螢幕錄
 #   3. uv run --with pillow --with numpy python gif.py     圓角、共用色盤、沒變的地方不重存（GIF 才會小）
 # 錄影放在這支旁邊的 rec/，做好的在 media/。最下面那幾行是每一張從哪一段、第幾秒剪的
@@ -70,11 +70,11 @@ def still(name, mov, t, W=1600, crop=CARD):
 
 jobs = sys.argv[1:]
 def want(n): return not jobs or n in jobs
-if want("open"): gif("open", "tour2.mp4", 7.4, 6.6, W=960, fps=15)
+if want("open"): gif("open", "home.mp4", 7.2, 6.6, W=960, fps=15, crop=(60, 0, 2280, 560))
 if want("cheer"): gif("cheer", "cheer2.mp4", 0.6, 7.0, fps=15)
 if want("studio"): gif("studio", "tour2.mp4", 14.6, 6.0)
 if want("theme"): gif("theme", "tour2.mp4", 30.2, 9.0)
-if want("switch"): gif("switch", "switch.mp4", 4.2, 9.0, W=640, fps=10, colors=200, tol=16, crop=(0, 0, 1736, 1132))
+if want("switch"): gif("switch", "switch2.mp4", 4.4, 9.6, W=720, fps=10, colors=220, tol=16, crop=(0, 0, 1736, 1132))
 if want("stills"):
     still("wardrobe", "tour2.mp4", 12.5)
     still("achievements", "tour2.mp4", 25.5)

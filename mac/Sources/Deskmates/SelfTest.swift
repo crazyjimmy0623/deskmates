@@ -20,6 +20,15 @@ enum SelfTest {
     static let frames = ProcessInfo.processInfo.environment["DESKMATES_FRAMES"] != nil     // 除錯：開合動畫每一格隔多久印出來（找掉格）
     static let bubble = ProcessInfo.processInfo.environment["DESKMATES_BUBBLE"] != nil     // 除錯：假裝系統的島右邊多一顆小泡泡（放音樂時那顆），看電量、時間有沒有讓開
     static let testing = ProcessInfo.processInfo.environment["DESKMATES_TEST"] != nil
+    /// 除錯：DESKMATES_DEMO＝主頁的音樂、AI 清單用假的（錄 README 的圖，不露出自己在聽什麼、在做什麼）
+    static let demo = ProcessInfo.processInfo.environment["DESKMATES_DEMO"] != nil
+    static let demoMusic = NowPlaying(title: L("營火邊的歌", "Campfire Song"), artist: "Deskmates", playing: true, app: "",
+                                      elapsed: 72, duration: 214, stamp: Date(), rate: 1)
+    static let demoSessions: [ClaudeSession] = [
+        ClaudeSession(id: "demo-a", title: L("幫房間加一張沙發", "Add a sofa to the room"), state: .working, since: Date().addingTimeInterval(-420)),
+        ClaudeSession(id: "demo-b", title: L("要不要把測試也跑一次？", "Run the tests too?"), state: .waiting, since: Date().addingTimeInterval(-60)),
+        ClaudeSession(id: "demo-c", title: L("整理角色的衣服", "Tidy up the wardrobe"), state: .done, since: Date().addingTimeInterval(-180)),
+    ]
     /// 測試在跑時：一行寫進暫存資料夾的 deskmates-selftest.log
     static func log(_ line: @autoclosure () -> String) {
         guard testing else { return }
