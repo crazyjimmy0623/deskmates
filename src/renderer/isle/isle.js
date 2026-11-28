@@ -706,9 +706,9 @@
 
   // ---- Settings (Settings.swift SettingsPage) ------------------------------------------
   const L = (zh, en) => kit.L(zh, en);
-  // Two columns in one plate: features, layout, theme colour | language, screens without a notch,
-  // the shortcut, Done. Every change is saved at once. 「更多設定…」 turns the card to what Deskmates
-  // itself has and the Mac keeps out of its card (full screen, the room, your name...).
+  // Two columns in one plate, nothing more (as the Mac's card): features, layout, theme colour |
+  // language, screens without a notch, the shortcut, then where the finer settings live and Done.
+  // Every change is saved at once.
 
   const THEMES = [
     ['amber', '暖黃', 'Amber', '#FBB954', '#E6904E'], ['rose', '玫瑰', 'Rose', '#F68181', '#F04F78'], ['sky', '天藍', 'Sky', '#8FD3FF', '#4D9BE6'],
@@ -727,7 +727,7 @@
   let recording = false;
   let hookOn = false;
   let hookError = '';
-  let more = 0; // 0 = the Mac's card, 1 = 更多設定, 2 = the full Deskmates settings page
+  let settingsFile = 'deskmates.json'; // the save's name, from init; a click shows it in Explorer
 
   function makeSettings(w) {
     const el = plate('settings', w);
@@ -739,28 +739,6 @@
     function render() {
       const s = settings;
       const isl = s.island || {};
-      if (more === 2) {
-        el.innerHTML = `<div class="sback">${pill(`‹ ${L('返回', 'Back')}`, false, 'data-more="1"')}</div><iframe src="../settings/index.html?docked=1"></iframe>`;
-        el.classList.add('full');
-        return;
-      }
-      el.classList.remove('full');
-      if (more === 1) {
-        const opt = (k, list, cur) => list.map(([v, zh, en]) => pill(L(zh, en), cur === v, `data-set="${k}" data-v="${v}"`)).join('');
-        el.innerHTML = `<div class="scols"><div class="scol">`
-          + `${title('display', '顯示', 'Display')}<div class="sgrid">`
-          + `${toggle('全螢幕時隱藏', 'Hide in full screen', 'display', s.hideInFullscreen, 'data-flip="hideInFullscreen"')}`
-          + `${toggle('電腦活動', 'Computer activity', 'activity', s.sources?.activity, 'data-flip="activity"')}`
-          + `${toggle('開機時打開', 'Open at login', 'power', autostart, 'data-flip="autostart"')}</div>`
-          + `${title('sun', '房間時間', 'Room time')}<div class="srow">${opt('timeOfDay', [['clock', '跟著時鐘', 'Clock'], ['day', '白天', 'Day'], ['dusk', '傍晚', 'Dusk'], ['night', '夜晚', 'Night']], s.timeOfDay)}</div>`
-          + `${title('cloud', '天氣', 'Weather')}<div class="srow">${opt('weather', [['auto', '自動', 'Auto'], ['clear', '晴', 'Clear'], ['rain', '雨', 'Rain'], ['snow', '雪', 'Snow'], ['petals', '櫻花', 'Petals'], ['leaves', '落葉', 'Leaves']], s.weather)}</div>`
-          + `</div><div class="scol right">`
-          + `${title('person', '你的名字', 'Your name')}<div class="srow"><input class="sinput" data-input="userName" maxlength="16" value="${esc(s.userName)}"></div>`
-          + `${title('moon', '幾分鐘沒動就算離開', 'Away after (minutes)')}<div class="srow"><input class="sinput short" data-input="idleMinutes" type="number" min="1" max="120" value="${esc(s.idleMinutes)}"></div>`
-          + `<div class="sp"></div><div class="sfoot">${pill(`‹ ${L('返回', 'Back')}`, false, 'data-more="0"')}`
-          + `<span class="slink" data-more="2">${L('程式對照、自訂角色、API…', 'App map, custom art, API…')}</span></div></div></div>`;
-        return;
-      }
       el.innerHTML = `<div class="scols"><div class="scol">`
         + `${title('grid', '要哪些功能', 'Features')}<div class="sgrid">`
         + `${toggle('截圖進托盤', 'Screenshots to tray', 'camera', isl.screenshotsToTray ?? true, 'data-flip="screenshotsToTray"')}`
@@ -775,13 +753,11 @@
         + `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>`
         + `${title('command', '打開卡片的快捷鍵', 'Shortcut to open the card')}<div class="srow">${pill(recording ? L('按下新的組合鍵…', 'Press a new shortcut…') : prettyKey(isl.hotkey ?? 'ctrl+alt+space') || L('沒有', 'None'), recording, 'data-rec="1"')}`
         + `${(isl.hotkey ?? 'x') ? pill(L('關掉', 'Off'), false, 'data-keyoff="1"') : ''}</div>`
-        + `<div class="sp"></div><div class="sfoot"><span class="slink" data-more="1">${L('更多設定…', 'More settings…')}</span><div class="sdone" data-done="1">${L('完成', 'Done')}</div></div>`
+        + `<div class="sp"></div><div class="sfoot"><span class="slink" data-reveal="1">${esc(L(`細的設定在 ${settingsFile}`, `More options in ${settingsFile}`))}</span><div class="sdone" data-done="1">${L('完成', 'Done')}</div></div>`
         + `</div></div>`;
     }
-    let autostart = false;
-    desk.invoke('autostart:get').then((on) => { autostart = !!on; key = ''; }).catch(() => {});
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-more],[data-edit],[data-set]');
+      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal]');
       if (!t) return;
       const d = t.dataset;
       const isl = settings.island || {};
@@ -792,36 +768,25 @@
         hookError = st?.error || '';
         if (!st?.error) hookOn = !!st?.installed;
       } else if (d.flip === 'clipboardHistory') setIsland({ clipboardHistory: (isl.clipboardHistory ?? 8) > 0 ? 0 : 8 });
-      else if (d.flip === 'hideInFullscreen') desk.invoke('settings:set', { hideInFullscreen: !settings.hideInFullscreen });
-      else if (d.flip === 'activity') desk.invoke('settings:set', { sources: { ...settings.sources, activity: !settings.sources?.activity } });
-      else if (d.flip === 'autostart') { autostart = !autostart; desk.invoke('autostart:set', autostart); }
       else if (d.flip) setIsland({ [d.flip]: !(isl[d.flip] ?? true) });
       else if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
       else if (d.lang) desk.invoke('settings:set', { language: d.lang });
       else if (d.style !== undefined) setIsland({ islandStyle: d.style || null });
       else if (d.keyoff) setIsland({ hotkey: '' });
-      else if (d.set) desk.invoke('settings:set', { [d.set]: d.v });
-      else if (d.more) { more = Number(d.more); layout(); }
+      else if (d.reveal) desk.invoke('settings:reveal');
       else if (d.edit) editLayout();
       else if (d.done) { sticky = false; message = null; setOpen(false); }
       key = '';
     });
-    el.addEventListener('change', (e) => {
-      const f = e.target.closest('[data-input]');
-      if (!f) return;
-      const v = f.dataset.input === 'idleMinutes' ? Math.max(1, Math.min(120, Number(f.value) || 5)) : f.value.trim() || '你';
-      desk.invoke('settings:set', { [f.dataset.input]: v });
-    });
     return {
       el,
       update() {
-        const k = [JSON.stringify(settings.island), settings.language, settings.hideInFullscreen, settings.sources?.activity, settings.timeOfDay, settings.weather,
-          recording, hookOn, hookError, more, autostart, lang()].join('|');
-        if (k === key || el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, settingsFile, lang()].join('|');
+        if (k === key) return;
         key = k;
         render();
       },
-      reset() { recording = false; if (more === 2) more = 0; key = ''; },
+      reset() { recording = false; key = ''; },
     };
   }
   // 編輯版面 (Layout.swift): see the layout editor below.
@@ -1506,6 +1471,7 @@
     hookOn = !!init.hooks?.installed;
     applyLook();
     sysLang = init.systemLang || 'zh';
+    if (init.settingsFile) settingsFile = init.settingsFile;
     useLooks(settings);
     loadLayout();
     page = homeId() || 'mates';

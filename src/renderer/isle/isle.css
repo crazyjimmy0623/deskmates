@@ -219,19 +219,10 @@ canvas { image-rendering: pixelated; display: block; }
 .serr { font-size: 11px; color: var(--red); }
 .settings .sp { flex: 1; }
 .sfoot { display: flex; align-items: center; gap: 8px; }
-.slink { font-size: 11px; color: var(--dim); flex: 1; cursor: pointer; }
+.slink { font-size: 11px; color: var(--dim); flex: 1; min-width: 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slink:hover { color: #fff; }
 .sdone { height: 30px; padding: 0 18px; border-radius: 15px; background: var(--accent-deep); color: #000; font-size: 14px; font-weight: 700; display: grid; place-items: center; transition: transform 0.2s var(--press); }
 .sdone:active { transform: scale(0.94); }
-.sinput {
-  height: 26px; width: 200px; padding: 0 12px; border-radius: 13px; border: none; outline: none; background: var(--chip); color: #fff;
-  font: 600 13px "Round", sans-serif; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-.sinput.short { width: 80px; }
-.sinput:focus { box-shadow: inset 0 0 0 1px var(--accent); }
-.settings.full { padding: 0; display: flex; flex-direction: column; }
-.settings.full .sback { padding: 10px 12px 0; }
-.settings.full iframe { flex: 1; width: 100%; border: none; background: transparent; }
 /* "Screens without a notch: 瀏海": the bar sits flush with the top, its lower corners rounded. */
 .shell.notch:not(.open) { top: 0; height: 39.5px; border-radius: 0 0 14px 14px; }
 .shell.notch.lift:not(.open) { height: 43px; width: 345px; }

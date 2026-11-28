@@ -320,6 +320,8 @@ function boot() {
     settings: store.settings, progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
     platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery }, systemLang: systemLang(),
+    // The settings card's last line, as the Mac's shows ~/.knightnotch/config.json.
+    settingsFile: path.basename(store.file),
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
   const unlockSecret = (skin) => {
@@ -503,6 +505,7 @@ function boot() {
     menu.popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => resolve(picked), 0) });
   }));
   // The AI card's "＋ 終端": a new Windows Terminal (or a plain console without it).
+  handle('settings:reveal', () => shell.showItemInFolder(store.file));
   handle('isle:terminal', () => {
     const { spawn } = require('child_process');
     const run = (cmd, args) => {
