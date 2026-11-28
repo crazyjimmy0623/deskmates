@@ -387,13 +387,35 @@ final class Tray: ObservableObject {
 struct TrayView: View {
     @ObservedObject var tray: Tray
     let target: Bool          // 檔案正拖在卡片上
+    @ObservedObject private var store = ConfigStore.shared
+
+    // 托盤自己的兩個開關：截圖自動進來、右邊記剛剛複製的文字。寬的寫字，窄的只留圖示
+    private func switches(words: Bool) -> some View {
+        let shots = store.c.screenshotsToTray ?? true, clips = (store.c.clipboardHistory ?? 8) > 0
+        return HStack(spacing: 5) {
+            FeatureChip(icon: "camera.viewfinder", title: words ? L("截圖", "Shots") : nil, on: shots,
+                        tip: shots ? L("截圖會自動放進托盤。按一下關掉", "Screenshots land in the tray. Click to turn off") : L("截圖不進托盤。按一下打開", "Screenshots stay out of the tray. Click to turn on")) {
+                store.update { $0.screenshotsToTray = !shots }
+            }
+            FeatureChip(icon: "doc.on.clipboard", title: words ? L("剪貼簿", "Clipboard") : nil, on: clips,
+                        tip: clips ? L("記著剛剛複製的文字（托盤夠寬時在右邊）。按一下關掉", "Keeps the text you copied (on the right when the tray is wide). Click to turn off")
+                            : L("不記複製的文字。按一下打開", "Copied text isn't kept. Click to turn on")) {
+                store.update { $0.clipboardHistory = clips ? 0 : 8 }
+            }
+        }
+        .fixedSize()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "tray.full.fill").foregroundStyle(Palette.accent)
-                Text(tray.items.isEmpty ? L("托盤", "Tray") : L("托盤（\(tray.items.count)）", "Tray (\(tray.items.count))")).foregroundStyle(Palette.dim)
-                Spacer()
+                Text(tray.items.isEmpty ? L("托盤", "Tray") : L("托盤（\(tray.items.count)）", "Tray (\(tray.items.count))")).foregroundStyle(Palette.dim).lineLimit(1).fixedSize()
+                Spacer(minLength: 4)
+                ViewThatFits(in: .horizontal) {
+                    switches(words: true)
+                    switches(words: false)
+                }
                 if !tray.items.isEmpty {
                     Button(L("清空", "Clear")) { tray.clear() }
                         .buttonStyle(PressScale())

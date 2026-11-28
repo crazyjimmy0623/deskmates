@@ -108,6 +108,27 @@ public final class Cast {
         return out
     }
 
+    /// Deletes a character you made ('mix:<id>') or drew ('draw:<id>'). Whoever wore it goes back to the office worker.
+    public func removeHomemade(_ skin: String) {
+        let parts = skin.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0] == "mix" || parts[0] == "draw" else { return }
+        let list = parts[0] == "mix" ? "customs" : "drawings"
+        editCharacters { chars in
+            guard let all = chars[list].array, all.contains(where: { $0["id"].string == parts[1] }) else { return false }
+            chars[list] = .array(all.filter { $0["id"].string != parts[1] })
+            func back(_ slot: JSON) -> JSON {
+                guard slot["skin"].string == skin else { return slot }
+                var s = slot
+                s["skin"] = .string("office")
+                return s
+            }
+            for key in ["user", "ai"] where !chars[key].isNull { chars[key] = back(chars[key]) }
+            if let residents = chars["residents"].array { chars["residents"] = .array(residents.map(back)) }
+            if let projects = chars["projects"].object { chars["projects"] = .object(projects.mapValues(back)) }
+            return true
+        }
+    }
+
     /// Saves the front of a drawing (other poses drawn before stay), new or over `id`.
     public func saveDrawing(id: String?, px: [String?], name: String = "") -> (id: String?, error: String?) {
         let typed = String(name.trimmingCharacters(in: .whitespaces).prefix(12))

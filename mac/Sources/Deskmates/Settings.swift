@@ -2,12 +2,19 @@ import AppKit
 import DeskCore
 import SwiftUI
 
-// 設定卡：第一次打開時島自己長出來，之後從分頁最右邊的齒輪進來。每個開關改了就存、馬上生效
+// 設定卡：第一次打開時島自己長出來，之後從分頁最右邊的齒輪進來。每個開關改了就存、馬上生效。
+// 每個功能自己的開關不在這裡，在它自己那一格上（FeatureChip）：截圖進托盤、剪貼簿紀錄在托盤，
+// 專注時小人安靜在番茄鐘，Claude 狀態在 AI
 
 final class SettingsUI: ObservableObject {
     @Published var recording = false          // 正在錄快捷鍵：下一個按鍵組合就是新的
     @Published var hookOn: Bool = { ClaudeHook.upgrade(); return ClaudeHook.installed() }()
     @Published var hookError: String?
+    /// Claude 狀態開或關（AI 那一格上的開關）：改 ~/.claude/settings.json 的 hook，改不了就留著原因
+    func flipHook() {
+        let v = !hookOn
+        if let err = ClaudeHook.set(v) { hookError = err } else { hookError = nil; hookOn = v }
+    }
     var editLayout: () -> Void = {}           // 「編輯版面」：回到某一頁進編輯
     var done: () -> Void = {}                 // 「完成」：收起卡片
 
@@ -96,15 +103,6 @@ struct SettingsPage: View {
     var body: some View {
         HStack(alignment: .top, spacing: 22) {
             VStack(alignment: .leading, spacing: 8) {
-                title("square.grid.2x2", L("要哪些功能", "Features"))
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], alignment: .leading, spacing: 6) {
-                    toggle(L("截圖進托盤", "Screenshots to tray"), "camera.viewfinder", store.c.screenshotsToTray ?? true) { v in store.update { $0.screenshotsToTray = v } }
-                    toggle(L("剪貼簿紀錄", "Clipboard history"), "doc.on.clipboard", (store.c.clipboardHistory ?? 8) > 0) { v in store.update { $0.clipboardHistory = v ? 8 : 0 } }
-                    toggle(L("專注時小人安靜", "Quiet while focusing"), "moon.zzz.fill", store.c.pomodoroQuiet ?? true) { v in store.update { $0.pomodoroQuiet = v } }
-                    toggle(L("Claude 狀態", "Claude status"), "sparkle", ui.hookOn) { v in
-                        if let err = ClaudeHook.set(v) { ui.hookError = err } else { ui.hookError = nil; ui.hookOn = v }
-                    }
-                }
                 if ui.sync.available {
                     HStack(spacing: 6) {
                         title("arrow.triangle.2.circlepath", L("跨電腦同步", "Sync"))
@@ -116,7 +114,6 @@ struct SettingsPage: View {
                             pill(L("貼上", "Paste"), false) { ui.syncPaste() }
                         }
                     }
-                    .padding(.top, 4)
                     Text(ui.syncLine)
                         .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(Palette.dim)
@@ -131,6 +128,7 @@ struct SettingsPage: View {
                         .font(.system(size: 11, design: .rounded)).foregroundStyle(Palette.dim).lineLimit(1)
                 }
                 title("paintpalette.fill", L("主題色", "Theme colour"))
+                // 六個現成的，或在右邊那塊自己調：左右是顏色、上下是濃淡
                 HStack(spacing: 10) {
                     ForEach(Theme.all) { t in
                         let on = t.id == Theme.current.id
@@ -144,14 +142,17 @@ struct SettingsPage: View {
                         .buttonStyle(PressScale(to: 0.88))
                         .help(t.name)
                     }
+                    HuePad(hex: store.c.theme.flatMap { $0.hasPrefix("#") ? $0 : nil }) { hex, done in
+                        if done { store.update { $0.theme = hex } } else { store.preview { $0.theme = hex } }
+                    }
+                    .frame(width: 230, height: 44)
+                    .padding(.leading, 4)
+                    .help(L("自己調：左右選顏色，上下選濃淡", "Your own: left and right for the colour, up and down for how strong"))
                 }
-                .animation(Motion.snap, value: store.c.theme)
+                .animation(Motion.snap, value: Theme.current.id)
                 if store.broken {
                     Text(L("config.json 讀不懂：在這裡改的不會存（先修好那個檔）", "config.json has an error: changes here won't be saved until it's fixed"))
                         .font(.system(size: 11, design: .rounded)).foregroundStyle(Palette.red).lineLimit(2)
-                }
-                if let e = ui.hookError {
-                    Text(e).font(.system(size: 11, design: .rounded)).foregroundStyle(Palette.red).lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,24 +215,6 @@ struct SettingsPage: View {
         .font(.system(size: 13, weight: .semibold, design: .rounded))
     }
 
-    private func toggle(_ t: String, _ icon: String, _ on: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        Button { set(!on) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(on ? Palette.green : .white.opacity(0.5))
-                Image(systemName: icon).foregroundStyle(.white.opacity(on ? 0.9 : 0.4)).frame(width: 18)
-                Text(t).foregroundStyle(.white.opacity(on ? 0.95 : 0.5)).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: 13, weight: .medium, design: .rounded))
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Plate(radius: 9, lit: on))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
     private func pill(_ t: String, _ on: Bool, _ tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
             Text(t)
@@ -243,6 +226,143 @@ struct SettingsPage: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 自己調主題色的那一塊：左右是顏色（彩虹），上下是濃淡（上面淡、下面濃），亮度固定最亮（上面放黑字看得清楚）。
+/// 按著拖，畫面馬上跟著換；放開（done）才存檔
+struct HuePad: View {
+    let hex: String?                            // 現在的主題色是自己調的才有：畫出那顆圓點
+    let pick: (_ hex: String, _ done: Bool) -> Void
+    static let strength = 0.2...0.85            // 濃淡的範圍：太淡看不出顏色，太濃放黑字不好讀
+    /// 上次按在哪（0…1）、按出哪個顏色：圓點留在那裡。顏色存成 #rrggbb 再算回位置會差一點，最右邊的紅還會跳回最左邊
+    private static var pressed: (hex: String, at: CGPoint)?
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: (0...6).map { Color(hue: Double($0) / 6, saturation: 1, brightness: 1) }, startPoint: .leading, endPoint: .trailing)
+                // 亮度最亮時，淡＝往白色靠：蓋一層上面比較白的
+                LinearGradient(colors: [Color.white.opacity(1 - Self.strength.lowerBound), Color.white.opacity(1 - Self.strength.upperBound)], startPoint: .top, endPoint: .bottom)
+                if let hex {
+                    let at = Self.pressed.flatMap { $0.hex == hex ? $0.at : nil } ?? Self.place(of: hex)
+                    Circle().fill(Theme.custom(hex).light)
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                        .shadow(color: .black.opacity(0.5), radius: 2)
+                        .position(x: min(max(7, at.x * g.size.width), g.size.width - 7), y: min(max(7, at.y * g.size.height), g.size.height - 7))
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(hex == nil ? 0.15 : 0.9), lineWidth: hex == nil ? 1 : 1.5))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { pick(Self.press($0.location, in: g.size), false) }
+                .onEnded { pick(Self.press($0.location, in: g.size), true) })
+        }
+    }
+
+    private static func press(_ p: CGPoint, in size: CGSize) -> String {
+        let at = CGPoint(x: min(max(0, p.x / max(1, size.width)), 1), y: min(max(0, p.y / max(1, size.height)), 1))
+        let hex = color(at: at)
+        pressed = (hex, at)
+        return hex
+    }
+
+    /// 那個位置（0…1）是什麼顏色
+    static func color(at p: CGPoint) -> String {
+        Theme.hex(hue: min(p.x, 0.999), saturation: strength.lowerBound + (strength.upperBound - strength.lowerBound) * p.y)
+    }
+
+    /// 那個顏色在哪（0…1）：重開之後、設定檔自己寫的顏色
+    static func place(of hex: String) -> CGPoint {
+        let c = Theme.hsb(hex)
+        return CGPoint(x: c.h, y: (min(max(c.s, strength.lowerBound), strength.upperBound) - strength.lowerBound) / (strength.upperBound - strength.lowerBound))
+    }
+}
+
+/// 一個功能自己的小開關，放在它自己那一格上：亮著＝開，按一下換
+struct FeatureChip: View {
+    let icon: String
+    var title: String? = nil
+    let on: Bool
+    let tip: String
+    let flip: () -> Void
+
+    var body: some View {
+        Button(action: flip) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                if let title { Text(title).lineLimit(1) }
+            }
+            .fixedSize()
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(on ? Color.black : Color.white.opacity(0.6))
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(Capsule().fill(on ? Color.white.opacity(0.9) : Palette.chip))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScale())
+        .animation(Motion.snap, value: on)
+        .help(tip)
+    }
+}
+
+/// AI 那一格上的「Claude 狀態」開關（開＝幫 Claude Code 裝 hook，島才知道每個 Claude 在做什麼）
+struct ClaudeHookChip: View {
+    @ObservedObject var ui: SettingsUI
+    var compact = false
+
+    var body: some View {
+        FeatureChip(icon: "dot.radiowaves.left.and.right", title: compact ? nil : L("Claude 狀態", "Claude status"), on: ui.hookOn,
+                    tip: ui.hookOn ? L("島看得到每個 Claude 在做什麼。按一下關掉", "The island shows what each Claude is doing. Click to turn off")
+                        : L("關著：島看不到 Claude 在做什麼。按一下打開", "Off: the island can't see what Claude is doing. Click to turn on")) { ui.flipHook() }
+    }
+}
+
+/// AI 那一格標題上按右鍵：窄的時候標題那排放不下開關，從這裡關
+struct ClaudeHookMenu: View {
+    @ObservedObject var ui: SettingsUI
+    var body: some View {
+        Button(ui.hookOn ? L("關掉 Claude 狀態", "Turn Claude status off") : L("打開 Claude 狀態", "Turn Claude status on")) { ui.flipHook() }
+    }
+}
+
+/// AI 那一格沒有人在做事時的那句話。Claude 狀態關著：說關著，旁邊一顆「打開」；開不起來：說原因
+struct ClaudeIdleLine: View {
+    @ObservedObject var ui: SettingsUI
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if ui.hookOn {
+                Text(L("現在沒有在做事", "Nothing running")).font(.system(size: 16, design: .rounded)).foregroundStyle(Palette.dim)
+            } else {
+                Text(L("Claude 狀態關著，島看不到 Claude 在做什麼", "Claude status is off, so the island can't see what Claude is doing"))
+                    .font(.system(size: 13, design: .rounded)).foregroundStyle(Palette.dim).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Button { ui.flipHook() } label: {
+                    Text(L("打開", "Turn on"))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 14)
+                        .frame(height: 26)
+                        .background(Capsule().fill(Palette.accentDeep))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressScale())
+            }
+        }
+    }
+}
+
+/// Claude 狀態開不起來、關不掉的原因。放在 AI 那一格標題下面：有人在做事的時候也看得到
+struct ClaudeHookError: View {
+    @ObservedObject var ui: SettingsUI
+    var body: some View {
+        if let e = ui.hookError {
+            Text(e).font(.system(size: 12, design: .rounded)).foregroundStyle(Palette.red).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

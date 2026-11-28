@@ -34,6 +34,7 @@ struct PomodoroCard: View {
             PomodoroButton(p: p, locked: locked)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) { QuietChip(store: ConfigStore.shared, words: false).disabled(locked) }
         .onAppear { p.refreshToday() }
     }
 }

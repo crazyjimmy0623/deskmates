@@ -1071,15 +1071,21 @@ struct CardBody: View, Equatable {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkle").foregroundStyle(Palette.accentDeep)
-                    Text("AI").foregroundStyle(Palette.dim)
+                    Text("AI").foregroundStyle(Palette.dim).fixedSize()
                     Spacer(minLength: 6)
-                    newTerminalButtons
+                    // Claude 狀態的開關：放得下寫字，再不行只留圖示，還是不行就不放（按右鍵也能開關）
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI); newTerminalButtons }
+                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI, compact: true); newTerminalButtons }
+                        newTerminalButtons
+                    }
                 }
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .contentShape(Rectangle())
+                .contextMenu { ClaudeHookMenu(ui: s.settingsUI) }
+                ClaudeHookError(ui: s.settingsUI)
                 if s.sessions.isEmpty && s.reviewers.isEmpty {
-                    Text(L("現在沒有在做事", "Nothing running"))
-                        .font(.system(size: 16, design: .rounded))
-                        .foregroundStyle(Palette.dim)
+                    ClaudeIdleLine(ui: s.settingsUI)
                         .transition(.opacity)
                     Spacer(minLength: 0)
                 } else {
@@ -1220,7 +1226,46 @@ struct Theme: Identifiable {
         Theme(id: "violet", zh: "紫", en: "Violet", light: hex(0xc9a8ff), deep: hex(0xa884f3)),
         Theme(id: "mono", zh: "白", en: "Mono", light: hex(0xffffff), deep: hex(0xc7dcd0)),
     ]
-    static var current: Theme { all.first { $0.id == Config.shared.theme } ?? all[0] }
+    static var current: Theme {
+        let v = Config.shared.theme
+        if let v, v.hasPrefix("#") { return custom(v) }
+        return all.first { $0.id == v } ?? all[0]
+    }
+
+    // 自己調的：設定檔的 theme 寫 "#rrggbb"（亮的那個，設定卡的調色盤調的）。深的那個同一個顏色，濃一點、暗一點
+    private static var made: (hex: String, theme: Theme)?
+    static func custom(_ hex: String) -> Theme {
+        if let m = made, m.hex == hex { return m.theme }
+        let c = hsb(hex)
+        let t = Theme(id: "custom", zh: "自己調的", en: "Custom", light: Color(hue: c.h, saturation: c.s, brightness: c.b),
+                      deep: Color(hue: c.h, saturation: Swift.min(1, c.s + 0.2), brightness: c.b * 0.9))
+        made = (hex, t)
+        return t
+    }
+
+    static func hsb(_ hex: String) -> (h: Double, s: Double, b: Double) {
+        let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xfbb954
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        NSColor(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return (Double(h), Double(s), Double(b))
+    }
+
+    /// 最亮的那個顏色（亮度 1）：色相 0…1、濃淡 0…1
+    static func hex(hue: Double, saturation: Double) -> String {
+        let h = (hue - hue.rounded(.down)) * 6, s = Swift.min(1, Swift.max(0, saturation))
+        let x = 1 - abs(h.truncatingRemainder(dividingBy: 2) - 1)
+        let c: (Double, Double, Double)
+        switch Int(h) {
+        case 0: c = (1, x, 0)
+        case 1: c = (x, 1, 0)
+        case 2: c = (0, 1, x)
+        case 3: c = (0, x, 1)
+        case 4: c = (x, 0, 1)
+        default: c = (1, 0, x)
+        }
+        func byte(_ v: Double) -> Int { Int(((1 - s + s * v) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", byte(c.0), byte(c.1), byte(c.2))
+    }
 }
 
 /// 小卡的底：深色半透明＋一條細亮邊，玻璃上什麼桌布都讀得到字
@@ -1818,7 +1863,7 @@ final class IslandController: NSObject {
             return (h + (state.layoutUI.editing ? CardLayout.shelfGap + CardLayout.shelf : 0), 0)
         }
         // 設定卡：有跨電腦同步那一列（兩行）時高一點，左邊那欄才放得完
-        if state.tab == .settings { return (DeskmatesLink.engine?.sync.available == true ? 304 : 230, 0) }
+        if state.tab == .settings { return (230, 0) }
         guard state.desk.active else { return (CardLayout.body, 0) }
         guard state.tab == .room else { return (CardLayout.body, 0) }
         return (min(max(RoomPage.height(state.desk), 120), DeskmatesLink.maxBody), 0)

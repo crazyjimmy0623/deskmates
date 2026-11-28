@@ -376,6 +376,13 @@ final class DeskmatesLink: ObservableObject {
         return (r.id, r.id.flatMap { id in collection?.homemade.first { $0.id == "mix:\(id)" }?.name } ?? called, r.error)
     }
 
+    /// 刪掉一個自己做的、自己畫的角色（mix:…、draw:…）；穿著它的人換回上班族
+    func removeHomemade(_ id: String) {
+        guard let d = engine else { return }
+        d.cast.removeHomemade(id)
+        localCollection(d); onHomemadeChanged(); localRead(d)
+    }
+
     /// 名字那一格打的是密技名字：那個角色來了（第一次進收藏）、穿到 target 身上；不是密技回 nil
     func trySecret(name: String, target: String) -> (skin: String, name: String)? {
         guard let d = engine, let r = d.cast.trySecret(name: name, target: target) else { return nil }

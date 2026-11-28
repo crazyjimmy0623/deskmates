@@ -176,9 +176,25 @@ struct BarClock: View {
     }
 }
 
-// 番茄鐘分頁：左邊大圈倒數＋開始／停止，右邊選幾分、今天幾輪
+/// 番茄鐘自己的開關：專注中島邊的小人站著不亂跑
+struct QuietChip: View {
+    @ObservedObject var store: ConfigStore
+    let words: Bool
+
+    var body: some View {
+        let on = store.c.pomodoroQuiet ?? true
+        FeatureChip(icon: "moon.zzz.fill", title: words ? L("專注時小人安靜", "Mates keep quiet while you focus") : nil, on: on,
+                    tip: on ? L("專注中小人站著不亂跑。按一下關掉", "Mates stand still while you focus. Click to turn off")
+                        : L("專注中小人照常走動。按一下打開", "Mates wander as usual while you focus. Click to turn on")) {
+            store.update { $0.pomodoroQuiet = !on }
+        }
+    }
+}
+
+// 番茄鐘分頁：左邊大圈倒數＋開始／停止，右邊選幾分、今天幾輪、專注時小人安不安靜
 struct PomodoroPage: View {
     @ObservedObject var p: Pomodoro
+    @ObservedObject private var store = ConfigStore.shared
 
     var body: some View {
         HStack(spacing: 28) {
@@ -204,7 +220,7 @@ struct PomodoroPage: View {
                 }
                 .frame(width: 150, height: 150)
             }
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 9) {
                 row(L("專注", "Focus"), Pomodoro.focusChoices, p.focusMinutes, Palette.accentDeep) { p.focusMinutes = $0 }
                 row(L("休息", "Break"), Pomodoro.restChoices, p.restMinutes, Palette.green) { p.restMinutes = $0 }
                 HStack(spacing: 14) {
@@ -220,7 +236,8 @@ struct PomodoroPage: View {
                     .font(.system(size: 13, design: .rounded))
                     .animation(Motion.glide, value: p.doneToday)
                 }
-                .padding(.top, 4)
+                .padding(.top, 3)
+                QuietChip(store: store, words: true)
             }
             Spacer(minLength: 0)
         }

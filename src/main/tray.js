@@ -172,7 +172,8 @@ function setup(ctx) {
       const first = last === undefined;
       last = s;
       // Kept as copied (indents, spaces at either end), so clicking it gives back exactly that.
-      if (first || typeof s !== 'string' || !s.trim() || s.length > CLIP_MAX || await secret()) return;
+      // A sync code is the key to the save: never kept, wherever it was copied from (to paste into the card).
+      if (first || typeof s !== 'string' || !s.trim() || s.length > CLIP_MAX || require('./sync-code').normalize(s) || await secret()) return;
       if (s === last) push(s);
     } catch { /* the clipboard is busy: next time */ } finally {
       polling = false;

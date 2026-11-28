@@ -11,6 +11,7 @@ import AppKit
 //   n            點名字那一格（DESKMATES_PIN=name 開在創角）
 //   k:abc        往正在打字的地方打這幾個字
 //   e            Esc
+//   h:key        假裝滑鼠指著那個東西（Hover 的 key，例：h:mate.own.mix:abc；假事件不會讓「指到」發生）
 //   s            把現在的樣子寫進暫存資料夾的 deskmates-selftest.log（面板收著鍵盤嗎、誰在收字、名字那一格寫著什麼）
 // 例：DESKMATES_PIN=1 DESKMATES_TEST="4;d:300,150;0.7;m:600,150;2;u"
 enum SelfTest {
@@ -81,6 +82,9 @@ enum SelfTest {
                         SelfTest.log("state key=\(w.isKeyWindow) typing=\((w as? IslandPanel)?.typing ?? false) first=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") field=\(f.map { "'\($0.stringValue)'" } ?? "none") visible=\(w.isVisible) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
                     }
                 }
+            case "h":
+                let key = String(rest)
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) { Hover.shared.set(key, true) }
             case "o": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(true) }
             case "x": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(false) }
             default: break

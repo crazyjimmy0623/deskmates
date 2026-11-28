@@ -53,6 +53,19 @@ final class MatesUI: ObservableObject {
     var previewAsked = 0                            // 預覽編號：晚回來的舊預覽不蓋掉新的
 
     @Published var name = ""                        // 替下一個角色打的名字（空的＝我的角色 N）
+
+    // 換裝頁刪自己做的角色：按那一格右上的叉，那一格變成紅色的「刪掉？」，再按一下才刪；3 秒沒按就算了
+    @Published private(set) var deleting: String?
+    private var deleteTimer: Timer?
+    func askDelete(_ id: String?) {
+        deleteTimer?.invalidate()
+        deleteTimer = nil
+        if deleting != id { deleting = id }
+        guard id != nil else { return }
+        let t = Timer(timeInterval: 3, repeats: false) { [weak self] _ in self?.askDelete(nil) }
+        RunLoop.main.add(t, forMode: .common)
+        deleteTimer = t
+    }
     /// 剛做好的那個：同一個人、同一套零件再按「完成」不多做一個
     var lastMade: (key: String, id: String)?
 
@@ -239,8 +252,10 @@ struct MatesView: View {
                     }
                 }
                 ForEach(c.homemade, id: \.id) { h in
-                    tile(on: person.skin == h.id) { desk.equip(person.target, skin: h.id) } content: {
-                        PixelIcon(icons: icons, id: h.id)
+                    HomemadeTile(ui: ui, id: h.id, name: h.name) { removeHomemade(h.id) } tile: {
+                        tile(on: person.skin == h.id) { ui.askDelete(nil); desk.equip(person.target, skin: h.id) } content: {
+                            PixelIcon(icons: icons, id: h.id)
+                        }
                     }
                 }
             }
@@ -256,6 +271,14 @@ struct MatesView: View {
                 }
             }
         }
+    }
+
+    /// 刪掉自己做的角色：穿著它的人換回上班族；創角頁正在改的就是它的話，下次存成新的
+    private func removeHomemade(_ id: String) {
+        ui.askDelete(nil)
+        if let last = ui.lastMade, "mix:\(last.id)" == id { ui.lastMade = nil }
+        if let d = ui.drawing.id, "draw:\(d)" == id { ui.drawing.id = nil; ui.drawing.loadedFor = nil }
+        withAnimation(Motion.snap) { desk.removeHomemade(id) }
     }
 
     static func skinID(_ skin: String) -> String {
@@ -588,6 +611,57 @@ struct MatesView: View {
             Text(label).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.5)).frame(width: 34, height: 64, alignment: .leading)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72, maximum: 72), spacing: 6)], alignment: .leading, spacing: 6) { content() }
         }
+    }
+}
+
+/// 換裝頁裡一個自己做的角色：滑鼠指到時右上角多一顆叉（或按右鍵），按了這一格變成紅色的「刪掉？」，再按一下才刪
+struct HomemadeTile<T: View>: View {
+    @ObservedObject var ui: MatesUI
+    let id, name: String
+    let remove: () -> Void
+    @ViewBuilder var tile: () -> T
+    @ObservedObject private var hover = Hover.shared
+
+    var body: some View {
+        let asking = ui.deleting == id, key = "mate.own." + id
+        tile()
+            .overlay {
+                if asking {
+                    Button(action: remove) {
+                        VStack(spacing: 3) {
+                            Image(systemName: "trash.fill").font(.system(size: 15, weight: .semibold))
+                            Text(L("刪掉？", "Delete?")).font(.system(size: 11, weight: .bold, design: .rounded))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.red.opacity(0.92)))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressScale())
+                    .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if hover.key == key && !asking {
+                    Button { ui.askDelete(id) } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 8, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .frame(width: 17, height: 17)
+                            .background(Circle().fill(Color.black.opacity(0.75)))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(3)
+                    .transition(.opacity)
+                }
+            }
+            .onHover { hover.set(key, $0) }
+            .onDisappear { hover.set(key, false) }
+            .animation(Motion.fade, value: asking)
+            .help(name)
+            .contextMenu { Button(L("刪掉「\(name)」", "Delete \"\(name)\"")) { ui.askDelete(id) } }
     }
 }
 
