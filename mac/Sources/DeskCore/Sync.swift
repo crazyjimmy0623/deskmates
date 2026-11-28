@@ -17,8 +17,8 @@ import Foundation
 //
 // Everything here runs on the main thread; only the network waits elsewhere.
 public final class Sync {
-    /// The address of sync-server once it is deployed; empty = this build has no sync.
-    public static let defaultServer = ProcessInfo.processInfo.environment["DESKMATES_SYNC_URL"] ?? ""
+    /// Where sync-server runs (DESKMATES_SYNC_URL points somewhere else, for trying things out); empty = this build has no sync.
+    public static let defaultServer = ProcessInfo.processInfo.environment["DESKMATES_SYNC_URL"] ?? "https://deskmates-sync.sunscargames.workers.dev"
     static let travels = ["userName", "characters", "pomodoro", "reminders", "appMap", "timeOfDay", "weather", "ambient"]
     static let quiet: TimeInterval = 20           // upload this long after the last change...
     static let apart: TimeInterval = 3 * 60       // ...but not more often than this

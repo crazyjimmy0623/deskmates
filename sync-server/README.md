@@ -8,7 +8,7 @@
 
 ## 放上去（一次）
 
-需要一個免費的 Cloudflare 帳號。
+需要一個免費的 Cloudflare 帳號。`wrangler.toml` 裡的 `database_id` 是現在這一份的；自己架的話換成 `d1 create` 印出來的那個。
 
 ```sh
 cd sync-server
@@ -18,12 +18,12 @@ npx wrangler d1 execute deskmates-sync --remote --file schema.sql
 npx wrangler deploy                          # 會印出網址，像 https://deskmates-sync.<帳號>.workers.dev
 ```
 
-再把那個網址填進兩個地方，設定頁才會出現「跨電腦同步」：
+現在放在 `https://deskmates-sync.sunscargames.workers.dev`，兩邊的 app 已經指到它：
 
 - `src/main/sync.js` 的 `SERVER`
 - `mac/Sources/DeskCore/Sync.swift` 的 `defaultServer`
 
-沒填的時候同步整個不出現，其他功能照常。
+要換地方（自己架一份）就改這兩個；留空的話同步整個不出現，其他功能照常。
 
 ## 在自己電腦上試
 

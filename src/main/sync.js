@@ -18,8 +18,8 @@ const fs = require('fs');
 const path = require('path');
 const Code = require('./sync-code');
 
-// The address of sync-server once it is deployed; empty = this build has no sync.
-const SERVER = process.env.DESKMATES_SYNC_URL || '';
+// Where sync-server runs (DESKMATES_SYNC_URL points somewhere else, for trying things out); empty = this build has no sync.
+const SERVER = process.env.DESKMATES_SYNC_URL || 'https://deskmates-sync.sunscargames.workers.dev';
 
 // A build that knows fewer items than another drops the ones it doesn't know from what it takes in
 // (store.adopt): a change to the catalog goes with a new layoutVersion, which keeps the two apart.

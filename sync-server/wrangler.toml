@@ -10,4 +10,4 @@ crons = ["17 4 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "deskmates-sync"
-database_id = "PUT-THE-ID-HERE"
+database_id = "2c00ef8a-f2de-4c20-9bb0-ecfaaca9845b"
