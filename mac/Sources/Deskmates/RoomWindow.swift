@@ -103,8 +103,8 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         timer = t
 
         // 蓋房子時點視窗外面（別的 App、桌面、島）＝蓋好了，不用按「完成」
-        let outside: (NSEvent) -> Void = { [weak self] _ in
-            let at = NSEvent.mouseLocation
+        let outside: (NSEvent) -> Void = { [weak self] e in
+            let at = e.window.map { $0.convertPoint(toScreen: e.locationInWindow) } ?? e.locationInWindow   // 按下那一刻的位置
             guard let self, let w = self.window, let desk = self.desk, desk.build?.editing == true,
                   !(NSMouseInRect(at, w.frame, false) && NSWindow.windowNumber(at: at, belowWindowWithWindowNumber: 0) == w.windowNumber) else { return }
             self.ui?.confirm = nil

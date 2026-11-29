@@ -179,6 +179,10 @@ struct IslandGeo: Equatable {
     var lift: CGFloat = 0      // 滑鼠在系統的島上（島會長大）：黑條跟著多長幾點
     var body = CardLayout.body // 下面那排多高（房間分頁：Deskmates 的房間那麼高）
     var bodyW: CGFloat = 0     // 下面那排至少多寬（房間分頁：房間開抽屜會變寬）
+    var half = CardLayout.width / 2   // 卡片半寬（換頁時彈簧慢慢變）
+    var below: CGFloat = 0     // 分頁那排搬到島下面（0 在島左邊、1 在島下面，彈簧慢慢變）
+    var goalHalf = CardLayout.width / 2   // 卡片最後會停的半寬：裡面的東西照這個排，長大縮小的途中不用每格重排
+    var tabsBelow = false      // 最後分頁在不在島下面
 }
 
 /// 卡片下半現在是什麼：版面上的某一頁（號碼是 LayoutPage.id，Layout.swift）、設定卡、房子畫在卡片裡（除錯用，平常房子是自己的視窗）
@@ -315,21 +319,32 @@ enum CardLayout {
     static let shelfGap: CGFloat = 10
     static let margin: CGFloat = 5
     static let side: CGFloat = 16      // 島旁的小泡泡離卡片左右邊至少這麼遠（不被圓角切到）
-    static let tabsW: CGFloat = 520    // 左上分頁要的寬（Deskmates 開著時六顆）
-    static let batteryW: CGFloat = 200 // 右上 Unity 狀態＋電池要的寬
-    static var maxHalf: CGFloat { IslandController.size.width / 2 - 2 }
+    static let rowH: CGFloat = 26      // 分頁那排的高（卡片窄、搬到島下面時多這一排）
+    static let reach: CGFloat = 538    // 島旁的小泡泡離主島中間多遠以內算同一群（卡片整群包住）
+    static var screenW: CGFloat = 1080 // 島在的那個螢幕多寬（layout 時設）
+    static var maxHalf: CGFloat { screenW / 2 - 8 }    // 最寬到螢幕兩邊各留 8 點
 
-    /// island＝主島（相機孔那塊），group＝主島加旁邊的小泡泡。卡片以主島為中心，寬到把整群包進來
-    static func card(island: CGRect, group: CGRect, body: CGFloat = body, bodyW: CGFloat = 0) -> CGRect {
-        // 島群變寬時卡片跟著變寬，兩邊還留得下分頁和電池
-        let half = min(max(width / 2, island.midX - group.minX + 12 + tabsW + barPad,
-                           group.maxX - island.midX + 12 + batteryW + barPad, bodyW / 2 + pad), maxHalf)
+    /// island＝主島（相機孔那塊），group＝主島加旁邊的小泡泡。卡片以主島為中心，半寬 half，至少把整群包進來
+    static func card(island: CGRect, group: CGRect, body: CGFloat = body, half want: CGFloat, below: CGFloat) -> CGRect {
+        let half = min(max(want, island.midX - group.minX + side, group.maxX - island.midX + side), maxHalf)
         let top = max(1, group.minY - margin)
-        let bottom = group.maxY + gap + body + pad
+        let bottom = group.maxY + gap + below * (rowH + gap) + body + pad
         return CGRect(x: island.midX - half, y: top, width: half * 2, height: bottom - top)
     }
 
-    static func card(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, bodyW: g.bodyW) }
+    /// 現在的大小（換頁時還在變）
+    static func card(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.half, below: g.below) }
+    /// 最後會停的大小：卡片裡的東西照這個擺
+    static func goal(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.goalHalf, below: g.tabsBelow ? 1 : 0) }
+
+    /// 卡片要多寬（半寬）、分頁要不要搬到島下面。最窄＝收著時那條黑的；下面那排照這一頁的元素（content＝那排要多寬）；
+    /// 分頁（tabs＝那排要多寬）放得進島左邊就放上面，差一點點就撐寬一點，差很多就搬到島下面，不為了它把卡片撐寬
+    static func fit(island: CGRect, group: CGRect, bar: CGRect, content: CGFloat, tabs: CGFloat) -> (half: CGFloat, below: Bool) {
+        let base = min(max(bar.width / 2, content / 2 + pad, island.midX - group.minX + side, group.maxX - island.midX + side), maxHalf)
+        let left = island.midX - group.minX + 12 + tabs + barPad
+        if left <= base + 40 { return (min(max(base, left), maxHalf), false) }
+        return (min(max(base, tabs / 2 + pad), maxHalf), true)
+    }
 
     /// 現在畫出來的樣子：從收著那整條黑的長到卡片（兩邊的電量、時間跟著淡掉，看起來是那條變大）
     static func current(_ g: IslandGeo) -> (rect: CGRect, radius: CGFloat) {
@@ -363,7 +378,7 @@ struct IslandView: View {
     var body: some View {
         let g = box.geo
         let p = max(0, g.open)
-        let card = CardLayout.card(for: g)
+        let card = CardLayout.goal(for: g)      // 裡面的東西照最後的大小擺，長大縮小途中被卡片的形狀遮住
         let (cur, r) = CardLayout.current(g)
         let scale = 0.7 + 0.3 * min(p, 1.05)
         let fade = Double(min(max((p - 0.6) / 0.3, 0), 1))
@@ -387,14 +402,18 @@ struct IslandView: View {
                     .offset(x: cur.minX, y: cur.minY)
                     .contextMenu { menu }
                 // 卡片裡的東西，都用面板座標擺：左上分頁、右上狀態、下面那一頁
-                let bar = (y: g.island.minY, h: g.island.height)
+                // 分頁：卡片夠寬時在島左邊，窄的時候搬到島正下方一排、置中
+                let bar = (y: g.island.minY, h: g.island.height), row = g.group.maxY + CardLayout.gap
+                let low = g.tabsBelow
                 CardBody(s: s, size: size,
-                         left: CGRect(x: card.minX + CardLayout.barPad, y: bar.y,
-                                      width: max(0, g.group.minX - 12 - card.minX - CardLayout.barPad), height: bar.h),
+                         left: low ? CGRect(x: card.minX + CardLayout.pad, y: row, width: card.width - CardLayout.pad * 2, height: CardLayout.rowH)
+                                   : CGRect(x: card.minX + CardLayout.barPad, y: bar.y,
+                                            width: max(0, g.group.minX - 12 - card.minX - CardLayout.barPad), height: bar.h),
                          right: CGRect(x: g.group.maxX + 12, y: bar.y,
                                        width: max(0, card.maxX - CardLayout.barPad - g.group.maxX - 12), height: bar.h),
-                         bottom: CGRect(x: card.minX + CardLayout.pad, y: g.group.maxY + CardLayout.gap,
-                                        width: card.width - CardLayout.pad * 2, height: g.body))
+                         bottom: CGRect(x: card.minX + CardLayout.pad, y: row + (low ? CardLayout.rowH + CardLayout.gap : 0),
+                                        width: card.width - CardLayout.pad * 2, height: g.body),
+                         tabsBelow: low)
                     .equatable()
                     .scaleEffect(scale, anchor: UnitPoint(x: g.island.midX / size.width, y: g.island.minY / size.height))
                     .opacity(fade)
@@ -442,21 +461,22 @@ struct CardBody: View, Equatable {
     let left: CGRect
     let right: CGRect
     let bottom: CGRect
+    var tabsBelow = false
 
     static func == (a: CardBody, b: CardBody) -> Bool {
-        a.s === b.s && a.size == b.size && a.left == b.left && a.right == b.right && a.bottom == b.bottom
+        a.s === b.s && a.size == b.size && a.left == b.left && a.right == b.right && a.bottom == b.bottom && a.tabsBelow == b.tabsBelow
     }
 
     var body: some View {
         let edit = s.layoutUI.editing
         ZStack(alignment: .topLeading) {
             tabs
-                .frame(width: left.width, height: left.height, alignment: .leading)
+                .frame(width: left.width, height: left.height, alignment: tabsBelow ? .center : .leading)
                 .modifier(RowFrame(ui: s.layoutUI, row: "tabs", on: edit))
                 .offset(x: left.minX, y: left.minY)
                 .modifier(LiftAbove(ui: s.layoutUI, prefix: "p"))     // 拖著分頁往下放時，分頁畫在元素上面
             HStack(spacing: 14) {
-                unityChip.transition(Motion.pop)
+                if right.width >= 150 { unityChip.transition(Motion.pop) }     // 卡片窄、右邊擠不下就不放（島邊的泡泡也會說在編譯）
             }
             .animation(Motion.snap, value: s.unity.compiling ? 1 : s.unity.playing ? 2 : 0)
             .frame(width: right.width, height: right.height, alignment: .trailing)
@@ -671,7 +691,8 @@ struct CardBody: View, Equatable {
         s.config.setLayout(pages)
         if case .page(let id) = s.tab, !s.pagesShown.contains(where: { $0.id == id }) { s.home() }
     }
-    private func fits(_ items: [String]) -> Bool { Element.need(items) <= bottom.width }
+    /// 這一頁放不放得下：照以前的卡片寬算（換到小螢幕也排得下，不會有元素被擠掉）
+    private func fits(_ items: [String]) -> Bool { Element.need(items) <= CardLayout.width - CardLayout.pad * 2 }
     /// 那一頁存著的全部（連現在看不到的：之後 Deskmates 接手、夥伴回來也要排得下）
     private func saved(_ id: Int?) -> [String] { s.config.pages.first { $0.id == id }?.items ?? [] }
 
@@ -1359,6 +1380,8 @@ final class IslandController: NSObject {
     private var open = Spring(0, response: 0.42, damping: 0.72)
     private var reveal = Spring(1, response: 0.5, damping: 1)   // 黑條上的字：卡片收回黑條後才淡進來
     private var hover = Spring(0, response: 0.14, damping: 0.9)  // 滑鼠在系統的島上：黑條跟著島長大（快長、慢縮）
+    private var cardHalf = Spring(CardLayout.width / 2, response: 0.34, damping: 0.86, eps: 0.05)   // 卡片半寬：換頁時跟著那一頁變
+    private var cardBelow = Spring(0, response: 0.34, damping: 0.86)                               // 分頁那排搬到島下面
     private var hoverUntil: CFTimeInterval = 0                    // 滑鼠離開島後系統的島還大一下下，黑條留到這時候
     private static let hoverLift: CGFloat = 3.5
     private var walkers: [Walker] = []  // 每個 Claude、GPT／Gemini 各一隻小騎士，最多 maxWalkers 隻
@@ -1382,6 +1405,7 @@ final class IslandController: NSObject {
     private var lastRawHalf: CGFloat = 0
     private var dragID: String?         // 正被滑鼠抓著拖的那隻（島邊的角色）
     private var dragMonitor: Any?
+    private var editMonitors: [Any] = []
     private let mediaQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.media", qos: .utility)
     private var readingBatteries = false
     private var dragBase = 0             // 滑鼠放開時拖曳剪貼簿的編號；按著時變了＝正在拖東西
@@ -1429,13 +1453,14 @@ final class IslandController: NSObject {
         state.refreshMusic = { [weak self] in self?.readMusic() }
         state.focusSession = { [weak self] c in self?.focus(c) }
         registerHotKey()
-        var style = Config.shared.islandStyle
+        var style = Config.shared.islandStyle, place = Config.shared.islandScreen
         ConfigStore.shared.onChange = { [weak self] in   // 設定卡改了：快捷鍵、截圖、剪貼簿跟著開關
             guard let self else { return }
             if !self.state.settingsUI.recording { self.registerHotKey() }
             self.shots.start()
             self.state.clips.start()
             if Config.shared.islandStyle != style { style = Config.shared.islandStyle; self.layout() }   // 島的樣子換了
+            if Config.shared.islandScreen != place { place = Config.shared.islandScreen; self.layout() }   // 島換螢幕
         }
         state.layoutUI.onBegin = { [weak self] in     // 在設定卡上按「編輯版面」：先回到某一頁
             guard let st = self?.state else { return }
@@ -1536,16 +1561,27 @@ final class IslandController: NSObject {
             if e.type == .leftMouseUp, self.dragID != nil { self.dragID = nil; return nil }
             return e
         }
+        // 編輯版面時點卡片外面（別的 App、桌面、房間視窗）＝編輯好了，不用按「完成」
+        let outside: (NSEvent) -> Void = { [weak self] e in
+            guard let self, self.state.layoutUI.editing, let panel = self.panel else { return }
+            let m = e.window.map { $0.convertPoint(toScreen: e.locationInWindow) } ?? e.locationInWindow   // 按下那一刻的位置
+            let p = CGPoint(x: m.x - panel.frame.minX, y: panel.frame.maxY - m.y)
+            if !CardLayout.current(self.state.geo).rect.contains(p) { self.state.layoutUI.end() }
+        }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: outside) { editMonitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { outside($0); return $0 }) { editMonitors.append(l) }
     }
 
     func layout() {
-        guard let scr = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else {
+        guard let scr = Self.pickScreen() else {
             panel?.orderOut(nil)
             screen = nil
             generation += 1
             return
         }
         screen = scr
+        CardLayout.screenW = scr.frame.width
         generation += 1
         queue.async { [tracker] in tracker.reset() }
         // 面板跟螢幕一樣寬：島邊的角色可以一路走到螢幕兩邊；卡片還是照 Self.size 的寬度長
@@ -1586,6 +1622,45 @@ final class IslandController: NSObject {
         readIsland()
     }
 
+    /// 島放哪個螢幕（設定卡選的）：有瀏海那台（沒有就主螢幕）、主螢幕（選單列那台）、跟著滑鼠
+    static func pickScreen() -> NSScreen? {
+        let all = NSScreen.screens
+        switch Config.shared.islandScreen {
+        case "main": return all.first
+        case "mouse":
+            let m = NSEvent.mouseLocation
+            return all.first { NSMouseInRect(m, $0.frame, false) } ?? all.first
+        default: return all.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? all.first
+        }
+    }
+
+    /// 跟著滑鼠換螢幕：舊螢幕上的島淡掉，新螢幕上的島從中間一點長出來
+    private var moving = false
+    private func moveScreen() {
+        guard !moving, let p = panel else { return }
+        moving = true
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = 0.16
+            p.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            guard let self else { return }
+            self.layout()
+            // 島、整群、黑條都從島中間一條線長回原本的大小（彈簧從這裡跑到 layout 放好的位置）
+            for i in 0..<4 {
+                let mid = i % 2 == 0 ? (self.edges[0].target + self.edges[2].target) / 2 : (self.edges[1].target + self.edges[3].target) / 2
+                if i % 2 == 0 { self.edges[i].value = mid; self.groupEdges[i].value = mid }
+            }
+            let mid = (self.seenEdges[0].target + self.seenEdges[1].target) / 2
+            for i in 0..<2 { self.seenEdges[i].value = mid }
+            self.publish()
+            p.alphaValue = 0
+            NSAnimationContext.runAnimationGroup({ c in
+                c.duration = 0.22
+                p.animator().alphaValue = 1
+            }, completionHandler: { [weak self] in self?.moving = false })
+        })
+    }
+
     func say(_ msg: String) {
         state.message = msg.isEmpty ? L("嗨！", "Hi!") : msg
         setExpanded(true)
@@ -1598,7 +1673,7 @@ final class IslandController: NSObject {
     }
 
     private func setExpanded(_ v: Bool) {
-        guard v != expanded, !(v && state.shot.picking) else { return }     // 正在拉截圖的框：什麼都不打開卡片（不然會被拍進去）
+        guard v != expanded, !(v && (state.shot.picking || moving)) else { return }     // 換螢幕途中也不打開（搬完會被收掉）     // 正在拉截圖的框：什麼都不打開卡片（不然會被拍進去）
         expanded = v
         Hover.shared.clear()        // 開、收的那一下不算指著誰（收起來時畫面不一定會說滑鼠離開了）
         if v {
@@ -1648,6 +1723,9 @@ final class IslandController: NSObject {
                 if t - sleepNoticeAt > 5 { screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0 }    // 通知比螢幕真的睡著先到
                 IslandSpace.shared?.recheck()
             }
+            // 跟著滑鼠：滑鼠到別的螢幕、卡片收著時，島搬過去
+            if ticks % 10 == 0, Config.shared.islandScreen == "mouse", !expanded, let cur = screen,
+               let to = Self.pickScreen(), to.frame != cur.frame { moveScreen(); return }
             if unseen {
                 // 沒人看得到：不走路、不重畫（白白吃 CPU）。讀狀態那些照原本的拍子做：回來時是最新的
                 reads()
@@ -1667,7 +1745,7 @@ final class IslandController: NSObject {
             lastRoomBody = CGSize(width: bodyW, height: bodyH)
             publish()      // 彈簧都停了也要把新的大小送出去
         }
-        let card = CardLayout.card(island: island, group: group, body: bodyH, bodyW: bodyW)
+        let card = CardLayout.card(for: state.geo)
         if beat { roomTick() }
         if dragID != nil && NSEvent.pressedMouseButtons & 1 == 0 { dragID = nil }    // 在別的地方放開了
         let (lobe, under) = stepWalkers(dt, mouse: p)
@@ -1791,6 +1869,9 @@ final class IslandController: NSObject {
 
     // 快捷鍵：開著就收，收著就打開（滑鼠不在島上也不會自己收）
     private func toggleByKey() {
+        if moving { return }      // 正在換螢幕：等搬完
+        // 跟著滑鼠：還沒搬過去（每 1/3 秒才看一次）就先搬，卡片才開在滑鼠那台
+        if !expanded, Config.shared.islandScreen == "mouse", let cur = screen, let to = Self.pickScreen(), to.frame != cur.frame { layout() }
         if expanded {
             touchClose()
             setExpanded(false)
@@ -1936,7 +2017,7 @@ final class IslandController: NSObject {
             return (h + (state.layoutUI.editing ? CardLayout.shelfGap + CardLayout.shelf : 0), 0)
         }
         // 設定卡：有跨電腦同步那一列（兩行）時高一點，左邊那欄才放得完
-        if state.tab == .settings { return (230, 0) }
+        if state.tab == .settings { return (280, 0) }
         guard state.desk.active else { return (CardLayout.body, 0) }
         guard state.tab == .room else { return (CardLayout.body, 0) }
         return (min(max(RoomPage.height(state.desk), 120), DeskmatesLink.maxBody), 0)
@@ -2253,7 +2334,7 @@ final class IslandController: NSObject {
         island = local(main)
         pieces = [island] + items.map(local)
         // 主島旁的小泡泡（麥克風、現在播放）外緣塞得進最寬的卡片就算一群，卡片整群包住
-        let reach = CardLayout.maxHalf - CardLayout.side
+        let reach = CardLayout.reach - CardLayout.side
         group = pieces.filter { max(island.midX - $0.minX, $0.maxX - island.midX) <= reach }.reduce(island) { $0.union($1) }
         near = Self.near(island, pieces, mic: mic)
 
@@ -2337,6 +2418,7 @@ final class IslandController: NSObject {
 
     private var settled: Bool {
         edges.allSatisfy(\.settled) && groupEdges.allSatisfy(\.settled) && seenEdges.allSatisfy(\.settled) && open.settled && reveal.settled && hover.settled
+            && cardHalf.settled && cardBelow.settled
     }
 
     private func wake() {
@@ -2359,6 +2441,8 @@ final class IslandController: NSObject {
         reveal.target = !expanded && open.value < 0.15 ? 1 : 0   // 卡片差不多縮回黑條了，字才淡進來
         reveal.step(CGFloat(dt))
         hover.step(CGFloat(dt))
+        cardHalf.step(CGFloat(dt))
+        cardBelow.step(CGFloat(dt))
         publish()
         if settled {
             l.isPaused = true
@@ -2378,8 +2462,45 @@ final class IslandController: NSObject {
         var g = IslandGeo(island: isl, group: rect(groupEdges), seen: seen, open: open.value,
                           bar: Crowd.bar(island: seen, vis: state.crowd.half, lift: lift), reveal: reveal.value, lift: lift)
         (g.body, g.bodyW) = roomBody
+        let want = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, content: contentWidth(g.bodyW), tabs: tabsWidth())
+        if !expanded && open.value < 0.01 {       // 收著：直接換成這一頁的大小，打開時從黑條長到對的大小
+            cardHalf.snap(want.half)
+            cardBelow.snap(want.below ? 1 : 0)
+        } else {
+            cardHalf.target = want.half
+            cardBelow.target = want.below ? 1 : 0
+        }
+        g.half = cardHalf.value
+        g.below = cardBelow.value
+        g.goalHalf = want.half
+        g.tabsBelow = want.below
         g.drawn = screen.flatMap(IslandTracker.drawn)
         if g != state.geo { state.geo = g }
+        wake()
+    }
+
+    /// 卡片下面那排要多寬：每一頁都照最寬那一頁（換頁不變寬變窄；音樂沒在播也算它的位置，歌停了寬度不跳）。
+    /// 編輯版面時至少以前那麼寬（下面那排還沒放上去的要排得下），房間分頁照房間要的
+    private func contentWidth(_ bodyW: CGFloat) -> CGFloat {
+        let widest = state.pagesShown.map { Element.natural($0.items) }.max() ?? 0
+        // 編輯版面（下面那排還沒放上去的）、設定卡（兩欄）至少以前那麼寬
+        if state.layoutUI.editing || state.tab == .settings { return max(widest, CardLayout.width - CardLayout.pad * 2) }
+        return max(widest, bodyW)
+    }
+
+    /// 分頁那排最擠的樣子（只有圖示、左右留少一點，CardBody.tabRow 的 tight）大概多寬：一顆圖示約 18，再多留一點。
+    /// 放得進就在島左邊（ViewThatFits 會挑放得下最寬鬆的那排）
+    private func tabsWidth() -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        var w: CGFloat = 0
+        for p in state.pagesShown {
+            let n = p.items.count, icons = n > 4 ? 3 : n
+            var b = CGFloat(icons) * 18 + CGFloat(max(0, icons - 1)) * 5 + 14
+            if n > 4 { b += 5 + ceil(("+\(n - 3)" as NSString).size(withAttributes: [.font: font]).width) }
+            if p.items.contains("mates") { b += 18 + 14 }      // 左邊接的「房間」
+            w += b + 3
+        }
+        return w + 18 + 14 + 12      // 齒輪
     }
 }
 

@@ -22,6 +22,7 @@ struct Config: Codable, Equatable {
     var rememberTabMinutes: Double? = nil     // 收起來幾分鐘內再打開，停在上次的分頁
     var language: String? = nil               // "zh"、"en"；不寫＝跟系統（系統第一個語言是中文就中文）
     var islandStyle: String? = nil            // 沒有瀏海的螢幕自己畫哪種：「island」浮起來的膠囊（預設）、「notch」貼著頂端
+    var islandScreen: String? = nil           // 島放哪個螢幕：沒寫＝有瀏海那台（沒有就主螢幕）、「main」主螢幕、「mouse」跟著滑鼠
     var theme: String? = nil                  // 主題色：amber（預設）、rose、sky、mint、violet、mono，或自己調的 "#rrggbb"
     var name: String? = nil                   // 你的名字（房間裡你頭上那塊牌子）；不寫＝「你」
     var clockMate: String? = nil              // 時間旁邊放誰：不寫＝你的角色、居民的 id、"none" 不放（在時間那格按右鍵選）

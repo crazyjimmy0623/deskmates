@@ -3,7 +3,8 @@ import SwiftUI
 
 // 截圖：⌘⇧5 那排搬進島裡。範圍、視窗、全螢幕、錄範圍、錄全螢幕，可以等幾秒再拍。
 // 用系統的 screencapture 拍（十字游標、空白鍵切視窗、Esc 取消都跟系統一樣）。
-// 拍好存到系統截圖的資料夾（跟 ⌘⇧3 同一個地方）、放進托盤、也複製起來可以直接貼。
+// 加 -u：右下角跟系統一樣冒縮圖（可以點開標註、拖走、刪掉），縮圖收掉後系統自己存到截圖的資料夾、用系統的檔名；
+// 我們盯著那個資料夾，新的檔案出現就放進托盤、也複製起來可以直接貼。
 // 錄影中島邊冒「● 錄影中」，回島上按停止（打開卡片會直接停在截圖這頁）。
 final class ShotTool: ObservableObject {
     enum Mode { case area, window, screen, recArea, recScreen
@@ -21,6 +22,7 @@ final class ShotTool: ObservableObject {
     var changed: () -> Void = {}                      // 開始、停止錄影（島邊的泡泡跟著換）
     private var proc: Process?
     private var upMonitor: Any?
+    private var taken: Set<URL> = []     // 已經收進托盤的（連拍好幾張時，每張各收各的）
 
     var recording: Bool { recordingSince != nil }
     /// 還在拉框、選視窗（這時候卡片不打開，不然會被拍進去）
@@ -30,29 +32,29 @@ final class ShotTool: ObservableObject {
         guard proc == nil else { return }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.firstIndex { $0.frame.contains(mouse) } ?? 0
-        let url = Self.freeURL(video: m.video)
-        var args: [String]
+        var args = ["-u"]          // 拍完冒系統的縮圖（後面給的檔名系統不用，但不給它會不拍）
         switch m {
-        case .area: args = ["-i", "-s"]
-        case .window: args = ["-i", "-w"]
-        case .screen: args = ["-D\(screen + 1)"]
-        case .recArea: args = ["-i", "-v", "-s"]
-        case .recScreen: args = ["-v", "-D\(screen + 1)"]
+        case .area: args += ["-i", "-s"]
+        case .window: args += ["-i", "-w"]
+        case .screen: args += ["-D\(screen + 1)"]
+        case .recArea: args += ["-i", "-v", "-s"]
+        case .recScreen: args += ["-v", "-D\(screen + 1)"]
         }
         if delay > 0 && !m.video { args.append("-T\(delay)") }
-        args.append(url.path)
+        args.append(FileManager.default.temporaryDirectory.appendingPathComponent("deskmates-shot." + (m.video ? "mov" : "png")).path)
 
         busy = true
         collapse()
         // 卡片收完再開始（全螢幕那張才不會拍到收到一半的卡片）
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.run(args, url, m) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.run(args, m) }
     }
 
-    private func run(_ args: [String], _ url: URL, _ m: Mode) {
+    private func run(_ args: [String], _ m: Mode) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         p.arguments = args
-        p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.finished(url, m) } }
+        let since = Date()
+        p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.finished(m, since: since) } }
         do { try p.run() } catch {
             NSLog("Deskmates: screencapture 開不起來：\(error)")
             busy = false
@@ -78,14 +80,43 @@ final class ShotTool: ObservableObject {
     /// 停止錄影（跟系統選單列的停止鍵一樣，檔案會好好存完）
     func stop() { proc?.interrupt() }
 
-    private func finished(_ url: URL, _ m: Mode) {
+    private func finished(_ m: Mode, since: Date) {
         if let mon = upMonitor { NSEvent.removeMonitor(mon); upMonitor = nil }
         proc = nil
         busy = false
         let wasRecording = recording
         recordingSince = nil
         if wasRecording { changed() }
-        guard FileManager.default.fileExists(atPath: url.path) else { return }    // 按了 Esc
+        // 縮圖還在右下角時檔案還沒存（滑鼠停在縮圖上會一直留著）：每半秒看一次資料夾，5 分鐘內出現新的才收
+        //（按了 Esc、從縮圖刪掉、拖去別的地方＝不會出現）
+        let dir = Self.folder(), ext = m.video ? "mov" : "png", start = since.addingTimeInterval(-1)
+        var tries = 0
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
+            tries += 1
+            guard let self else { return t.invalidate() }
+            if let url = Self.fresh(in: dir, ext: ext, after: start, skip: self.taken) {
+                t.invalidate()
+                self.taken.insert(url)
+                self.collect(url, m)
+            } else if tries >= 600 { t.invalidate() }
+        }
+    }
+
+    /// 資料夾裡 after 之後才出現、還沒收過的最早那個檔（存檔中的暫存檔是點開頭的，不算）。
+    /// 照片要有系統截圖蓋的章（kMDItemIsScreenCapture），別的程式剛好存進來的圖不收
+    private static func fresh(in dir: URL, ext: String, after: Date, skip: Set<URL>) -> URL? {
+        let keys: [URLResourceKey] = [.creationDateKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+        return files.filter { $0.pathExtension.lowercased() == ext && !skip.contains($0) && (ext == "mov" || isCapture($0)) }
+            .compactMap { u in (try? u.resourceValues(forKeys: Set(keys)).creationDate).flatMap { $0 > after ? (u, $0) : nil } }
+            .min { $0.1 < $1.1 }?.0
+    }
+
+    private static func isCapture(_ u: URL) -> Bool {
+        getxattr(u.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0
+    }
+
+    private func collect(_ url: URL, _ m: Mode) {
         let pb = NSPasteboard.general
         pb.clearContents()
         if !m.video, let img = NSImage(contentsOf: url) { pb.writeObjects([img, url as NSURL]) } else { pb.writeObjects([url as NSURL]) }
@@ -101,17 +132,6 @@ final class ShotTool: ObservableObject {
             if fm.fileExists(atPath: u.path, isDirectory: &dir), dir.boolValue { return u }
         }
         return fm.homeDirectoryForCurrentUser.appendingPathComponent("Desktop")
-    }
-
-    /// 檔名跟系統一樣用拍的時間；同一秒已經有一張就加 (2)、(3)
-    static func freeURL(video: Bool) -> URL {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        let base = (video ? L("螢幕錄影", "Screen Recording") : L("截圖", "Screenshot")) + " " + f.string(from: Date()), ext = video ? "mov" : "png"
-        let dir = folder()
-        var url = dir.appendingPathComponent("\(base).\(ext)"), n = 2
-        while FileManager.default.fileExists(atPath: url.path) { url = dir.appendingPathComponent("\(base) (\(n)).\(ext)"); n += 1 }
-        return url
     }
 
     static func elapsed(_ since: Date, _ now: Date) -> String {

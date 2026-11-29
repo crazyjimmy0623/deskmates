@@ -45,6 +45,23 @@ enum Element {
         }
     }
 
+    /// 卡片照內容長時，每個元素想要多寬（比最少寬一點，看起來不擠）
+    static func pref(_ n: String) -> CGFloat {
+        switch n {
+        case "ai": return 280
+        case "tray": return 320
+        case "wallpaper": return 300
+        case "git": return 340
+        case "shot": return 260
+        default: return min(n)
+        }
+    }
+
+    /// 一頁照想要的寬排要多寬（卡片照這個長）
+    static func natural(_ items: [String]) -> CGFloat {
+        items.reduce(0) { $0 + pref($1) } + gap * CGFloat(Swift.max(0, items.count - 1))
+    }
+
     static let grow = ["mates", "git", "ai", "tray"]                                    // 有多的寬就長大（好幾個就平分）
     static let spare = ["wallpaper", "clock", "pomodoro", "battery", "music"]          // 一頁裡沒有會長大的：照這個順序挑一個吃掉剩下的寬
 

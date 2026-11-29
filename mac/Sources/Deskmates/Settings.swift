@@ -169,6 +169,12 @@ struct SettingsPage: View {
                     pill(L("島", "Island"), store.c.islandStyle != "notch") { store.update { $0.islandStyle = nil } }
                     pill(L("瀏海", "Notch"), store.c.islandStyle == "notch") { store.update { $0.islandStyle = "notch" } }
                 }
+                title("display", L("島在哪個螢幕", "Which screen"))
+                HStack(spacing: 6) {
+                    pill(L("有瀏海的", "With notch"), store.c.islandScreen == nil) { store.update { $0.islandScreen = nil } }
+                    pill(L("主螢幕", "Main"), store.c.islandScreen == "main") { store.update { $0.islandScreen = "main" } }
+                    pill(L("跟著滑鼠", "Follow mouse"), store.c.islandScreen == "mouse") { store.update { $0.islandScreen = "mouse" } }
+                }
                 title("command", L("打開卡片的快捷鍵", "Shortcut to open the card"))
                 HStack(spacing: 6) {
                     pill(ui.recording ? L("按下新的組合鍵…", "Press a new shortcut…") : HotKey.pretty(store.c.hotkey ?? "ctrl+option+space"), ui.recording) {
