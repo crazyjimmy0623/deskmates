@@ -9,7 +9,7 @@ import Foundation
 // The main thread only ever hands work to the queue asynchronously, so that wait cannot deadlock.
 public final class DeskRoom {
     public struct Frame {
-        public let image: CGImage?
+        public let picture: RoomPicture?    // on a surface (straight to the screen), or an image when there was none to be had
         public let tags: [RoomTag]
         public let light: String        // RoomEngine.lightKey: changes when the hour or weather does
         public let width, height, zoom: Int
@@ -18,6 +18,7 @@ public final class DeskRoom {
 
     private let queue = DispatchQueue(label: "desk.room", qos: .userInteractive)
     private let engine: RoomEngine
+    private let surfaces = RoomSurfaces()
     private unowned let store: Store
     private unowned let progress: Progress
     private let lock = NSLock()
@@ -141,11 +142,11 @@ public final class DeskRoom {
     public func frame(now: Double = DeskRoom.now(), done: @escaping (Frame) -> Void) {
         guard !drawing else { return }
         drawing = true
-        queue.async { [weak self, engine] in
+        queue.async { [weak self, engine, surfaces] in
             let t0 = DispatchTime.now().uptimeNanoseconds
-            let img = engine.frame(now: now)
+            let pic = engine.frame(now: now, to: surfaces)
             let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
-            let f = Frame(image: img, tags: engine.tags(now: now), light: engine.lightKey(now: now),
+            let f = Frame(picture: pic, tags: engine.tags(now: now), light: engine.lightKey(now: now),
                           width: engine.width, height: engine.height, zoom: engine.zoom, ms: ms)
             DispatchQueue.main.async {
                 self?.drawing = false

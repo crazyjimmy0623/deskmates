@@ -686,17 +686,20 @@ public final class RoomEngine {
         return drawn
     }
 
-    /// The picture now, after moving everyone along (what the island shows, ~6 times a second).
-    public func frame(now: Double) -> CGImage? {
+    /// The picture now, after moving everyone along (what the room window shows): on one of `surfaces`
+    /// when given (straight to the screen), as an image otherwise.
+    public func frame(now: Double, to surfaces: RoomSurfaces? = nil) -> RoomPicture? {
         advance(now: now)
-        return render(now: now)
+        return picture(now: now, to: surfaces)
     }
 
     /// The picture now without moving anyone (cached: only what changed is drawn again).
-    public func render(now: Double) -> CGImage? {
+    public func render(now: Double) -> CGImage? { picture(now: now, to: nil)?.image }
+
+    func picture(now: Double, to surfaces: RoomSurfaces?) -> RoomPicture? {
         guard renderer.maker is BitmapMaker else { return nil }
         if fast == nil { fast = FastFrame() }
-        return fast!.render(self, now)
+        return fast!.render(self, now, to: surfaces)
     }
 
     // ---- Tags (the DOM name plates and bubbles of room.js) ------------------------------------

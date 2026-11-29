@@ -1,6 +1,7 @@
 import AppKit
 import DeskArt
 import DeskCore
+import IOSurface
 import SwiftUI
 
 // 房間（島自己的引擎，開在自己的視窗裡，RoomWindow.swift）：房子沒有框、直接浮在黑底上，像桌上的小模型。
@@ -9,6 +10,8 @@ import SwiftUI
 // 「編輯」像照片 app：工具列從下面滑上來，零件橫的一排大圖，半透明的零件跟著滑鼠，點下去放，按「完成」收起來。
 
 /// 房子的畫面，換時段（小時、天氣變了）時舊的那張 1 秒淡掉。
+/// 圖不經 SwiftUI：引擎畫在螢幕直接拿去用的那種記憶體上（RoomSurfaces），這裡只把它交給 RoomScreen 那一層。
+/// （經 SwiftUI 的 Image 的話，每一張系統都要在 CPU 上轉一次顏色，整個畫面也跟著重排，比畫房子本身還貴）
 /// 一秒幾張看有沒有人在用：抓著角色、蓋房子時跟螢幕一樣快（120、144，跟手）；滑鼠在視窗上 30；
 /// 沒人看著（視窗透明、只剩房子站在桌面上）20。跟著房間視窗所在螢幕的節拍畫（換螢幕自己跟上），不會一頓一頓
 final class RoomPlayer: ObservableObject {
@@ -22,10 +25,12 @@ final class RoomPlayer: ObservableObject {
     private var link: CADisplayLink?
     private var linkRate = 0.0
     private var lastDraw = 0.0
-    @Published private(set) var image: CGImage?
-    @Published private(set) var fadeFrom: CGImage?        // 換光線前的那張，淡出中
-    @Published private(set) var fade: Double = 0          // 舊的那張還看得到多少（1→0）
-    @Published private(set) var tags: [RoomTag] = []
+    @Published private(set) var ready = false             // 第一張畫出來了
+    private weak var screen: RoomScreen?                  // 圖顯示在哪一層
+    private var last: RoomPicture?                        // 最後一張（那一層晚一點才出現時先給它）
+    /// 名牌和泡泡在哪（不是 Published：角色一走每張都變，只讓名牌那一層跟著重畫，整個房間的畫面不用）
+    private(set) var tags: [RoomTag] = []
+    let tagBox = RoomTags()
     @Published private(set) var pixels: CGSize = .zero    // 圖多少像素
     private(set) var zoom = 2
     private var timer: Timer?
@@ -33,7 +38,6 @@ final class RoomPlayer: ObservableObject {
     private var shown = false
     private var lastBeat = 0.0
     private var light: String?
-    private var fadeStart = 0.0
     // 量速度：最近的畫一張要多久（ms）
     private(set) var drawMs: [Double] = []
     private(set) var shownCount = 0
@@ -41,6 +45,18 @@ final class RoomPlayer: ObservableObject {
     private static var clock: Double { CFAbsoluteTimeGetCurrent() }
 
     deinit { stop() }
+
+    /// 圖要顯示在這一層
+    func attach(_ v: RoomScreen) {
+        guard screen !== v else { return }
+        screen = v
+        if let last { v.show(last) }
+    }
+
+    func detach(_ v: RoomScreen) {
+        v.clear()
+        if screen === v { screen = nil }
+    }
 
     /// 房子的視窗出現了
     func appear(_ room: DeskRoom) {
@@ -121,24 +137,187 @@ final class RoomPlayer: ObservableObject {
     }
 
     private func show(_ f: DeskRoom.Frame) {
-        let now = Self.clock
         let size = CGSize(width: f.width, height: f.height)
-        if let old = image, let l = light, l != f.light, size == pixels {
-            fadeFrom = old
-            fadeStart = now
-        }
+        let relit = last != nil && light != nil && light != f.light && size == pixels
         light = f.light
-        zoom = f.zoom
-        if size != pixels { pixels = size; fadeFrom = nil; onResize?(size) }
-        if fadeFrom != nil {
-            fade = max(0, 1 - (now - fadeStart) / 1.0)
-            if fade == 0 { fadeFrom = nil }
+        if f.zoom != zoom { objectWillChange.send(); zoom = f.zoom }
+        if size != pixels { pixels = size; screen?.endFade(); onResize?(size) }
+        if let p = f.picture {
+            if relit { screen?.crossfade() }      // 現在這張留在上面淡掉，新的在下面
+            screen?.show(p)
+            last = p
+            if !ready { ready = true }
         }
-        image = f.image
-        if f.tags != tags { tags = f.tags }
+        if f.tags != tags { tags = f.tags; tagBox.list = f.tags }
         shownCount += 1
         drawMs.append(f.ms)
         if drawMs.count > 300 { drawMs.removeFirst(drawMs.count - 300) }
+    }
+}
+
+/// 房子那張圖的那一層：圖直接是它的內容（引擎給的那塊記憶體，螢幕拿去就用，不複製、不轉顏色）。
+/// 四邊淡掉：飄到邊上的光點不會被切成一條直線（房子浮在黑底上，看得到圖的邊就破功）。
+/// 放大時一格還是一格（不糊）。滑鼠不歸它管（穿過去，給 SwiftUI 的手勢）
+final class RoomScreen: NSView {
+    private let inner = CALayer(), pic = CALayer(), old = CALayer()
+    private let fadeX = CAGradientLayer(), fadeY = CAGradientLayer()
+    private var surface: IOSurface?        // 現在顯示的那塊：算在用，引擎不會寫它
+    private var fading = 0
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        let root = CALayer()
+        layer = root
+        wantsLayer = true
+        let clear = CGColor(gray: 0, alpha: 0), solid = CGColor(gray: 0, alpha: 1)
+        fadeX.colors = [clear, solid, solid, clear]
+        fadeX.locations = [0, 0.05, 0.95, 1]
+        fadeX.startPoint = CGPoint(x: 0, y: 0.5); fadeX.endPoint = CGPoint(x: 1, y: 0.5)
+        fadeY.colors = [clear, solid, solid, clear]             // 從上到下（這裡 y 往上，所以從 1 到 0）
+        fadeY.locations = [0, 0.05, 0.98, 1]
+        fadeY.startPoint = CGPoint(x: 0.5, y: 1); fadeY.endPoint = CGPoint(x: 0.5, y: 0)
+        root.mask = fadeX
+        inner.mask = fadeY
+        root.addSublayer(inner)
+        for l in [pic, old] {
+            l.contentsGravity = .resize
+            l.magnificationFilter = .nearest
+            l.minificationFilter = .nearest
+            inner.addSublayer(l)
+        }
+        old.opacity = 0
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    deinit { surface?.decrementUseCount() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); place() }
+    override func layout() { super.layout(); place() }
+    private func place() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for l in [inner, pic, old, fadeX, fadeY] { l.frame = bounds }
+        CATransaction.commit()
+    }
+
+    func show(_ p: RoomPicture) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let s = p.surface {
+            s.incrementUseCount()
+            pic.contents = s
+            surface?.decrementUseCount()
+            surface = s
+        } else if let i = p.image {
+            pic.contents = i
+            surface?.decrementUseCount()
+            surface = nil
+        }
+        CATransaction.commit()
+    }
+
+    /// 換時段：現在這張複製一份留在上面，1 秒淡掉（原本那塊記憶體引擎會再拿去畫）
+    func crossfade() {
+        guard let keep: Any = surface.flatMap({ RoomSurfaces.image($0) }) ?? (surface == nil ? pic.contents : nil) else { return }
+        fading += 1
+        let mine = fading
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak self] in if let self, self.fading == mine { self.old.contents = nil } }
+        old.contents = keep
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 1
+        a.toValue = 0
+        a.duration = 1
+        a.timingFunction = CAMediaTimingFunction(name: .linear)
+        old.add(a, forKey: "fade")
+        CATransaction.commit()
+    }
+
+    func endFade() {
+        fading += 1
+        old.removeAllAnimations()
+        old.contents = nil
+    }
+
+    /// 這一層不用了：放掉手上那塊
+    func clear() {
+        endFade()
+        pic.contents = nil
+        surface?.decrementUseCount()
+        surface = nil
+    }
+}
+
+/// RoomScreen 放進 SwiftUI 的畫面裡（SwiftUI 只管它多大、在哪；圖是 RoomPlayer 直接給的，換圖不會讓畫面重排）
+private struct RoomScreenView: NSViewRepresentable {
+    let player: RoomPlayer
+    final class Coordinator { weak var player: RoomPlayer? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> RoomScreen {
+        let v = RoomScreen(frame: .zero)
+        context.coordinator.player = player
+        player.attach(v)
+        return v
+    }
+    func updateNSView(_ v: RoomScreen, context: Context) {}
+    static func dismantleNSView(_ v: RoomScreen, coordinator: Coordinator) {
+        if let p = coordinator.player { p.detach(v) } else { v.clear() }
+    }
+}
+
+/// 名牌和泡泡的位置（RoomPlayer.tagBox），只有名牌那一層看它
+final class RoomTags: ObservableObject {
+    @Published var list: [RoomTag] = []
+}
+
+/// 名牌和泡泡那一層：角色走動時只有這層重畫
+private struct RoomTagLayer: View {
+    @ObservedObject var tags: RoomTags
+    let place: (Double, Double) -> CGPoint      // 圖上的一點在卡片的哪裡
+    let box: CGSize
+    let stageH: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(tags.list, id: \.id) { t in
+                let foot = place(t.x, t.bottom), head = place(t.x, t.top)
+                if foot.x > -40 && foot.x < box.width + 40 && foot.y > 0 && head.y < stageH + 20 {
+                    nameTag(t).position(x: foot.x, y: foot.y + 9)
+                    if let b = t.bubble { bubble(b, kind: t.bubbleKind).position(x: head.x, y: head.y - 10) }
+                }
+            }
+        }
+        .frame(width: box.width, height: box.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+
+    private func nameTag(_ t: RoomTag) -> some View {
+        Text(t.name)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.white.opacity(t.user ? 1 : 0.85))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .environment(\.colorScheme, .dark)
+    }
+
+    private func bubble(_ text: String, kind: String) -> some View {
+        let tint: Color = kind == "alert" ? Palette.yellow : kind == "success" ? Palette.green : .white
+        return Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.black.opacity(0.85))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(tint.opacity(0.94)))
+            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
     }
 }
 
@@ -245,7 +424,7 @@ struct EngineRoomView: View {
             if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
             ui.confirm = nil
         }
-        .onChange(of: player.tags) { _, tags in followAlong(tags) }
+        .onReceive(player.tagBox.$list.removeDuplicates()) { tags in followAlong(tags) }
         .onChange(of: editing) { _, on in
             if on { follow = nil }
             settle(animated: true)
@@ -263,24 +442,15 @@ struct EngineRoomView: View {
     private var house: some View {
         let w = pic.width * scale, h = pic.height * scale
         return ZStack {
-            if let img = player.image {
-                Image(decorative: img, scale: 1).resizable().interpolation(.none)
-                    .frame(width: w, height: h)
-                if let old = player.fadeFrom {
-                    Image(decorative: old, scale: 1).resizable().interpolation(.none)
-                        .frame(width: w, height: h)
-                        .opacity(player.fade)
-                }
-            } else {
+            // 圖（邊淡掉、換時段的淡出都在 RoomScreen 那一層自己做）
+            RoomScreenView(player: player)
+                .frame(width: max(w, 1), height: max(h, 1))
+                .allowsHitTesting(false)
+            if !player.ready {
                 Text(L("房間出來中…", "Setting up the room…")).font(.system(size: 13, design: .rounded)).foregroundStyle(.white.opacity(0.4))
             }
         }
         .frame(width: max(w, 1), height: max(h, 1))
-        // 圖的邊淡掉：飄到邊上的光點不會被切成一條直線（房子浮在黑底上，看得到圖的邊就破功）
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                                     .init(color: .black, location: 0.95), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing))
-        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                                     .init(color: .black, location: 0.98), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         .position(center)
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -462,42 +632,11 @@ struct EngineRoomView: View {
     // ---- 名牌和泡泡 ----
 
     private var tagLayer: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(player.tags, id: \.id) { t in
-                let foot = onCard(t.x, t.bottom), head = onCard(t.x, t.top)
-                if foot.x > -40 && foot.x < box.width + 40 && foot.y > 0 && head.y < stage.height + 20 {
-                    nameTag(t).position(x: foot.x, y: foot.y + 9)
-                    if let b = t.bubble { bubble(b, kind: t.bubbleKind).position(x: head.x, y: head.y - 10) }
-                }
-            }
-        }
-        .frame(width: box.width, height: box.height, alignment: .topLeading)
-        .allowsHitTesting(false)
-    }
-
-    private func nameTag(_ t: RoomTag) -> some View {
-        Text(t.name)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(.white.opacity(t.user ? 1 : 0.85))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .background(.ultraThinMaterial, in: Capsule())
-            .environment(\.colorScheme, .dark)
-    }
-
-    private func bubble(_ text: String, kind: String) -> some View {
-        let tint: Color = kind == "alert" ? Palette.yellow : kind == "success" ? Palette.green : .white
-        return Text(text)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.black.opacity(0.85))
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(tint.opacity(0.94)))
-            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+        // 這裡的值（房子在哪、多大）拿到當下的：鏡頭一動整個畫面本來就會重畫，帶新的進去
+        let c = center, k = ppx, p = pic, s = scale
+        return RoomTagLayer(tags: player.tagBox, place: { x, y in
+            CGPoint(x: c.x + (CGFloat(x) * k - p.width / 2) * s, y: c.y + (CGFloat(y) * k - p.height / 2) * s)
+        }, box: box, stageH: stage.height)
     }
 
     // ---- 上面的按鈕：平常一顆「編輯」；編輯時中間一行說明 ----

@@ -939,13 +939,31 @@ public final class IsoRenderer {
         g.fillRect(0, 0, D(W), D(H))
         g.setTransform(transform)
         g.globalCompositeOperation = "lighter"
+        for b in lightBlooms(room, z, lights, light) { bloom(g, b.x, b.y, b.r, b.c, b.pool) }
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        if let vig = light.vignette, vig != 0, !vig.isNaN {
+            let Wd = D(W), Hd = D(H)
+            let v = g.createRadialGradient(Wd / 2, Hd * 0.55, min(Wd, Hd) * 0.22, Wd / 2, Hd * 0.55, max(Wd, Hd) * 0.72)
+            v.addColorStop(0, "rgba(0,0,0,0)")
+            v.addColorStop(1, "rgba(0,0,0,\(jsNum(vig)))")
+            g.globalCompositeOperation = "source-over"
+            g.fillStyle = .gradient(v)
+            g.fillRect(0, 0, Wd, Hd)
+        }
+    }
+
+    /// One bloom: a round gradient from colour c at (x, y) to nothing at r (a pool is half as tall); alpha is the pass's.
+    typealias Bloom = (x: Double, y: Double, r: Double, c: String, pool: Bool, alpha: Double)
+    /// The light map's blooms, in the order paintLight adds them.
+    func lightBlooms(_ room: IsoRoom, _ z: Double, _ lights: [(IsoSprite, IsoItem)], _ light: IsoLight) -> [Bloom] {
+        var out: [Bloom] = []
         // Lit rooms: a broad warm light over every indoor floor.
         if let indoor = light.indoor, indoor != 0, !indoor.isNaN {
             for a in Iso.layoutOf(room).areas where a.kind == "room" {
                 for r in a.rects {
                     let (x, y, w, d) = (D(r[0]), D(r[1]), D(r[2]), D(r[3]))
                     let p = project(room, (x + w / 2) * TU, (y + d / 2) * TU, a.z + 24)
-                    bloom(g, p.x * z, p.y * z, max(w, d) * TU * 1.05 * z, "rgba(255,196,128,\(jsNum(0.85 * indoor)))", false)
+                    out.append((p.x * z, p.y * z, max(w, d) * TU * 1.05 * z, "rgba(255,196,128,\(jsNum(0.85 * indoor)))", false, 1))
                 }
             }
         }
@@ -957,19 +975,23 @@ public final class IsoRenderer {
                 let r = parts[0], gg = parts[1], b = parts[2], a = parts.count > 3 ? parts[3] : 1
                 let x = (p.x - sp.ax + gl.x) * z
                 let y = (p.y - sp.ay + gl.y) * z
-                bloom(g, x, y, gl.r * z * (gl.pool ? 1.6 : 2.4), "rgba(\(jsNum(r)),\(jsNum(gg)),\(jsNum(b)),\(jsNum(min(1, a * 2 * (light.reach ?? .nan)))))", gl.pool)
+                out.append((x, y, gl.r * z * (gl.pool ? 1.6 : 2.4), "rgba(\(jsNum(r)),\(jsNum(gg)),\(jsNum(b)),\(jsNum(min(1, a * 2 * (light.reach ?? .nan)))))", gl.pool, 1))
             }
         }
-        g.setTransform(1, 0, 0, 1, 0, 0)
-        if let vig = light.vignette, vig != 0, !vig.isNaN {
-            let Wd = D(W), Hd = D(H)
-            let v = g.createRadialGradient(Wd / 2, Hd * 0.55, min(Wd, Hd) * 0.22, Wd / 2, Hd * 0.55, max(Wd, Hd) * 0.72)
-            v.addColorStop(0, "rgba(0,0,0,0)")
-            v.addColorStop(1, "rgba(0,0,0,\(jsNum(vig)))")
-            g.globalCompositeOperation = "source-over"
-            g.fillStyle = .gradient(v)
-            g.fillRect(0, 0, Wd, Hd)
+        return out
+    }
+    /// The glows' blooms, in the order glowPasses adds them.
+    func glowBlooms(_ room: IsoRoom, _ z: Double, _ lights: [(IsoSprite, IsoItem)], _ light: IsoLight) -> [Bloom] {
+        var out: [Bloom] = []
+        var pass = light.glow ?? .nan
+        while pass > 0 {
+            for (sp, it) in lights where !sp.glows.isEmpty {
+                let p = project(room, it.wx, it.wy, it.wz)
+                for g in sp.glows { out.append(((p.x - sp.ax + g.x) * z, (p.y - sp.ay + g.y) * z, g.r * z, g.c, g.pool, min(1, pass))) }
+            }
+            pass -= 1
         }
+        return out
     }
 
     /// Tiles open to the sky, where weather falls.

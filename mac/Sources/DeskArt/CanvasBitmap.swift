@@ -24,6 +24,8 @@ public final class CanvasBitmap: Ctx2D {
     public var px: [Float]
     /// Device pixels outside [x0, x1) x [y0, y1) are never touched (not part of the canvas API).
     public var clip: (x0: Int, y0: Int, x1: Int, y1: Int)? = nil
+    /// When set, every shape and image drawn adds the device pixel box it could touch (not part of the canvas API).
+    var touched: [(Int, Int, Int, Int)]? = nil
 
     enum Op: Int { case over, copy, lighter, dstIn, dstOut, dstOver, srcAtop, srcIn, screen, multiply, srcOut, dstAtop }
     static func op(_ s: String) -> Op {
@@ -202,6 +204,7 @@ public final class CanvasBitmap: Ctx2D {
         let x0 = all ? bx0 : max(bx0, CanvasBitmap.edge(minX)), x1 = all ? bx1 : min(bx1, CanvasBitmap.edge(maxX))
         let y0 = all ? by0 : max(by0, CanvasBitmap.edge(minY)), y1 = all ? by1 : min(by1, CanvasBitmap.edge(maxY))
         if x0 >= x1 || y0 >= y1 { return }
+        touched?.append((x0, y0, x1, y1))
         let W = width
         px.withUnsafeMutableBufferPointer { buf in
             let base = buf.baseAddress!
@@ -273,6 +276,7 @@ public final class CanvasBitmap: Ctx2D {
         let x0 = max(bx0, Int((X0 - reach).rounded(.down))), x1 = min(bx1, Int((X1 + reach).rounded(.up)))
         let y0 = max(by0, Int((Y0 - reach).rounded(.down))), y1 = min(by1, Int((Y1 + reach).rounded(.up)))
         if x0 >= x1 || y0 >= y1 { return }
+        touched?.append((x0, y0, x1, y1))
         let k = 1 / (sigma * 2.0.squareRoot())
         let gx = (x0..<x1).map { i -> Float in let c = Double(i) + 0.5; return Float(0.5 * (erf((X1 - c) * k) - erf((X0 - c) * k))) }
         let gy = (y0..<y1).map { j -> Float in let c = Double(j) + 0.5; return Float(0.5 * (erf((Y1 - c) * k) - erf((Y0 - c) * k))) }
@@ -294,6 +298,7 @@ public final class CanvasBitmap: Ctx2D {
     public func drawImage(_ src: Ctx2D, _ x: Double, _ y: Double) { drawImage(src, x, y, Double(src.width), Double(src.height)) }
     public func drawImage(_ src0: Ctx2D, _ x: Double, _ y: Double, _ w: Double, _ h: Double) {
         guard let src = src0 as? CanvasBitmap, src.width > 0, src.height > 0, w != 0, h != 0 else { return }
+        if st.op == .over, st.filter == "none" || st.filter.isEmpty, blitWhole(src, x, y, w, h) { return }
         let data = st.filter == "none" || st.filter.isEmpty ? src.px : CanvasBitmap.filtered(src, st.filter)
         let op = st.op, ga = Float(max(0, min(1, st.globalAlpha)))
         let skipClear = !CanvasBitmap.unbounded(op)
@@ -310,6 +315,48 @@ public final class CanvasBitmap: Ctx2D {
                 CanvasBitmap.blend(p, (q[0] * ga, q[1] * ga, q[2] * ga, q[3] * ga), op)
             }
         }
+    }
+
+    /// Pixel art drawn a whole number of times larger, at a whole pixel, straight over what is there (every
+    /// sprite in a room): the same pixels and the same sums `cover` gives, a run of pixels at a time instead
+    /// of asking about each one. False when it is not that case (nothing drawn).
+    private func blitWhole(_ src: CanvasBitmap, _ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Bool {
+        let m = st.t
+        guard src !== self, m.a == 1, m.d == 1, m.b == 0, m.c == 0, m.e == 0, m.f == 0 else { return false }
+        let SW = src.width, SH = src.height
+        guard x == x.rounded(), y == y.rounded(), abs(x) < 1e6, abs(y) < 1e6, w >= 1, h >= 1, w < 1e6, h < 1e6 else { return false }
+        let k = Int(w) / SW
+        guard k >= 1, w == Double(SW * k), h == Double(SH * k) else { return false }
+        let X = Int(x), Y = Int(y)
+        let (bx0, by0, bx1, by1) = bounds
+        let x0 = max(bx0, X), x1 = min(bx1, X + SW * k), y0 = max(by0, Y), y1 = min(by1, Y + SH * k)
+        if x0 >= x1 || y0 >= y1 { return true }
+        touched?.append((x0, y0, x1, y1))
+        let ga = Float(max(0, min(1, st.globalAlpha)))
+        let W = width
+        src.px.withUnsafeBufferPointer { sbuf in
+            px.withUnsafeMutableBufferPointer { dbuf in
+                let s = sbuf.baseAddress!, d = dbuf.baseAddress!
+                for py in y0..<y1 {
+                    let srow = s + ((py - Y) / k) * SW * 4
+                    var p = d + (py * W + x0) * 4
+                    var sx = (x0 - X) / k
+                    var left = k - (x0 - X) % k      // how many more pixels this source pixel covers
+                    var n = x1 - x0
+                    while n > 0 {
+                        let run = min(left, n)
+                        let q = srow + sx * 4
+                        if q[3] != 0 {
+                            let s0 = q[0] * ga, s1 = q[1] * ga, s2 = q[2] * ga, s3 = q[3] * ga
+                            let inv = 1 - s3
+                            for _ in 0..<run { p[0] = s0 + p[0] * inv; p[1] = s1 + p[1] * inv; p[2] = s2 + p[2] * inv; p[3] = s3 + p[3] * inv; p += 4 }
+                        } else { p += run * 4 }
+                        n -= run; sx += 1; left = k
+                    }
+                }
+            }
+        }
+        return true
     }
 
     public func createLinearGradient(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> CanvasGradient {
@@ -342,6 +389,7 @@ public final class CanvasBitmap: Ctx2D {
         let x0 = max(bx0, Int((X0 - 1).rounded(.down))), x1 = min(bx1, Int((X1 + 1).rounded(.up)))
         let y0 = max(by0, Int((Y0 - 1).rounded(.down))), y1 = min(by1, Int((Y1 + 1).rounded(.up)))
         if x0 >= x1 || y0 >= y1 { return }
+        touched?.append((x0, y0, x1, y1))
         let W = width
         px.withUnsafeMutableBufferPointer { buf in
             for j in y0..<y1 {
@@ -571,6 +619,22 @@ public final class CanvasBitmap: Ctx2D {
             }
         }
         return out
+    }
+
+    /// The picture as the bytes the screen keeps (BGRA, premultiplied), `rowBytes` to a row.
+    func writeBGRA(_ dst: UnsafeMutablePointer<UInt8>, _ rowBytes: Int) {
+        let w = width, h = height
+        px.withUnsafeBufferPointer { s in
+            @inline(__always) func byte(_ f: Float) -> UInt8 { let v = f * 255 + 0.5; return v <= 0 ? 0 : v >= 255 ? 255 : UInt8(v) }
+            for y in 0..<h {
+                var q = s.baseAddress! + y * w * 4
+                var o = dst + y * rowBytes
+                for _ in 0..<w {
+                    o[0] = byte(q[2]); o[1] = byte(q[1]); o[2] = byte(q[0]); o[3] = byte(q[3])
+                    q += 4; o += 4
+                }
+            }
+        }
     }
 
     /// The picture as a CGImage (premultiplied RGBA, 8 bits).

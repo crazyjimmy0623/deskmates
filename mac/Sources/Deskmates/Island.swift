@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import IOKit.ps
 import SwiftUI
 import UniformTypeIdentifiers
 import Combine
@@ -1419,6 +1420,7 @@ final class IslandController: NSObject {
         layout()
         SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) }, show: { [weak self] e in self?.state.show(e) })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
         readStatus(battery: true)
+        watchPower()
         readWatchers()
         readBatteries()
         state.refreshMusic = { [weak self] in self?.readMusic() }
@@ -1512,6 +1514,10 @@ final class IslandController: NSObject {
         if !AXIsProcessTrusted() {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
+        // 螢幕睡了、醒了（鎖定、切使用者是 IslandSpace 在聽）
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.screensAsleep = true; self?.sleepNoticeAt = CACurrentMediaTime() }
+        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.screensAsleep = false; self?.sleepNoticeAt = CACurrentMediaTime() }
         // .common：開右鍵選單、拖視窗時也照常跑
         RunLoop.main.add(Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.poll() }, forMode: .common)
         // 島邊的角色可以抓起來拖：按下時滑鼠在哪一隻上就抓那隻，放開就放下（位置在 stepWalkers 跟著滑鼠）
@@ -1603,6 +1609,20 @@ final class IslandController: NSObject {
         wake()
     }
 
+    private var screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+    private var sleepNoticeAt = 0.0     // 上次收到螢幕睡著、醒來的通知
+    /// 沒人看得到島：螢幕睡了，或鎖著、切到別的使用者（IslandSpace 把島藏起來了）
+    private var unseen: Bool { screensAsleep || IslandSpace.shared?.hidden == true }
+
+    /// 照拍子讀的那些（ticks 一秒 30 拍）
+    private func reads() {
+        if ticks % 30 == 0 { readStatus(battery: ticks % 600 == 0) }   // Claude 每秒、電池每 20 秒
+        if ticks % 60 == 0 { readWatchers(); state.desk.read() }        // Unity、GPT／Gemini、麥克風、Deskmates 每 2 秒
+        if ticks % 1800 == 900 { readBatteries() }                      // 所有裝置的電量每分鐘
+        if ticks % 1800 == 450 { state.git.refresh() }                  // Git 分頁上的數字每分鐘
+        if expanded && ticks % 30 == 15 { readMusic() }
+    }
+
     private func poll() {
         guard let panel, screen != nil else { return }
         // 角色走路、滑鼠一秒 60 次；下面這些讀取一秒 30 拍就夠
@@ -1611,13 +1631,18 @@ final class IslandController: NSObject {
         if beat {
             lastBeat = t
             ticks += 1
+            if ticks % 30 == 0 {      // 睡著、醒來、鎖定、解鎖的通知漏掉了也跟得上：一秒照系統現在說的對一次
+                if t - sleepNoticeAt > 5 { screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0 }    // 通知比螢幕真的睡著先到
+                IslandSpace.shared?.recheck()
+            }
+            if unseen {
+                // 沒人看得到：不走路、不重畫（白白吃 CPU）。讀狀態那些照原本的拍子做：回來時是最新的
+                reads()
+                return
+            }
             if ticks % (expanded ? 1 : 3) == 0 { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
-            if ticks % 30 == 0 { readStatus(battery: ticks % 600 == 0) }   // Claude 每秒、電池每 20 秒
-            if ticks % 60 == 0 { readWatchers(); state.desk.read() }        // Unity、GPT／Gemini、麥克風、Deskmates 每 2 秒
-            if ticks % 1800 == 900 { readBatteries() }                      // 所有裝置的電量每分鐘
-            if ticks % 1800 == 450 { state.git.refresh() }                  // Git 分頁上的數字每分鐘
-            if expanded && ticks % 30 == 15 { readMusic() }
-        }
+            reads()
+        } else if unseen { return }
 
         let m = NSEvent.mouseLocation
         let p = CGPoint(x: m.x - panel.frame.minX, y: panel.frame.maxY - m.y)
@@ -2237,7 +2262,7 @@ final class IslandController: NSObject {
         guard !readingStatus else { return }
         readingStatus = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let list = SelfTest.demo ? SelfTest.demoSessions : ClaudeState.read(), b = battery ? Battery.read() : nil
+            let list = SelfTest.demo ? SelfTest.demoSessions : ClaudeState.read()
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.readingStatus = false
@@ -2245,9 +2270,42 @@ final class IslandController: NSObject {
                     self.state.sessions = list
                     self.syncWalkers()
                 }
-                if battery, b != self.state.battery { self.state.battery = b }
+                if battery { self.readBattery() }
                 self.wake()
             }
+        }
+    }
+
+    private static let batteryQ = DispatchQueue(label: "desk.battery", qos: .utility)
+    private static var batteryAsked = 0     // 只在 batteryQ 上動
+    private var batteryShown = 0            // 現在顯示的是第幾次讀的：只收比它新的（舊的答案晚到不蓋掉新的）
+
+    private func gotBattery(_ b: Battery?, _ n: Int) {
+        guard n > batteryShown else { return }
+        batteryShown = n
+        if b != state.battery { state.battery = b; wake() }
+    }
+    private var powerSource: CFRunLoopSource?
+
+    deinit { if let s = powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) } }    // 它手上的是沒抓住的 self
+
+    /// 插上、拔掉充電線（電源有變）系統會說：馬上讀一次，不等 20 秒那一拍
+    private func watchPower() {
+        guard powerSource == nil else { return }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        guard let src = IOPSNotificationCreateRunLoopSource({ ctx in
+            guard let ctx else { return }
+            Unmanaged<IslandController>.fromOpaque(ctx).takeUnretainedValue().readBattery()
+        }, me)?.takeRetainedValue() else { return }
+        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+        powerSource = src
+    }
+
+    private func readBattery() {
+        Self.batteryQ.async { [weak self] in      // 一次讀一個，號碼照讀的先後
+            Self.batteryAsked += 1
+            let n = Self.batteryAsked, b = Battery.read()
+            DispatchQueue.main.async { self?.gotBattery(b, n) }
         }
     }
 

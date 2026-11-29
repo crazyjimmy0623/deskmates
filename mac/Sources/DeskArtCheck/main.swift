@@ -32,6 +32,7 @@ if args.first == "look" {
     exit(CGImageDestinationFinalize(dest) ? 0 : 1)
 }
 if args.first == "sync" { exit(checkSync(Array(args.dropFirst()))) }
+if args.first == "bench" { exit(benchRoom(Array(args.dropFirst()))) }
 let mode = ["core", "iso", "room"].contains(args.first ?? "") ? args.removeFirst() : "sprites"
 let dir = args.first ?? "/tmp/deskart"
 let url = URL(fileURLWithPath: dir)

@@ -23,7 +23,7 @@ final class IslandSpace {
     private var windows: [NSWindow] = []      // 搬進來過的（醒來、解鎖時再搬一次）
     private var screenLocked = false          // 鎖定畫面
     private var away = false                  // 切到別的使用者（快速切換使用者）
-    private var hidden: Bool { screenLocked || away }
+    var hidden: Bool { screenLocked || away }      // 島現在藏著（IslandController 這時不走路、不重畫）
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     private init?() {
@@ -78,11 +78,25 @@ final class IslandSpace {
     }
 
     // 鎖定、切使用者各記各的：兩個都解開了才打開
+    private var changedAt = 0.0     // 上次照通知改的時間
+
     private func set(_ change: (IslandSpace) -> Void) {
+        changedAt = CACurrentMediaTime()
         let was = hidden
         change(self)
         guard hidden != was else { return }
         if hidden { hide(cid, ids) } else { refresh() }
+    }
+
+    /// 照系統現在說的重新對一次鎖定、切使用者（解鎖的通知漏掉了也回得來）
+    func recheck() {
+        // 通知可能比系統的狀態先到（切使用者時先說要走、過一下才真的換人）：剛改過的先不對
+        guard CACurrentMediaTime() - changedAt > 5, let d = CGSessionCopyCurrentDictionary() as? [String: Any] else { return }
+        let gone = !((d[kCGSessionOnConsoleKey as String] as? Bool) ?? true)
+        let locked = gone ? screenLocked : (d["CGSSessionScreenIsLocked"] as? Bool) ?? false    // 不在螢幕前時這格不準
+        guard locked != screenLocked || gone != away else { return }
+        set { $0.screenLocked = locked; $0.away = gone }
+        changedAt = 0
     }
 
     private func refresh() {

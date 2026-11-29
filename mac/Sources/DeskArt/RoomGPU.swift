@@ -3,9 +3,11 @@ import Foundation
 import Metal
 
 // The room picture's light, grade and bloom on the graphics card: FastFrame's lit, grade and bloom
-// (the same sums, over the whole picture every frame), then the finished picture as 8-bit BGRA,
-// the order the screen wants. The scene itself (blocks, furniture, characters) is still drawn on the
-// CPU where it changed, and handed over a box at a time. Buffers are shared memory (no copies).
+// (the same sums, over the whole picture), then the finished picture as 8-bit BGRA, the order the
+// screen wants. The light map and the glows are summed here too (IsoRenderer.paintLight and glowPasses:
+// a list of round gradients), whenever a light changes. The scene itself (blocks, furniture, characters)
+// and the falling weather are still drawn on the CPU, and handed over a box at a time where they
+// changed. Buffers are shared memory (no copies).
 // deskart-check room checks it against drawing from scratch (DESKART_GPU=1).
 
 public final class RoomGPU {
@@ -14,6 +16,7 @@ public final class RoomGPU {
     private struct Kit {
         let device: MTLDevice
         let queue: MTLCommandQueue
+        let lights: MTLComputePipelineState
         let post: MTLComputePipelineState
         let box: MTLComputePipelineState
         let finish: MTLComputePipelineState
@@ -27,8 +30,8 @@ public final class RoomGPU {
         func pipe(_ n: String) -> MTLComputePipelineState? {
             lib.makeFunction(name: n).flatMap { try? device.makeComputePipelineState(function: $0) }
         }
-        guard let post = pipe("post"), let box = pipe("box"), let finish = pipe("finish") else { return nil }
-        return Kit(device: device, queue: queue, post: post, box: box, finish: finish)
+        guard let lights = pipe("lights"), let post = pipe("post"), let box = pipe("box"), let finish = pipe("finish") else { return nil }
+        return Kit(device: device, queue: queue, lights: lights, post: post, box: box, finish: finish)
     }()
 
     public static var available: Bool { kit != nil }
@@ -37,6 +40,9 @@ public final class RoomGPU {
     private let kit: Kit
     private let scene, light, glow, weather, rows, P, Q, S0, S1, F, U: MTLBuffer
     private(set) var hasLight = false, hasGlow = false
+    private var blobs: MTLBuffer?          // the blooms the light map and the glows are summed from
+    private var blobRoom = 0
+    private var relight: Lights?           // lights that changed, summed at the start of the next run
 
     init?(_ w: Int, _ h: Int) {
         guard let kit = RoomGPU.kit, w > 0, h > 0 else { return nil }
@@ -64,11 +70,55 @@ public final class RoomGPU {
         }
     }
 
-    func setLight(_ px: [Float]?) { hasLight = copy(px, light) }
-    func setGlow(_ px: [Float]?) { hasGlow = copy(px, glow) }
-    private func copy(_ px: [Float]?, _ b: MTLBuffer) -> Bool {
-        guard let px, px.count == W * H * 4 else { return false }
-        px.withUnsafeBufferPointer { b.contents().assumingMemoryBound(to: Float.self).update(from: $0.baseAddress!, count: px.count) }
+    /// The falling weather where it changed (the boxes it was in last frame and the ones it is in now).
+    func upload(weather px: [Float], _ boxes: [Box]) {
+        let dst = weather.contents().assumingMemoryBound(to: Float.self)
+        px.withUnsafeBufferPointer { s in
+            for b in boxes where b.0 < b.2 && b.1 < b.3 {
+                for y in b.1..<b.3 {
+                    let i = (y * W + b.0) * 4
+                    (dst + i).update(from: s.baseAddress! + i, count: (b.2 - b.0) * 4)
+                }
+            }
+        }
+    }
+
+    /// As new: nothing fell, no lights (the same buffers for the next room, hour or weather).
+    func reset() {
+        weather.contents().initializeMemory(as: UInt8.self, repeating: 0, count: weather.length)
+        hasLight = false; hasGlow = false
+        relight = nil
+    }
+
+    /// One bloom: a round gradient from `c` (premultiplied) at (x, y) to nothing at r; ky stretches y (2 for a pool, half as tall).
+    struct Blob { var geo: SIMD4<Float>; var c: SIMD4<Float> }
+    struct Lights {
+        var w: UInt32, h: UInt32, nLight: UInt32, nGlow: UInt32
+        var top: SIMD4<Float>, bottom: SIMD4<Float>       // the ambient light at the top row and the bottom row
+        var vig: SIMD4<Float>                             // the vignette: centre x, y, where it starts, where it ends
+        var vigA: Float                                   // and how dark it gets
+        var flags: UInt32                                 // 1: there is a light map, 2: with a vignette
+        var pad: (UInt32, UInt32) = (0, 0)
+    }
+
+    /// The lights changed: the light map (IsoRenderer.paintLight: ambient top to bottom, the blooms added, the
+    /// vignette over them; nil by day) and the glows (glowPasses), summed on the card at the start of the next run.
+    func setLights(ambient: (top: CanvasBitmap.RGBA, bottom: CanvasBitmap.RGBA)?, vignette: Float?, light: [Blob], glow: [Blob]) -> Bool {
+        let all = light + glow
+        if blobs == nil || blobRoom < all.count {
+            blobRoom = max(64, all.count * 2)
+            blobs = kit.device.makeBuffer(length: blobRoom * MemoryLayout<Blob>.stride, options: .storageModeShared)
+        }
+        guard let blobs else { return false }
+        all.withUnsafeBufferPointer { if let p = $0.baseAddress { blobs.contents().assumingMemoryBound(to: Blob.self).update(from: p, count: all.count) } }
+        func v(_ c: CanvasBitmap.RGBA) -> SIMD4<Float> { SIMD4(c.0, c.1, c.2, c.3) }
+        let Wf = Float(W), Hf = Float(H)
+        relight = Lights(w: UInt32(W), h: UInt32(H), nLight: UInt32(light.count), nGlow: UInt32(glow.count),
+                         top: ambient.map { v($0.top) } ?? .zero, bottom: ambient.map { v($0.bottom) } ?? .zero,
+                         vig: SIMD4(Wf / 2, Hf * 0.55, min(Wf, Hf) * 0.22, max(Wf, Hf) * 0.72), vigA: vignette ?? 0,
+                         flags: (ambient != nil ? 1 : 0) | (ambient != nil && vignette != nil ? 2 : 0))
+        hasLight = ambient != nil
+        hasGlow = !glow.isEmpty
         return true
     }
 
@@ -81,9 +131,9 @@ public final class RoomGPU {
     struct Blur { var w: UInt32, h: UInt32, r: Int32, vertical: UInt32 }
 
     /// Light, grade, bloom: F (floats) and U (BGRA bytes) hold the finished picture after this.
-    /// sky / warm: one colour a row (premultiplied); weather: what fell this frame, drawn over the lit scene.
+    /// sky / warm: one colour a row (premultiplied); falling: weather is drawn over the lit scene (upload(weather:)).
     /// False when the card could not do it (nothing new in F and U).
-    func run(sun: CanvasBitmap.RGBA?, sky: [CanvasBitmap.RGBA]?, warm: [CanvasBitmap.RGBA]?, weather wx: [Float]?,
+    func run(sun: CanvasBitmap.RGBA?, sky: [CanvasBitmap.RGBA]?, warm: [CanvasBitmap.RGBA]?, falling: Bool,
              s1: Float, c1: Float, radii: [Int], strength: Float) -> Bool {
         var flags: UInt32 = 0
         if hasLight { flags |= 1 }
@@ -97,7 +147,7 @@ public final class RoomGPU {
         put(sky, 0, 4)
         put(warm, H, 8)
         if hasGlow { flags |= 16 }
-        if copy(wx, weather) { flags |= 32 }
+        if falling { flags |= 32 }
         let s = sun ?? (0, 0, 0, 0)
         var u = Post(w: UInt32(W), h: UInt32(H), flags: flags, s1: s1, c1: c1, strength: strength, sun: SIMD4(s.0, s.1, s.2, s.3))
 
@@ -107,6 +157,11 @@ public final class RoomGPU {
             enc.setComputePipelineState(p)
             let tw = p.threadExecutionWidth, th = max(1, p.maxTotalThreadsPerThreadgroup / tw)
             enc.dispatchThreads(grid, threadsPerThreadgroup: MTLSize(width: tw, height: th, depth: 1))
+        }
+        if var l = relight, let blobs {
+            enc.setBuffers([light, glow, blobs], offsets: [0, 0, 0], range: 0..<3)
+            enc.setBytes(&l, length: MemoryLayout<Lights>.stride, index: 3)
+            go(kit.lights)
         }
         enc.setBuffers([scene, light, glow, weather, rows, P, Q], offsets: Array(repeating: 0, count: 7), range: 0..<7)
         enc.setBytes(&u, length: MemoryLayout<Post>.stride, index: 7)
@@ -130,21 +185,19 @@ public final class RoomGPU {
         enc.endEncoding()
         cb.commit()
         cb.waitUntilCompleted()
-        return cb.status == .completed
+        guard cb.status == .completed else { return false }
+        relight = nil
+        return true
     }
 
     /// The finished picture (floats), for drawing over on the CPU.
     var finished: UnsafePointer<Float> { UnsafePointer(F.contents().assumingMemoryBound(to: Float.self)) }
 
-    /// The finished picture as bytes; `patch` may change them (BGRA, premultiplied) before the image is made.
-    func image(_ patch: (UnsafeMutablePointer<UInt8>) -> Void = { _ in }) -> CGImage? {
-        let n = W * H * 4
-        guard let data = CFDataCreateMutable(nil, n) else { return nil }
-        CFDataSetLength(data, n)
-        let p = CFDataGetMutableBytePtr(data)!
-        p.update(from: U.contents().assumingMemoryBound(to: UInt8.self), count: n)
-        patch(p)
-        return CanvasBitmap.imageBGRA(data, W, H)
+    /// The finished picture's bytes (BGRA, premultiplied) copied out, `rowBytes` to a row.
+    func copyOut(_ dst: UnsafeMutablePointer<UInt8>, _ rowBytes: Int) {
+        let src = U.contents().assumingMemoryBound(to: UInt8.self)
+        if rowBytes == W * 4 { dst.update(from: src, count: W * H * 4); return }
+        for y in 0..<H { (dst + y * rowBytes).update(from: src + y * W * 4, count: W * 4) }
     }
 
     private static let source = """
@@ -153,6 +206,37 @@ public final class RoomGPU {
 
     struct Post { uint w; uint h; uint flags; float s1; float c1; float strength; float2 pad; float4 sun; };
     struct Blur { uint w; uint h; int r; uint vertical; };
+    struct Blob { float4 geo; float4 c; };
+    struct Lights { uint w; uint h; uint nLight; uint nGlow; float4 top; float4 bottom; float4 vig; float vigA; uint flags; uint2 pad; };
+
+    // IsoRenderer.bloom at one pixel: colour c at the centre down to nothing at r (CanvasBitmap's gradient: c + (0 - c) * t)
+    static float4 bloomAt(Blob b, float2 at) {
+        float2 d = at - b.geo.xy;
+        d.y *= b.geo.w;
+        float t = length(d) / b.geo.z;
+        return t < 1 ? b.c - b.c * t : float4(0);
+    }
+
+    // IsoRenderer.paintLight (L) and glowPasses (G): adding ("lighter") never goes over 1, so the sum is cut once
+    kernel void lights(device float4* L [[buffer(0)]], device float4* G [[buffer(1)]], device const Blob* blobs [[buffer(2)]],
+                       constant Lights& u [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+        if (id.x >= u.w || id.y >= u.h) return;
+        uint i = id.y * u.w + id.x;
+        float2 at = float2(id) + 0.5;
+        if (u.flags & 1) {
+            float4 l = u.top + (u.bottom - u.top) * clamp(at.y / float(u.h), 0.0, 1.0);
+            for (uint k = 0; k < u.nLight; k++) l += bloomAt(blobs[k], at);
+            l = min(float4(1), l);
+            if (u.flags & 2) {
+                float a = u.vigA * clamp((distance(at, u.vig.xy) - u.vig.z) / (u.vig.w - u.vig.z), 0.0, 1.0);
+                l = float4(l.rgb * (1 - a), a + l.a * (1 - a));
+            }
+            L[i] = l;
+        }
+        float4 g = float4(0);
+        for (uint k = u.nLight; k < u.nLight + u.nGlow; k++) g += bloomAt(blobs[k], at);
+        G[i] = min(float4(1), g);
+    }
 
     // CanvasBitmap.blend (premultiplied), the modes the light uses
     static float4 multiplyOp(float4 d, float4 s) { return float4(s.rgb * (1 - d.a) + d.rgb * (1 - s.a) + s.rgb * d.rgb, s.a + d.a - s.a * d.a); }
