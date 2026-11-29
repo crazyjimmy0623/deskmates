@@ -576,6 +576,15 @@ public final class CanvasBitmap: Ctx2D {
     /// The picture as a CGImage (premultiplied RGBA, 8 bits).
     public func cgImage() -> CGImage? { CanvasBitmap.image(bytes(), width, height) }
 
+    /// BGRA bytes (premultiplied, the order the screen keeps pictures in) as a CGImage.
+    static func imageBGRA(_ data: CFData, _ width: Int, _ height: Int) -> CGImage? {
+        guard width > 0, height > 0, let provider = CGDataProvider(data: data) else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info,
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
     public static func image(_ bytes: [UInt8], _ width: Int, _ height: Int) -> CGImage? {
         guard width > 0, height > 0, let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,

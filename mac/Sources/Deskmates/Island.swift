@@ -1341,7 +1341,8 @@ final class IslandController: NSObject {
     private var screen: NSScreen?
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval = 0
-    private var ticks = 0
+    private var ticks = 0               // 一秒 30 拍（讀狀態、電量那些照這個數）
+    private var lastBeat: CFTimeInterval = 0   // poll 一秒叫 60 次；離上一拍 1/30 秒以上才算一拍（主執行緒忙、少叫幾次也不會變慢）
     private var hideWork: DispatchWorkItem?
     private var reading = false
     private var readingStatus = false
@@ -1512,7 +1513,7 @@ final class IslandController: NSObject {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
         // .common：開右鍵選單、拖視窗時也照常跑
-        RunLoop.main.add(Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.poll() }, forMode: .common)
+        RunLoop.main.add(Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.poll() }, forMode: .common)
         // 島邊的角色可以抓起來拖：按下時滑鼠在哪一隻上就抓那隻，放開就放下（位置在 stepWalkers 跟著滑鼠）
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
             guard let self, let panel = self.panel, e.window === panel else { return e }
@@ -1604,18 +1605,24 @@ final class IslandController: NSObject {
 
     private func poll() {
         guard let panel, screen != nil else { return }
-        ticks += 1
-        if ticks % (expanded ? 1 : 3) == 0 { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
-        if ticks % 30 == 0 { readStatus(battery: ticks % 600 == 0) }   // Claude 每秒、電池每 20 秒
-        if ticks % 60 == 0 { readWatchers(); state.desk.read() }        // Unity、GPT／Gemini、麥克風、Deskmates 每 2 秒
-        if ticks % 1800 == 900 { readBatteries() }                      // 所有裝置的電量每分鐘
-        if ticks % 1800 == 450 { state.git.refresh() }                  // Git 分頁上的數字每分鐘
-        if expanded && ticks % 30 == 15 { readMusic() }
+        // 角色走路、滑鼠一秒 60 次；下面這些讀取一秒 30 拍就夠
+        let t = CACurrentMediaTime()
+        let beat = t - lastBeat >= 1.0 / 30 - 0.004
+        if beat {
+            lastBeat = t
+            ticks += 1
+            if ticks % (expanded ? 1 : 3) == 0 { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
+            if ticks % 30 == 0 { readStatus(battery: ticks % 600 == 0) }   // Claude 每秒、電池每 20 秒
+            if ticks % 60 == 0 { readWatchers(); state.desk.read() }        // Unity、GPT／Gemini、麥克風、Deskmates 每 2 秒
+            if ticks % 1800 == 900 { readBatteries() }                      // 所有裝置的電量每分鐘
+            if ticks % 1800 == 450 { state.git.refresh() }                  // Git 分頁上的數字每分鐘
+            if expanded && ticks % 30 == 15 { readMusic() }
+        }
 
         let m = NSEvent.mouseLocation
         let p = CGPoint(x: m.x - panel.frame.minX, y: panel.frame.maxY - m.y)
         let now = CACurrentMediaTime()
-        let dt = lastPoll == 0 ? 1.0 / 30 : min(now - lastPoll, 0.1)   // 照真的經過時間走；卡住很久也不瞬移
+        let dt = lastPoll == 0 ? 1.0 / 60 : min(now - lastPoll, 0.1)   // 照真的經過時間走；卡住很久也不瞬移
         lastPoll = now
         let (bodyH, bodyW) = roomBody
         if CGSize(width: bodyW, height: bodyH) != lastRoomBody {   // 換到房間分頁、開抽屜：卡片要重新長
@@ -1623,7 +1630,7 @@ final class IslandController: NSObject {
             publish()      // 彈簧都停了也要把新的大小送出去
         }
         let card = CardLayout.card(island: island, group: group, body: bodyH, bodyW: bodyW)
-        roomTick()
+        if beat { roomTick() }
         if dragID != nil && NSEvent.pressedMouseButtons & 1 == 0 { dragID = nil }    // 在別的地方放開了
         let (lobe, under) = stepWalkers(dt, mouse: p)
         underMouse = under

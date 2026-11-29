@@ -37,6 +37,8 @@ let dir = args.first ?? "/tmp/deskart"
 let url = URL(fileURLWithPath: dir)
 if mode == "core" { exit(checkCore(url)) }
 if mode == "iso" { exit(checkIso(url)) }
+// DESKART_GPU=1: the cached room pictures do their light on the graphics card (what the app does)
+if ProcessInfo.processInfo.environment["DESKART_GPU"] == "1" { FastFrame.useGPU = true }
 if mode == "room" { exit(checkRoom(url)) }
 
 struct Case: Decodable {

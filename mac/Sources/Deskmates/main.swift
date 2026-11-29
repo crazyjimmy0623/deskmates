@@ -1,4 +1,5 @@
 import AppKit
+import DeskArt
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -309,6 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// 房間的光、調色、泛光交給顯示卡（沒有顯示卡時自己退回 CPU 算）
+FastFrame.useGPU = true
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

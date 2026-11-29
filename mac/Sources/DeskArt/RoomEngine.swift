@@ -628,7 +628,9 @@ public final class RoomEngine {
     }
 
     // Glowing orbs drifting around the diorama, like dust in neon light.
-    func drawOrbs(_ ctx: Ctx2D, _ now: Double, _ z: Double) {
+    /// Returns the device pixel box it drew in (nil when nothing showed).
+    @discardableResult func drawOrbs(_ ctx: Ctx2D, _ now: Double, _ z: Double) -> (Int, Int, Int, Int)? {
+        var drawn: (Int, Int, Int, Int)? = nil
         let S = Iso.size(room)
         if orbs.isEmpty {
             let cols = ["54,249,255", "194,123,255", "255,62,165", "255,200,120"]
@@ -657,8 +659,12 @@ public final class RoomEngine {
             ctx.fillRect(x - o.r * 4 * z, y - o.r * 4 * z, o.r * 8 * z, o.r * 8 * z)
             ctx.fillStyle = .color("rgba(\(c),\(jsNum(0.9 * k)))")
             ctx.fillRect(jsRound(x - z), jsRound(y - z), 2 * z, 2 * z)
+            let R = max(o.r * 4 * z, 2 * z)
+            let b = (Int(jsFloor(x - R)) - 2, Int(jsFloor(y - R)) - 2, Int(jsCeil(x + R)) + 2, Int(jsCeil(y + R)) + 2)
+            drawn = drawn.map { (min($0.0, b.0), min($0.1, b.1), max($0.2, b.2), max($0.3, b.3)) } ?? b
         }
         ctx.restore()
+        return drawn
     }
 
     /// The picture now, after moving everyone along (what the island shows, ~6 times a second).

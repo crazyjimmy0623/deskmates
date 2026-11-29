@@ -277,11 +277,9 @@ func checkRoom(_ url: URL) -> Int32 {
             let img = A.e.render(now: now)
             times.append(Date().timeIntervalSince(t0) * 1000)
             guard show, let img = img, let ref = plain[k] else { return }
-            let mineBytes = img.dataProvider!.data! as Data
+            let m = rgbaBytes(img)
             var mx: Float = 0, n = 0
-            mineBytes.withUnsafeBytes { m in
-                for i in 0..<min(ref.count, m.count) { let d = abs(Float(m[i]) - Float(ref[i])); mx = max(mx, d); if d > 2 { n += 1 } }
-            }
+            for i in 0..<min(ref.count, m.count) { let d = abs(Float(m[i]) - Float(ref[i])); mx = max(mx, d); if d > 2 { n += 1 } }
             worst = max(worst, mx); over += n; compared += 1
             if n > 0 && ProcessInfo.processInfo.environment["ROOM_DEBUG"] != nil && !FileManager.default.fileExists(atPath: outDir.appendingPathComponent("debug-fast.png").path) {
                 CanvasBitmap.writePNG(img, outDir.appendingPathComponent("debug-fast.png"))
@@ -290,6 +288,7 @@ func checkRoom(_ url: URL) -> Int32 {
             }
         }, fit: {}, icon: { _ in })
     }
+    let gpuBad = gpuSweep()
     let shots = roomShots()
     for (n, img) in shots { CanvasBitmap.writePNG(img, outDir.appendingPathComponent("\(n).png")) }
     print(over == 0 ? "✓ cached pictures: \(compared) frames, the same as drawing from scratch (largest difference \(Int(worst))/255)"
@@ -297,7 +296,75 @@ func checkRoom(_ url: URL) -> Int32 {
     let sortedT = times.sorted()
     if !sortedT.isEmpty { print("  frame times: median \(String(format: "%.1f", sortedT[sortedT.count / 2])) ms, 90% \(String(format: "%.1f", sortedT[sortedT.count * 9 / 10])) ms, max \(String(format: "%.1f", sortedT.last!)) ms over \(times.count) frames") }
     print("  pictures: \(shots.keys.sorted().map { "\($0).png" }.joined(separator: ", ")) in \(outDir.path)")
-    return bad == 0 && logic == 0 && over == 0 ? 0 : 1
+    return bad == 0 && logic == 0 && over == 0 && gpuBad == 0 ? 0 : 1
+}
+
+/// A room picture's bytes as RGBA (the GPU's pictures are BGRA, the order the screen keeps them in).
+func rgbaBytes(_ img: CGImage) -> [UInt8] {
+    var b = [UInt8](img.dataProvider!.data! as Data)
+    let bgra = img.alphaInfo == .premultipliedFirst && img.bitmapInfo.contains(.byteOrder32Little)
+    if bgra { for i in stride(from: 0, to: b.count - 3, by: 4) { b.swapAt(i, i + 2) } }
+    return b
+}
+
+/// The graphics card's light, grade and bloom against drawing from scratch: every blueprint by day,
+/// at dusk and at night, clear, in rain and in snow, a few frames each with everyone walking about.
+private func gpuSweep() -> Int {
+    let asked = ProcessInfo.processInfo.environment["DESKART_GPU"] == "1"
+    guard RoomGPU.available else {
+        print(asked ? "✗ graphics card: asked for (DESKART_GPU=1) but Metal is not there" : "- graphics card: none, skipped")
+        return asked ? 1 : 0
+    }
+    let framesBefore = FastFrame.gpuFrames
+    let was = FastFrame.useGPU
+    FastFrame.useGPU = true
+    defer { FastFrame.useGPU = was }
+    var worst: Float = 0, over = 0, frames = 0, times: [Double] = []
+    for bp in BLUEPRINT_ORDER {
+        for tod in ["day", "dusk", "night"] {
+            for weather in ["clear", "rain", "snow"] {
+                func engine() -> RoomEngine {
+                    let e = RoomEngine(roomJSON: Iso.blueprintRoom(bp, 10).json.stringify())
+                    var seed: Int64 = 7
+                    e.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+                    e.timeOfDay = tod
+                    e.weatherSetting = weather
+                    e.fit(maxW: 700, maxH: 600)
+                    return e
+                }
+                let A = engine(), B = engine()
+                var now = 1_700_000_000_000.0
+                let cast = [RoomActor(id: "user", kind: "user", name: "吉米", skin: "commander", hue: 35),
+                            RoomActor(id: "claude:a1", name: "Deskmates", state: "work", station: "code", skin: "knight", hue: 200, label: "Edit", icon: "💻", helpers: 1)]
+                A.sync(cast, now: now); B.sync(cast, now: now)
+                for k in 0..<10 {
+                    now += 100
+                    A.step(dt: 0.1, now: now); B.step(dt: 0.1, now: now)
+                    let t0 = Date()
+                    let img = A.render(now: now)
+                    times.append(Date().timeIntervalSince(t0) * 1000)
+                    let c = CanvasBitmap(B.width, B.height)
+                    B.draw(c, now: now)
+                    guard k % 3 == 0, let img else { continue }
+                    let m = rgbaBytes(img), ref = c.bytes()
+                    var n = 0
+                    for i in 0..<min(m.count, ref.count) { let d = abs(Float(m[i]) - Float(ref[i])); worst = max(worst, d); if d > 2 { n += 1 } }
+                    if n > 0 && over == 0 { print("  first off: \(bp) \(tod) \(weather) frame \(k): \(n) values") }
+                    over += n
+                    frames += 1
+                }
+            }
+        }
+    }
+    let s = times.sorted()
+    if FastFrame.gpuFrames - framesBefore < times.count || FastFrame.gpuFailed {
+        print("✗ graphics card: only \(FastFrame.gpuFrames - framesBefore) of \(times.count) frames were done on the card")
+        return max(1, over)
+    }
+    print(over == 0 ? "✓ graphics card: \(frames) frames over \(BLUEPRINT_ORDER.count) rooms × day/dusk/night × clear/rain/snow, the same as drawing from scratch (largest difference \(Int(worst))/255)"
+                    : "✗ graphics card: \(over) values differ by more than 2/255 over \(frames) frames (largest \(Int(worst))/255)")
+    if !s.isEmpty { print("  frame times: median \(String(format: "%.1f", s[s.count / 2])) ms, 90% \(String(format: "%.1f", s[s.count * 9 / 10])) ms") }
+    return over
 }
 
 /// Pictures to look at: three characters at their places at night, a piece in hand (the see-through

@@ -12,9 +12,23 @@ import Foundation
 //  - the room, zoom, hour or weather changing starts over from scratch.
 // The result is the same picture IsoRenderer.drawRoom + room.js draw() make on a bitmap (checked by
 // deskart-check room against the plain drawing), just not drawn from scratch.
+// With useGPU the light, grade and bloom are done on the graphics card instead (RoomGPU), over the
+// whole picture every frame; only the scene stays here, drawn again where it changed.
 
-final class FastFrame {
+public final class FastFrame {
     typealias Box = (Int, Int, Int, Int) // x0, y0, x1, y1 in canvas pixels
+
+    /// Light, grade and bloom on the graphics card (the app turns it on; the checker only with DESKART_GPU=1).
+    public static var useGPU = false
+    /// The card failed once (could not make the buffers, or a frame did not finish): the CPU from then on.
+    public private(set) static var gpuFailed = false
+    /// Frames the card has done (the checker makes sure it really was the card).
+    public private(set) static var gpuFrames = 0
+    private var gpu: RoomGPU?
+    private var onGPU = false
+    private var T = CanvasBitmap(0, 0)     // GPU: the orbs, drawn here and added onto the picture where they are
+    private var orbBox: Box?
+    private var X = CanvasBitmap(0, 0)     // GPU: the falling weather this frame
 
     var key = ""
     var W = 0, H = 0
@@ -100,11 +114,23 @@ final class FastFrame {
 
         // Start over when the room, zoom, hour or weather changed (or the sprites were all made anew).
         let skey = "\(okey)|\(z)|\(w)x\(h)|\(jsNum(st.hour))|\(st.weather ?? "")|\(R.spriteGeneration)"
-        let full = skey != key || W != w || H != h
+        let wantGPU = FastFrame.useGPU && RoomGPU.available && !FastFrame.gpuFailed
+        let full = skey != key || W != w || H != h || wantGPU != onGPU
         if full {
             key = skey; W = w; H = h
-            B = CanvasBitmap(w, h); C = CanvasBitmap(w, h); O = CanvasBitmap(w, h)
-            P = [Float](repeating: 0, count: w * h * 4); Q = P; F = P; S = P
+            B = CanvasBitmap(w, h); O = CanvasBitmap(w, h)
+            gpu = wantGPU ? RoomGPU(w, h) : nil
+            if wantGPU && gpu == nil { FastFrame.gpuFailed = true }
+            onGPU = gpu != nil
+            if onGPU {
+                C = CanvasBitmap(0, 0); P = []; Q = []; F = []; S = []
+                T = CanvasBitmap(w, h); orbBox = nil
+            } else {
+                C = CanvasBitmap(w, h)
+                P = [Float](repeating: 0, count: w * h * 4); Q = P; F = P; S = P
+                T = CanvasBitmap(0, 0)
+            }
+            X = CanvasBitmap(0, 0)
             prev = [:]
             lightSig = "-"   // (no lights at all is "")
         }
@@ -135,6 +161,7 @@ final class FastFrame {
         // The lights: the light map and the glows, again when any light changed.
         let sig = lights.map { "\(UInt(bitPattern: ObjectIdentifier($0.0.canvas).hashValue))@\($0.1.wx),\($0.1.wy),\($0.1.wz)" }.joined(separator: ";")
         var postAll = full
+        let newLights = sig != lightSig
         if sig != lightSig {
             lightSig = sig
             postAll = true
@@ -149,6 +176,9 @@ final class FastFrame {
         }
         // Falling weather is everywhere.
         let falling = st.weather.flatMap { FALL[$0] } != nil && !R.skyTiles(room).isEmpty
+        if let g = gpu {
+            return renderGPU(g, e, R, room, now, z, light, st, dirty: full ? [(0, 0, w, h)] : dirty, newLights: newLights, falling: falling)
+        }
         if falling { postAll = true }
         let post = postAll ? [(0, 0, w, h)] : dirty
 
@@ -169,6 +199,79 @@ final class FastFrame {
         e.drawOrbs(O, now, z)
         e.drawTop(O, z, now)
         return O.cgImage()
+    }
+
+    /// The same picture with the light, grade and bloom on the graphics card.
+    private func renderGPU(_ g: RoomGPU, _ e: RoomEngine, _ R: IsoRenderer, _ room: IsoRoom, _ now: Double, _ z: Double,
+                           _ light: IsoLight, _ st: IsoMoment, dirty: [Box], newLights: Bool, falling: Bool) -> CGImage? {
+        let w = W, h = H
+        g.upload(scene: B.px, dirty)
+        if newLights {
+            g.setLight(lightMap)
+            g.setGlow(glowMap)
+            lightMap = nil; glowMap = nil          // kept on the card now
+        }
+        // The washes: one colour a row (the gradients run top to bottom).
+        func rows(_ cols: [String]?) -> [CanvasBitmap.RGBA]? {
+            guard let cols, !cols.isEmpty else { return nil }
+            let gr = CanvasGradient(.linear(0, 0, 0, D(h)), id: 0, log: nil)
+            gr.addColorStop(0, cols[0])
+            gr.addColorStop(1, cols.count > 1 ? cols[1] : cols[0])
+            let p = CanvasBitmap.Paint(.gradient(gr))
+            return (0..<h).map { p.sample(0.5, D($0) + 0.5) }
+        }
+        let sun: CanvasBitmap.RGBA? = light.sun.flatMap { $0.isEmpty ? nil : CanvasBitmap.color($0) }
+        var fell: [Float]? = nil
+        if falling {
+            if X.width != w || X.height != h { X = CanvasBitmap(w, h) } else { X.px.withUnsafeMutableBufferPointer { $0.update(repeating: 0) } }
+            X.setTransform(1, 0, 0, 1, 0, 0)
+            R.drawWeather(X, room, z, st.now ?? now, st.weather)
+            fell = X.px
+        } else if X.width != 0 { X = CanvasBitmap(0, 0) }
+        let ambient = light.ambient != nil
+        let (s1, c1): (Float, Float) = ambient ? (1.15, 1.06) : (1.12, 1.05)
+        let sigma = Float(max(2, jsRound(D(w) / 160)))
+        let strength = Float(ambient ? ((light.indoor ?? .nan) >= 1 ? 0.55 : 0.4) : 0.18)
+        guard g.run(sun: sun, sky: rows(light.sky), warm: rows(light.warm.map { [$0] }), weather: fell,
+                    s1: s1, c1: c1, radii: CanvasBitmap.boxes(sigma), strength: strength) else {
+            // The card let us down: this frame and every one after on the CPU, from scratch.
+            FastFrame.gpuFailed = true
+            key = ""
+            return renderHeld(e, R, room, now)
+        }
+        FastFrame.gpuFrames += 1
+
+        // The editor's ghost can be anywhere: draw over the whole picture here, like the CPU way.
+        if e.editing {
+            O.px.withUnsafeMutableBufferPointer { $0.baseAddress!.update(from: g.finished, count: w * h * 4) }
+            O.setTransform(1, 0, 0, 1, 0, 0)
+            e.drawOrbs(O, now, z)
+            e.drawTop(O, z, now)
+            return O.cgImage()
+        }
+        // The orbs are added ("lighter"), so drawing them alone and adding them on is the same picture.
+        if let b = orbBox {
+            T.px.withUnsafeMutableBufferPointer { t in
+                for y in b.1..<b.3 { (t.baseAddress! + (y * w + b.0) * 4).update(repeating: 0, count: (b.2 - b.0) * 4) }
+            }
+        }
+        T.setTransform(1, 0, 0, 1, 0, 0)
+        orbBox = e.drawOrbs(T, now, z).map(clampBox).flatMap { $0.0 < $0.2 && $0.1 < $0.3 ? $0 : nil }
+        let f = g.finished
+        return g.image { u in
+            guard let b = self.orbBox else { return }
+            self.T.px.withUnsafeBufferPointer { t in
+                for y in b.1..<b.3 {
+                    for x in b.0..<b.2 {
+                        let i = (y * w + x) * 4
+                        if t[i + 3] == 0 && t[i] == 0 && t[i + 1] == 0 && t[i + 2] == 0 { continue }
+                        func byte(_ v: Float) -> UInt8 { let v = min(1, v) * 255 + 0.5; return v <= 0 ? 0 : v >= 255 ? 255 : UInt8(v) }
+                        u[i] = byte(f[i + 2] + t[i + 2]); u[i + 1] = byte(f[i + 1] + t[i + 1])
+                        u[i + 2] = byte(f[i] + t[i]); u[i + 3] = byte(f[i + 3] + t[i + 3])
+                    }
+                }
+            }
+        }
     }
 
     /// Light map, sun, washes and glows over the scene, in box r (IsoRenderer.drawRoom's order).
