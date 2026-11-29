@@ -29,6 +29,7 @@
 
   const HINTS = {
     furniture: '點家具放進房間，按 R 或右下的按鈕轉方向。點房間裡的家具可以搬，右鍵刪掉',
+    lights: '燈都在這裡。點一下放下去（壁燈、串燈、霓虹燈掛到牆上），按 R 轉方向，點放好的可以搬',
     hang: '點一下掛到牆上，按 R 換另一面牆。點牆上的東西可以搬，右鍵拿掉',
     yard: '院子、街上、海邊用的。點一下放下去，按 R 轉方向，點放好的可以搬',
     terrain: '半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地鋪地',
@@ -42,7 +43,7 @@
   };
 
   // The tabs that are shelves of pieces to put in the room (Iso.shelfOf says which one each is on).
-  const SHELVES = new Set(['furniture', 'hang', 'yard', 'plants']);
+  const SHELVES = new Set(['furniture', 'lights', 'hang', 'yard', 'plants']);
   const itemName = (id) => Catalog.ITEMS.find((i) => i.id === id)?.name || id;
   const owned = (type) => (state.progress?.owned || []).filter((id) => id.startsWith(`${type}:`)).map((id) => id.split(':')[1]);
   const owns = (id) => (state.progress?.owned || []).includes(id);
@@ -743,7 +744,7 @@
 
   // The island app's room page: it shows the room as a picture and builds with its own buttons.
   // Points come as fractions of the room picture (0..1) and become mouse events on the canvas.
-  const SHELF_NAMES = { furniture: '家具', hang: '牆上', yard: '院子', plants: '植物' };
+  const SHELF_NAMES = { furniture: '家具', lights: '燈', hang: '牆上', yard: '院子', plants: '植物' };
   function islandPoint(fx, fy) {
     const r = canvas.getBoundingClientRect();
     return { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };

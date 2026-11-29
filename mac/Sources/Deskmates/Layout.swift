@@ -22,6 +22,7 @@ enum Element {
         case "battery": return ("battery.75percent", L("電量", "Battery"))
         case "ai": return ("sparkle", "AI")
         case "tray": return ("tray.full.fill", L("托盤", "Tray"))
+        case "shot": return ("camera.viewfinder", L("截圖", "Screenshot"))
         case "wallpaper": return ("photo.on.rectangle", L("桌布", "Wallpaper"))
         case "pomodoro": return ("timer", L("番茄鐘", "Pomodoro"))
         case "git": return ("arrow.triangle.branch", "Git")
@@ -39,6 +40,7 @@ enum Element {
         case "git": return 300
         case "mates": return 520
         case "clock", "tray": return 240
+        case "shot": return 250
         default: return 250      // ai、wallpaper
         }
     }

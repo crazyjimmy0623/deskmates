@@ -211,6 +211,7 @@ final class NotchState: ObservableObject {
     @Published var dropTarget = false               // 檔案拖到卡片上了
     @Published var batteries: [DeviceBattery] = []  // 所有裝置的電量（右上角）
     let tray = Tray()
+    let shot = ShotTool()          // 島上的截圖、錄影（Screenshot.swift）
     let git = GitWatch()                            // Git 分頁（Extras.swift）
     let config = ConfigStore.shared                 // 設定（改了分頁、語言馬上跟著變）
     let settingsUI = SettingsUI()                   // 設定卡（Settings.swift）
@@ -371,7 +372,8 @@ struct IslandView: View {
             if s.touchMode {          // 用手點開時：點卡片外面（面板裡透明的地方）收起來
                 TapCatcher { s.dismissTap() }
             }
-            WalkingLayer(crowd: s.crowd, g: g, art: s.art, bun: s.bunSize, size: size, desk: s.desk)
+            CrowdScreenView(s: s, g: g).frame(width: size.width, height: size.height)
+            CrowdLobes(crowd: s.crowd, g: g, size: size)     // 黑條不跟角色淡掉：卡片從它長出來、縮回它，上面的字自己淡進來
             if let d = g.drawn, p <= 0.002 {   // 沒有瀏海：自己畫的島（畫在角色前面，大家從它後面穿過去，跟系統的島一樣）
                 drawnIsland(d, g.island)
             }
@@ -545,6 +547,7 @@ struct CardBody: View, Equatable {
             } else {
                 panel { TrayView(tray: s.tray, target: s.dropTarget) }
             }
+        case "shot": panel { ShotPanel(tool: s.shot, locked: edit) }
         case "pomodoro":
             if w >= 440 { panel { PomodoroPage(p: s.pomodoro) } }
             else { panel { PomodoroCard(p: s.pomodoro, locked: edit) } }
@@ -1457,6 +1460,12 @@ final class IslandController: NSObject {
             }
         }
         shots.found = { [weak self] urls in self?.state.tray.add(urls) }
+        state.shot.collapse = { [weak self] in self?.touchClose(); self?.setExpanded(false) }
+        state.shot.done = { [weak self] url in
+            self?.state.tray.add([url])
+            self?.shotNote(url.pathExtension == "mov" ? L("錄好了，在托盤", "Saved to the tray") : L("截好了，在托盤", "Saved to the tray"))
+        }
+        state.shot.changed = { [weak self] in self?.showBubble() }
         shots.start()
         state.clips.start()
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
@@ -1589,7 +1598,7 @@ final class IslandController: NSObject {
     }
 
     private func setExpanded(_ v: Bool) {
-        guard v != expanded else { return }
+        guard v != expanded, !(v && state.shot.picking) else { return }     // 正在拉截圖的框：什麼都不打開卡片（不然會被拍進去）
         expanded = v
         Hover.shared.clear()        // 開、收的那一下不算指著誰（收起來時畫面不一定會說滑鼠離開了）
         if v {
@@ -1598,6 +1607,9 @@ final class IslandController: NSObject {
             // 收起來沒多久又打開：停在上次的分頁；不然回第一頁
             let keep = Date().timeIntervalSince(closedAt) < (Config.shared.rememberTabMinutes ?? 3) * 60
             if !keep { state.home() }
+            if state.shot.recording {       // 錄影中：打開就是停止鍵那頁；那格被拿掉了就直接停下來存好
+                if state.pagesShown.contains(where: { $0.items.contains("shot") }) { state.show("shot") } else { state.shot.stop() }
+            }
             if state.on("git") { state.git.refresh(force: true) }
             readMusic()
             readBatteries()
@@ -1621,6 +1633,7 @@ final class IslandController: NSObject {
         if ticks % 1800 == 900 { readBatteries() }                      // 所有裝置的電量每分鐘
         if ticks % 1800 == 450 { state.git.refresh() }                  // Git 分頁上的數字每分鐘
         if expanded && ticks % 30 == 15 { readMusic() }
+        if ticks % 30 == 0 && state.shot.recording { showBubble() }     // 島邊的錄影秒數
     }
 
     private func poll() {
@@ -1700,7 +1713,7 @@ final class IslandController: NSObject {
             }
         } else if dragging && approach.contains(p) {
             setExpanded(true)    // 拖檔案到島上：打開托盤
-        } else if lobe && !onSystem && dragID == nil {
+        } else if lobe && !onSystem && dragID == nil && !state.shot.picking {      // 正在拉截圖的框：不打開（不然會被拍進去）
             setExpanded(true)    // 摸到島兩邊的電量、時間（摸到角色不打開，角色可以拖）
         }
         if expanded && dragging && approach.contains(p) && !dragTabbed {   // 拖檔案靠近島：切到托盤（卡片本來就開著也一樣）
@@ -1898,8 +1911,9 @@ final class IslandController: NSObject {
         }
         if removed { syncWalkers() }      // 空出位子給還沒有小人的
         let all = walkers + (mates.isEmpty ? [knight] : mates.reversed())   // 小騎士（或你的 Deskmates 角色）畫在最前面
-        // 卡片打開時大家都看不到，不用每格叫畫面更新
-        if all != state.crowd.walkers && !(expanded && open.value > 0.3) { state.crowd.walkers = all }
+        // 卡片打開時大家都看不到：停在打開前的樣子（那一層自己會淡到看不見）
+        if !(expanded && open.value > 0.3) { state.crowd.walkers = all }
+        state.crowd.screen?.update()
         if state.battery != state.crowd.battery { state.crowd.battery = state.battery }
         guard !expanded else { return (false, nil) }
         // 摸到島兩邊的電量、時間
@@ -2132,8 +2146,20 @@ final class IslandController: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
     }
 
+    private var shotSaid: String?
+    private var shotWork: DispatchWorkItem?
+    private func shotNote(_ text: String) {
+        shotSaid = text
+        shotWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.shotSaid = nil; self?.showBubble() }
+        shotWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        showBubble()
+    }
+
     private func showBubble() {
-        let b = state.unity.compiling ? L("編譯中…", "Compiling…") : tempBubble
+        let rec = state.shot.recordingSince.map { "● " + L("錄影中 ", "Recording ") + ShotTool.elapsed($0, Date()) }
+        let b = rec ?? shotSaid ?? (state.unity.compiling ? L("編譯中…", "Compiling…") : tempBubble)
         if state.crowd.bubble != b { state.crowd.bubble = b }
     }
 

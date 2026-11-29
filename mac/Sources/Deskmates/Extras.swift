@@ -9,7 +9,7 @@ import SwiftUI
 // ~/.deskmates/config.json（沒有就全用預設；範例在 repo 的 config.example.json）。
 // 第一次打開時島上長出設定卡，改了就存、馬上生效；之後從分頁最右邊的齒輪進去改
 struct Config: Codable, Equatable {
-    var layout: [[String]]? = nil             // 版面：一頁一個陣列，裡面是那一頁放的元素、照順序。能放的：music clock battery ai tray wallpaper pomodoro git mates
+    var layout: [[String]]? = nil             // 版面：一頁一個陣列，裡面是那一頁放的元素、照順序。能放的：music clock battery ai tray shot wallpaper pomodoro git mates
     var pages: [String]? = nil                // 以前的寫法（分頁一排 pages／tabs、主頁的小卡一排 home）：還讀得懂，改版面時換成 layout
     var tabs: [String]? = nil
     var home: [String]? = nil
@@ -28,7 +28,7 @@ struct Config: Codable, Equatable {
 
     static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates/config.json")
     static var shared: Config { ConfigStore.shared.c }
-    static let allElements = ["music", "clock", "battery", "ai", "tray", "wallpaper", "pomodoro", "git", "mates"]
+    static let allElements = ["music", "clock", "battery", "ai", "tray", "shot", "wallpaper", "pomodoro", "git", "mates"]
 
     /// 每一頁放什麼。每個元素只放一個地方（重複的留第一個）；沒有 layout 的舊設定照 pages、home 換過來
     var pageLists: [[String]] {
@@ -43,6 +43,7 @@ struct Config: Codable, Equatable {
             var first = clean(home ?? ["music", "clock", "battery", "ai"])      // 以前的主頁先拿：兩邊都有的（托盤…）留在主頁
             if !first.contains(where: { $0 != "music" }) { first += clean(["clock"]) }
             for n in names { out.append(n == "home" ? first : clean([n])); if n == "home" { first = [] } }
+            if !out.contains(where: { $0.contains("shot") }), let i = out.firstIndex(where: { $0.contains("tray") }) { out[i] += clean(["shot"]) }   // 截圖跟托盤同一頁
         }
         out.removeAll { $0.isEmpty }
         return out.isEmpty ? [["clock"]] : out
@@ -73,6 +74,16 @@ final class ConfigStore: ObservableObject {
         } else {
             c = Config()
             firstRun = true
+        }
+        // 截圖是後來才有的：自己排過版面的，第一次放進托盤那一頁（沒有托盤就自己一頁），之後拿掉就不再放回去
+        if !UserDefaults.standard.bool(forKey: "shotPlaced") {
+            if var l = c.layout, !l.contains(where: { $0.contains("shot") }) {
+                let room = CardLayout.width - CardLayout.pad * 2
+                if let i = l.firstIndex(where: { $0.contains("tray") }), Element.need(l[i] + ["shot"]) <= room { l[i].append("shot") } else { l.append(["shot"]) }
+                c.layout = l
+                save()
+            }
+            UserDefaults.standard.set(true, forKey: "shotPlaced")
         }
         pages = c.pageLists.map { LayoutPage(id: newPageID(), items: $0) }
         Words.english = Lang.english(c)

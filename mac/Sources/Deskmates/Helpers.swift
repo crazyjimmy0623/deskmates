@@ -193,12 +193,14 @@ struct Walker: Identifiable, Equatable {
     }
 }
 
-// 島邊走的那一群；跟 NotchState 分開，走路每格更新只重畫走路那層，不連卡片一起重算
+// 島邊走的那一群；跟 NotchState 分開，走路每格更新不連卡片一起重算。
+// 角色、泡泡不是 Published：CrowdScreen 每拍自己來讀（SwiftUI 不用跟著重排）
 final class Crowd: ObservableObject {
-    @Published var walkers: [Walker] = []
+    var walkers: [Walker] = []
     @Published var half: CGFloat = 0          // 看得到的島半寬（亮麥克風小點時比讀到的寬），不含兩邊的電量、時間
-    @Published var bubble: String?            // 小騎士旁邊的話（Unity 編譯中之類）
-    @Published var talk: Talk?                // 哪隻 AI 正在說它在做什麼（一次只一隻）
+    var bubble: String?                       // 小騎士旁邊的話（Unity 編譯中之類）
+    var talk: Talk?                           // 哪隻 AI 正在說它在做什麼（一次只一隻）
+    weak var screen: CrowdScreen?             // 畫角色的那一層
 
     struct Talk: Equatable { let id: String; let text: String }
     @Published var battery: Battery?          // 島左邊顯示的電量
@@ -225,14 +227,7 @@ final class Crowd: ObservableObject {
 // 腳踩在島底邊那條線上走；走到島中間被系統的島蓋住＝從島後面穿過去。
 // 外框的底剛好在島底邊，躲在島後面時不露線；整隻在島後面就不畫。
 // 島兩邊各長出一塊純黑（跟島接起來像島變寬了）：左邊電量、右邊時間（選單列藏起來了，平常看這裡）。大家從這兩塊後面穿過去
-struct WalkingLayer: View {
-    @ObservedObject var crowd: Crowd
-    let g: IslandGeo
-    let art: Mascot
-    let bun: CGSize
-    let size: CGSize
-    let desk: DeskmatesLink
-
+enum WalkingLayer {
     static func width(_ c: Walker, bun: CGSize) -> CGFloat {
         c.mate ? c.fig.width : bun.width
     }
@@ -248,76 +243,6 @@ struct WalkingLayer: View {
         return CGRect(x: island.midX + c.x - w / 2, y: island.maxY - h, width: w, height: h)
     }
 
-    var body: some View {
-        let vis = max(crowd.half, g.seen.width / 2), half = vis + Crowd.cover(g.seen)
-        ZStack(alignment: .topLeading) {
-            ForEach(crowd.walkers) { c in
-                if Self.shown(c, half: half, bun: bun) {
-                    let f = Self.frame(c, island: g.seen, bun: bun)
-                    Group {
-                        if c.mate {
-                            if let sheet = desk.sheets[c.mateID] { mate(c, sheet, f) }
-                        } else {
-                            knight(c, f)
-                        }
-                    }
-                    .offset(x: px(f.minX), y: px(f.minY))
-                    if c.knight || c.id == "mate:user", let b = crowd.bubble { bubble(b, knight: f) }
-                }
-            }
-            // AI 說在做什麼的泡泡：最後才畫，不會被旁邊的角色蓋住
-            if let t = crowd.talk, let c = crowd.walkers.first(where: { $0.id == t.id }), Self.shown(c, half: half, bun: bun) {
-                bubble(t.text, knight: Self.frame(c, island: g.seen, bun: bun))
-            }
-        }
-        .opacity(Double(max(0, 1 - g.open * 4)))
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .overlay(alignment: .topLeading) { lobes(vis) }   // 黑條不跟角色淡掉：卡片從它長出來、縮回它，上面的字自己淡進來
-        .allowsHitTesting(false)
-    }
-
-    // 小騎士（沒有角色圖就畫邦邦）；Claude／GPT／Gemini 的也是小騎士，頭上留記號的位置
-    private func knight(_ c: Walker, _ f: CGRect) -> some View {
-        let badge: Bool? = c.knight ? nil : c.state == .waiting ? true : c.mode == .cheer ? false : nil
-        return ZStack(alignment: .bottom) {
-            Group {
-                if let idle = art.idle {
-                    // 走路時放走路動畫；描框：白色角色在亮的視窗上也看得到
-                    let walking = c.mode == .walk && !art.resting(at: Date())
-                    Sprite(pick: { (walking ? art.walk : nil) ?? art.island(at: $0) ?? idle }, scale: 1, outline: Critter.dark)
-                } else {
-                    Bunbun(awake: true, size: 30)
-                }
-            }
-            .frame(width: bun.width, height: bun.height, alignment: .bottom)
-            .scaleEffect(x: c.dir, y: 1)
-            if let waiting = badge {
-                MateBadge(waiting: waiting)
-                    .offset(y: -bun.height - 2)
-            }
-        }
-        .frame(width: f.width, height: f.height, alignment: .bottom)
-        .offset(y: c.mode == .startle ? -5 : 0)
-    }
-
-    // Deskmates 的角色：身體（sheet.figure）對進 f 的底部中間，轉身照身體翻；AI 夥伴頭上留記號的位置
-    private func mate(_ c: Walker, _ sheet: MateSheet, _ f: CGRect) -> some View {
-        let fig = sheet.figure, s = sheet.size
-        let left = c.dir < 0 ? s.width - fig.maxX : fig.minX
-        let badge: Bool? = !c.ai ? nil : c.state == .waiting ? true : c.mode == .cheer ? false : nil
-        return ZStack(alignment: .topLeading) {
-            MateSprite(sheet: sheet, pose: Self.matePose(c), dir: c.dir)
-                .frame(width: s.width, height: s.height)
-                .offset(x: 1 - left, y: f.height - fig.maxY)
-            if let waiting = badge {
-                MateBadge(waiting: waiting)
-                    .offset(x: (f.width - MateBadge.size.width) / 2, y: f.height - fig.height - MateBadge.size.height - 2)
-            }
-        }
-        .frame(width: f.width, height: f.height, alignment: .topLeading)
-        .offset(y: c.mode == .startle ? -5 : 0)
-    }
-
     // Deskmates 角色的動作：睡著、走路、開心跳（做完、在等你），其他站著呼吸
     static func matePose(_ c: Walker) -> String {
         if c.asleep { return "sleep" }
@@ -327,22 +252,18 @@ struct WalkingLayer: View {
         default: return "rest"
         }
     }
+}
 
-    // 小騎士旁邊的對話框，放在離島遠的那一邊
-    private func bubble(_ text: String, knight f: CGRect) -> some View {
-        var left = f.midX < g.seen.midX
-        // 走到螢幕邊邊時，泡泡換到另一邊才不會被切掉
-        if left && f.minX - 164 < 2 { left = false } else if !left && f.maxX + 164 > size.width - 2 { left = true }
-        return Text(text)
-            .font(.system(size: 11, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .frame(maxWidth: 146)      // 不超過 160 點寬：靠螢幕邊時換邊才算得準
-            .padding(.horizontal, 7)
-            .frame(height: 18)
-            .background(Capsule().fill(Critter.dark).overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 1)))
-            .frame(width: 160, alignment: left ? .trailing : .leading)
-            .offset(x: px(left ? f.minX - 164 : f.maxX + 4), y: px(max(f.minY + 2, g.island.minY + 7)))   // 高的角色頂到螢幕外面時，泡泡不跟著出去
+// 島兩邊各長出一塊純黑：左電量、右時間。不看角色走路（Crowd.walkers 不是 Published），走一步這裡不重算
+struct CrowdLobes: View {
+    @ObservedObject var crowd: Crowd
+    let g: IslandGeo
+    let size: CGSize
+
+    var body: some View {
+        lobes(max(crowd.half, g.seen.width / 2))
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .allowsHitTesting(false)
     }
 
     // 島兩邊：左電量、右時間（整條的位置跟卡片收合時同一個 Crowd.bar）

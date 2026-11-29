@@ -541,7 +541,9 @@ struct EngineRoomView: View {
             .onEnded { _ in
                 guard let p = pinchFrom else { return }
                 pinchFrom = nil
-                zoom(to: scale.rounded(), from: p.scale, offset: p.offset, at: p.at, animated: true)
+                // 停在整數倍（像素才清楚）：往哪邊捏就停哪邊的下一格，不會捏了一點又彈回原本那格
+                let s = scale > p.scale + 0.03 ? scale.rounded(.up) : scale < p.scale - 0.03 ? scale.rounded(.down) : p.scale.rounded()
+                zoom(to: min(Self.maxScale, max(1, s)), from: p.scale, offset: p.offset, at: p.at, animated: true)
             }
     }
 

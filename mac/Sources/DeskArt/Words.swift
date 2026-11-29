@@ -102,7 +102,8 @@ public enum Words {
         "太空衣": "Space Suit", "素面": "Plain", "無": "None", "貓尾巴": "Cat Tail", "披風": "Cape", "背包": "Backpack",
         // Weather, shelves
         "自動": "Auto", "晴天": "Clear", "下雨": "Rain", "下雪": "Snow", "櫻花": "Petals", "落葉": "Leaves",
-        "家具": "Furniture", "牆上": "Walls", "院子": "Yard", "植物": "Plants",
+        "家具": "Furniture", "燈": "Lights", "牆上": "Walls",
+        "燈都在這裡。點一下放下去（壁燈、串燈、霓虹燈掛到牆上），按 R 轉方向，點放好的可以搬": "All the lights. Click to place one (wall lamps, string lights and neon go on a wall), press R to turn it, click a placed one to move it", "院子": "Yard", "植物": "Plants",
         // Building hints
         "點家具放進房間，按 R 或右下的按鈕轉方向。點房間裡的家具可以搬，右鍵刪掉": "Click furniture to place it. Press R or the button at the bottom right to turn it. Click a placed piece to move it, right-click to delete",
         "點一下掛到牆上，按 R 換另一面牆。點牆上的東西可以搬，右鍵拿掉": "Click to hang it on a wall, press R for the other wall. Click a hung piece to move it, right-click to take it down",

@@ -19,6 +19,7 @@ final class RoomWindow: NSObject, NSWindowDelegate {
     private var hideWork: DispatchWorkItem?
     private var hovering = false                  // 畫面說滑鼠在上面
     private var showUntil = Date.distantPast      // 剛開出來先看得到一下，知道視窗在哪
+    private var clickMonitors: [Any] = []         // 蓋房子時點視窗外面＝蓋好了
 
     var isOpen: Bool { window != nil }
 
@@ -100,6 +101,18 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.beat() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+
+        // 蓋房子時點視窗外面（別的 App、桌面、島）＝蓋好了，不用按「完成」
+        let outside: (NSEvent) -> Void = { [weak self] _ in
+            let at = NSEvent.mouseLocation
+            guard let self, let w = self.window, let desk = self.desk, desk.build?.editing == true,
+                  !(NSMouseInRect(at, w.frame, false) && NSWindow.windowNumber(at: at, belowWindowWithWindowNumber: 0) == w.windowNumber) else { return }
+            self.ui?.confirm = nil
+            desk.buildOp("edit", ["on": false])
+        }
+        let kinds: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: outside) { clickMonitors.append(g) }
+        if let l = NSEvent.addLocalMonitorForEvents(matching: kinds, handler: { outside($0); return $0 }) { clickMonitors.append(l) }
     }
 
     func close() {
@@ -114,6 +127,8 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         growing = false
         timer?.invalidate()
         timer = nil
+        clickMonitors.forEach { NSEvent.removeMonitor($0) }
+        clickMonitors = []
         fitWork?.cancel()
         // 舊畫面馬上拆掉（它的 onDisappear 不能晚到、落在重開的視窗上），剩黑色的空視窗淡出
         w.contentView = nil
@@ -252,9 +267,30 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         w.setFrame(NSRect(x: (f.midX - size.width / 2).rounded(), y: (f.midY - size.height / 2).rounded(), width: size.width, height: size.height), display: true)
     }
 
-    /// 拉完大小放開：照最後的大小再問一次（最後那次可能還在算），答案回來視窗縮到包住房子
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard let w = window, let pic = desk?.roomSize, let z = desk?.roomPlayer.zoom else { return }
+        resizeFrom = (w.frame.size, pic, z)
+    }
+    private var resizeFrom: (frame: CGSize, pic: CGSize, zoom: Int)?
+
+    /// 拉完大小放開：照最後的大小再問一次（最後那次可能還在算），答案回來視窗縮到包住房子。
+    /// 往大拉卻不夠放下一級：直接跳下一級（螢幕放得下的話），不然放開又縮回原本那麼大
     func windowDidEndLiveResize(_ notification: Notification) {
-        if let f = lastFit { ask(f.0, editing: f.1, force: false) }
+        guard var f = lastFit else { return }
+        defer { resizeFrom = nil }
+        // 以開始拉的那一刻為準（拉的途中已經大一級的，就照拉到的大小，不再多跳）
+        if let from = resizeFrom, let w = window, from.zoom > 0, from.pic.width > 0, (desk?.roomPlayer.zoom ?? 0) <= from.zoom,
+           w.frame.width > from.frame.width + 2 || w.frame.height > from.frame.height + 2 {
+            let up = CGFloat(from.zoom + 1) / CGFloat(from.zoom)
+            let need = Self.hugSize(CGSize(width: ceil(from.pic.width * up), height: ceil(from.pic.height * up)), editing: f.1)
+            let cur = CGSize(width: w.frame.width - Self.frameExtra.width, height: w.frame.height - Self.frameExtra.height)
+            let wantW = need.width - Self.frameExtra.width, wantH = need.height - Self.frameExtra.height
+            if let v = w.screen?.visibleFrame, need.width <= v.width, need.height <= v.height, cur.width < wantW || cur.height < wantH {
+                f.0 = CGSize(width: max(cur.width, wantW), height: max(cur.height, wantH))
+                lastFit = f
+            }
+        }
+        ask(f.0, editing: f.1, force: false)
     }
 
     /// 從 Dock 拿回來：先看得到一下

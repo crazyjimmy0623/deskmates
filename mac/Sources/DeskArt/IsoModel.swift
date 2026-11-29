@@ -222,6 +222,8 @@ public let OBJECTS: [String: IsoObjDef] = Dictionary(uniqueKeysWithValues: objec
 let YARD: Set<String> = ["streetlamp", "telescope", "planter", "crate", "barrel", "signboard", "watertank", "antenna", "bin",
     "umbrella", "lounger", "surfboard", "tiki", "campfire", "logpile", "lantern", "bench", "mailbox", "fence", "swing",
     "fountain", "well", "birdhouse", "snowman", "gnome"]
+// 會亮的放自己一格（不管放地上、掛牆上還是院子）
+let LIGHTS: Set<String> = ["lamp", "lavalamp", "candles", "walllamp", "stringlights", "neon", "streetlamp", "lantern", "tiki"]
 
 public let LAND_SIZES = [8, 10, 12]
 
@@ -233,7 +235,7 @@ public enum Iso {
     /// Which shelf of the editor a piece is kept on.
     public static func shelfOf(_ type: String) -> String? {
         guard let def = OBJECTS[type] else { return nil }
-        return def.plant ? "plants" : def.wall ? "hang" : def.onWater || YARD.contains(type) ? "yard" : "furniture"
+        return LIGHTS.contains(type) ? "lights" : def.plant ? "plants" : def.wall ? "hang" : def.onWater || YARD.contains(type) ? "yard" : "furniture"
     }
 
     /// Split a set of tiles into rects, greedily: widest run first, then as deep as it goes.

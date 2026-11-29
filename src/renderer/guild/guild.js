@@ -522,7 +522,7 @@ function renderBook() {
   // Furniture on the same three shelves as in the room editor.
   const shelf = (s) => (i) => i.type === 'furniture' && Iso.shelfOf(i.id.slice(4)) === s;
   const of = (type) => (i) => i.type === type;
-  const groups = [[of('skin'), '角色'], [of('accessory'), '配件'], [shelf('furniture'), '家具'], [shelf('hang'), '牆上'], [shelf('yard'), '戶外'],
+  const groups = [[of('skin'), '角色'], [of('accessory'), '配件'], [shelf('furniture'), '家具'], [shelf('lights'), '燈'], [shelf('hang'), '牆上'], [shelf('yard'), '戶外'],
     [of('plant'), '植物'], [of('block'), '建材'], [of('land'), '土地'], [of('floor'), '地板'], [of('wall'), '牆面']];
   for (const [kind, label] of groups) {
     const items = ITEMS.filter(kind);

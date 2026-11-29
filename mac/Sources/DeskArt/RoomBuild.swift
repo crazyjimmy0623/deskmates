@@ -36,6 +36,7 @@ extension RoomEngine {
 
     static let HINTS: [String: String] = [
         "furniture": "點家具放進房間，按 R 或右下的按鈕轉方向。點房間裡的家具可以搬，右鍵刪掉",
+        "lights": "燈都在這裡。點一下放下去（壁燈、串燈、霓虹燈掛到牆上），按 R 轉方向，點放好的可以搬",
         "hang": "點一下掛到牆上，按 R 換另一面牆。點牆上的東西可以搬，右鍵拿掉",
         "yard": "院子、街上、海邊用的。點一下放下去，按 R 轉方向，點放好的可以搬",
         "terrain": "半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地鋪地",
@@ -47,7 +48,7 @@ extension RoomEngine {
         "room": "換地、蓋藍圖，或調時間和天氣",
         "plants": "點植物種在草地上，沿外圍種一圈就是背景。點已經種好的可以搬",
     ]
-    static let SHELVES: [(String, String)] = [("furniture", "家具"), ("hang", "牆上"), ("yard", "院子"), ("plants", "植物")]
+    static let SHELVES: [(String, String)] = [("furniture", "家具"), ("lights", "燈"), ("hang", "牆上"), ("yard", "院子"), ("plants", "植物")]
     static let still = IsoMoment(frame: 0, active: false, hour: 14, meeting: false)
 
     var toolType: String? { if case .piece(let t, _, _)? = tool { return t }; return nil }

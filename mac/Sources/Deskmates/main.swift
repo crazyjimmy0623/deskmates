@@ -206,7 +206,7 @@ struct Bunbun: View {
     }
 
     // 沒有自訂圖時畫一團代替
-    private func drawn(blink: Bool) -> some View {
+    func drawn(blink: Bool) -> some View {
         let cream = Color(red: 0.97, green: 0.90, blue: 0.78)
         let eyeH = (awake && !blink) ? size * 0.12 : size * 0.03
         return ZStack {

@@ -672,7 +672,7 @@
     render(b);
   }
 
-  const SHELF_EN = { furniture: 'Furniture', hang: 'Walls', yard: 'Yard', plants: 'Plants' };
+  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'Walls', yard: 'Yard', plants: 'Plants' };
   function render(b) {
     const cur = b.shelves.find((s) => s.id === shelf) || b.shelves[0];
     hintEl.textContent = hint(b);

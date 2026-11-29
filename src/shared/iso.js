@@ -1454,10 +1454,12 @@
   const YARD = new Set(['streetlamp', 'telescope', 'planter', 'crate', 'barrel', 'signboard', 'watertank', 'antenna', 'bin',
     'umbrella', 'lounger', 'surfboard', 'tiki', 'campfire', 'logpile', 'lantern', 'bench', 'mailbox', 'fence', 'swing',
     'fountain', 'well', 'birdhouse', 'snowman', 'gnome']);
+  // Anything that lights up gets its own shelf, wherever it stands or hangs.
+  const LIGHTS = new Set(['lamp', 'lavalamp', 'candles', 'walllamp', 'stringlights', 'neon', 'streetlamp', 'lantern', 'tiki']);
   function shelfOf(type) {
     const def = OBJECTS[type];
     if (!def) return null;
-    return def.plant ? 'plants' : def.wall ? 'hang' : def.onWater || YARD.has(type) ? 'yard' : 'furniture';
+    return LIGHTS.has(type) ? 'lights' : def.plant ? 'plants' : def.wall ? 'hang' : def.onWater || YARD.has(type) ? 'yard' : 'furniture';
   }
 
   // ---- Room model -----------------------------------------------------------------
