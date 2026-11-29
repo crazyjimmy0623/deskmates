@@ -318,9 +318,13 @@ function updateView(v, dt, now) {
   if (v.drop > 0 && !v.dragging) {
     v.vy += 300 * dt;
     v.drop = Math.max(0, v.drop - v.vy * dt);
-    if (v.drop === 0) v.vy = 0;
+    if (v.drop === 0) {
+      v.vy = 0;
+      if (v.fall0 > 0) v.decideAt = now + 400; // landed from the pointer: a moment before heading off
+      v.fall0 = 0;
+    }
   }
-  if (!v.dragging && now >= (v.decideAt || 0)) {
+  if (!v.dragging && !(v.fall0 > 0) && now >= (v.decideAt || 0)) { // (not while falling from the pointer)
     decide(v, now);
     v.decideAt = now + 400;
   }
@@ -359,6 +363,18 @@ function updateView(v, dt, now) {
   v.moving = moving;
 }
 
+// Drawn over everything: carried, or still falling from the pointer.
+function onTop(v) {
+  return v.dragging || (v.fall0 > 0 && v.drop > 0);
+}
+
+// Let go of in the air: how far they still are from the landing on the way down (fine pixels).
+function fallOffset(v) {
+  if (v.dragging || !(v.fall0 > 0) || !(v.drop > 0)) return { x: 0, y: 0 };
+  const k = v.drop / v.fall0; // 1 where they were let go, 0 on the ground
+  return { x: v.fallDX * k, y: v.fallDY * k };
+}
+
 function drawView(v, now) {
   const a = v.actor;
   const z = Z();
@@ -373,16 +389,18 @@ function drawView(v, now) {
     pose = 'command';
     frame = Math.floor(now / 200) % 2;
   }
-  const f = v.dragging ? { x: v.dragX / z, y: v.dragY / z + M.feet * 2 - 10 } : feetOf(v);
+  const g = v.dragging ? { x: v.dragX / z, y: v.dragY / z + M.feet * 2 - 10 } : feetOf(v);
+  const o = fallOffset(v);
+  const f = { x: g.x + o.x, y: g.y + o.y };
   const anchor = (v.facing > 0 ? M.anchor : M.W - M.anchor) * 2;
   const x = Math.round(f.x - anchor) * z;
   const y = Math.round(f.y - M.feet * 2 - v.drop) * z;
   if (v.gone) ctx.globalAlpha = 0.4;
-  if (!v.dragging) {
-    // A soft contact shadow.
+  if (!onTop(v)) {
+    // A soft contact shadow (not in the air: carried, or falling from the pointer).
     ctx.fillStyle = 'rgba(20,10,30,0.28)';
     ctx.beginPath();
-    ctx.ellipse(f.x * z, f.y * z, 9 * z, 4 * z, 0, 0, Math.PI * 2);
+    ctx.ellipse(g.x * z, g.y * z, 9 * z, 4 * z, 0, 0, Math.PI * 2); // where they stand, or land when falling
     ctx.fill();
   }
   // Helpers stand beside their owner, typing away.
@@ -398,7 +416,8 @@ function drawView(v, now) {
     Sprites.drawFxAt(ctx, u, gx, y + 10 * z, 'bug', Math.floor(now / 200) % 2, v.facing > 0 ? -1 : 1);
   }
   const top = (y + (M.H * 2 - 40) * z) / DPR;
-  return { x: f.x * z / DPR, top, bottom: f.y * z / DPR };
+  // The name plate goes with their feet (also on the way down).
+  return { x: f.x * z / DPR, top, bottom: (f.y - v.drop) * z / DPR };
 }
 
 function placeTags(v, pos, now) {
@@ -566,7 +585,7 @@ function draw(now) {
 
   const extra = [];
   for (const v of state.views.values()) {
-    if (v.dragging) continue;
+    if (onTop(v)) continue;
     // Sitting characters keep the box of the tile in front, so the sofa or bed stays behind them.
     extra.push({ x0: v.x + 0.15, y0: v.y + 0.15, x1: v.x + 0.85, y1: v.y + 0.85, z0: v.z + 0.02, z1: v.z + 40, draw: () => placeTags(v, drawView(v, now), now) });
   }
@@ -580,7 +599,7 @@ function draw(now) {
   }
   Iso.drawRoom(ctx, room, z, objState, extra);
   drawOrbs(now, z);
-  for (const v of state.views.values()) if (v.dragging) placeTags(v, drawView(v, now), now);
+  for (const v of state.views.values()) if (onTop(v)) placeTags(v, drawView(v, now), now);
 
   state.fx = state.fx.filter((f) => {
     if (f.type !== 'ufo') return true;
@@ -657,8 +676,10 @@ function actorAt(e) {
   const p = finePoint(e);
   let hit = null;
   for (const v of state.views.values()) {
-    const f = feetOf(v);
-    if (Math.abs(p.x - f.x) <= 12 && p.y >= f.y - 40 - v.drop && p.y <= f.y + 3) {
+    const g = feetOf(v);
+    const o = fallOffset(v);
+    const f = { x: g.x + o.x, y: g.y + o.y };
+    if (Math.abs(p.x - f.x) <= 12 && p.y >= f.y - 40 - v.drop && p.y <= f.y - v.drop + 3) {
       if (!hit || v.x + v.y > hit.x + hit.y) hit = v;
     }
   }
@@ -896,6 +917,7 @@ document.addEventListener('mouseleave', (e) => { if (!state.roomwin && !state.dr
 function grab(v) {
   v.dragging = true;
   v.path = [];
+  v.drop = 0; v.vy = 0; v.fall0 = 0; // caught mid-fall: they hang right at the pointer
   releaseSpot(v);
   closeCard(v);
 }
@@ -903,14 +925,60 @@ function carry(v, x, y) {
   v.dragX = x;
   v.dragY = y;
 }
+// Let go of: they fall at least this far (fine pixels), so it always reads as a fall.
+const MIN_FALL = 6;
+// Where someone let go of with their feet at (hx, hy) (fine pixels) comes down: straight down onto the
+// first floor under their feet they can stand on (the middle or either side; past furniture in the way),
+// next to the first furniture when there is only furniture below, or, with no floor below at all, the
+// floor nearest to their feet on screen.
+function landing(hx, hy) {
+  const cells = Iso.cells(state.room).list;
+  // Only look where there is floor on screen (let go of outside the room: no scan at all).
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const c of cells) {
+    const p = Iso.project(state.room, (c.x + 0.5) * TU, (c.y + 0.5) * TU, c.z);
+    x0 = Math.min(x0, p.x - TU - 2); x1 = Math.max(x1, p.x + TU + 2); y0 = Math.min(y0, p.y - TU / 2 - 2); y1 = Math.max(y1, p.y + TU / 2 + 2);
+  }
+  let blocked = null;
+  if (hx + 3 >= x0 && hx - 3 <= x1) {
+    const end = Math.min(y1, canvas.height / Z());
+    for (let y = Math.max(hy, y0); y <= end; y += 1) {
+      // Under the middle of their feet and either side (a thin floor corner is not stepped over).
+      const hits = [hx, hx - 3, hx + 3].map((x) => Iso.tileAt(state.room, x, y)).filter(Boolean);
+      for (const h of hits) {
+        const c = Iso.cellAt(state.room, h.x, h.y, h.f);
+        if (c && walkable(c.id)) return c;
+      }
+      if (!blocked && hits.length) blocked = hits[0];
+    }
+  }
+  if (blocked) return nearestWalkable(blocked.x, blocked.y, Iso.floorZ(state.room, blocked.f));
+  let best = null;
+  let bestD = Infinity;
+  for (const c of cells) {
+    if (!walkable(c.id) || c.kind === 'stair') continue;
+    const p = Iso.project(state.room, (c.x + 0.5) * TU, (c.y + 0.5) * TU, c.z);
+    const d = (p.x - hx) * (p.x - hx) + (p.y - hy) * (p.y - hy);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
 function dropAt(v, x, y) {
-  const t = Iso.tileAt(state.room, x / Z(), y / Z());
-  const c = t && Iso.cellAt(state.room, t.x, t.y, t.f);
-  const spot = c && walkable(c.id) ? c : nearestWalkable(t?.x ?? 0, t?.y ?? 0, t ? Iso.floorZ(state.room, t.f) : 0);
+  const hx = x / Z();
+  const hy = y / Z() + M.feet * 2 - 10; // their feet (drawView's dragging point)
+  const spot = landing(hx, hy);
   if (spot) place(v, spot);
   v.path = [];
   v.dragging = false;
-  v.drop = 16;
+  // The fall starts where they hung: as high as they were over the landing (a little at least, and
+  // longer the farther they have to go), and any sideways (or upward) difference closes up on the way down.
+  const land = feetOf(v);
+  const gap = land.y - hy;
+  v.drop = Math.max(MIN_FALL, gap, Math.hypot(hx - land.x, gap) / 2);
+  v.vy = 0;
+  v.fall0 = v.drop;
+  v.fallDX = hx - land.x;
+  v.fallDY = v.drop - gap;
   v.nextWander = Date.now() + 6000;
   const said = ['唉唷！', '咚！', '頭好暈…'][Math.floor(Math.random() * 3)];
   if (state.roomwin) { v.shout = said; v.shoutUntil = Date.now() + 1600; } else floatAt(v, said, 'float-text');

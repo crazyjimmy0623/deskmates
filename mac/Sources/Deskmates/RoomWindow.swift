@@ -73,6 +73,7 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         // 全螢幕的 App 上面也開得出來（島在那裡也點得到）；自己不進全螢幕，綠燈是放大到整個桌面
         w.collectionBehavior = [.fullScreenAuxiliary]
         w.delegate = self
+        desk.roomPlayer.host = w        // 房子跟著這個視窗所在的螢幕的節拍畫
         w.contentView = NSHostingView(rootView: RoomWindowView(desk: desk, ui: ui) { [weak self] size, editing in
             self?.fit(size, editing: editing)
         })
@@ -120,6 +121,7 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         desk?.roomInWindow = false
         desk?.roomPlayer.watched = true
         desk?.roomPlayer.onResize = nil
+        desk?.roomPlayer.host = nil
         if w.isMiniaturized { w.close(); return }      // 在 Dock 裡的直接拿掉
         NSAnimationContext.runAnimationGroup({ c in
             c.duration = 0.16

@@ -1062,15 +1062,19 @@ public final class IsoRenderer {
     }
 
     /// Draw the whole room. `extra` are more sortable boxes (characters, parcels) that draw themselves.
-    public func drawRoom(_ ctx: Ctx2D, _ room: IsoRoom, _ z: Double, _ objState: @escaping (Int) -> IsoMoment, _ extra: [IsoItem] = [], _ light: IsoLight? = nil) {
-        holding(room) { drawRoomHeld(ctx, room, z, objState, extra, light) }
+    /// last: keys of extra items drawn after everything else (a character held by the pointer).
+    public func drawRoom(_ ctx: Ctx2D, _ room: IsoRoom, _ z: Double, _ objState: @escaping (Int) -> IsoMoment, _ extra: [IsoItem] = [], _ light: IsoLight? = nil,
+                         last: Set<String> = []) {
+        holding(room) { drawRoomHeld(ctx, room, z, objState, extra, light, last) }
     }
-    func drawRoomHeld(_ ctx: Ctx2D, _ room: IsoRoom, _ z: Double, _ objState: @escaping (Int) -> IsoMoment, _ extra: [IsoItem], _ light0: IsoLight?) {
+    func drawRoomHeld(_ ctx: Ctx2D, _ room: IsoRoom, _ z: Double, _ objState: @escaping (Int) -> IsoMoment, _ extra: [IsoItem], _ light0: IsoLight?, _ last: Set<String>) {
         let st = objState(-1)
         let light = light0 ?? IsoRenderer.lightFor(st.hour.isNaN ? 12 : st.hour, st.weather)
         var lights: [(IsoSprite, IsoItem)] = []
         let key = "\(Iso.layoutOf(room).id)|\(JSONV.arr(room.objects.map(\.json)).stringify())"
-        for it in sortScene(sceneItems(room, objState), extra, key: key) {
+        var order = sortScene(sceneItems(room, objState), extra, key: key)
+        if !last.isEmpty { order = order.filter { !last.contains($0.key) } + order.filter { last.contains($0.key) } }
+        for it in order {
             if let d = it.draw { d(ctx); continue }
             let sp = it.sprite!()
             blit(ctx, room, sp, it.wx, it.wy, it.wz, z)

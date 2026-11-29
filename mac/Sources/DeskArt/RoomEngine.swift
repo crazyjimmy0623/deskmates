@@ -122,6 +122,8 @@ public final class RoomEngine {
         var atStation = false
         var facing = 1
         var drop = 30.0, vy = 0.0
+        // Let go of in the air: how far they hung from where they land (fine pixels), closed up as they fall.
+        var fall0 = 0.0, fallDX = 0.0, fallDY = 0.0
         var nextWander: Double
         var decideAt = 0.0
         var talking = false, moving = false, gone = false
@@ -415,9 +417,13 @@ public final class RoomEngine {
         if v.drop > 0 && !v.dragging {
             v.vy += 300 * dt
             v.drop = max(0, v.drop - v.vy * dt)
-            if v.drop == 0 { v.vy = 0 }
+            if v.drop == 0 {
+                v.vy = 0
+                if v.fall0 > 0 { v.decideAt = now + 400 }      // landed from the pointer: a moment before heading off
+                v.fall0 = 0
+            }
         }
-        if !v.dragging && now >= v.decideAt {
+        if !v.dragging && v.fall0 == 0 && now >= v.decideAt {      // (not while falling from the pointer)
             decide(v, now)
             v.decideAt = now + 400
         }
@@ -528,6 +534,7 @@ public final class RoomEngine {
     /// How a character will be drawn this frame (also what tells the cache it changed).
     struct Look {
         var pose: String, frame: Int, x: Double, y: Double, fx: Double, fy: Double
+        var gx: Double, gy: Double      // the contact shadow: where they stand, or land when falling
         var helperFrame: Int
         var key: String
     }
@@ -540,13 +547,25 @@ public final class RoomEngine {
             frame = Int(jsFloor(now / 300)) % 2
         }
         let M = RoomEngine.M
-        let f = v.dragging ? (x: v.dragX / z, y: v.dragY / z + D(M.feet) * 2 - 10) : feetOf(v)
+        let g = v.dragging ? (x: v.dragX / z, y: v.dragY / z + D(M.feet) * 2 - 10) : feetOf(v)
+        let o = fallOffset(v)
+        let f = (x: g.x + o.x, y: g.y + o.y)
         let anchor = D(v.facing > 0 ? M.anchor : M.W - M.anchor) * 2
         let x = jsRound(f.x - anchor) * z
         let y = jsRound(f.y - D(M.feet) * 2 - v.drop) * z
         let hf = Int(jsFloor(now / 240))
-        let key = "\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(f.y)|\(v.gone)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
-        return Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: f.y, helperFrame: hf, key: key)
+        // Name plate and hit box go with their feet (also on the way down)
+        let fy = f.y - v.drop
+        let air = v.dragging || (v.fall0 > 0 && v.drop > 0)      // drawn over everything (onTop)
+        let key = "\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
+        return Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: fy, gx: g.x, gy: g.y, helperFrame: hf, key: key)
+    }
+
+    /// Let go of in the air: how far they still are from the landing on the way down (fine pixels).
+    func fallOffset(_ v: View) -> (x: Double, y: Double) {
+        guard !v.dragging, v.fall0 > 0, v.drop > 0 else { return (0, 0) }
+        let k = v.drop / v.fall0        // 1 where they were let go, 0 on the ground
+        return (v.fallDX * k, v.fallDY * k)
     }
 
     func drawView(_ ctx: Ctx2D, _ v: View, _ L: Look) {
@@ -554,11 +573,11 @@ public final class RoomEngine {
         let z = D(zoom)
         let u = 2 * z
         if v.gone { ctx.globalAlpha = 0.4 }
-        if !v.dragging {
-            // A soft contact shadow.
+        if !v.dragging && !(v.fall0 > 0 && v.drop > 0) {
+            // A soft contact shadow (not in the air: carried, or falling from the pointer).
             ctx.fillStyle = .color("rgba(20,10,30,0.28)")
             ctx.beginPath()
-            ctx.ellipse(L.fx * z, L.fy * z, 9 * z, 4 * z, 0, 0, PI * 2)
+            ctx.ellipse(L.gx * z, L.gy * z, 9 * z, 4 * z, 0, 0, PI * 2)
             ctx.fill()
         }
         // Helpers stand beside their owner, typing away.
@@ -574,8 +593,8 @@ public final class RoomEngine {
     /// The box a character's drawing stays inside (canvas pixels), helpers and glow included.
     func lookBox(_ L: Look) -> (Int, Int, Int, Int) {
         let z = D(zoom)
-        return (Int(jsFloor(min(L.x - 48 * z, L.fx * z - 12 * z))), Int(jsFloor(L.y - 10 * z)),
-                Int(jsCeil(max(L.x + 76 * z, L.fx * z + 12 * z))), Int(jsCeil(max(L.y + 56 * z, L.fy * z + 8 * z))))
+        return (Int(jsFloor(min(L.x - 48 * z, L.fx * z - 12 * z, L.gx * z - 12 * z))), Int(jsFloor(min(L.y - 10 * z, L.gy * z - 8 * z))),
+                Int(jsCeil(max(L.x + 76 * z, L.fx * z + 12 * z, L.gx * z + 12 * z))), Int(jsCeil(max(L.y + 56 * z, L.fy * z + 8 * z, L.gy * z + 8 * z))))
     }
 
     /// The hour the room shows: the settings can hold it at day, dusk or night, or follow the clock.
@@ -622,7 +641,7 @@ public final class RoomEngine {
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.clearRect(0, 0, D(ctx.width), D(ctx.height))
         let objState = moment(now)
-        renderer.drawRoom(ctx, room, z, objState, extras(now).map(\.0))
+        renderer.drawRoom(ctx, room, z, objState, extras(now).map(\.0), last: onTop)
         drawOrbs(ctx, now, z)
         drawTop(ctx, z, now)
     }
@@ -710,14 +729,15 @@ public final class RoomEngine {
 
     // ---- Picking a character up (room.js mousedown / mousemove / mouseup) ---------------------
 
-    /// Who is being carried (drawn over everything else).
-    var carried: Set<String> { Set(views.filter(\.dragging).map { "a" + $0.id }) }
+    /// Who is drawn over everything else: carried, or still falling from the pointer.
+    var onTop: Set<String> { Set(views.filter { $0.dragging || ($0.fall0 > 0 && $0.drop > 0) }.map { "a" + $0.id }) }
 
     /// Pick the character up: they let go of their seat and hang from the pointer (fractions of the picture).
     public func grab(_ id: String, _ fx: Double, _ fy: Double) {
         guard !editing, let v = view(id) else { return }
         v.dragging = true
         v.path = []
+        v.drop = 0; v.vy = 0; v.fall0 = 0      // caught mid-fall: they hang right at the pointer
         releaseSpot(v)
         carry(id, fx, fy)
     }
@@ -728,17 +748,62 @@ public final class RoomEngine {
         v.dragY = fy * D(height)
     }
 
-    /// Let go: they land on the tile under the pointer (the nearest one they can stand on) with a thud.
+    /// Let go of: they fall at least this far (fine pixels), so it always reads as a fall.
+    static let MIN_FALL = 6.0
+
+    /// Where someone let go of with their feet at (hx, hy) (fine pixels) comes down: straight down onto the
+    /// first floor under their feet they can stand on (the middle or either side; past furniture in the way),
+    /// next to the first furniture when there is only furniture below, or, with no floor below at all, the
+    /// floor nearest to their feet on screen.
+    func landing(_ hx: Double, _ hy: Double) -> IsoCell? {
+        let cells = Iso.cells(room).list
+        // Only look where there is floor on screen (let go of outside the room: no scan at all).
+        var x0 = Double.infinity, x1 = -Double.infinity, y0 = Double.infinity, y1 = -Double.infinity
+        for c in cells {
+            let p = renderer.project(room, (D(c.x) + 0.5) * TU, (D(c.y) + 0.5) * TU, c.z)
+            x0 = min(x0, p.x - TU - 2); x1 = max(x1, p.x + TU + 2); y0 = min(y0, p.y - TU / 2 - 2); y1 = max(y1, p.y + TU / 2 + 2)
+        }
+        var blocked: Iso.TileAt? = nil
+        if hx + 3 >= x0 && hx - 3 <= x1 {
+            var y = max(hy, y0)
+            let end = min(y1, D(height) / D(zoom))
+            while y <= end {
+                // under the middle of their feet and either side (a thin floor corner is not stepped over)
+                let hits = [hx, hx - 3, hx + 3].compactMap { renderer.tileAt(room, $0, y) }
+                for h in hits { if let c = Iso.cellAt(room, h.x, h.y, h.f), walkable(c.id) { return c } }
+                if blocked == nil { blocked = hits.first }
+                y += 1
+            }
+        }
+        if let t = blocked { return nearestWalkable(D(t.x), D(t.y), Iso.floorZ(room, t.f)) }
+        var best: IsoCell? = nil
+        var bestD = Double.infinity
+        for c in cells where walkable(c.id) && c.kind != "stair" {
+            let p = renderer.project(room, (D(c.x) + 0.5) * TU, (D(c.y) + 0.5) * TU, c.z)
+            let d = (p.x - hx) * (p.x - hx) + (p.y - hy) * (p.y - hy)
+            if d < bestD { bestD = d; best = c }
+        }
+        return best
+    }
+
+    /// Let go: they fall from where they hang onto the floor below (landing) with a thud.
     public func drop(_ id: String, _ fx: Double, _ fy: Double, now: Double) {
         guard let v = view(id), v.dragging else { return }
         let p = finePoint(fx, fy)
-        let t = renderer.tileAt(room, p.x, p.y)
-        let c = t.flatMap { Iso.cellAt(room, $0.x, $0.y, $0.f) }
-        let spot = c.flatMap { walkable($0.id) ? $0 : nil } ?? nearestWalkable(D(t?.x ?? 0), D(t?.y ?? 0), t.map { Iso.floorZ(room, $0.f) } ?? 0)
-        if let spot { place(v, spot) }
+        let hx = p.x, hy = p.y + D(RoomEngine.M.feet) * 2 - 10       // their feet (look's dragging point)
+        if let spot = landing(hx, hy) { place(v, spot) }
         v.path = []
         v.dragging = false
-        v.drop = 16
+        // The fall starts where they hung: as high as they were over the landing (a little at least, and
+        // longer the farther they have to go), and any sideways (or upward) difference closes up on the way down.
+        let land = feetOf(v)
+        let gap = land.y - hy
+        let dx = hx - land.x
+        v.drop = max(RoomEngine.MIN_FALL, gap, (dx * dx + gap * gap).squareRoot() / 2)
+        v.vy = 0
+        v.fall0 = v.drop
+        v.fallDX = dx
+        v.fallDY = v.drop - gap
         v.nextWander = now + 6000
         v.shout = [Words.t("唉唷！", "Ouch!"), Words.t("咚！", "Thud!"), Words.t("頭好暈…", "So dizzy…")][Int(now) % 3]
         v.shoutUntil = now + 1600

@@ -9,14 +9,18 @@ import SwiftUI
 // 「編輯」像照片 app：工具列從下面滑上來，零件橫的一排大圖，半透明的零件跟著滑鼠，點下去放，按「完成」收起來。
 
 /// 房子的畫面，換時段（小時、天氣變了）時舊的那張 1 秒淡掉。
-/// 一秒幾張看有沒有人在用：抓著角色、蓋房子時 60（跟手）；滑鼠在視窗上 30；沒人看著（視窗透明、只剩房子站在桌面上）20。
-/// 整張圖是 CPU 算的（光、泛光），下雨落葉時每張都要整張重算，一直 60 張會吃掉一整顆核心
+/// 一秒幾張看有沒有人在用：抓著角色、蓋房子時跟螢幕一樣快（120、144，跟手）；滑鼠在視窗上 30；
+/// 沒人看著（視窗透明、只剩房子站在桌面上）20。跟著房間視窗所在螢幕的節拍畫（換螢幕自己跟上），不會一頓一頓
 final class RoomPlayer: ObservableObject {
-    static let fps = 60.0                 // 計時器多快叫一次；真的畫不畫看 rate
+    static let fps = 60.0                 // 沒有視窗可以跟節拍時（不該發生）用計時器，一秒叫幾次
     var busy: () -> Bool = { false }      // 抓著角色、蓋房子中
     var watched = true                    // 滑鼠在房間視窗上（RoomWindow 每 0.2 秒說一次）
     var onResize: ((CGSize) -> Void)?     // 圖的大小變了（像素）：房間視窗要跟著重新包
-    private var rate: Double { busy() ? 60 : watched ? 30 : 20 }
+    weak var host: NSWindow?              // 房間視窗：跟它所在螢幕的節拍
+    /// 一秒想畫幾張（抓著、蓋房子時＝螢幕最快的那麼快）
+    private var rate: Double { busy() ? Double(host?.screen?.maximumFramesPerSecond ?? 60) : watched ? 30 : 20 }
+    private var link: CADisplayLink?
+    private var linkRate = 0.0
     private var lastDraw = 0.0
     @Published private(set) var image: CGImage?
     @Published private(set) var fadeFrom: CGImage?        // 換光線前的那張，淡出中
@@ -35,6 +39,8 @@ final class RoomPlayer: ObservableObject {
     private(set) var shownCount = 0
 
     private static var clock: Double { CFAbsoluteTimeGetCurrent() }
+
+    deinit { stop() }
 
     /// 房子的視窗出現了
     func appear(_ room: DeskRoom) {
@@ -62,23 +68,54 @@ final class RoomPlayer: ObservableObject {
     }
 
     private func start() {
-        guard timer == nil, room != nil else { return }
+        guard timer == nil, link == nil, room != nil else { return }
         tick()
-        let t = Timer(timeInterval: 1 / Self.fps, repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        if let w = host {
+            let l = w.displayLink(target: LinkTarget(self), selector: #selector(LinkTarget.step))
+            l.add(to: .main, forMode: .common)
+            link = l
+            linkRate = 0
+            pace()
+        } else {
+            let t = Timer(timeInterval: 1 / Self.fps, repeats: true) { [weak self] _ in self?.tick() }
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        }
     }
 
     private func stop() {
         timer?.invalidate()
         timer = nil
+        link?.invalidate()
+        link = nil
+    }
+
+    /// 節拍要多快（開始抓角色的下一拍就變快，放開就變慢）
+    private func pace() {
+        guard let link else { return }
+        let r = rate
+        guard r != linkRate else { return }
+        linkRate = r
+        let f = Float(r)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(f, 30), maximum: f, preferred: f)
+    }
+
+    /// CADisplayLink 會抓住叫它的東西，中間隔一層，房間收掉時 RoomPlayer 才放得掉
+    private final class LinkTarget: NSObject {
+        weak var player: RoomPlayer?
+        init(_ p: RoomPlayer) { player = p }
+        @objc func step(_ l: CADisplayLink) {
+            guard let player else { return l.invalidate() }
+            player.tick()
+        }
     }
 
     /// 畫一張（上一張還沒畫完就跳過這一拍）
     func tick() {
         let now = Self.clock
         guard shown, now - lastBeat < 1.5, let room else { return stop() }
-        guard now - lastDraw >= 1 / rate - 0.004 else { return }      // 還沒到下一張的時間
+        pace()
+        guard now - lastDraw >= 0.75 / rate else { return }      // 還沒到下一張的時間（節拍會照螢幕取整，留寬一點，不會隔一拍才畫）
         lastDraw = now
         room.frame { [weak self] f in self?.show(f) }
     }

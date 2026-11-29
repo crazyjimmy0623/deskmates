@@ -86,8 +86,8 @@ public final class FastFrame {
         for (it, _, L) in ex { looks[it.key] = L }
         let okey = "\(Iso.layoutOf(room).id)|\(JSONV.arr(room.objects.map(\.json)).stringify())"
         var sorted = R.sortScene(items, ex.map(\.0), key: okey)
-        // A character held by the pointer is drawn over everything (room.js draws them last).
-        let held = e.carried
+        // A character held by the pointer (or falling from it) is drawn over everything (room.js draws them last).
+        let held = e.onTop
         if !held.isEmpty { sorted = sorted.filter { !held.contains($0.key) } + sorted.filter { held.contains($0.key) } }
 
         // Where each thing is drawn and what it looks like this frame.
