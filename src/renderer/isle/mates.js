@@ -64,6 +64,8 @@
   const S = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
   const ICONS = {
     'mt-coin': '<circle cx="12" cy="12" r="10.5"/>',
+    // trash.fill
+    'mt-trash': '<path d="M9 2.8h6l.7 1.7H20a1 1 0 0 1 0 2H4a1 1 0 0 1 0-2h4.3zM5.4 7.8h13.2l-1 12.1a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8z"/>',
     'mt-nosign': `<circle cx="12" cy="12" r="8.8" ${S} stroke-width="2"/><path d="M5.8 5.8l12.4 12.4" ${S} stroke-width="2"/>`,
     'mt-grid': `<rect x="3.2" y="3.2" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/><rect x="13.4" y="3.2" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/>`
       + `<rect x="3.2" y="13.4" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/><rect x="13.4" y="13.4" width="7.4" height="7.4" rx="1.8" ${S} stroke-width="1.8"/>`,
@@ -86,6 +88,14 @@
     page: 'wardrobe', target: 'user', pulled: [], note: null, drawMode: false,
     name: '', revealAt: 0, // the name typed for the next character; when the last pull came out
     recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
+    deleting: null, // the home-made character asking 刪掉？ (for 3 s)
+  };
+  let deleteTimer = null;
+  // MatesUI.askDelete: the red 刪掉？ on one home-made tile, gone again after 3 s.
+  const askDelete = (id) => {
+    clearTimeout(deleteTimer);
+    ui.deleting = id;
+    if (id) deleteTimer = setTimeout(() => { ui.deleting = null; }, 3000);
   };
   const PAGES = [['wardrobe', '換裝', 'Wardrobe'], ['studio', '創角', 'Create'], ['gacha', '招募', 'Recruit'], ['trophies', '成就', 'Trophies']];
 
@@ -411,7 +421,10 @@
       return '<div class="mt-ward">'
         + `<div class="mt-people">${m.people.map((x) => tile(x.target === p.target, `data-who="${esc(x.target)}"`, `${pic(skinID(x.skin))}<b>${esc(x.name)}</b>`)).join('')}</div>`
         + row(L('角色', 'Look'), skins.map((i) => tile(p.skin === i.id.slice(5), `data-skin="${esc(i.id.slice(5))}"`, pic(i.id), !i.owned)).join('')
-          + m.homemade.map((h) => tile(p.skin === h.id, `data-skin="${esc(h.id)}"`, pic(h.id))).join(''))
+          // Your own (HomemadeTile): the pointer on one shows a cross; the cross asks 刪掉？, that deletes it.
+          + m.homemade.map((h) => `<div class="mt-own${ui.deleting === h.id ? ' asking' : ''}" title="${esc(h.name)}">${tile(p.skin === h.id, `data-skin="${esc(h.id)}"`, pic(h.id))}`
+            + (ui.deleting === h.id ? `<div class="mt-del" data-del="${esc(h.id)}">${ic('mt-trash')}<span>${esc(L('刪掉？', 'Delete?'))}</span></div>`
+              : `<div class="mt-x" data-ask="${esc(h.id)}">${ic('xmark')}</div>`) + '</div>').join(''))
         + row(L('配件', 'Extra'), tile(p.accessory == null, 'data-acc=""', `<i class="mt-ic none">${ic('mt-nosign')}</i>`)
           + accs.map((i) => tile(p.accessory === i.id.slice(4), `data-acc="${esc(i.id.slice(4))}"`, pic(i.id), !i.owned)).join(''))
         + '</div>';
@@ -682,10 +695,19 @@
     // ---- Clicks ----
     el.addEventListener('click', (e) => kit.live(() => {
       const m = collection(kit);
-      const t = e.target.closest('[data-page],[data-who],[data-skin],[data-acc],[data-mode],[data-random],[data-done],[data-part],[data-colour],[data-pull],[data-tool],[data-mirror],[data-pen],[data-undo],[data-clear],[data-look],[data-save]');
+      const t = e.target.closest('[data-ask],[data-del],[data-page],[data-who],[data-skin],[data-acc],[data-mode],[data-random],[data-done],[data-part],[data-colour],[data-pull],[data-tool],[data-mirror],[data-pen],[data-undo],[data-clear],[data-look],[data-save]');
       if (!t || !m) return;
       const q = t.dataset;
       const p = person(m);
+      if (q.ask) { askDelete(q.ask); return; }
+      if (q.del) {
+        // Deleted: whoever wore it goes back to 上班族; the drawing being changed is saved as a new one.
+        askDelete(null);
+        if (d.id && `draw:${d.id}` === q.del) { d.id = null; d.loadedFor = null; }
+        desk.invoke('homemade:remove', q.del);
+        return;
+      }
+      if (q.skin !== undefined) askDelete(null);
       if (q.page) { ui.page = q.page; ui.note = null; } else if (q.who) ui.target = q.who;
       else if (q.skin !== undefined) desk.invoke('equip', { target: p.target, skin: q.skin });
       else if (q.acc !== undefined) desk.invoke('equip', { target: p.target, accessory: q.acc || null });
@@ -764,7 +786,7 @@
         const drawing = m && ui.page === 'studio' && ui.drawMode;
         const who = drawing ? person(m)?.target : null;
         if (who !== appeared) { appeared = who; if (who) appearDraw(m); }
-        const bk = m ? [ui.page, ui.drawMode, m.keys[ui.page], ui.target, ui.page === 'gacha' ? JSON.stringify(ui.pulled) : '',
+        const bk = m ? [ui.page, ui.drawMode, m.keys[ui.page], ui.target, ui.deleting, ui.page === 'gacha' ? JSON.stringify(ui.pulled) : '',
           ui.page === 'studio' ? JSON.stringify([ui.recipe, ui.colors]) : '', lang, dpr, looksRev].join('|') : `none|${lang}`;
         const typing = document.activeElement?.classList?.contains('mt-name') && el.contains(document.activeElement);
         if (bk !== bodyKey && !typing) { bodyKey = bk; drawBody(m); }

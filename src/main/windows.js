@@ -8,8 +8,9 @@ const { fileURLToPath } = require('url');
 const PRELOAD = path.join(__dirname, '..', 'preload.js');
 const page = (...p) => path.join(__dirname, '..', 'renderer', ...p);
 const STRIP_HEIGHT = 380;
-// The island's window: room for the widest card and its tallest page, top centre of the screen.
-const ISLE = { width: 1080, height: 480 };
+// The island's window: the screen's whole width (the mates walk to its edges; the card is as wide
+// as its widest page), tall enough for the tallest page, at the top of the screen.
+const ISLE = { height: 480 };
 const DEBUG = !!process.env.DESKMATES_DEBUG;
 // Our own island's room window (a copy of the Mac's RoomWindow.swift). The page draws the window
 // (glass, traffic lights, edges) inside a see-through margin that leaves room for its shadow; a
@@ -125,6 +126,9 @@ class Windows {
     }
     // One taskbar button: the island's, while it is there.
     if (this.room && !this.room.isDestroyed()) this.room.setSkipTaskbar(this.ownIsland);
+    // Our own island's room window is dragged by its title bar (-webkit-app-region: drag), which
+    // Windows only honours on a movable window; the strip and the old room move themselves.
+    if (this.room && !this.room.isDestroyed()) this.room.setMovable(this.ownIsland);
     this.applyTop();
   }
 
@@ -414,12 +418,57 @@ class Windows {
 
   // ---- Island ---------------------------------------------------------------
 
-  placeIsle() {
-    if (!this.isle || this.isle.isDestroyed()) return;
+  // Which screen the island is on (settings.island.islandScreen, Settings.swift 島在哪個螢幕): the main
+  // one, or whichever the pointer is on ('mouse').
+  isleDisplay() {
+    if (this.store.settings.island?.islandScreen === 'mouse') return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    return screen.getPrimaryDisplay();
+  }
+
+  placeIsle(display = this.isleDisplay()) {
+    if (!this.isle || this.isle.isDestroyed() || this.isleSwapping) return;
     // The work area: under a taskbar docked at the top, not on it.
-    const { workArea: area } = screen.getPrimaryDisplay();
-    const width = Math.min(ISLE.width, area.width);
-    this.isle.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: Math.min(ISLE.height, area.height) });
+    const area = display.workArea;
+    this.isleDisplayId = display.id;
+    const want = { x: area.x, y: area.y, width: area.width, height: Math.min(ISLE.height, area.height) };
+    const b = this.isle.getBounds();
+    if (b.x !== want.x || b.y !== want.y || b.width !== want.width || b.height !== want.height) this.isle.setBounds(want);
+  }
+
+  // Following the mouse: the pointer on another screen moves the island there — it shrinks away here
+  // and grows out there (the page plays both halves; IslandSwap.swift).
+  followIsle() {
+    clearInterval(this.isleFollow);
+    this.isleFollow = null;
+    if (this.store.settings.island?.islandScreen !== 'mouse') {
+      if (this.isle && this.isleDisplayId !== screen.getPrimaryDisplay().id) this.placeIsle();
+      return;
+    }
+    const check = () => {
+      if (!this.isle || this.isle.isDestroyed() || this.isleSwapping) return;
+      const d = this.isleDisplay();
+      if (d.id !== this.isleDisplayId) this.swapIsle(d);
+    };
+    this.isleFollow = setInterval(check, 300);
+    check();
+  }
+
+  async swapIsle(display) {
+    const w = this.isle;
+    this.isleSwapping = true;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+      w.webContents.send('isle', { swap: 'out' });
+      await wait(240);
+      if (w.isDestroyed()) return;
+      this.isleSwapping = false;
+      this.placeIsle(display);
+      this.isleSwapping = true;
+      await wait(60); // the page has its new width before it grows
+      if (!w.isDestroyed()) w.webContents.send('isle', { swap: 'in' });
+    } finally {
+      this.isleSwapping = false;
+    }
   }
 
   openIsle() {
@@ -429,6 +478,7 @@ class Windows {
     wireSafety(w, 'isle');
     wireDebug(w, 'isle');
     this.placeIsle();
+    this.followIsle();
     // Clicks pass through everywhere but the island, its card and the mates (the page flips this on hover).
     w.setIgnoreMouseEvents(true, { forward: true });
     w.loadFile(page('isle', 'index.html'));
@@ -438,7 +488,11 @@ class Windows {
       w.webContents.send('isle', { roomOpen: !!this.islandOpen });
     });
     w.once('ready-to-show', () => { if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive(); });
-    w.on('closed', () => { if (this.isle === w) this.isle = null; });
+    w.on('closed', () => {
+      if (this.isle !== w) return;
+      this.isle = null;
+      clearInterval(this.isleFollow);
+    });
     if (DEBUG) {
       // DESKMATES_DEBUG_ISLE: scripts to run in the island page (a JSON list), a window dump after each.
       setTimeout(async () => {

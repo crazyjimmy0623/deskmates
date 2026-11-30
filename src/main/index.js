@@ -138,8 +138,14 @@ function boot() {
     } catch (e) { note(`shortcut ${want}: ${e.message}`); }
   };
   applyHotkey();
+  let islandScreen = store.settings.island?.islandScreen ?? null;
   store.on('settings', (s) => {
     applyHotkey();
+    // 島在哪個螢幕 changed: only then (moving the window on every save would close the card).
+    if ((s.island?.islandScreen ?? null) !== islandScreen) {
+      islandScreen = s.island?.islandScreen ?? null;
+      windows.followIsle();
+    }
     windows.broadcast('settings', outward(s));
     windows.applyMode();
     windows.refreshVisibility();
@@ -466,6 +472,22 @@ function boot() {
     return { id: m.id };
   });
   handle('custom:save', saveCustom);
+  // Cast.removeHomemade: a character you made or drew ('mix:<id>' / 'draw:<id>') goes, and whoever
+  // wore it is back in the office outfit.
+  handle('homemade:remove', (skin) => {
+    const [kind, id] = String(skin || '').split(/:(.*)/s);
+    if (!id || (kind !== 'mix' && kind !== 'draw')) return;
+    return editCharacters((chars) => {
+      const list = kind === 'mix' ? 'customs' : 'drawings';
+      if (!(chars[list] || []).some((x) => x.id === id)) return null;
+      chars[list] = chars[list].filter((x) => x.id !== id);
+      const back = (slot) => { if (slot && slot.skin === skin) slot.skin = 'office'; };
+      back(chars.user);
+      back(chars.ai);
+      (chars.residents || []).forEach(back);
+      Object.values(chars.projects || {}).forEach(back);
+    });
+  });
   handle('custom:remove', (id) => editCharacters((chars) => { chars.customs = (chars.customs || []).filter((x) => x.id !== id); }));
   // Drawn characters, and friends who arrived on a character card.
   const saveDrawing = ({ id, name, art, recipe, friend }) => editCharacters((chars) => {
@@ -553,8 +575,18 @@ function boot() {
   });
   // The card's right-click menu (Island.swift menu): 換角色 › ..., 編輯版面, 結束. The page sends the
   // words in its language and gets back what was picked.
-  handle('isle:menu', ({ skins, words }, e) => new Promise((resolve) => {
+  // `items`: [{ id, label, checked?, header? }] — a small menu of the page's own (a header is a
+  // greyed-out title, like the Mac's Section). Else the card's menu: character, edit, quit.
+  const menuItems = (items, pick) => items.slice(0, 40).map((it) => (it.header
+    ? { label: String(it.label || '').slice(0, 80), enabled: false }
+    : { label: String(it.label || '').slice(0, 80), type: it.checked == null ? 'normal' : 'checkbox', checked: !!it.checked, click: () => pick(String(it.id)) }));
+  handle('isle:menu', ({ skins, words, items }, e) => new Promise((resolve) => {
     let picked = null;
+    if (Array.isArray(items)) {
+      Menu.buildFromTemplate(menuItems(items, (id) => { picked = id; }))
+        .popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => resolve(picked), 0) });
+      return;
+    }
     const menu = Menu.buildFromTemplate([
       { label: words.character, submenu: skins.map((s) => ({ label: s.label, type: 'checkbox', checked: !!s.on, click: () => { picked = `skin:${s.id}`; } })) },
       { label: words.edit, click: () => { picked = 'edit'; } },
@@ -578,7 +610,7 @@ function boot() {
   // Island elements with a main-process side of their own (src/main/<name>.js setup()).
   const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note };
   const islandModules = [];
-  for (const name of ['git', 'media', 'tray', 'wallpaper', 'room-window']) {
+  for (const name of ['git', 'media', 'tray', 'shot', 'wallpaper', 'room-window']) {
     try { islandModules.push(require(`./${name}`).setup(moduleCtx)); } catch (e) { note(`${name}: ${e.stack || e}`); }
   }
   ctx.islandModules = islandModules;

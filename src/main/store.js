@@ -41,8 +41,12 @@ const DEFAULTS = {
       screenshotsToTray: true,
       clipboardHistory: 8, // how many copied texts to remember, 0 = off
       pomodoroQuiet: true, // mates stand still while focusing
-      theme: null, // null = amber, or rose | sky | mint | violet | mono
+      theme: null, // null = amber, or rose | sky | mint | violet | mono, or your own '#rrggbb'
       islandStyle: null, // null = a capsule, 'notch' = flush with the top edge
+      islandScreen: null, // null = the main screen, 'mouse' = whichever screen the pointer is on
+      clockMate: null, // who stands next to the clock: null = you, a resident's id, or 'none'
+      shotDelay: 0, // the screenshot cell waits this many seconds before a photo: 0, 3 or 10
+      shotPlaced: false, // the screenshot cell was put into a layout of your own once (isle.js placeShot)
       hotkey: 'ctrl+alt+space', // '' = none
       layout: null, // the card's pages: [[element, ...], ...], null = the default
       gitRoots: null, // folders to look for repos in, null = the usual places

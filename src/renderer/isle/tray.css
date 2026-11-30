@@ -9,6 +9,7 @@
 .tray-head > svg.ic { width: 15px; height: 15px; color: var(--accent); }
 .plate.clips .tray-head > svg.ic { color: var(--green); }
 .tray-head .sp { flex: 1; }
+.tray-sw { display: flex; gap: 5px; flex: none; }
 .tray-clear { color: rgba(255, 255, 255, 0.7); transition: transform 0.2s var(--press), opacity 0.2s; }
 .tray-clear:active { transform: scale(0.94); opacity: 0.8; }
 

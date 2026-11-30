@@ -143,12 +143,38 @@
     el.style.width = `${Math.floor(w)}px`;
 
     const plate = kit.plate('tray', wide ? w - 300 - 12 : w);
-    plate.innerHTML = `<div class="tray-head">${ic('tray')}<span class="t"></span><span class="sp"></span><span class="tray-clear"></span></div>`
+    plate.innerHTML = `<div class="tray-head">${ic('tray')}<span class="t"></span><span class="sp"></span><span class="tray-sw"></span><span class="tray-clear"></span></div>`
       + '<div class="tray-zone"><div class="tray-drop"><svg class="dash"><rect/></svg><div class="hint"><i></i><span></span></div></div>'
       + '<div class="tray-list"></div></div>';
     el.append(plate);
     const head = plate.querySelector('.tray-head .t');
     const clear = plate.querySelector('.tray-clear');
+    const sw = plate.querySelector('.tray-sw');
+    const headRow = plate.querySelector('.tray-head');
+    // The tray's own two switches (TrayView.switches): screenshots come in by themselves, and the
+    // copied text on the right. With words when they fit, else just the icons.
+    sw.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-sw]');
+      if (!c) return;
+      const isl = kit.settings()?.island || {};
+      kit.live(() => kit.setIsland(c.dataset.sw === 'shots' ? { screenshotsToTray: !(isl.screenshotsToTray ?? true) } : { clipboardHistory: (isl.clipboardHistory ?? 8) > 0 ? 0 : 8 }));
+    });
+    let swKey = '';
+    const drawSwitches = () => {
+      const isl = kit.settings()?.island || {};
+      const shots = isl.screenshotsToTray ?? true;
+      const clipsOn = (isl.clipboardHistory ?? 8) > 0;
+      const k = [shots, clipsOn, kit.L('zh', 'en'), files.length].join('|');
+      if (k === swKey) return;
+      swKey = k;
+      for (const words of [true, false]) {
+        sw.innerHTML = kit.chip('camera', words ? kit.L('截圖', 'Shots') : null, shots,
+          shots ? kit.L('截圖會自動放進托盤。按一下關掉', 'Screenshots land in the tray. Click to turn off') : kit.L('截圖不進托盤。按一下打開', 'Screenshots stay out of the tray. Click to turn on'), 'data-sw="shots"')
+          + kit.chip('clipboard', words ? kit.L('剪貼簿', 'Clipboard') : null, clipsOn,
+            clipsOn ? kit.L('記著剛剛複製的文字（托盤夠寬時在右邊）。按一下關掉', 'Keeps the text you copied (on the right when the tray is wide). Click to turn off') : kit.L('不記複製的文字。按一下打開', "Copied text isn't kept. Click to turn on"), 'data-sw="clips"');
+        if (headRow.scrollWidth <= headRow.clientWidth + 0.5) break;
+      }
+    };
     const drop = plate.querySelector('.tray-drop');
     const hintIcon = drop.querySelector('.hint i');
     const hintText = drop.querySelector('.hint span');
@@ -211,6 +237,7 @@
         head.textContent = n ? kit.L(`托盤（${n}）`, `Tray (${n})`) : kit.L('托盤', 'Tray');
         clear.textContent = kit.L('清空', 'Clear');
         clear.classList.toggle('hidden', !n);
+        drawSwitches();
         // Empty, or files over the card: the dashed box that says what to do.
         const box = !n || target;
         drop.classList.toggle('on', box);
@@ -277,6 +304,7 @@
     return {
       el,
       update(now) {
+        drawSwitches(); // the settings changed (the chips themselves, or from another computer)
         // Just shown: files moved or deleted since drop out (setExpanded's tray.prune()).
         if (now - seenAt > 400) d.invoke('tray:prune').catch(() => {});
         seenAt = now;

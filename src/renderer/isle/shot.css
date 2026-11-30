@@ -1,0 +1,28 @@
+/* The screenshot cell (shot.js; Screenshot.swift ShotPanel). */
+.plate.shot { display: flex; flex-direction: column; }
+.shot-pick { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.shot-pick.hidden, .shot-rec.hidden { display: none; }
+.shot-head { display: flex; align-items: center; gap: 6px; height: 20px; flex: none; font-size: 13px; font-weight: 700; color: var(--dim); }
+.shot-head .sp { flex: 1; min-width: 6px; }
+.shot-row { display: flex; gap: 6px; flex: 1; min-height: 0; }
+.shot-tile {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 12px; background: var(--chip); color: #fff; transition: transform 0.2s var(--press), opacity 0.2s;
+}
+.shot-tile svg.ic { width: 19px; height: 19px; }
+.shot-tile.video svg.ic { color: rgba(255, 59, 48, 0.9); }
+.shot-tile span { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 4px; }
+.shot-tile:active { transform: scale(0.94); }
+.shot-tile.off { opacity: 0.45; pointer-events: none; }
+
+/* Recording: red dot and word, the time, the stop capsule. */
+.shot-rec { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.rec-dot { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: rgba(255, 59, 48, 0.9); }
+.rec-dot i { width: 8px; height: 8px; border-radius: 50%; background: #FF3B30; }
+.rec-time { font-size: 30px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
+.rec-stop {
+  height: 30px; padding: 0 18px; border-radius: 15px; display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(255, 59, 48, 0.85); color: #fff; font-size: 13px; font-weight: 700; transition: transform 0.2s var(--press);
+}
+.rec-stop svg.ic { width: 12px; height: 12px; }
+.rec-stop:active { transform: scale(0.94); }

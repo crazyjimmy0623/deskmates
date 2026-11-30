@@ -28,6 +28,8 @@
       + `<path d="M19.4 13.8A7.6 7.6 0 0 1 6 16.8" ${S} stroke-width="2"/><path d="M4.6 20.4v-4.8h4.8" ${S} stroke-width="2"/>`,
     clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 5.5h2v7.5h-2zM13 11h4.6v2H13z"/>',
     sparkle: '<path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12C16.4 12.7 12.7 16.4 12 22.5C11.3 16.4 7.6 12.7 1.5 12C7.6 11.3 11.3 7.6 12 1.5Z"/>',
+    // camera.viewfinder
+    viewfinder: `<path d="M3.5 8V6a2.5 2.5 0 0 1 2.5-2.5h2M16 3.5h2A2.5 2.5 0 0 1 20.5 6v2M20.5 16v2a2.5 2.5 0 0 1-2.5 2.5h-2M8 20.5H6A2.5 2.5 0 0 1 3.5 18v-2" ${S} stroke-width="1.9"/><path d="M8.6 9.4h1.3l.9-1.3h2.4l.9 1.3h1.3c.6 0 1 .4 1 1v4.2c0 .6-.4 1-1 1H8.6c-.6 0-1-.4-1-1v-4.2c0-.6.4-1 1-1z" ${S} stroke-width="1.6"/><circle cx="12" cy="12.4" r="1.6" ${S} stroke-width="1.5"/>`,
     timer: `<circle cx="12" cy="13" r="8.2" ${S} stroke-width="2"/><path d="M12 13l3.2-3.2M12 2.6v2.6" ${S} stroke-width="2"/>`,
     cup: '<path d="M4 7.5h12.5v5.2a5.2 5.2 0 0 1-5.2 5.2h-2.1A5.2 5.2 0 0 1 4 12.7z"/><path d="M16.5 9h1.2a2.6 2.6 0 0 1 0 5.2h-1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="2.5" y="19.4" width="16" height="2" rx="1"/>',
     house: '<path d="M12 2.8 1.9 11.4l1.3 1.5 1.3-1.1v8.7c0 .6.5 1 1 1h4.3v-5.8h4.4v5.8h4.3c.5 0 1-.4 1-1v-8.7l1.3 1.1 1.3-1.5-3.1-2.6V4.2h-2.6v2.4z"/>',
@@ -80,18 +82,19 @@
   const BAR = { half: ISLAND.w / 2 + LOBE, top: 3.5, h: 36 };
   const FEET = ISLAND.top + ISLAND.h;
   const CARD = { half: 530, pad: 20, barPad: 30, gap: 12, margin: 5, tabsW: 520 };
-  // The row under the tabs: 176 high, 330 on the mates page, 230 for settings.
-  const BODY = { mates: 330, settings: 230 };
-  let syncState = { available: false, on: false, status: 'idle' }; // 跨電腦同步: the settings card is taller with it
+  // The row under the tabs: 176 high, 330 on the mates page, 280 for settings (roomBody).
+  const BODY = { mates: 330, settings: 280 };
+  let syncState = { available: false, on: false, status: 'idle' }; // 跨電腦同步 (its row is in the settings card)
   const WALK = 22; // px a second
   // Pages still shown as the old handbook page (until their own element is there).
   const FRAME = {};
   // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
   // and a page left empty has no tab.
-  const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray'], ['wallpaper'], ['pomodoro'], ['git']];
+  const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray', 'shot'], ['wallpaper'], ['pomodoro'], ['git']];
   // Element.info: each one's icon and name.
   const INFO = {
     music: ['music', '音樂', 'Music'], clock: ['clock', '時鐘', 'Clock'], battery: ['battery75', '電量', 'Battery'], ai: ['sparkle', 'AI', 'AI'], tray: ['tray', '托盤', 'Tray'],
+    shot: ['viewfinder', '截圖', 'Screenshot'],
     wallpaper: ['photo', '桌布', 'Wallpaper'], pomodoro: ['timer', '番茄鐘', 'Pomodoro'], git: ['branch', 'Git', 'Git'], mates: ['people', '夥伴', 'Mates'],
   };
   const ext = (e) => window.IsleElements?.[e];
@@ -118,7 +121,10 @@
   const pagesNow = () => pagesModel.map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) })).filter((p) => p.els.length);
   const homeId = () => pagesNow()[0]?.id;
   // Element.min, Element.grow, Element.spare.
-  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, ai: 250, wallpaper: 250 };
+  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, shot: 250, ai: 250, wallpaper: 250 };
+  // Element.pref: how wide each would like to be; a page's natural width is these side by side.
+  const PREF = { music: 300, battery: 180, pomodoro: 190, git: 340, mates: 520, clock: 240, tray: 320, shot: 260, ai: 280, wallpaper: 300 };
+  const natural = (els) => els.reduce((s, e) => s + (PREF[e] || MIN[e] || 250), 0) + CARD.gap * Math.max(0, els.length - 1);
   const GROW = ['mates', 'git', 'ai', 'tray'];
   const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];
 
@@ -148,19 +154,35 @@
   const views = new Map();
 
   const user = () => actors.find((a) => a.kind === 'user');
+  // ClockMate.pick: who stands next to the clock (settings.island.clockMate: a resident's id, or
+  // 'none'); you by default, and you again when that resident has moved out.
+  const clockMate = () => {
+    const want = settings?.island?.clockMate;
+    if (want === 'none') return null;
+    return (want && want !== 'user' && actors.find((a) => a.id === want && a.kind === 'resident')) || user();
+  };
   // 'zh' or 'en': the settings' language, or the system's (跟系統).
   const lang = () => {
     const l = settings?.language || 'system';
     return l === 'system' ? sysLang : l;
   };
   const mid = () => window.innerWidth / 2;
-  // Half the card: wide enough for the tabs left of the island, never past the window.
-  const half = () => Math.min(Math.max(CARD.half, ISLAND.w / 2 + 12 + CARD.tabsW + CARD.barPad), window.innerWidth / 2 - 2);
+  // The card's width (CardLayout.fit, IslandController.contentWidth): every page as wide as the widest
+  // one (Element.natural), at most 8 short of each screen edge; the settings card and editing the
+  // layout at least the old 1060. The tabs sit left of the island when they fit (a little short:
+  // the card grows for them), else they move to a row of their own under the island.
+  const ROW_H = 26;
+  const maxHalf = () => window.innerWidth / 2 - 8;
+  let fitNow = { half: CARD.half, below: false };
+  const half = () => fitNow.half;
+  const tabsBelow = () => fitNow.below;
   const cardTop = () => Math.max(1, ISLAND.top - CARD.margin);
-  const bodyH = (id = page) => (id === 'settings' && syncState.available ? 280 : BODY[id] || 176);
-  const cardH = (id = page) => FEET + CARD.gap + bodyH(id) + (editing ? SHELF.gap + SHELF.h : 0) + CARD.pad - cardTop();
+  const bodyH = (id = page) => BODY[id] || 176;
+  // Where the page row starts, in the card (the card's top is cardTop() down the window).
+  const bodyTop = () => FEET + CARD.gap - cardTop() + (tabsBelow() ? ROW_H + CARD.gap : 0);
+  const cardH = (id = page) => bodyTop() + bodyH(id) + (editing ? SHELF.gap + SHELF.h : 0) + CARD.pad;
   const bodyW = () => half() * 2 - CARD.pad * 2;
-  const tabsW = () => half() - CARD.barPad - ISLAND.w / 2 - 12;
+  const tabsW = () => (tabsBelow() ? bodyW() : half() - CARD.barPad - ISLAND.w / 2 - 12);
   const pomoColor = (f) => (f?.phase === 'break' ? 'var(--green)' : 'var(--accent-deep)');
   const pomoLeft = (f, now) => Math.max(0, Math.ceil((f.endsAt - now) / 1000));
   const fmts = {};
@@ -232,6 +254,7 @@
   const HALF = BAR.half;
   const shownAt = (v, w) => Math.abs(v.x) + w / 2 > HALF - 2;
   let pointerAt = null; // { x, y } in the window, for mates to look at
+  let dragId = null; // the mate held by the mouse (picked up from beside the island)
 
   function createView(actor) {
     const el = document.createElement('div');
@@ -329,6 +352,7 @@
 
   // One step; false once a leaver is back inside the island.
   function stepMate(v, dt, inner, outer, w, slot, sleeping, look) {
+    if (v.id === dragId) { v.mode = 'startle'; v.goal = null; return true; } // held up: lifted, wobbling (x from the pointer)
     if (v.leaving) return !walkTo(v, 0, dt, 1.5);
     if (v.startle > 0) {
       v.startle -= dt;
@@ -441,7 +465,9 @@
     const size = mateSize();
     const w = size.w;
     const inner = HALF + w / 2 + 2;
-    const outer = Math.min(inner + 150, mid() - w / 2 - 2);
+    // As far as the screen's edge (the window is the screen's width), never less than 40 out.
+    const outer = Math.max(inner + 40, Math.min(mid(), window.innerWidth - mid()) - w / 2 - 6);
+    if (dragId && !views.has(dragId)) dragId = null;
     // The pointer near the island: those standing turn to look.
     const p = pointerAt;
     const look = p && p.y < FEET + 90 && Math.abs(p.x - mid()) < HALF + 260 ? p.x - mid() : null;
@@ -449,6 +475,8 @@
     const quiet = (settings?.island?.pomodoroQuiet ?? true) && user()?.focus?.phase === 'focus';
     let slot = 0;
     for (const v of [...views.values()]) {
+      if (v.id === dragId && pointerAt) v.x = Math.min(Math.max(pointerAt.x - mid(), -outer), outer);
+      v.x = Math.min(Math.max(v.x, -outer), outer); // a narrower screen pulls everyone back in
       const waiting = v.state === 'waiting' && !v.leaving;
       const hush = quiet && v.state === 'working' && !v.leaving;
       if (!stepMate(v, dt, inner, outer, w, waiting ? slot : 0, v.asleep || hush, look)) {
@@ -499,7 +527,7 @@
   function placeBubbles(size) {
     const now = Date.now();
     const me = [...views.values()].find((v) => v.actor.kind === 'user');
-    const mine = me && (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text);
+    const mine = me && (window.IsleShot?.line() || (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text));
     const lines = [[me, mine], [views.get(talk.id), talk.text]];
     lines.forEach(([v, text], i) => {
       const b = bubbles[i];
@@ -507,8 +535,12 @@
       b.classList.toggle('hidden', !on);
       if (!on) return;
       if (b.textContent !== text) b.textContent = text;
-      const left = v.x < 0;
       const fx = mid() + v.x - size.w / 2;
+      // On the side away from the island; by the screen's edge, the other side.
+      const bw = b.offsetWidth;
+      let left = v.x < 0;
+      if (left && fx - 4 - bw < 4) left = false;
+      else if (!left && fx + size.w + 4 + bw > window.innerWidth - 4) left = true;
       const top = FEET - size.h + size.rim;
       b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
       b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
@@ -552,12 +584,27 @@
       box.className = 'box';
       el.append(pic, box);
       box.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) desk.invoke('focus:toggle'); });
+      // Right-click (ClockMateMenu): who stands next to the clock — you, a resident, or nobody.
+      el.addEventListener('contextmenu', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const want = settings.island?.clockMate;
+        const now = want === 'none' ? 'none' : clockMate()?.id;
+        const me = user();
+        const items = [{ header: true, label: L('時間旁邊放', 'Next to the clock') },
+          { id: 'user', label: me?.name || L('你', 'You'), checked: now !== 'none' && (!now || now === me?.id) },
+          ...actors.filter((a) => a.kind === 'resident' && a.state !== 'leaving').map((a) => ({ id: a.id, label: a.name || a.id, checked: now === a.id })),
+          { id: 'none', label: L('不放角色', 'Nobody'), checked: now === 'none' }];
+        const pick = await desk.invoke('isle:menu', { items }).catch(() => null);
+        if (pick) setIsland({ clockMate: pick === 'user' ? null : pick });
+      });
       let key = '';
       let text = '';
       return {
         el,
         update(now) {
-          const me = user();
+          const me = clockMate();
+          pic.classList.toggle('hidden', !me);
           if (me) {
             // Fits the height and leaves the time its room, in whole steps so it stays crisp.
             const k = Math.max(1, Math.min(4, Math.floor(((176 - 32) * 0.95) / (Sprites.MINI.H * 2)), Math.floor((compact ? 64 : 130) / (Sprites.MINI.W * 2))));
@@ -569,7 +616,7 @@
             }
           }
           const d = new Date(now);
-          const f = me?.focus;
+          const f = user()?.focus;
           let html;
           if (message && message.until > now) html = `<div class="msg">${esc(message.text)}</div>`;
           else if (f) {
@@ -610,9 +657,30 @@
     ai(w) {
       const compact = w < 400;
       const el = plate('ai', w);
-      el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><div class="btn term" data-term="1">${ic('plus')}${ic('terminal')}${L('終端', 'Terminal')}</div></div><div class="list"></div>`;
+      el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><span class="hk"></span><div class="btn term" data-term="1">${ic('plus')}${ic('terminal')}${L('終端', 'Terminal')}</div></div><div class="serr hidden"></div><div class="list"></div>`;
       const list = el.querySelector('.list');
+      const head = el.querySelector('.head');
+      const hk = el.querySelector('.hk');
+      const err = el.querySelector('.serr');
       el.querySelector('[data-term]').addEventListener('click', () => desk.invoke('isle:terminal'));
+      const flip = () => kit.live(() => flipHook().then(() => { key = ''; }));
+      el.addEventListener('click', (e) => { if (e.target.closest('[data-hook]')) flip(); });
+      // Right-click the title: where the switch has no room, it is turned on and off from here.
+      head.addEventListener('contextmenu', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const pick = await desk.invoke('isle:menu', { items: [{ id: 'hook', label: hookOn ? L('關掉 Claude 狀態', 'Turn Claude status off') : L('打開 Claude 狀態', 'Turn Claude status on') }] }).catch(() => null);
+        if (pick === 'hook') flip();
+      });
+      // The switch: with its name if it fits, else just the icon, else not at all (ViewThatFits).
+      const drawChip = () => {
+        const tip = hookOn ? L('島看得到每個 Claude 在做什麼。按一下關掉', 'The island shows what each Claude is doing. Click to turn off')
+          : L('關著：島看不到 Claude 在做什麼。按一下打開', "Off: the island can't see what Claude is doing. Click to turn on");
+        for (const words of [true, false, null]) {
+          hk.innerHTML = words === null ? '' : chip('activity', words ? L('Claude 狀態', 'Claude status') : null, hookOn, tip, 'data-hook="1"');
+          if (head.scrollWidth <= head.clientWidth + 0.5) break;
+        }
+      };
       const KIND = { think: 'working', work: 'working', wait: 'waiting' };
       const RANK = { waiting: 0, working: 1, done: 2 };
       const LABEL = { waiting: [['等你回覆', 'waiting'], 'yellow'], working: [['做事中', 'working'], 'orange'], done: [['做完了', 'done'], 'green'] };
@@ -633,12 +701,17 @@
           const rows = actors.filter((a) => a.kind === 'ai' && a.state !== 'leaving')
             .map((a) => ({ a, kind: KIND[a.state] || 'done' }))
             .sort((x, y) => RANK[x.kind] - RANK[y.kind] || (y.a.since || 0) - (x.a.since || 0));
-          const k = rows.map(({ a, kind }) => [a.id, a.name, kind, a.label, ago(a)].join('~')).join('|') || 'none';
+          const k = [hookOn, hookError, lang()].join('~') + (rows.map(({ a, kind }) => [a.id, a.name, kind, a.label, ago(a)].join('~')).join('|') || 'none');
           if (k === key) return;
           key = k;
+          drawChip();
+          err.textContent = hookError;
+          err.classList.toggle('hidden', !hookError);
           if (!rows.length) {
-            list.className = 'empty';
-            list.textContent = L('現在沒有在做事', 'Nothing running');
+            // Nobody at work. With Claude 狀態 off: say so, and a button to turn it on.
+            list.className = hookOn ? 'empty' : 'empty off';
+            list.innerHTML = hookOn ? esc(L('現在沒有在做事', 'Nothing running'))
+              : `<div>${esc(L('Claude 狀態關著，島看不到 Claude 在做什麼', "Claude status is off, so the island can't see what Claude is doing"))}</div><div class="btn on-btn" data-hook="1">${L('打開', 'Turn on')}</div>`;
             return;
           }
           list.className = 'rows';
@@ -660,14 +733,16 @@
       const sw = small ? 8 : 10;
       const opt = (k, title, list) => `<div class="opt" data-row="${k}"><span>${title}</span>${list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${L(`${n} 分`, `${n} min`)}</div>`).join('')}</div>`;
       el.innerHTML = `<div class="pring"><div><small></small><span class="num"></span></div></div>`
-        + (small ? '<div class="go"></div>'
-          : `<div class="opts">${opt('focus', L('專注', 'Focus'), [15, 25, 45, 60])}${opt('break', L('休息', 'Break'), [5, 10, 15])}<div class="go-row"><div class="go"></div><div class="today"></div></div></div>`);
+        + (small ? '<div class="go"></div><div class="quiet corner"></div>'
+          : `<div class="opts">${opt('focus', L('專注', 'Focus'), [15, 25, 45, 60])}${opt('break', L('休息', 'Break'), [5, 10, 15])}<div class="go-row"><div class="go"></div><div class="today"></div></div><div class="quiet"></div></div>`);
       const pring = el.querySelector('.pring');
       const label = el.querySelector('small');
       const digits = el.querySelector('.pring span');
       const go = el.querySelector('.go');
       const today = el.querySelector('.today');
+      const quiet = el.querySelector('.quiet');
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-quiet]')) return kit.live(() => setIsland({ pomodoroQuiet: !(settings.island?.pomodoroQuiet ?? true) }));
         if (e.target.closest('[data-go]')) return desk.invoke('focus:toggle');
         const cap = e.target.closest('.cap[data-k]');
         if (cap) desk.invoke('settings:set', { pomodoro: { ...settings.pomodoro, [cap.dataset.k]: Number(cap.dataset.n) } });
@@ -680,8 +755,12 @@
           const pomo = settings.pomodoro || { focus: 25, break: 5 };
           const left = f ? pomoLeft(f, now) : pomo.focus * 60;
           const rounds = progress?.days?.[progress.today]?.rounds || 0;
-          const k = [f?.phase, left, pomo.focus, pomo.break, rounds].join('|');
+          const hush = settings.island?.pomodoroQuiet ?? true;
+          const k = [f?.phase, left, pomo.focus, pomo.break, rounds, hush, lang()].join('|');
           if (k === key) return;
+          // QuietChip: while you focus, the mates by the island stand still.
+          quiet.innerHTML = chip('moon', small ? null : L('專注時小人安靜', 'Mates keep quiet while you focus'), hush,
+            hush ? L('專注中小人站著不亂跑。按一下關掉', 'Mates stand still while you focus. Click to turn off') : L('專注中小人照常走動。按一下打開', 'Mates wander as usual while you focus. Click to turn on'), 'data-quiet="1"');
           const was = key;
           key = k;
           const c = pomoColor(f);
@@ -718,7 +797,46 @@
     ['amber', '暖黃', 'Amber', '#FBB954', '#E6904E'], ['rose', '玫瑰', 'Rose', '#F68181', '#F04F78'], ['sky', '天藍', 'Sky', '#8FD3FF', '#4D9BE6'],
     ['mint', '薄荷', 'Mint', '#8FF8E2', '#30E1B9'], ['violet', '紫', 'Violet', '#C9A8FF', '#A884F3'], ['mono', '白', 'Mono', '#FFFFFF', '#C7DCD0'],
   ];
-  const theme = () => THEMES.find((t) => t[0] === settings?.island?.theme) || THEMES[0];
+  // Theme.custom: the save's theme can be "#rrggbb" (the light one, from the hue pad); the deep one is
+  // the same hue, stronger and a little darker.
+  const rgbOf = (hex) => { const v = parseInt(String(hex).slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  const hsbOf = (hex) => {
+    const [r, g, b] = rgbOf(/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#fbb954').map((v) => v / 255);
+    const max = Math.max(r, g, b);
+    const d = max - Math.min(r, g, b);
+    let h = 0;
+    if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: ((h / 6) + 1) % 1, s: max ? d / max : 0, b: max };
+  };
+  const hsbHex = (h, s, b) => {
+    const f = (n) => { const k = (n + h * 6) % 6; return b - b * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return `#${[f(5), f(3), f(1)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
+  const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  let themePreview = null; // the hue pad while it is being dragged: shown at once, saved on release
+  const theme = () => {
+    const v = themePreview || settings?.island?.theme;
+    if (isHex(v)) {
+      const c = hsbOf(v);
+      return ['custom', '自己調的', 'Custom', hsbHex(c.h, c.s, c.b), hsbHex(c.h, Math.min(1, c.s + 0.2), c.b * 0.9)];
+    }
+    return THEMES.find((t) => t[0] === v) || THEMES[0];
+  };
+  // HuePad: left to right the hue, top to bottom how strong (0.2 … 0.85), brightness always full.
+  const PAD = { lo: 0.2, hi: 0.85 };
+  const padColor = (x, y) => {
+    const h = Math.min(x, 0.999) * 6;
+    const s = PAD.lo + (PAD.hi - PAD.lo) * y;
+    const k = 1 - Math.abs((h % 2) - 1);
+    const c = [[1, k, 0], [k, 1, 0], [0, 1, k], [0, k, 1], [k, 0, 1], [1, 0, k]][Math.floor(h)];
+    return `#${c.map((v) => Math.round((1 - s + s * v) * 255).toString(16).padStart(2, '0')).join('')}`;
+  };
+  let padPressed = null; // { hex, x, y }: the dot stays where it was pressed (hex -> place is a little off)
+  const padPlace = (hex) => {
+    if (padPressed?.hex === hex) return padPressed;
+    const c = hsbOf(hex);
+    return { x: c.h, y: (Math.min(Math.max(c.s, PAD.lo), PAD.hi) - PAD.lo) / (PAD.hi - PAD.lo) };
+  };
   function applyLook() {
     const t = theme();
     document.documentElement.style.setProperty('--accent', t[3]);
@@ -729,8 +847,16 @@
   // 'ctrl+alt+space' -> 'Ctrl+Alt+Space'.
   const prettyKey = (s) => s.split('+').map((k) => ({ ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win', space: 'Space' }[k] || k.toUpperCase())).join('+');
   let recording = false;
+  // Claude 狀態 (ClaudeHook): its switch lives on the AI element now, not in the settings card.
   let hookOn = false;
   let hookError = '';
+  async function flipHook() {
+    const st = await desk.invoke(hookOn ? 'hooks:uninstall' : 'hooks:install').catch((err) => ({ error: String(err) }));
+    hookError = st?.error || '';
+    if (!st?.error) hookOn = !!st?.installed;
+  }
+  // FeatureChip: a feature's own little switch, on its own element. Lit = on; a click flips it.
+  const chip = (icon, title, on, tip, attrs) => `<div class="fchip${on ? ' on' : ''}" title="${esc(tip)}" ${attrs}>${ic(icon)}${title ? `<span>${esc(title)}</span>` : ''}</div>`;
   // 跨電腦同步 (Settings.swift SettingsUI.sync): syncState (up by BODY) comes from main; the code itself never comes here.
   let syncNote = '';
   let syncBusy = false;
@@ -774,17 +900,24 @@
     let key = '';
     const title = (icon, zh, en) => `<div class="stitle">${ic(icon)}<span>${L(zh, en)}</span></div>`;
     const pill = (text, on, attrs) => `<div class="cap pill${on ? ' on' : ''}" ${attrs}>${text}</div>`;
-    const toggle = (zh, en, icon, on, attrs) => `<div class="stoggle${on ? ' on' : ''}" ${attrs}>${ic(on ? 'checkFill' : 'ring', on ? 'color:var(--green)' : 'color:rgba(255,255,255,.5)')}`
-      + `<i>${ic(icon)}</i><span>${L(zh, en)}</span></div>`;
+    // The hue pad's dot: where it was pressed, else where the saved colour sits.
+    const padDot = () => {
+      const hex = isHex(settings.island?.theme) ? settings.island.theme : null;
+      const dot = el.querySelector('.hpad b');
+      if (!dot) return;
+      dot.classList.toggle('hidden', !hex && !themePreview);
+      const cur = themePreview || hex;
+      if (!cur) return;
+      const at = padPlace(cur);
+      dot.style.left = `clamp(7px, ${at.x * 100}%, calc(100% - 7px))`;
+      dot.style.top = `clamp(7px, ${at.y * 100}%, calc(100% - 7px))`;
+      dot.style.background = theme()[3];
+    };
     function render() {
       const s = settings;
       const isl = s.island || {};
+      const custom = isHex(themePreview || isl.theme);
       el.innerHTML = `<div class="scols"><div class="scol">`
-        + `${title('grid', '要哪些功能', 'Features')}<div class="sgrid">`
-        + `${toggle('截圖進托盤', 'Screenshots to tray', 'camera', isl.screenshotsToTray ?? true, 'data-flip="screenshotsToTray"')}`
-        + `${toggle('剪貼簿紀錄', 'Clipboard history', 'clipboard', (isl.clipboardHistory ?? 8) > 0, 'data-flip="clipboardHistory"')}`
-        + `${toggle('專注時小人安靜', 'Quiet while focusing', 'moon', isl.pomodoroQuiet ?? true, 'data-flip="pomodoroQuiet"')}`
-        + `${toggle('Claude 狀態', 'Claude status', 'sparkle', hookOn, 'data-flip="hook"')}</div>`
         + (syncState.available
           ? `<div class="srow ssync">${title('sync', '跨電腦同步', 'Sync')}`
             + (syncState.on ? pill(L('複製同步碼', 'Copy code'), false, 'data-sync="copy"') + pill(L('停止同步', 'Stop'), false, 'data-sync="leave"')
@@ -792,30 +925,60 @@
             + `</div><div class="sline">${esc(syncLine())}</div>`
           : '')
         + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
-        + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t === theme() ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}</div>`
-        + `${hookError ? `<div class="serr">${esc(hookError)}</div>` : ''}`
+        // Six ready-made, or your own on the pad: left and right the colour, up and down how strong.
+        + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t[0] === theme()[0] ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}`
+        + `<div class="hpad${custom ? ' on' : ''}" title="${L('自己調：左右選顏色，上下選濃淡', 'Your own: left and right for the colour, up and down for how strong')}"><b class="hidden"></b></div></div>`
         + `</div><div class="scol right">`
         + `${title('globe', '語言', 'Language')}<div class="srow">${pill(L('跟系統', 'System'), (s.language || 'system') === 'system', 'data-lang="system"')}${pill('中文', s.language === 'zh', 'data-lang="zh"')}${pill('English', s.language === 'en', 'data-lang="en"')}</div>`
         + `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>`
+        // Which screen: Windows has no notch screens, so the default is the main one.
+        + `${title('display', '島在哪個螢幕', 'Which screen')}<div class="srow">${pill(L('主螢幕', 'Main'), isl.islandScreen !== 'mouse', 'data-screen=""')}${pill(L('跟著滑鼠', 'Follow mouse'), isl.islandScreen === 'mouse', 'data-screen="mouse"')}</div>`
         + `${title('command', '打開卡片的快捷鍵', 'Shortcut to open the card')}<div class="srow">${pill(recording ? L('按下新的組合鍵…', 'Press a new shortcut…') : prettyKey(isl.hotkey ?? 'ctrl+alt+space') || L('沒有', 'None'), recording, 'data-rec="1"')}`
         + `${(isl.hotkey ?? 'x') ? pill(L('關掉', 'Off'), false, 'data-keyoff="1"') : ''}</div>`
         + `<div class="sp"></div><div class="sfoot"><span class="slink" data-reveal="1">${esc(L(`細的設定在 ${settingsFile}`, `More options in ${settingsFile}`))}</span><div class="sdone" data-done="1">${L('完成', 'Done')}</div></div>`
         + `</div></div>`;
+      padDot();
     }
+    // Dragging on the pad: the look follows at once; letting go saves it.
+    el.addEventListener('pointerdown', (e) => {
+      const pad = e.target.closest('.hpad');
+      if (!pad || e.button !== 0) return;
+      e.preventDefault();
+      pad.setPointerCapture(e.pointerId);
+      const at = (ev) => {
+        const r = pad.getBoundingClientRect();
+        const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / Math.max(1, r.width)));
+        const y = Math.min(1, Math.max(0, (ev.clientY - r.top) / Math.max(1, r.height)));
+        const hex = padColor(x, y);
+        padPressed = { hex, x, y };
+        themePreview = hex;
+        applyLook();
+        el.querySelectorAll('.swatch').forEach((s) => s.classList.remove('on'));
+        pad.classList.add('on');
+        padDot();
+        return hex;
+      };
+      at(e);
+      const move = (ev) => at(ev);
+      const up = (ev) => {
+        pad.removeEventListener('pointermove', move);
+        pad.removeEventListener('pointerup', up);
+        pad.removeEventListener('pointercancel', up);
+        const hex = at(ev);
+        setIsland({ theme: hex }).finally(() => { themePreview = null; });
+      };
+      pad.addEventListener('pointermove', move);
+      pad.addEventListener('pointerup', up);
+      pad.addEventListener('pointercancel', up);
+    });
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
+      const t = e.target.closest('[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
       if (!t) return;
       const d = t.dataset;
-      const isl = settings.island || {};
       if (d.rec) { recording = !recording; key = ''; return; }
       recording = false;
-      if (d.flip === 'hook') {
-        const st = await desk.invoke(hookOn ? 'hooks:uninstall' : 'hooks:install').catch((err) => ({ error: String(err) }));
-        hookError = st?.error || '';
-        if (!st?.error) hookOn = !!st?.installed;
-      } else if (d.flip === 'clipboardHistory') setIsland({ clipboardHistory: (isl.clipboardHistory ?? 8) > 0 ? 0 : 8 });
-      else if (d.flip) setIsland({ [d.flip]: !(isl[d.flip] ?? true) });
-      else if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
+      if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
+      else if (d.screen !== undefined) setIsland({ islandScreen: d.screen || null });
       else if (d.lang) desk.invoke('settings:set', { language: d.lang });
       else if (d.style !== undefined) setIsland({ islandStyle: d.style || null });
       else if (d.keyoff) setIsland({ hotkey: '' });
@@ -828,7 +991,8 @@
     return {
       el,
       update() {
-        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
+        if (themePreview) return; // dragging on the pad: don't rebuild under the pointer
+        const k = [JSON.stringify(settings.island), settings.language, recording, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
         if (k === key) return;
         key = k;
         render();
@@ -1016,7 +1180,7 @@
     });
     const off = offShelf();
     const tip = hint || note || L('拖到上面那排：搬去別頁，或自己變成新的一頁', 'Drag onto the top row to move it to another page, or to make a new page');
-    shelf.style.top = `${49 + bodyH() + SHELF.gap}px`;
+    shelf.style.top = `${bodyTop() + bodyH() + SHELF.gap}px`;
     shelf.innerHTML = `${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
       + off.map((e) => `<div class="chip-off" data-s="${e}">${ic('plusFill', 'color:var(--green)')}${ic(INFO[e][0])}<span>${L(INFO[e][1], INFO[e][2])}</span></div>`).join('')
       + `<span class="shelf-tip${hint || note ? ' warn' : ''}">${esc(tip)}</span><div class="sdone" data-end="1">${L('完成', 'Done')}</div>`;
@@ -1136,6 +1300,8 @@
     // Every word on screen, both ways (Lang.swift L): the language setting picks one.
     L: (zh, en) => (lang() === 'en' ? en : zh),
     addIcons: (map) => Object.assign(SYM, map),
+    chip: (...a) => chip(...a),
+    setIsland: (patch) => setIsland(patch),
     settings: () => settings,
     progress: () => progress,
     actors: () => actors,
@@ -1146,27 +1312,63 @@
     refresh: () => setTimeout(build, 0),
     // The card opens on this element's page and stays while the mouse is on it (dropping files).
     show: (id) => { if (PAGES.some((p) => p.id === id)) go(id); setOpen(true); },
+    // Fold the card away (the screenshot cell, before a shot).
+    close: () => setOpen(false),
     // Clicks inside an element: not while the layout is being edited (Island.swift live()).
     live: (fn) => fn(),
     body: () => bodyH(),
   };
   let slotKey = '';
 
+  // How wide the tab row is at its tightest (icons only): measured off-screen.
+  const measure = document.createElement('div');
+  measure.className = 'tabs measure';
+  document.querySelector('.content').append(measure);
+  let tightKey = '';
+  let tightW = 0;
+  function tightTabs() {
+    const k = [editing, roomOpen, lang(), ...PAGES.map((p) => p.id + p.els.join())].join('|');
+    if (k !== tightKey) {
+      tightKey = k;
+      measure.innerHTML = tabRow('tight');
+      tightW = measure.firstChild.offsetWidth;
+    }
+    return tightW;
+  }
+  function computeFit() {
+    let widest = Math.max(0, ...PAGES.map((p) => natural(p.els)), ext('mates')?.make ? PREF.mates : 0);
+    if (editing || page === 'settings') widest = Math.max(widest, CARD.half * 2 - CARD.pad * 2);
+    const base = Math.min(Math.max(BAR.half, widest / 2 + CARD.pad), maxHalf());
+    const tabs = tightTabs();
+    const left = ISLAND.w / 2 + 12 + tabs + CARD.barPad;
+    if (left <= base + 40) return { half: Math.min(Math.max(base, left), maxHalf()), below: false };
+    return { half: Math.min(Math.max(base, tabs / 2 + CARD.pad), maxHalf()), below: true };
+  }
+
+  let builtHalf = 0; // the card's half width the pages were last built for
+  let building = false;
   function layout() {
+    fitNow = computeFit();
+    // A new width (the settings card, editing, another screen): lay the pages out again for it.
+    if (!building && Math.abs(fitNow.half - builtHalf) > 0.5 && parts.length) { build(); return; }
     const s = document.documentElement.style;
     s.setProperty('--card-w', `${half() * 2}px`);
     s.setProperty('--h', `${cardH()}px`);
     s.setProperty('--body', `${bodyH()}px`);
+    s.setProperty('--body-top', `${bodyTop()}px`);
     s.setProperty('--tabs-w', `${tabsW()}px`);
+    shell.classList.toggle('below', tabsBelow());
   }
 
   function build() {
-    layout();
+    building = true;
     bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
     for (const p of parts) p.destroy?.();
     parts = [];
     PAGES.splice(0, PAGES.length, ...pagesNow());
     if (!PAGES.some((p) => p.id === page) && !FRAME[page]) page = PAGES[0]?.id || 'mates';
+    layout();
+    builtHalf = half();
     const total = bodyW();
     for (const p of [...PAGES].reverse()) {
       // Music takes a place only while something plays, or when it is alone on its page.
@@ -1211,6 +1413,7 @@
       pg.append(document.createElement('iframe'));
       bodyEl.append(pg);
     }
+    building = false;
     go(page);
     if (editing) requestAnimationFrame(drawEdit);
   }
@@ -1306,8 +1509,16 @@
 
   function setOpen(on) {
     if (on === open) return;
+    const shot = window.IsleShot;
+    // Picking a box or waiting to take a photo: the card stays shut (it would be in the picture).
+    if (on && shot?.picking()) return;
     // Closed for more than three minutes: back to the first page (rememberTabMinutes).
     if (on && !sticky && closedAt && Date.now() - closedAt > 180000) go(homeId());
+    // Recording: opening is the stop button's page; with that cell taken off the card, it just stops.
+    if (on && shot?.recording()) {
+      const p = pagesNow().find((x) => x.els.includes('shot'));
+      if (p) go(p.id); else shot.stop();
+    }
     open = on;
     shell.classList.toggle('open', on);
     walkersEl.classList.toggle('away', on);
@@ -1359,14 +1570,40 @@
       if (!inside && !held) setOpen(false);
       setIgnore(!(open && inside));
     } else {
-      if (onLobes(x, y) || onMate(x, y)) {
+      // The lobes open it; a mate doesn't (mates can be picked up and dragged instead).
+      if (onLobes(x, y) && !dragId) {
         entered = true;
         setOpen(true);
       }
-      setIgnore(!(open && inCard(x, y)));
+      setIgnore(!(open && inCard(x, y)) && !dragId && !onMate(x, y));
     }
   }
   document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));
+  // Pick a mate up: it follows the pointer along the island's edge until let go.
+  const mateAt = (x, y) => [...views.values()].reverse().find((v) => {
+    if (v.el.classList.contains('hidden') || v.leaving) return false;
+    const r = v.pic.getBoundingClientRect();
+    return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
+  });
+  walkersEl.addEventListener('pointerdown', (e) => {
+    if (open || e.button !== 0) return;
+    const v = mateAt(e.clientX, e.clientY);
+    if (!v) return;
+    e.preventDefault();
+    dragId = v.id;
+    pointerAt = { x: e.clientX, y: e.clientY };
+    walkersEl.setPointerCapture(e.pointerId);
+  });
+  const letGo = () => {
+    if (!dragId) return;
+    dragId = null;
+    const p = pointerAt;
+    if (p) pointer(p.x, p.y);
+  };
+  walkersEl.addEventListener('pointermove', (e) => { if (dragId) pointerAt = { x: e.clientX, y: e.clientY }; });
+  walkersEl.addEventListener('pointerup', letGo);
+  walkersEl.addEventListener('pointercancel', letGo);
+  window.addEventListener('blur', letGo);
   // While open, ask where the pointer is: mouse moves stop coming once it is over another window.
   let polling = false;
   async function poll() {
@@ -1459,23 +1696,70 @@
     Common.loadSheets(a);
     rev += 1;
   });
+  // IslandController.say: what the engine has to say (a level up, an achievement, the focus reward,
+  // the daily check-in, a new character, the save swapped for another computer's, the pomodoro) opens
+  // the card on the clock and says it there for 4 s. One at a time (a level up and an achievement
+  // often come together), a short pause between; while the island is moving screens, or the card is
+  // open on a page without the clock (you are looking at something else), it waits.
+  const sayQueue = [];
+  let saying = false;
+  let sayRetry = null;
+  function say(text) {
+    if (!text || message?.text === text || sayQueue.includes(text) || sayQueue.length >= 5) return;
+    sayQueue.push(text);
+    sayNext();
+  }
+  function sayNext() {
+    if (saying || !sayQueue.length) return;
+    const clockPage = pagesNow().find((p) => p.els.includes('clock'));
+    const away = open && clockPage && page !== clockPage.id && !message;
+    if (shell.classList.contains('swap-out') || shell.classList.contains('swap-in') || away || dragId || window.IsleShot?.picking() || window.IsleShot?.recording()) {
+      clearTimeout(sayRetry);
+      sayRetry = setTimeout(sayNext, 1000);
+      return;
+    }
+    saying = true;
+    const text = sayQueue.shift();
+    message = { text, until: Date.now() + 4000 };
+    if (clockPage && page !== clockPage.id) go(clockPage.id);
+    setOpen(true);
+    pop();
+    setTimeout(() => {
+      if (message?.text === text) message = null;
+      setTimeout(() => { saying = false; sayNext(); }, 400);
+    }, 4000);
+  }
   desk.on('fx', (f) => {
-    if (f.type === 'toast' && f.text) message = { text: f.text, until: Date.now() + 4000 };
-    // The pomodoro is done: the card opens and says so for 4 s (IslandController.say).
+    if (f.type === 'toast' && f.text) say(f.text);
     if (f.type === 'announce') {
       const gain = f.coins > 0 ? `（+${f.coins} 🪙）` : '';
-      const text = f.kind === 'focusDone' ? L(`專注完成${gain}，休息 ${f.minutes} 分鐘`, `Focus done${gain}. Take ${f.minutes} minutes off`)
-        : f.kind === 'breakDone' ? L('休息結束，回來吧', "Break's over") : f.text;
-      if (!text) return;
-      message = { text, until: Date.now() + 4000 };
-      const clockPage = pagesNow().find((p) => p.els.includes('clock'));
-      if (clockPage && page !== clockPage.id) go(clockPage.id);
-      setOpen(true);
-      pop();
+      say(f.kind === 'focusDone' ? L(`專注完成${gain}，休息 ${f.minutes} 分鐘`, `Focus done${gain}. Take ${f.minutes} minutes off`)
+        : f.kind === 'breakDone' ? L('休息結束，回來吧', "Break's over") : f.text);
     }
   });
   desk.on('power', (p) => { hasBattery = p.hasBattery; });
   desk.on('isle', (s) => {
+    // Moving to another screen (following the mouse): the mates hide behind the island, the island
+    // shrinks to a point here; on the new screen it grows from a point with a little overshoot and
+    // the mates come back out.
+    if (s.swap === 'out') {
+      message = null;
+      sticky = false;
+      setOpen(false);
+      setIgnore(true);
+      shell.classList.remove('swap-in');
+      shell.classList.add('swap-out');
+      walkersEl.classList.add('swap');
+      return;
+    }
+    if (s.swap === 'in') {
+      shell.classList.remove('swap-out');
+      void shell.offsetWidth; // restart the animation
+      shell.classList.add('swap-in');
+      setTimeout(() => walkersEl.classList.remove('swap'), 260);
+      setTimeout(() => shell.classList.remove('swap-in'), 600);
+      return;
+    }
     // The shortcut: open and stay open until it is pressed again or you click somewhere else.
     if (s.hotkey) {
       if (open && pinned) { pinned = false; setOpen(false); } else { pinned = true; setOpen(true); setIgnore(false); }
@@ -1510,6 +1794,22 @@
     edit: (on = true) => { if (on) { startEdit(); entered = false; } else endEdit(); return on; },
   };
 
+  // The screenshot cell came later: a layout of your own gets it once, on the tray's page when it
+  // fits there, else a page of its own; taken off after that, it stays off (Config.swift shotPlaced).
+  function placeShot() {
+    const isl = settings?.island || {};
+    if (isl.shotPlaced) return;
+    const l = Array.isArray(isl.layout) && isl.layout.length ? isl.layout.map((p) => [...p]) : null;
+    if (l && !l.some((p) => p.includes('shot'))) {
+      const room = CARD.half * 2 - CARD.pad * 2;
+      const need = (els) => els.reduce((n, e) => n + (MIN[e] || 250), 0) + CARD.gap * Math.max(0, els.length - 1);
+      const i = l.findIndex((p) => p.includes('tray'));
+      if (i >= 0 && need([...l[i], 'shot']) <= room) l[i].push('shot'); else l.push(['shot']);
+      settings.island = { ...isl, layout: l, shotPlaced: true };
+    } else settings.island = { ...isl, shotPlaced: true };
+    setIsland({});
+  }
+
   desk.invoke('init').then((init) => {
     settings = init.settings;
     progress = init.progress;
@@ -1520,6 +1820,7 @@
     sysLang = init.systemLang || 'zh';
     if (init.settingsFile) settingsFile = init.settingsFile;
     useLooks(settings);
+    placeShot();
     loadLayout();
     page = homeId() || 'mates';
     Common.loadSheets(init.assets);
