@@ -51,7 +51,7 @@ public final class EventServer {
     public static let port: UInt16 = 47321
     static let maxBody = 20 * 1024 * 1024
     /// POST path -> handler with the parsed JSON body (on the main queue).
-    public var routes: [String: (Any) -> Void] = [:]
+    public internal(set) var routes: [String: (Any) -> Void] = [:]   // Desk 的 init 設一次，之後只在背景讀
     private var listener: NWListener?
     public private(set) var listening = false
     public var onState: (Bool) -> Void = { _ in }

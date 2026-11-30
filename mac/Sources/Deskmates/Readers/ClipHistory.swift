@@ -11,7 +11,7 @@ final class ClipHistory: ObservableObject {
     private var count = NSPasteboard.general.changeCount
     private var timer: Timer?
     private var selfSet = -1
-    var limit: Int { max(0, Config.shared.clipboardHistory ?? 8) }
+    var limit: Int { Config.shared.clipCount }
 
     /// 照設定開或關（關掉時清空）
     func start() {

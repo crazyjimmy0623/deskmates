@@ -52,36 +52,16 @@ struct DeviceBattery: Equatable, Identifiable {
 
     /// 跑一個外部程式拿它印的字。最多等 timeout 秒：藍牙卡住時不回來的話，跟它排同一條佇列的音樂鍵、調音量也會一起卡死
     private static func run(_ path: String, _ args: [String], timeout: Double = 5) -> Data {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = FileHandle.nullDevice
-        // 字讀完、程式結束，兩件都等到才算好（只等其中一件的話，另一件卡住還是會卡死）
-        final class Box: @unchecked Sendable { var data = Data() }
-        let box = Box(), done = DispatchGroup(), exited = DispatchGroup()
-        done.enter(); done.enter(); exited.enter()
-        p.terminationHandler = { _ in done.leave(); exited.leave() }
-        do { try p.run() } catch { done.leave(); done.leave(); exited.leave(); return Data() }    // 沒開起來：計數歸零（沒歸零就丟掉 group 會當掉）
-        DispatchQueue.global(qos: .utility).async {
-            box.data = pipe.fileHandleForReading.readDataToEndOfFile()
-            done.leave()
-        }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            p.terminate()
-            if exited.wait(timeout: .now() + 1) == .timedOut, p.isRunning { kill(p.processIdentifier, SIGKILL) }   // 叫不停就硬砍
-            return Data()
-        }
-        return box.data
+        Proc.run(path, args, timeout: timeout)?.data ?? Data()
     }
+
+    private static let accpsLine = try! NSRegularExpression(pattern: "^ -(.+?) \\(id=\\d+\\)\\t(\\d+)%; (\\w+)", options: .anchorsMatchLines)
 
     // pmset -g accps：「 -AirPods Pro (id=43652103)⇥100%; charging; ...」→ 名字：（幾 %、充電中？）
     private static func nearby() -> [String: (percent: Int, charging: Bool)] {
         let text = String(decoding: run("/usr/bin/pmset", ["-g", "accps"]), as: UTF8.self)
         var out: [String: (percent: Int, charging: Bool)] = [:]
-        let re = try! NSRegularExpression(pattern: "^ -(.+?) \\(id=\\d+\\)\\t(\\d+)%; (\\w+)", options: .anchorsMatchLines)
-        for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+        for m in accpsLine.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let r1 = Range(m.range(at: 1), in: text), let r2 = Range(m.range(at: 2), in: text),
                   let r3 = Range(m.range(at: 3), in: text) else { continue }
             out[String(text[r1])] = (Int(text[r2]) ?? 0, text[r3] == "charging")

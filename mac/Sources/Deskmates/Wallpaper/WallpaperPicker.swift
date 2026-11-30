@@ -40,7 +40,7 @@ final class WallpaperLibrary: ObservableObject {
     private let queue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.thumbs", qos: .utility)
 
     func refresh() {
-        current = UserDefaults.standard.string(forKey: "videoPath") ?? "pixel"
+        current = WallpaperChoice.path ?? "pixel"
         var found: [WallpaperItem] = []
         if FileManager.default.fileExists(atPath: Art.dir.appendingPathComponent("wallpaper/static.png").path) {   // 像素營火只認原本那個資料夾
             found.append(WallpaperItem(id: "pixel", name: L("像素營火", "Pixel campfire"), kind: .pixel))
@@ -70,9 +70,9 @@ final class WallpaperLibrary: ObservableObject {
 
     func select(_ item: WallpaperItem) {
         if item.kind == .pixel {
-            UserDefaults.standard.removeObject(forKey: "videoPath")
+            WallpaperChoice.path = nil
         } else {
-            UserDefaults.standard.set(item.id, forKey: "videoPath")
+            WallpaperChoice.path = item.id
         }
         current = item.id
         (NSApp.delegate as? AppDelegate)?.startWallpaper()
@@ -83,7 +83,7 @@ final class WallpaperLibrary: ObservableObject {
     /// 別的 Space 記的檔案一直在、不會退回系統預設圖；切到哪個 Space 再補換（App 收到切 Space 就叫這裡）。
     /// 圖存在 ~/.deskmates/system-wallpaper/（wallpaper/ 外面，清單不會掃到）
     func syncSystemWallpaper() {
-        let path = UserDefaults.standard.string(forKey: "videoPath") ?? "pixel"
+        let path = WallpaperChoice.path ?? "pixel"
         guard path != "pixel" else { return }
         let dir = Art.dir.appendingPathComponent("system-wallpaper")
         guard let url = Self.still(for: path, in: dir) else { return }   // 桌布檔不見了
@@ -111,7 +111,7 @@ final class WallpaperLibrary: ObservableObject {
                 guard made else { return }      // 沒做出來：下次換桌布或切 Space 再試
                 self.pruneStills(in: dir, keep: url)
                 // 做的時候又換了桌布、或影片檔被換掉（檔名變了）：照現在的重來一次
-                if UserDefaults.standard.string(forKey: "videoPath") == path, Self.still(for: path, in: dir) == url {
+                if WallpaperChoice.path == path, Self.still(for: path, in: dir) == url {
                     self.setSystem(url)
                 } else {
                     self.syncSystemWallpaper()

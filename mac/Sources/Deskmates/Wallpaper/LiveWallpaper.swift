@@ -56,7 +56,7 @@ final class LiveWallpaper: DesktopWallpaper {
 
     init?() {
         guard UserDefaults.standard.object(forKey: "live") as? Bool ?? true,
-              let path = UserDefaults.standard.string(forKey: "videoPath"),
+              let path = WallpaperChoice.path,
               !path.lowercased().hasSuffix(".html"), FileManager.default.fileExists(atPath: path)
         else { return nil }
         let base = URL(fileURLWithPath: path).deletingPathExtension()

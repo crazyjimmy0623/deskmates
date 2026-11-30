@@ -8,7 +8,7 @@ import SwiftUI
 // 走路的狀態，IslandController 每格算一次（滑鼠碰到也要知道牠在哪）
 struct Walker: Identifiable, Equatable {
     enum Kind: Equatable { case knight, claude, gpt, gemini, mate }   // mate＝Deskmates 的角色（Deskmates.swift）
-    enum Mode: Equatable { case walk, idle, hop, cheer, peek, sit, startle }
+    enum Mode: Equatable { case walk, idle, hop, cheer, peek, startle }
 
     let id: String
     let kind: Kind
@@ -163,7 +163,7 @@ struct Walker: Identifiable, Equatable {
             x = peekClock.truncatingRemainder(dividingBy: 2.6) > 2.0 ? spot - side * w * 0.3 : spot
             dir = side
             if timer <= 0 { startWalk() }
-        case .idle, .sit:
+        case .idle:
             face(look)
             if timer <= 0 || abs(x) < inner { startWalk() }
         default:

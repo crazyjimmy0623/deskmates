@@ -44,7 +44,7 @@ struct TrayView: View {
 
     // 托盤自己的兩個開關：截圖自動進來、右邊記剛剛複製的文字。寬的寫字，窄的只留圖示
     private func switches(words: Bool) -> some View {
-        let shots = store.c.screenshotsToTray ?? true, clips = (store.c.clipboardHistory ?? 8) > 0
+        let shots = store.c.shotsToTray, clips = store.c.clipCount > 0
         return HStack(spacing: 5) {
             FeatureChip(icon: "camera.viewfinder", title: words ? L("截圖", "Shots") : nil, on: shots,
                         tip: shots ? L("截圖會自動放進托盤。按一下關掉", "Screenshots land in the tray. Click to turn off") : L("截圖不進托盤。按一下打開", "Screenshots stay out of the tray. Click to turn on")) {
@@ -53,7 +53,7 @@ struct TrayView: View {
             FeatureChip(icon: "doc.on.clipboard", title: words ? L("剪貼簿", "Clipboard") : nil, on: clips,
                         tip: clips ? L("記著剛剛複製的文字（托盤夠寬時在右邊）。按一下關掉", "Keeps the text you copied (on the right when the tray is wide). Click to turn off")
                             : L("不記複製的文字。按一下打開", "Copied text isn't kept. Click to turn on")) {
-                store.update { $0.clipboardHistory = clips ? 0 : 8 }
+                store.update { $0.clipboardHistory = clips ? 0 : Config.defaultClips }
             }
         }
         .fixedSize()

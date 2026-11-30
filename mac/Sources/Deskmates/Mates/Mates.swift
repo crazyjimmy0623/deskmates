@@ -30,8 +30,8 @@ struct PullResult: Decodable, Equatable { let id: String; let duplicate: Bool }
 
 // 夥伴分頁的狀態（只裝命令列工具時不能用 @State，放這裡）
 final class MatesUI: ObservableObject {
-    enum Page: String, CaseIterable {
-        case wardrobe = "換裝", studio = "創角", gacha = "招募", trophies = "成就"
+    enum Page: CaseIterable {
+        case wardrobe, studio, gacha, trophies
         var title: String {
             switch self {
             case .wardrobe: return L("換裝", "Wardrobe")
@@ -129,11 +129,6 @@ final class DeskIcons: ObservableObject {
         return nil
     }
 
-    /// 自己做的角色換了樣子：重抓
-    func forget(prefix: String) {
-        images = images.filter { !$0.key.hasPrefix(prefix) }
-    }
-
     /// 自己做的、自己畫的角色會改：每次打開夥伴分頁重抓
     func forgetHomemade() {
         images = images.filter { !$0.key.hasPrefix("mix:") && !$0.key.hasPrefix("draw:") }
@@ -152,18 +147,9 @@ struct PixelIcon: View {
             let big = !DeskIcons.people.contains(where: id.hasPrefix) && (img.size.width > 64 || img.size.height > 56)
             let k = big || max(img.size.width, img.size.height) * scale > fit ? scale / 2 : scale
             let w = img.size.width * k, h = img.size.height * k
-            ZStack {
-                // 角色描一圈深色框：白色的（小騎士）放在選中的白底上才看得到
-                if ["skin:", "mix:", "draw:", "acc:"].contains(where: id.hasPrefix) {
-                    ForEach(0..<4, id: \.self) { i in
-                        Image(nsImage: img).renderingMode(.template).resizable().interpolation(.none)
-                            .foregroundStyle(Color.black.opacity(0.55))
-                            .frame(width: w, height: h)
-                            .offset(x: [-1, 1, 0, 0][i], y: [0, 0, -1, 1][i])
-                    }
-                }
-                Image(nsImage: img).resizable().interpolation(.none).frame(width: w, height: h)
-            }
+            // 角色描一圈深色框：白色的（小騎士）放在選中的白底上才看得到
+            PixelImage(img: img, size: CGSize(width: w, height: h),
+                       outline: ["skin:", "mix:", "draw:", "acc:"].contains(where: id.hasPrefix) ? Color.black.opacity(0.55) : nil)
         } else {
             Color.clear.frame(width: 32 * scale, height: 28 * scale)
         }

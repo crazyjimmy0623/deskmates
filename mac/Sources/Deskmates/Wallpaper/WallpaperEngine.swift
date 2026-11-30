@@ -340,20 +340,10 @@ final class WEImport {
 
     /// 跑一個指令到結束，回輸出（stdout＋stderr）
     static func sh(_ exe: String, _ args: [String]) -> (ok: Bool, out: String) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = args
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = (searchPath + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
-        p.environment = env
-        p.standardInput = FileHandle.nullDevice
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        do { try p.run() } catch { return (false, error.localizedDescription) }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()   // 一直讀到程式結束（只有一條管子，不會卡住）
-        p.waitUntilExit()
-        return (p.terminationStatus == 0, String(decoding: data, as: UTF8.self))
+        guard let r = Proc.run(exe, args, env: env, mergeErr: true, timeout: nil) else { return (false, "") }
+        return (r.ok, r.failure ?? r.text)
     }
 
     private static func tail(_ s: String) -> String {

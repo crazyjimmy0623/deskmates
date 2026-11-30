@@ -15,7 +15,7 @@ final class ScreenshotWatch {
 
     /// 照設定開或關
     func start() {
-        let want = Config.shared.screenshotsToTray ?? true
+        let want = Config.shared.shotsToTray
         if !want, running { query.stop(); NotificationCenter.default.removeObserver(self); running = false }
         guard want, !running else { return }
         running = true

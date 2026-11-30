@@ -177,7 +177,7 @@ struct SettingsPage: View {
                 }
                 title("command", L("打開卡片的快捷鍵", "Shortcut to open the card"))
                 HStack(spacing: 6) {
-                    pill(ui.recording ? L("按下新的組合鍵…", "Press a new shortcut…") : HotKey.pretty(store.c.hotkey ?? "ctrl+option+space"), ui.recording) {
+                    pill(ui.recording ? L("按下新的組合鍵…", "Press a new shortcut…") : HotKey.pretty(store.c.hotkeySpec), ui.recording) {
                         ui.recording.toggle()
                     }
                     if !(store.c.hotkey ?? "x").isEmpty {
@@ -386,7 +386,7 @@ enum ClaudeHook {
     static var script: String? { Bundle.main.url(forResource: "claude-status", withExtension: "sh")?.path }
 
     // 島裡的引擎（DeskCore，聽 47321）也要收 Claude 的事件（hook 的 JSON 原樣轉過去）：島邊的 AI 小人、頭上說在做什麼都靠這個
-    static let engineURL = "http://127.0.0.1:47321/event"
+    static let engineURL = "http://127.0.0.1:\(EventServer.port)/event"
     static let engineEvents = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
                                "PermissionRequest", "Notification", "Stop", "StopFailure", "SubagentStart", "SubagentStop", "PreCompact"]
     // 用 curl 送、送不到（島沒開、正在重開）就安靜跳過：http hook 連不上時 Claude Code 每次用工具都會印一行紅字

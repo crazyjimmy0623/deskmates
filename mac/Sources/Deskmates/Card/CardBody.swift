@@ -40,7 +40,7 @@ struct CardBody: View, Equatable {
                     panel { SettingsPage(store: s.config, ui: s.settingsUI) }
                         .transition(Motion.swap)
                 case .room:
-                    RoomPageView(desk: s.desk, ui: s.roomUI, icons: s.deskIcons)
+                    RoomPageView(desk: s.desk, ui: s.roomUI)
                         .transition(Motion.swap)
                 case .page:
                     if let p = s.page {
@@ -289,16 +289,16 @@ struct CardBody: View, Equatable {
             let to = saved(id)
             guard fits(to + [e]) else { return ui.setNote(L("那一頁放不下了，先拿掉一個", "No room on that page. Remove something first")) }
             ui.setNote(nil)
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(Motion.fade) {
                 save(PageOps.put(e, in: id, at: nil, pages: all, visible: s.visible))
                 if page.items.count == 1 { s.tab = .page(id) }      // 這一頁空了：跟過去
             }
         case .fresh where page.items.count > 1:
             ui.setNote(nil)
-            withAnimation(.easeInOut(duration: 0.18)) { save(PageOps.split(e, newID: s.config.newPageID(), before: nil, pages: all)) }
+            withAnimation(Motion.fade) { save(PageOps.split(e, newID: s.config.newPageID(), before: nil, pages: all)) }
         case .below where !(s.pagesShown.count == 1 && page.items.count == 1):
             ui.setNote(nil)
-            withAnimation(.easeInOut(duration: 0.18)) { save(PageOps.remove(e, from: all)) }
+            withAnimation(Motion.fade) { save(PageOps.remove(e, from: all)) }
         default: break
         }
     }
@@ -322,7 +322,7 @@ struct CardBody: View, Equatable {
         guard fits(saved(cur.id) + saved(p.id)) else { return ui.setNote(L("這一頁放不下那麼多，先拿掉一個", "This page has no room for all of it. Remove something first")) }
         ui.setNote(nil)
         let slot = ui.slot(cur.items, prefix: "e.", x: at.x)
-        withAnimation(.easeInOut(duration: 0.18)) {
+        withAnimation(Motion.fade) {
             save(PageOps.merge(p.id, into: cur.id, at: slot, pages: s.config.pages, visible: s.visible))
         }
     }
@@ -344,7 +344,7 @@ struct CardBody: View, Equatable {
     /// 點一下：放進這一頁；放不下就自己一頁
     private func shelfAdd(_ e: String) {
         let ui = s.layoutUI, all = s.config.pages
-        withAnimation(.easeInOut(duration: 0.18)) {
+        withAnimation(Motion.fade) {
             if let cur = s.page, fits(saved(cur.id) + [e]) {
                 ui.setNote(nil)
                 save(PageOps.put(e, in: cur.id, at: nil, pages: all, visible: s.visible))
@@ -364,16 +364,16 @@ struct CardBody: View, Equatable {
             let to = saved(id)
             guard fits(to + [e]) else { return ui.setNote(L("那一頁放不下了，先拿掉一個", "No room on that page. Remove something first")) }
             ui.setNote(nil)
-            withAnimation(.easeInOut(duration: 0.18)) { save(PageOps.put(e, in: id, at: nil, pages: all, visible: s.visible)) }
+            withAnimation(Motion.fade) { save(PageOps.put(e, in: id, at: nil, pages: all, visible: s.visible)) }
         case .fresh:
             ui.setNote(nil)
-            withAnimation(.easeInOut(duration: 0.18)) { save(PageOps.split(e, newID: s.config.newPageID(), before: nil, pages: all)) }
+            withAnimation(Motion.fade) { save(PageOps.split(e, newID: s.config.newPageID(), before: nil, pages: all)) }
         case .page:
             guard let cur = s.page else { return }
             guard fits(saved(cur.id) + [e]) else { return ui.setNote(L("這一頁放不下了，拖到最上面那排變成新的一頁", "No room on this page. Drag it to the top row to make a new page")) }
             ui.setNote(nil)
             let slot = ui.slot(cur.items, prefix: "e.", x: at.x)
-            withAnimation(.easeInOut(duration: 0.18)) { save(PageOps.put(e, in: cur.id, at: slot, pages: all, visible: s.visible)) }
+            withAnimation(Motion.fade) { save(PageOps.put(e, in: cur.id, at: slot, pages: all, visible: s.visible)) }
         default: break
         }
     }
@@ -397,7 +397,7 @@ struct CardBody: View, Equatable {
             }
         }
         group.notify(queue: .main) { if !videos.isEmpty { WallpaperImport.shared.add(videos) } }
-        if any && !toWallpaper { withAnimation(.easeInOut(duration: 0.18)) { s.show("tray") } }
+        if any && !toWallpaper { withAnimation(Motion.fade) { s.show("tray") } }
         return any
     }
 

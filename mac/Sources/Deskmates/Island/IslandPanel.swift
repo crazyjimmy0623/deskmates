@@ -97,3 +97,16 @@ final class IslandPanel: NSPanel {
         super.sendEvent(e)
     }
 }
+
+extension NSPanel {
+    /// 島用的透明無邊視窗：每個桌面都在、四指上滑看所有空間時藏起來、⌘` 不會切到它。
+    /// clicks＝要收點擊（近乎全透明的底，不然點不到）
+    func floatOverIsland(level: Int, clicks: Bool = false) {
+        self.level = NSWindow.Level(rawValue: level)
+        collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = clicks ? NSColor.black.withAlphaComponent(0.002) : .clear
+        hasShadow = false
+        ignoresMouseEvents = !clicks
+    }
+}

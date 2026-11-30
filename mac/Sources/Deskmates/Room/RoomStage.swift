@@ -40,9 +40,6 @@ final class RoomPlayer: ObservableObject {
     private var shown = false
     private var lastBeat = 0.0
     private var light: String?
-    // 量速度：最近的畫一張要多久（ms）
-    private(set) var drawMs: [Double] = []
-    private(set) var shownCount = 0
 
     private static var clock: Double { CFAbsoluteTimeGetCurrent() }
 
@@ -73,7 +70,7 @@ final class RoomPlayer: ObservableObject {
         stop()
     }
 
-    /// 島說房間分頁還開著（Island 開著房間分頁時一秒叫好幾次 readRoomFrame）
+    /// 房間還有人在看（RoomWindow 開著時每 0.2 秒叫一次 readRoomFrame）
     func beat() {
         lastBeat = Self.clock
         if shown { start() }
@@ -151,9 +148,6 @@ final class RoomPlayer: ObservableObject {
             if !ready { ready = true }
         }
         if f.tags != tags { tags = f.tags; tagBox.list = f.tags }
-        shownCount += 1
-        drawMs.append(f.ms)
-        if drawMs.count > 300 { drawMs.removeFirst(drawMs.count - 300) }
     }
 }
 

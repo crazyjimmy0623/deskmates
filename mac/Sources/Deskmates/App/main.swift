@@ -1,13 +1,10 @@
 import AppKit
 import DeskArt
 import SwiftUI
-import UniformTypeIdentifiers
 
 let notifyName = Notification.Name("com.crazyjimmy0623.deskmates.notify")
 
 extension Notification.Name {
-    static let chooseVideo = Notification.Name("chooseVideo")
-    static let pixelWallpaper = Notification.Name("pixelWallpaper")
     static let deskToast = Notification.Name("deskToast")      // 引擎要說的話（Deskmates.swift → 島）
 }
 
@@ -163,27 +160,37 @@ struct Anim {
     }
 }
 
-// 像素圖照整數倍放大、不模糊；outline＝四邊描 1 點框（白色角色在亮的視窗上才看得到）
+/// 像素圖不模糊地放大到 size；outline＝四邊描 1 點框（白色角色在亮的底上才看得到）
+struct PixelImage: View {
+    let img: NSImage
+    let size: CGSize
+    var outline: Color? = nil
+
+    var body: some View {
+        ZStack {
+            if let outline {
+                ForEach(0..<4, id: \.self) { i in
+                    Image(nsImage: img).renderingMode(.template).resizable().interpolation(.none)
+                        .foregroundStyle(outline)
+                        .frame(width: size.width, height: size.height)
+                        .offset(x: [-1, 1, 0, 0][i], y: [0, 0, -1, 1][i])
+                }
+            }
+            Image(nsImage: img).resizable().interpolation(.none).frame(width: size.width, height: size.height)
+        }
+    }
+}
+
+// 像素圖照整數倍放大、不模糊
 struct Sprite: View {
     var pick: (Date) -> Anim
     var scale: CGFloat
-    var outline: Color? = nil
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1.0 / 20)) { ctx in
             let img = pick(ctx.date).frame(at: ctx.date.timeIntervalSinceReferenceDate)
             let w = img.size.width * scale, h = img.size.height * scale
-            ZStack {
-                if let outline {
-                    ForEach(0..<4, id: \.self) { i in
-                        Image(nsImage: img).renderingMode(.template).resizable().interpolation(.none)
-                            .foregroundStyle(outline)
-                            .frame(width: w, height: h)
-                            .offset(x: [-1, 1, 0, 0][i], y: [0, 0, -1, 1][i])
-                    }
-                }
-                Image(nsImage: img).resizable().interpolation(.none).frame(width: w, height: h)
-            }
+            Image(nsImage: img).resizable().interpolation(.none).frame(width: w, height: h)
         }
     }
 }
@@ -246,13 +253,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         island.start()
         startWallpaper()
         WallpaperLibrary.shared.restartCarousel()
-        NotificationCenter.default.addObserver(forName: .chooseVideo, object: nil, queue: .main) { [weak self] _ in
-            self?.chooseVideo()
-        }
-        NotificationCenter.default.addObserver(forName: .pixelWallpaper, object: nil, queue: .main) { [weak self] _ in
-            UserDefaults.standard.removeObject(forKey: "videoPath")
-            self?.startWallpaper()
-        }
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -300,17 +300,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wallpaper?.start()
         if let old { WallpaperTransition.run(old: old, new: wallpaper) }   // 糊掉淡出換過去
         WallpaperLibrary.shared.syncSystemWallpaper()
-    }
-
-    func chooseVideo() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie, .html]
-        panel.message = L("選一段影片（靜音循環播放）或網頁桌布的 index.html", "Pick a video (plays muted on loop) or a web wallpaper's index.html")
-        panel.directoryURL = Art.dir.appendingPathComponent("wallpaper")   // 隱藏資料夾，Finder 預設看不到
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        UserDefaults.standard.set(url.path, forKey: "videoPath")
-        startWallpaper()
     }
 }
 

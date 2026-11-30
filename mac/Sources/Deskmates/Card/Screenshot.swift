@@ -22,7 +22,7 @@ final class ShotTool: ObservableObject {
     var changed: () -> Void = {}                      // 開始、停止錄影（島邊的泡泡跟著換）
     private var proc: Process?
     private var upMonitor: Any?
-    private var taken: Set<URL> = []     // 已經收進托盤的（連拍好幾張時，每張各收各的）
+    private var taken: [URL] = []        // 最近收進托盤的（連拍好幾張時，每張各收各的）
     private var waiting: [Timer] = []    // 等系統存檔的（連拍時每張各等各的；只收檔名時間落在自己那次的，按 Esc 後留著的不會搶走之後拍的）
 
     var recording: Bool { recordingSince != nil }
@@ -105,12 +105,13 @@ final class ShotTool: ObservableObject {
         let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
             tries += 1
             guard let self else { return t.invalidate() }
-            let url = Self.fresh(in: dir, ext: ext, shot: window, skip: self.taken)
+            let url = Self.fresh(in: dir, ext: ext, shot: window, skip: Set(self.taken))
             guard url != nil || tries >= 240 else { return }
             t.invalidate()
             self.waiting.removeAll { $0 === t }
             if let url {
-                self.taken.insert(url)
+                self.taken.append(url)
+                if self.taken.count > 30 { self.taken.removeFirst() }
                 self.collect(url, m, clip: clip)
             }
         }

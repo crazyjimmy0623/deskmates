@@ -80,27 +80,8 @@ enum MediaControl {
 
     // 跑系統的 osascript，限時；超時就收掉
     static func osascript(_ args: [String], timeout: Double) -> Data? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = args
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        final class Box: @unchecked Sendable { var data = Data() }
-        let box = Box(), done = DispatchGroup()
-        done.enter()
-        DispatchQueue.global(qos: .utility).async {
-            box.data = out.fileHandleForReading.readDataToEndOfFile()
-            done.leave()
-        }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            p.terminate()
-            _ = done.wait(timeout: .now() + 1)
-            return nil
-        }
-        p.waitUntilExit()
-        return p.terminationStatus == 0 ? box.data : nil
+        guard let r = Proc.run("/usr/bin/osascript", args, timeout: timeout), r.ok else { return nil }
+        return r.data
     }
 
     /// 跳到第幾秒（背景佇列）：Music、Spotify 用它們自己的 AppleScript；別的叫系統的「正在播放」（osascript 才叫得動）

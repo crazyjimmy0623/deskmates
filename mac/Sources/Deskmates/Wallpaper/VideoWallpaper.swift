@@ -67,7 +67,6 @@ func makeDesktopWindow(for scr: NSScreen) -> NSWindow {
     return w
 }
 
-// 影片桌布：選的影片存在 defaults 的 videoPath（右鍵邦邦的卡片換）。靜音循環，被視窗全部蓋住時暫停
 /// 桌布看不看得到：變看得到馬上說；被蓋住要連續 2 秒才算（切空間的動畫中途會短暫被判成蓋住，不然會停一下再播）
 final class OcclusionGate {
     private var hiddenAt: [ObjectIdentifier: CFTimeInterval] = [:]
@@ -85,6 +84,15 @@ final class OcclusionGate {
     }
 }
 
+/// 現在用哪張桌布：影片、網頁桌布的路徑；nil＝像素桌布（存在 defaults 的 videoPath）
+enum WallpaperChoice {
+    static var path: String? {
+        get { UserDefaults.standard.string(forKey: "videoPath") }
+        set { UserDefaults.standard.set(newValue, forKey: "videoPath") }
+    }
+}
+
+// 影片桌布：選的影片存在 WallpaperChoice（卡片的桌布格換）。靜音循環，被視窗全部蓋住時暫停
 final class VideoWallpaper: DesktopWallpaper {
     private let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
@@ -94,7 +102,7 @@ final class VideoWallpaper: DesktopWallpaper {
     private var layers: [(fill: BlurFill, video: AVPlayerLayer)] = []
 
     init?() {
-        guard let path = UserDefaults.standard.string(forKey: "videoPath"),
+        guard let path = WallpaperChoice.path,
               !path.lowercased().hasSuffix(".html"),
               FileManager.default.fileExists(atPath: path) else { return nil }
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
@@ -226,7 +234,7 @@ final class WebWallpaper: DesktopWallpaper {
     """
 
     init?() {
-        guard let path = UserDefaults.standard.string(forKey: "videoPath"),
+        guard let path = WallpaperChoice.path,
               path.lowercased().hasSuffix(".html"),
               FileManager.default.fileExists(atPath: path) else { return nil }
         url = URL(fileURLWithPath: path)

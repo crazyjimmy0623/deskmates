@@ -42,12 +42,7 @@ final class IslandSwap: NSObject {
             let f = scr.frame, h = min(f.height, 640)
             let w = NSPanel(contentRect: NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            w.level = NSWindow.Level(rawValue: level)
-            w.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
-            w.isOpaque = false
-            w.backgroundColor = .clear
-            w.hasShadow = false
-            w.ignoresMouseEvents = true
+            w.floatOverIsland(level: level)
             let v = NSView(frame: NSRect(x: 0, y: 0, width: f.width, height: h))
             v.wantsLayer = true
             let s = CAShapeLayer()

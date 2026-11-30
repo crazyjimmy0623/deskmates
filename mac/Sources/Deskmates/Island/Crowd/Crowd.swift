@@ -116,7 +116,8 @@ struct CrowdLobes: View {
 
 // 頭上記號的格子畫法（MateBadge 用）
 enum Critter {
-    static let dark = Color(red: 28 / 255, green: 28 / 255, blue: 28 / 255)
+    static let darkCG = CGColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1)
+    static let dark = Color(cgColor: darkCG)
 
     static let bang = ["o", "o", "o", ".", "o"]
     static let check = ["....o", "...o.", "o.o..", ".o..."]

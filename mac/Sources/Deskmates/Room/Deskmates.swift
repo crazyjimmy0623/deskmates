@@ -6,7 +6,7 @@ import SwiftUI
 // 島上的角色和房子（原本的 Deskmates 搬進來了：DeskCore 算、DeskArt 畫，存檔還是 Deskmates 那份）：
 // 你、居民、每個 Claude／GPT／Gemini 都在島兩邊走；卡片的「房間」「夥伴」分頁在卡片裡畫（RoomStage.swift、Mates.swift）。
 // 像素一律一格＝1 點（螢幕 2 個像素），跟島上那隻同一個格子。
-// 舊的 Deskmates 還開著時不搶存檔和 47321：先照舊顯示小騎士和 Clawd，它關了才接手。
+// 舊的 Deskmates 還開著時不搶存檔和 47321：先照舊顯示小騎士，它關了才接手。
 
 // 一個角色的圖：一排一個動作（rest 呼吸、walk 走路、sleep 睡覺、done 開心、wait 等），每格 w×h 像素＝w×h 點
 struct MateSheet {
@@ -67,7 +67,6 @@ struct MateInfo: Equatable {
 }
 
 final class DeskmatesLink: ObservableObject {
-    static let maxBody: CGFloat = 400          // 房間分頁最高多高（面板只有 480 點高）
     @Published private(set) var active = false        // 引擎接手了（舊的 Deskmates 開著時是 false）
     @Published private(set) var mates: [MateInfo] = []
     @Published private(set) var build: BuildState?            // 蓋房子：在蓋嗎、手上拿什麼、有哪些零件
@@ -410,7 +409,7 @@ final class DeskmatesLink: ObservableObject {
     // ---- 島上的番茄鐘 ----
 
     /// 專注／休息／停了：你的角色跟著
-    func focus(phase: String?, endsAt: Date, total: TimeInterval) {
+    func focus(phase: String?) {
         engine?.actors.setFocus(phase)
     }
 
@@ -521,21 +520,13 @@ struct MateSprite: View {
         TimelineView(.periodic(from: .now, by: 1.0 / 20)) { ctx in
             let img = sheet.frame(pose, at: ctx.date.timeIntervalSinceReferenceDate)
             let s = sheet.size
-            ZStack {
-                ForEach(0..<4, id: \.self) { i in
-                    Image(nsImage: img).renderingMode(.template).resizable().interpolation(.none)
-                        .foregroundStyle(Critter.dark)
-                        .frame(width: s.width, height: s.height)
-                        .offset(x: [-1, 1, 0, 0][i], y: [0, 0, -1, 1][i])
-                }
-                Image(nsImage: img).resizable().interpolation(.none).frame(width: s.width, height: s.height)
-            }
-            .scaleEffect(x: dir, y: 1)
+            PixelImage(img: img, size: s, outline: Critter.dark)
+                .scaleEffect(x: dir, y: 1)
         }
     }
 }
 
-// AI 夥伴頭上的記號：在等你＝黃色驚嘆號、剛做完＝綠勾。跟角色同一個格子（一格 1 點），Clawd 那套的形狀放大一倍
+// AI 夥伴頭上的記號：在等你＝黃色驚嘆號、剛做完＝綠勾。跟角色同一個格子（一格 1 點），形狀放大一倍
 struct MateBadge: View {
     let waiting: Bool
 

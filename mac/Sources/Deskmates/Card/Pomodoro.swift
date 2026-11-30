@@ -86,7 +86,7 @@ final class Pomodoro: ObservableObject {
             let ends = endsAt
             reward(minutes) { [weak self] coins in
                 guard let self, self.phase == .rest, self.endsAt == ends else { return }   // 等金幣回來之前按了停止、已經是下一輪：不說了
-                let gain = (coins ?? 0) > 0 ? "（+\(coins!) 🪙）" : ""
+                let gain = coins.map { $0 > 0 ? "（+\($0) 🪙）" : "" } ?? ""
                 self.announce(L("專注完成\(gain)，休息 \(rest) 分鐘", "Focus done\(gain). Take \(rest) minutes off"))
             }
         case .rest:

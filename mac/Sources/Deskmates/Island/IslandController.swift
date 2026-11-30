@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import ApplicationServices
 import IOKit.ps
 import SwiftUI
@@ -41,10 +42,9 @@ final class IslandController: NSObject {
     private var knight = Walker.makeKnight()
     private var aiLines: [String: String] = [:]   // 每隻 AI 上次說的那句（變了才冒泡泡）
     private var talkUntil = Date.distantPast
-    private var mates: [Walker] = []    // Deskmates 動態島模式：你的角色、居民、AI 夥伴，取代小騎士和小怪物
-    private var lastRoomBody = CGSize.zero
+    private var mates: [Walker] = []    // Deskmates 動態島模式：你的角色、居民、AI 夥伴，取代小騎士
+    private var lastRoomBody: CGFloat = 0
     private var lastPoll: CFTimeInterval = 0
-    private var lastHalf: CGFloat = 0
     private static let maxWalkers = 6
     private let watchQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.watch", qos: .utility)
     private let unityWatch = UnityWatch()   // 只在 watchQueue 上用
@@ -77,6 +77,10 @@ final class IslandController: NSObject {
     private var hotKey: HotKey?
     private var recordLink: AnyCancellable?
     private var bodyLink: AnyCancellable?
+    private var editLink: AnyCancellable?
+    private var scrollMonitor: Any?
+    private var screenSleepObs: [Any] = []
+    private var pollTimer: Timer?
     private var hotKeySpec = ""
     private var keyMonitors: [Any] = []
     private let shots = ScreenshotWatch()
@@ -90,7 +94,9 @@ final class IslandController: NSObject {
     private var mouseMonitors: [Any] = []   // 觸控模式時聽滑鼠真的在動（事件監聽器收不到手指）
 
     static let size = CGSize(width: 1080, height: 480)
-    // 除錯：DESKMATES_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／room／mates 開在托盤／桌布／番茄鐘／房間／夥伴分頁，=house 蓋房子的土地藍圖、=draw 自己畫、=cheer 招募頁演一次翻牌和慶祝（假的，不動存檔）
+    static let micIsland: CGFloat = 112     // 有程式在用麥克風時系統畫的島至少這麼寬（比讀到的相機孔寬）
+    // 除錯：DESKMATES_PIN=1 卡片一直開著（截圖看版面不用動滑鼠），=tray／wallpaper／pomodoro／git／room／mates 停在放著它的那一頁，=settings 設定卡、=layout 編輯版面、=name 創角的名字那格，
+    // =house 蓋房子的土地藍圖、=draw 自己畫、=cheer 招募頁演一次翻牌和慶祝（假的，不動存檔）
     private let pin: String? = {
         let v = ProcessInfo.processInfo.environment["DESKMATES_PIN"]
         return v == "1" || v == "wallpaper" || v == "tray" || v == "pomodoro" || v == "git" || v == "settings" || v == "room" || v == "mates" || v == "house" || v == "draw" || v == "layout" || v == "cheer" || v == "name" ? v : nil
@@ -149,7 +155,7 @@ final class IslandController: NSObject {
         state.shot.changed = { [weak self] in self?.showBubble() }
         shots.start()
         state.clips.start()
-        NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
             guard let self, self.expanded, self.state.overMusic, self.state.music != nil else { return e }
             self.musicScroll(e)
             return nil
@@ -169,8 +175,8 @@ final class IslandController: NSObject {
         state.pomodoro.announce = { [weak self] m in self?.say(m) }
         state.pomodoro.save = { [weak self] f, r in self?.state.desk.savePomodoro(focus: f, rest: r) }
         state.desk.onPomodoro = { [weak self] f, r in self?.state.pomodoro.apply(focus: f, rest: r) }
-        state.pomodoro.onPhase = { [weak self] p, ends, total in
-            self?.state.desk.focus(phase: p == .focus ? "focus" : p == .rest ? "break" : nil, endsAt: ends, total: total)
+        state.pomodoro.onPhase = { [weak self] p, _, _ in
+            self?.state.desk.focus(phase: p == .focus ? "focus" : p == .rest ? "break" : nil)
         }
         state.pomodoro.reward = { [weak self] minutes, done in
             guard let self else { done(nil); return }
@@ -208,10 +214,14 @@ final class IslandController: NSObject {
         }
         // 螢幕睡了、醒了（鎖定、切使用者是 IslandSpace 在聽）
         let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.screensAsleep = true; self?.sleepNoticeAt = CACurrentMediaTime() }
-        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.screensAsleep = false; self?.sleepNoticeAt = CACurrentMediaTime() }
+        screenSleepObs = [
+            ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in self?.screensAsleep = true; self?.sleepNoticeAt = CACurrentMediaTime() },
+            ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.screensAsleep = false; self?.sleepNoticeAt = CACurrentMediaTime() },
+        ]
         // .common：開右鍵選單、拖視窗時也照常跑
-        RunLoop.main.add(Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.poll() }, forMode: .common)
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.poll() }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
         // 島邊的角色可以抓起來拖：按下時滑鼠在哪一隻上就抓那隻，放開就放下（位置在 stepWalkers 跟著滑鼠）
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
             guard let self, let panel = self.panel, e.window === panel else { return e }
@@ -219,7 +229,14 @@ final class IslandController: NSObject {
             if e.type == .leftMouseUp, self.dragID != nil { self.dragID = nil; return nil }
             return e
         }
-        // 編輯版面時點卡片外面（別的 App、桌面、房間視窗）＝編輯好了，不用按「完成」
+        // 編輯版面時點卡片外面（別的 App、桌面、房間視窗）＝編輯好了，不用按「完成」。只在編輯中聽
+        editLink = state.layoutUI.$editing.removeDuplicates().sink { [weak self] on in self?.watchOutside(on) }
+    }
+
+    private func watchOutside(_ on: Bool) {
+        editMonitors.forEach { NSEvent.removeMonitor($0) }
+        editMonitors = []
+        guard on else { return }
         let outside: (NSEvent) -> Void = { [weak self] e in
             guard let self, self.state.layoutUI.editing, let panel = self.panel else { return }
             let m = e.window.map { $0.convertPoint(toScreen: e.locationInWindow) } ?? e.locationInWindow   // 按下那一刻的位置
@@ -243,19 +260,14 @@ final class IslandController: NSObject {
         CardLayout.screenW = scr.frame.width
         generation += 1
         queue.async { [tracker] in tracker.reset() }
-        // 面板跟螢幕一樣寬：島邊的角色可以一路走到螢幕兩邊；卡片還是照 Self.size 的寬度長
+        // 面板跟螢幕一樣寬：島邊的角色可以一路走到螢幕兩邊；卡片的寬度照 CardLayout.fit
         let hole = IslandTracker.hole(scr), sz = CGSize(width: scr.frame.width, height: Self.size.height)
         let frame = NSRect(x: scr.frame.minX, y: scr.frame.maxY - sz.height, width: sz.width, height: sz.height)
 
         if panel == nil {
             let p = IslandPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
-            p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
-            p.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
-            p.isOpaque = false
-            p.backgroundColor = .clear
-            p.hasShadow = false
-            p.ignoresMouseEvents = true
+            p.floatOverIsland(level: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
             p.contentView = FirstClickHost(rootView: IslandView(s: state, size: sz))
             p.releaseHold = { [weak self] at in self?.state.layoutUI.releaseHold(at: at) ?? false }
             panel = p
@@ -386,7 +398,8 @@ final class IslandController: NSObject {
     }
 
     private func setExpanded(_ v: Bool) {
-        guard v != expanded, !(v && (state.shot.picking || moving)) else { return }     // 換螢幕途中也不打開（搬完會被收掉）     // 正在拉截圖的框：什麼都不打開卡片（不然會被拍進去）
+        // 正在拉截圖的框：什麼都不打開卡片（不然會被拍進去）；換螢幕途中也不打開（搬完會被收掉）
+        guard v != expanded, !(v && (state.shot.picking || moving)) else { return }
         expanded = v
         shrinkMouse = nil
         lastCard = .zero
@@ -466,9 +479,9 @@ final class IslandController: NSObject {
         let now = CACurrentMediaTime()
         let dt = lastPoll == 0 ? 1.0 / 60 : min(now - lastPoll, 0.1)   // 照真的經過時間走；卡住很久也不瞬移
         lastPoll = now
-        let (bodyH, bodyW) = roomBody
-        if CGSize(width: bodyW, height: bodyH) != lastRoomBody {   // 換到房間分頁、開抽屜：卡片要重新長
-            lastRoomBody = CGSize(width: bodyW, height: bodyH)
+        let bodyH = roomBody
+        if bodyH != lastRoomBody {   // 換頁、進出編輯：卡片要重新長
+            lastRoomBody = bodyH
             publish()      // 彈簧都停了也要把新的大小送出去
         }
         let card = CardLayout.card(for: state.geo)
@@ -526,7 +539,7 @@ final class IslandController: NSObject {
         if expanded && dragging && approach.contains(p) && !dragTabbed {   // 拖檔案靠近島：切到托盤（卡片本來就開著也一樣）
             dragTabbed = true
             // 桌布那頁開著（上面沒有托盤）：留在這裡，放下來的影片才是加桌布
-            if !(state.on("wallpaper") && !state.on("tray")) { withAnimation(.easeInOut(duration: 0.18)) { state.show("tray") } }
+            if !(state.on("wallpaper") && !state.on("tray")) { withAnimation(Motion.fade) { state.show("tray") } }
         }
         // 只有滑鼠在畫出來的卡片上才接點擊；卡片外、還有島和小泡泡本身（音樂暫停之類）穿透給底下
         // 用手點開的：整張面板都接（手指點哪裡事先不知道），面板裡卡片外面的地方由 IslandView 收
@@ -541,12 +554,7 @@ final class IslandController: NSObject {
     private static func overlay(level: Int, mouse: Bool, _ action: @escaping () -> Void) -> NSPanel {
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
-        p.level = NSWindow.Level(rawValue: level)
-        p.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
-        p.isOpaque = false
-        p.backgroundColor = NSColor.black.withAlphaComponent(0.002)
-        p.hasShadow = false
-        p.ignoresMouseEvents = false
+        p.floatOverIsland(level: level, clicks: true)
         p.contentView = TapView(mouse: mouse, action)
         return p
     }
@@ -570,7 +578,7 @@ final class IslandController: NSObject {
     }
 
     private func registerHotKey() {
-        let spec = Config.shared.hotkey ?? "ctrl+option+space"
+        let spec = Config.shared.hotkeySpec
         if hotKey != nil && spec == hotKeySpec { return }   // 沒換就不重來（別的設定改了也會叫到這裡）
         hotKey = nil   // 先放掉舊的，同一組才註冊得回去
         hotKey = HotKey(spec) { [weak self] in self?.toggleByKey() }
@@ -585,7 +593,7 @@ final class IslandController: NSObject {
         hotKey = nil
         let handle: (NSEvent) -> Void = { [weak self] e in
             guard let self, self.state.settingsUI.recording else { return }
-            if e.keyCode == 53 { self.state.settingsUI.recording = false; return }
+            if e.keyCode == UInt16(kVK_Escape) { self.state.settingsUI.recording = false; return }
             guard let spec = HotKey.spec(from: e) else { return }
             // 這組被別的程式用掉了（註冊不起來）：不存，繼續等下一組；原本那組在結束錄的時候註冊回去
             guard HotKey(spec, action: {}) != nil else { NSSound.beep(); return }
@@ -674,7 +682,7 @@ final class IslandController: NSObject {
         let gi = state.geo.seen, b = state.bunSize     // 島旁邊多一顆小泡泡（放音樂）時，當成島變寬了
         // 有程式在用麥克風時系統畫的島（約 111 點）比讀到的相機孔寬：停的位置照 112 算，才不會停在島邊被切一半；
         // 島兩邊還有電量、時間那兩塊，大家走到那兩塊外面才露出來
-        let vis = max(gi.width, mic ? 112 : 0) / 2
+        let vis = max(gi.width, mic ? Self.micIsland : 0) / 2
         if abs(vis - state.crowd.half) > 0.5 { state.crowd.half = vis }
         let half = vis + Crowd.cover(gi)
         // 島突然變大（放音樂、開麥克風）：用沒平滑的島寬比，本來露在外面、現在被蓋到的嚇一跳被擠出去
@@ -737,22 +745,19 @@ final class IslandController: NSObject {
         return (lobe, hit?.id)
     }
 
-    // Deskmates 開動態島模式：名單上每個角色一隻（新的從島裡走出來），關掉就換回小騎士。
-    // 你離開電腦（sleep）走到島外站著睡；做完事（done）、在等你（wait）跳一下
-    /// 卡片下面那排多大：照這一頁放的元素（有夥伴就高一點），編輯中下面多一排；房間分頁照 Deskmates 房間視窗的大小
-    private var roomBody: (CGFloat, CGFloat) {
+    /// 卡片下面那排多高：照這一頁放的元素（有夥伴就高一點），編輯中下面多一排；房間分頁只剩一顆開視窗的按鈕
+    private var roomBody: CGFloat {
         if case .page = state.tab {
             let h = Element.height(state.page?.items ?? [])
-            return (h + (state.layoutUI.editing ? CardLayout.shelfGap + CardLayout.shelf : 0), 0)
+            return h + (state.layoutUI.editing ? CardLayout.shelfGap + CardLayout.shelf : 0)
         }
         // 設定卡：有跨電腦同步那一列（兩行）時高一點，左邊那欄才放得完
-        if state.tab == .settings { return (280, 0) }
-        guard state.desk.active else { return (CardLayout.body, 0) }
-        guard state.tab == .room else { return (CardLayout.body, 0) }
-        return (min(max(RoomPage.height(state.desk), 120), DeskmatesLink.maxBody), 0)
+        if state.tab == .settings { return 280 }
+        guard state.desk.active, state.tab == .room else { return CardLayout.body }
+        return RoomPage.height
     }
 
-    /// 房間分頁開著：告訴 Deskmates 卡片給房子多大的地方、一秒抓 6 張畫面；離開就收工
+    /// 房間分頁開著：一秒抓 6 張畫面；離開就收工
     private var inRoom = false
     private func roomTick() {
         let now = expanded && state.tab == .room && state.desk.active
@@ -769,7 +774,7 @@ final class IslandController: NSObject {
     // 一次只一隻，最新的那隻說；沒人有新的事時，在等你的那隻一直說
     // 還在島後面的先不算新的（走出來才說，不然 3.5 秒過了還沒露臉）
     private func updateTalk(_ list: [MateInfo]) {
-        let now = Date(), half = max(state.geo.seen.width, mic ? 112 : 0) / 2 + Crowd.cover(state.geo.seen)
+        let now = Date(), half = max(state.geo.seen.width, mic ? Self.micIsland : 0) / 2 + Crowd.cover(state.geo.seen)
         var fresh: Crowd.Talk?, waiting: Crowd.Talk?
         var alive = Set<String>()
         for m in list where m.ai && m.state != "leaving" {
@@ -828,6 +833,8 @@ final class IslandController: NSObject {
         return detail.isEmpty ? verb : "\(verb) \(detail)"
     }
 
+    // Deskmates 開動態島模式：名單上每個角色一隻（新的從島裡走出來），關掉就換回小騎士。
+    // 你離開電腦（sleep）走到島外站著睡；做完事（done）、在等你（wait）跳一下
     private func syncMates() {
         let desk = state.desk
         if desk.active {                      // Deskmates 管全部：Claude、GPT、Gemini 的小騎士走回島裡
@@ -841,7 +848,7 @@ final class IslandController: NSObject {
             let had = mates.first { $0.mateID == m.id }
             if had == nil && m.state == "leaving" { continue }    // 已經走回島裡了，Deskmates 還在等它下班
             var w = had ?? Walker(id: "mate:\(m.id)", kind: .mate, state: .working, since: Date())
-            let f = desk.sheets[m.id]!.figure
+            guard let f = desk.sheets[m.id]?.figure else { continue }
             w.fig = CGSize(width: f.width + 2, height: f.height + 1)
             w.ai = m.ai
             w.asleep = m.state == "sleep"
@@ -1083,13 +1090,13 @@ final class IslandController: NSObject {
     }
 
     /// 主島加緊貼著它的小泡泡（跟主島同一排、一顆接一顆、中間空不到 20 點）。放音樂時系統會在島旁邊多一顆圓，
-    /// 黑條上的電量、時間要讓到它外面。一邊最多長 120 點（讀到怪東西也不會整條橫過螢幕）
+    /// 黑條上的電量、時間要讓到它外面。一邊最多長 176 點（讀到怪東西也不會整條橫過螢幕）
     /// mic＝有程式在用麥克風：系統畫的島（約 111 點）比讀到的相機孔寬，以主島中間為準至少算 112 點，小泡泡是接在這個寬度外面
     static func near(_ island: CGRect, _ pieces: [CGRect], mic: Bool) -> CGRect {
         guard island.width > 0, island.height <= 50 else { return island }
         let row = pieces.filter { $0.height <= 50 && $0.minY < island.maxY && $0.maxY > island.minY }
         var lo = island.minX, hi = island.maxX
-        if mic { lo = min(lo, island.midX - 56); hi = max(hi, island.midX + 56) }
+        if mic { lo = min(lo, island.midX - micIsland / 2); hi = max(hi, island.midX + micIsland / 2) }
         for p in row.sorted(by: { $0.minX < $1.minX }) where p.minX >= hi - 1 && p.minX - hi <= 20 { hi = max(hi, p.maxX) }
         for p in row.sorted(by: { $0.maxX > $1.maxX }) where p.maxX <= lo + 1 && lo - p.maxX <= 20 { lo = min(lo, p.minX) }
         lo = max(lo, island.midX - 176); hi = min(hi, island.midX + 176)
@@ -1097,7 +1104,9 @@ final class IslandController: NSObject {
     }
 
     // Claude 狀態（每秒）、電池（偶爾）
+    private var batteryPending = false      // 輪到讀電池時正在讀 Claude 狀態：讀完補讀
     private func readStatus(battery: Bool) {
+        if battery { batteryPending = true }
         guard !readingStatus else { return }
         readingStatus = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -1109,7 +1118,7 @@ final class IslandController: NSObject {
                     self.state.sessions = list
                     self.syncWalkers()
                 }
-                if battery { self.readBattery() }
+                if self.batteryPending { self.batteryPending = false; self.readBattery() }
                 self.wake()
             }
         }
@@ -1193,8 +1202,8 @@ final class IslandController: NSObject {
         let seen = CGRect(x: lo, y: isl.minY, width: hi - lo, height: isl.height)
         var g = IslandGeo(island: isl, group: rect(groupEdges), seen: seen, open: open.value,
                           bar: Crowd.bar(island: seen, vis: state.crowd.half, lift: lift), reveal: reveal.value, lift: lift)
-        (g.body, g.bodyW) = roomBody
-        let want = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, content: contentWidth(g.bodyW), tabs: tabsWidth())
+        g.body = roomBody
+        let want = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, content: contentWidth(), tabs: tabsWidth())
         if !expanded && open.value < 0.01 {       // 收著：直接換成這一頁的大小，打開時從黑條長到對的大小
             cardHalf.snap(want.half)
             cardBelow.snap(want.below ? 1 : 0)
@@ -1212,14 +1221,14 @@ final class IslandController: NSObject {
     }
 
     /// 卡片下面那排要多寬：每一頁都照最寬那一頁（換頁不變寬變窄；音樂沒在播也算它的位置，歌停了寬度不跳）。
-    /// 編輯版面時至少以前那麼寬（下面那排還沒放上去的要排得下），房間分頁照房間要的
-    private func contentWidth(_ bodyW: CGFloat) -> CGFloat {
+    /// 編輯版面時至少以前那麼寬（下面那排還沒放上去的要排得下）
+    private func contentWidth() -> CGFloat {
         let widest = state.pagesShown.map { Element.natural($0.items) }.max() ?? 0
         // 編輯版面（下面那排還沒放上去的）、設定卡（兩欄）至少以前那麼寬
         let ui = state.layoutUI
         if !ui.editing { editWide = false } else if ui.holdKey == nil && ui.dragId == nil { editWide = true }
         if editWide || state.tab == .settings { return max(widest, CardLayout.width - CardLayout.pad * 2) }
-        return max(widest, bodyW)
+        return widest
     }
 
     /// 分頁那排最擠的樣子（只有圖示、左右留少一點，CardBody.tabRow 的 tight）大概多寬：一顆圖示約 18，再多留一點。

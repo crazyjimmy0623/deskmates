@@ -34,7 +34,7 @@ final class RoomUI: ObservableObject {
 enum RoomPage {
     static let barH: CGFloat = 40
     /// 卡片上的房間分頁（平常進不來，只剩一顆開視窗的按鈕）
-    static func height(_ desk: DeskmatesLink) -> CGFloat { 120 }
+    static let height: CGFloat = 120
 }
 
 /// 卡片上那排的「房間」：不是分頁，點一下房子開成自己的視窗（開著時亮著），再點一下收起來
@@ -80,7 +80,6 @@ struct RoomTabButton: View {
 struct RoomPageView: View {
     @ObservedObject var desk: DeskmatesLink
     @ObservedObject var ui: RoomUI
-    @ObservedObject var icons: DeskIcons
 
     var body: some View {
         Button { RoomWindow.shared.open(desk: desk, ui: ui) } label: {

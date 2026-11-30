@@ -31,7 +31,26 @@ struct PressScale: ButtonStyle {
 /// 滑鼠現在指著哪一顆（一次只有一顆；不能用 @State，放這裡）
 final class Hover: ObservableObject {
     static let shared = Hover()
-    @Published private(set) var key: String?
+    @Published private(set) var key: String? {
+        didSet {
+            guard oldValue != key else { return }
+            if let o = oldValue { spots[o]?.spot?.lit = false }
+            if let k = key { spots[k]?.spot?.lit = true }
+        }
+    }
+    // 每一顆各看自己亮不亮：指到一顆時只有換的那兩顆重算（全部看 key 的話，清單裡每一列都要重算）
+    // 只弱弱地記著：畫面不用了就放掉（剪貼簿那列的鍵是整段文字，不放會一直留著）
+    private final class Weak { weak var spot: HoverSpot? }
+    private var spots: [String: Weak] = [:]
+    func spot(_ k: String) -> HoverSpot {
+        if let s = spots[k]?.spot { return s }
+        if spots.count > 100 { spots = spots.filter { $0.value.spot != nil } }
+        let s = HoverSpot(), w = Weak()
+        s.lit = key == k
+        w.spot = s
+        spots[k] = w
+        return s
+    }
     func set(_ k: String, _ on: Bool) {
         if on { if key != k { key = k } } else if key == k { key = nil }
     }
@@ -39,19 +58,29 @@ final class Hover: ObservableObject {
 }
 
 /// 滑鼠指到：上面蓋一層很淡的白（按鈕、分頁、清單的一列）
+final class HoverSpot: ObservableObject { @Published var lit = false }
+
 struct HoverGlow<S: Shape>: ViewModifier {
-    @ObservedObject private var hover = Hover.shared
+    @ObservedObject private var spot: HoverSpot
     let key: String
     let shape: S
     var strength = 0.09
     var on = true
 
+    init(key: String, shape: S, strength: Double = 0.09, on: Bool = true) {
+        self.key = key
+        self.shape = shape
+        self.strength = strength
+        self.on = on
+        spot = Hover.shared.spot(key)
+    }
+
     func body(content: Content) -> some View {
-        let lit = on && hover.key == key
+        let lit = on && spot.lit
         content
             .overlay(shape.fill(Color.white.opacity(lit ? strength : 0)).animation(Motion.fade, value: lit).allowsHitTesting(false))
-            .onHover { hover.set(key, $0) }
-            .onDisappear { hover.set(key, false) }
+            .onHover { Hover.shared.set(key, $0) }
+            .onDisappear { Hover.shared.set(key, false) }
     }
 }
 

@@ -18,7 +18,6 @@ struct IslandGeo: Equatable {
     var reveal: CGFloat = 1    // 黑條上的電量、時間：卡片縮回黑條後才淡進來（0 看不到、1 清楚）
     var lift: CGFloat = 0      // 滑鼠在系統的島上（島會長大）：黑條跟著多長幾點
     var body = CardLayout.body // 下面那排多高（房間分頁：Deskmates 的房間那麼高）
-    var bodyW: CGFloat = 0     // 下面那排至少多寬（房間分頁：房間開抽屜會變寬）
     var half = CardLayout.width / 2   // 卡片半寬（換頁時彈簧慢慢變）
     var below: CGFloat = 0     // 分頁那排搬到島下面（0 在島左邊、1 在島下面，彈簧慢慢變）
     var goalHalf = CardLayout.width / 2   // 卡片最後會停的半寬：裡面的東西照這個排，長大縮小的途中不用每格重排

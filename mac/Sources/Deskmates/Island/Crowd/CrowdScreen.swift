@@ -199,7 +199,7 @@ final class CrowdScreen: NSView {
         shade.scaleBy(x: k, y: k)
         shade.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
         shade.setBlendMode(.sourceIn)
-        shade.setFillColor(CGColor(srgbRed: 28 / 255, green: 28 / 255, blue: 28 / 255, alpha: 1))     // Critter.dark
+        shade.setFillColor(Critter.darkCG)
         shade.fill(CGRect(x: 0, y: 0, width: w, height: h))
         guard let dark = shade.makeImage() else { return nil }
         out.interpolationQuality = .none

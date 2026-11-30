@@ -76,19 +76,10 @@ final class GitWatch: ObservableObject {
     }
 
     private static func run(_ args: [String]) -> String? {
-        let p = Process(), pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = args
-        p.standardOutput = pipe
-        p.standardError = FileHandle.nullDevice
-        p.environment = ["PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", "GIT_OPTIONAL_LOCKS": "0", "HOME": NSHomeDirectory()]
-        do { try p.run() } catch { return nil }
-        let guardWork = DispatchWorkItem { if p.isRunning { p.terminate() } }   // 卡住（網路磁碟）5 秒就砍
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: guardWork)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guardWork.cancel()
-        return p.terminationReason == .exit && p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        // 卡住（網路磁碟）5 秒就砍
+        guard let r = Proc.run("/usr/bin/env", args, env: ["PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", "GIT_OPTIONAL_LOCKS": "0", "HOME": NSHomeDirectory()]),
+              r.ok else { return nil }
+        return r.text
     }
 
     /// 照名字找 app（設定檔 gitApp 寫的是名字，像 "GitHub Desktop"；也接受 bundle id、整條路徑）

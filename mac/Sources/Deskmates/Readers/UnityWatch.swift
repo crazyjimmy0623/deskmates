@@ -106,6 +106,8 @@ final class UnityWatch {
         return box.value
     }
 
+    private static let buildLine = try! NSRegularExpression(pattern: "Build completed with a result of '(\\w+)' in (\\d+) seconds")
+
     // Editor.log 新長出來、已經寫完整的幾行裡的 build 結果；第一次只記位置，不重播以前的
     private func builds() -> [(ok: Bool, seconds: Int)] {
         let id = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.systemFileNumber] as? Int
@@ -122,8 +124,7 @@ final class UnityWatch {
         logOffset = from + UInt64(nl - data.startIndex + 1)    // 最後沒寫完的那行下次再讀
         let text = String(decoding: data[data.startIndex...nl], as: UTF8.self)
         var out: [(Bool, Int)] = []
-        let re = try! NSRegularExpression(pattern: "Build completed with a result of '(\\w+)' in (\\d+) seconds")
-        for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+        for m in Self.buildLine.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let r1 = Range(m.range(at: 1), in: text), let r2 = Range(m.range(at: 2), in: text) else { continue }
             out.append((text[r1] == "Succeeded", Int(text[r2]) ?? 0))
         }

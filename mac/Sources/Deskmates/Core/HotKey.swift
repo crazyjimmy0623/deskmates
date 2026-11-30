@@ -8,20 +8,32 @@ import SwiftUI
 final class HotKey {
     private var ref: EventHotKeyRef?
     private var handler: EventHandlerRef?
-    private static var action: () -> Void = {}
+    private let action: () -> Void
+    private let number: UInt32
+    private static var count: UInt32 = 0
 
+    // 每個快捷鍵各自記自己的 action 和編號：只接自己那組被按的事件（試註冊一組不會換掉正在用的那組）
     init?(_ spec: String, action: @escaping () -> Void) {
+        self.action = action
+        Self.count += 1
+        number = Self.count
         guard let (code, mods) = Self.parse(spec) else {
             if !spec.isEmpty { NSLog("Deskmates: 快捷鍵看不懂：\(spec)") }
             return nil
         }
-        Self.action = action
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        guard InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { HotKey.action() }
+        guard InstallEventHandler(GetApplicationEventTarget(), { _, event, me in
+            guard let event, let me else { return OSStatus(eventNotHandledErr) }
+            let key = Unmanaged<HotKey>.fromOpaque(me).takeUnretainedValue()
+            var hit = EventHotKeyID()
+            guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                    nil, MemoryLayout<EventHotKeyID>.size, nil, &hit) == noErr,
+                  hit.id == key.number else { return OSStatus(eventNotHandledErr) }
+            let action = key.action
+            DispatchQueue.main.async { action() }
             return noErr
-        }, 1, &type, nil, &handler) == noErr else { return nil }
-        let id = EventHotKeyID(signature: OSType(0x4B4E4F54), id: 1)   // 'KNOT'
+        }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler) == noErr else { return nil }
+        let id = EventHotKeyID(signature: OSType(0x4B4E4F54), id: number)   // 'KNOT'
         guard RegisterEventHotKey(code, mods, id, GetApplicationEventTarget(), 0, &ref) == noErr else {
             // 接事件的那個由 deinit 拿掉（這裡回 nil 之後 deinit 還是會跑，自己先拿一次就變成拿兩次）
             NSLog("Deskmates: 快捷鍵 \(spec) 被別的程式用了")
