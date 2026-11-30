@@ -144,3 +144,5 @@ DESKMATES_NONOTCH=1 build/Deskmates.app/Contents/MacOS/Deskmates    # 假裝沒�
 ## 授權
 
 MIT
+
+音樂封面用 [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)（Jonas van den Berg，BSD-3）讀，原始碼和授權在 `tools/mediaremote-adapter/`，app 裡也附了一份授權。

@@ -144,3 +144,5 @@ The interface colours come from the [Resurrect 64](https://lospec.com/palette-li
 ## License
 
 MIT
+
+Album artwork is read with [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg (BSD-3). Its source and license are in `tools/mediaremote-adapter/`, and the license also ships inside the app.
