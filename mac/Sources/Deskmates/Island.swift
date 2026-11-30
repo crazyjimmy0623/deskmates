@@ -1600,7 +1600,7 @@ final class IslandController: NSObject {
             let p = IslandPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
             p.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
-            p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+            p.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
             p.isOpaque = false
             p.backgroundColor = .clear
             p.hasShadow = false
@@ -1719,9 +1719,8 @@ final class IslandController: NSObject {
             if state.shot.recording {       // 錄影中：打開就是停止鍵那頁；那格被拿掉了就直接停下來存好
                 if state.pagesShown.contains(where: { $0.items.contains("shot") }) { state.show("shot") } else { state.shot.stop() }
             }
-            if state.on("git") { state.git.refresh(force: true) }
-            readMusic()
-            readBatteries()
+            if state.on("git") { state.git.refresh(force: true) } else if anyPage("git") { state.git.refresh() }
+            musicShown = false; batteryCardShown = false        // 歌、電量由 reads() 在那一格出現的那一拍讀
         }
         if !v { closedAt = Date(); sticky = false; state.overMusic = false; state.settingsUI.recording = false; state.layoutUI.end(); (panel as? IslandPanel)?.endTyping() }
         open.target = v ? 1 : 0
@@ -1735,13 +1734,23 @@ final class IslandController: NSObject {
     /// 沒人看得到島：螢幕睡了，或鎖著、切到別的使用者（IslandSpace 把島藏起來了）
     private var unseen: Bool { screensAsleep || IslandSpace.shared?.hidden == true }
 
+    private var musicShown = false, batteryCardShown = false      // 上一拍音樂格、電池格在不在畫面上（而且讀過了）
+    /// 有沒有哪一頁放著這個元素
+    private func anyPage(_ e: String) -> Bool { state.pagesShown.contains { $0.items.contains(e) } }
+
     /// 照拍子讀的那些（ticks 一秒 30 拍）
     private func reads() {
         if ticks % 30 == 0 { readStatus(battery: ticks % 600 == 0) }   // Claude 每秒、電池每 20 秒
         if ticks % 60 == 0 { readWatchers(); state.desk.read() }        // Unity、GPT／Gemini、麥克風、Deskmates 每 2 秒
-        if ticks % 1800 == 900 { readBatteries() }                      // 所有裝置的電量每分鐘
-        if ticks % 1800 == 450 { state.git.refresh() }                  // Git 分頁上的數字每分鐘
-        if expanded && ticks % 30 == 15 { readMusic() }
+        // 下面三個卡片收著＝沒人看，不讀
+        // 那一格出現的那一拍馬上讀（上一次還在讀就下一拍再試）
+        let battery = expanded && state.on("battery"), wasBattery = readingBatteries   // 電量：這頁有電池格才讀，每分鐘
+        if battery && (!batteryCardShown || ticks % 1800 == 900) { readBatteries() }
+        batteryCardShown = battery && (batteryCardShown || !wasBattery)
+        let music = expanded && state.on("music"), wasMusic = readingMusic             // 歌：這頁有音樂格才讀，3 秒一次（進度條自己推）
+        if music && (!musicShown || ticks % 90 == 15) { readMusic() }
+        musicShown = music && (musicShown || !wasMusic)
+        if expanded && ticks % 300 == 150 && anyPage("git") { state.git.refresh() }    // Git 分頁上的數字（GitWatch 自己一分鐘最多讀一次）
         if ticks % 30 == 0 && state.shot.recording { showBubble() }     // 島邊的錄影秒數
     }
 
@@ -1852,7 +1861,7 @@ final class IslandController: NSObject {
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         p.level = NSWindow.Level(rawValue: level)
-        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        p.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
         p.isOpaque = false
         p.backgroundColor = NSColor.black.withAlphaComponent(0.002)
         p.hasShadow = false
@@ -2587,7 +2596,7 @@ final class IslandSwap: NSObject {
             let w = NSPanel(contentRect: NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             w.level = NSWindow.Level(rawValue: level)
-            w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+            w.collectionBehavior = [.canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle]
             w.isOpaque = false
             w.backgroundColor = .clear
             w.hasShadow = false

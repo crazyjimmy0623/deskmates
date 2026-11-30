@@ -13,7 +13,7 @@ import SwiftUI
 /// 圖不經 SwiftUI：引擎畫在螢幕直接拿去用的那種記憶體上（RoomSurfaces），這裡只把它交給 RoomScreen 那一層。
 /// （經 SwiftUI 的 Image 的話，每一張系統都要在 CPU 上轉一次顏色，整個畫面也跟著重排，比畫房子本身還貴）
 /// 一秒幾張看有沒有人在用：抓著角色、蓋房子時跟螢幕一樣快（120、144，跟手）；滑鼠在視窗上 30；
-/// 沒人看著（視窗透明、只剩房子站在桌面上）20。跟著房間視窗所在螢幕的節拍畫（換螢幕自己跟上），不會一頓一頓
+/// 沒人看著（視窗透明、只剩房子站在桌面上）20；人離開電腦 8（蓋房子到一半走開也是）。跟著房間視窗所在螢幕的節拍畫（換螢幕自己跟上），不會一頓一頓
 final class RoomPlayer: ObservableObject {
     static let fps = 60.0                 // 沒有視窗可以跟節拍時（不該發生）用計時器，一秒叫幾次
     var busy: () -> Bool = { false }      // 抓著角色、蓋房子中
@@ -21,7 +21,9 @@ final class RoomPlayer: ObservableObject {
     var onResize: ((CGSize) -> Void)?     // 圖的大小變了（像素）：房間視窗要跟著重新包
     weak var host: NSWindow?              // 房間視窗：跟它所在螢幕的節拍
     /// 一秒想畫幾張（抓著、蓋房子時＝螢幕最快的那麼快）
-    private var rate: Double { busy() ? Double(host?.screen?.maximumFramesPerSecond ?? 60) : watched ? 30 : 20 }
+    private var rate: Double { away ? 8 : busy() ? Double(host?.screen?.maximumFramesPerSecond ?? 60) : watched ? 30 : 20 }   // 離開時 8：引擎一張最多推 0.25 秒，漏一張也不會變慢動作
+    /// 人離開電腦了（鍵盤滑鼠 90 秒沒動）；每拍現問，回來第一下就變快
+    private var away: Bool { Activity.idleSeconds > 90 }
     private var link: CADisplayLink?
     private var linkRate = 0.0
     private var lastDraw = 0.0
