@@ -12,7 +12,7 @@ struct NowPlaying: Equatable {
     var title: String
     var artist: String
     var playing: Bool
-    var app: String          // 在播的 app（bundle id）
+    var app: String          // 在播的 app（bundle id；網頁播的是瀏覽器或網頁 app）
     var elapsed: Double      // 讀的那一刻播到第幾秒
     var duration: Double     // 0＝不知道
     var stamp: Date          // elapsed 是哪一刻的
@@ -39,7 +39,8 @@ enum MediaControl {
       const g = k => { const v = info.objectForKey(k); return (v && !v.isNil()) ? ObjC.unwrap(v) : null; };
       const ts = info.objectForKey('kMRMediaRemoteNowPlayingInfoTimestamp');
       let app = null;
-      try { app = ObjC.unwrap(R.localNowPlayingPlayerPath.client.bundleIdentifier); } catch (e) {}
+      // 網頁播的：client 是 WebKit 的畫面小程式，parent 才是 Safari／網頁 app
+      try { const c = R.localNowPlayingPlayerPath.client; app = ObjC.unwrap(c.parentApplicationBundleIdentifier) || ObjC.unwrap(c.bundleIdentifier); } catch (e) {}
       return JSON.stringify({ title: g('kMRMediaRemoteNowPlayingInfoTitle'), artist: g('kMRMediaRemoteNowPlayingInfoArtist'),
                               playing: ObjC.unwrap(R.localIsPlaying), app: app,
                               elapsed: g('kMRMediaRemoteNowPlayingInfoElapsedTime'), duration: g('kMRMediaRemoteNowPlayingInfoDuration'),
@@ -85,7 +86,8 @@ enum MediaControl {
                   let j = try? JSONSerialization.jsonObject(with: r.data) as? [String: Any],
                   j["title"] as? String == np.title, j["artist"] as? String ?? "" == np.artist,
                   np.duration <= 0 || abs(((j["duration"] as? NSNumber)?.doubleValue ?? np.duration) - np.duration) < 1,
-                  np.app.isEmpty || [j["bundleIdentifier"], j["parentApplicationBundleIdentifier"]].contains(where: { $0 as? String == np.app })
+                  np.app.isEmpty || j["parentApplicationBundleIdentifier"] == nil    // 它沒查到是誰的（網頁播的）：不比 app
+                    || [j["bundleIdentifier"], j["parentApplicationBundleIdentifier"]].contains(where: { $0 as? String == np.app })
             else { return nil }
             if let b64 = j["artworkData"] as? String, let d = Data(base64Encoded: b64) { return NSImage(data: d) }
         }
