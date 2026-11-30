@@ -1,11 +1,11 @@
 import SwiftUI
 
 // 版面：卡片是一頁一頁的（上面那排一頁一顆分頁），每一頁放幾個元素（音樂、時鐘、電量、AI、托盤、桌布、番茄鐘、Git、夥伴）。
-// 頁面只是空盒子，沒有哪一頁比較特別；每個元素只放在一個地方，照它拿到的寬度決定畫大的還是小的樣子（Island.swift 的 element）。
+// 頁面只是空盒子，沒有哪一頁比較特別；每個元素只放在一個地方，照它拿到的寬度決定畫大的還是小的樣子（CardBody.swift 的 element）。
 // 像系統的主畫面：長按分頁或元素進編輯（不用放開，接著就能拖），全部開始抖，左上角一顆紅色的叉拿掉；
 // 元素拖著左右排、拖到別的分頁上＝搬去那一頁、拖到分頁那排空的地方＝自己變成新的一頁、拖到下面＝拿掉；
 // 分頁拖著排順序、拖下來＝整頁併進現在這一頁；還沒放上去的在下面那排，點一下或拖上去；按「完成」結束。
-// 存在設定檔的 layout（Extras.swift 的 Config.pageLists、ConfigStore.setLayout）。
+// 存在設定檔的 layout（Config.swift 的 Config.pageLists、ConfigStore.setLayout）。
 
 struct LayoutPage: Identifiable, Equatable {
     let id: Int               // 這次打開期間不變的號碼（設定檔裡不存）

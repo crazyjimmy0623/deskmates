@@ -234,7 +234,7 @@ struct Bunbun: View {
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let island = IslandController()   // 動態島那隻邦邦（Island.swift）
+    let island = IslandController()   // 動態島那隻邦邦（Island/IslandController.swift）
     var wallpaper: DesktopWallpaper?
 
     func applicationDidFinishLaunching(_ n: Notification) {

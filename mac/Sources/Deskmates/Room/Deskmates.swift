@@ -299,9 +299,6 @@ final class DeskmatesLink: ObservableObject {
 
     // ---- 房間分頁：房子的即時畫面、蓋房子（RoomStage.swift） ----
 
-    /// 島的房間分頁叫的（房子現在只開在自己的視窗，島不管大小）
-    func view(maxW: CGFloat, maxH: CGFloat) {}
-
     /// 給房子多大的地方（房子照這個縮放）；變了才重算
     /// done：房子照這個空間算出來多大（點）。空間沒變就不再問引擎：上一次還在算就等它，算完了回它的答案。
     /// force：空間沒變也重算（房子自己變大變小了：換地、蓋藍圖）

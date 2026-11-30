@@ -1,0 +1,139 @@
+import SwiftUI
+
+// 島邊走的那一群；跟 NotchState 分開，走路每格更新不連卡片一起重算。
+// 角色、泡泡不是 Published：CrowdScreen 每拍自己來讀（SwiftUI 不用跟著重排）
+final class Crowd: ObservableObject {
+    var walkers: [Walker] = []
+    @Published var half: CGFloat = 0          // 看得到的島半寬（亮麥克風小點時比讀到的寬），不含兩邊的電量、時間
+    var bubble: String?                       // 小騎士旁邊的話（Unity 編譯中之類）
+    var talk: Talk?                           // 哪隻 AI 正在說它在做什麼（一次只一隻）
+    weak var screen: CrowdScreen?             // 畫角色的那一層
+    var emergeAt: CFTimeInterval = 0          // 島到新螢幕的那一刻：大家從島後面彈出來
+    var tuckAt: CFTimeInterval = 0            // 島要換螢幕了：大家先躲回島後面（0＝沒有要換）
+
+    struct Talk: Equatable { let id: String; let text: String }
+    @Published var battery: Battery?          // 島左邊顯示的電量
+    let pomodoro = Pomodoro()                 // 番茄鐘：黑條右邊那格在跑時換成倒數（Pomodoro.swift）
+
+    static let lobe: CGFloat = 76             // 島兩邊各長出來多寬（左邊電量、右邊時間）
+
+    /// 兩邊那兩塊現在擋多寬（系統的島整個展開時收起來＝0）
+    static func cover(_ island: CGRect) -> CGFloat { island.height > 50 ? 0 : lobe }
+
+    /// 收著時看得到的那整條黑的（島＋兩邊電量、時間）。vis＝看得到的島半寬。
+    /// 系統畫的島比讀到的相機孔上面多 1 點（實測島 33 高、孔 32 高）：黑條上下各比看得到的島多 1.5 點，黑接黑看不出來，
+    /// 滑鼠剛碰到島、黑條還沒跟上那一下也蓋得住。lift＝滑鼠在島上時系統的島放大（約 1.15 倍、上下各長約 2.5 點），
+    /// 黑條跟著多長出去的。卡片從這條長出來、縮回這條
+    static func bar(island a: CGRect, vis: CGFloat, lift: CGFloat = 0) -> CGRect {
+        guard a.width > 0, a.height > 0 else { return a }     // 還沒讀到島
+        let v = max(vis, a.width / 2), c = cover(a)
+        guard c > 0 else { return a }
+        let top = 2.5 + lift, bottom = 1.5 + lift
+        return CGRect(x: a.midX - v - c - lift, y: a.minY - top, width: (v + c + lift) * 2, height: min(a.height, 40) + top + bottom)
+    }
+}
+
+// 腳踩在島底邊那條線上走；走到島中間被系統的島蓋住＝從島後面穿過去。
+// 外框的底剛好在島底邊，躲在島後面時不露線；整隻在島後面就不畫。
+// 島兩邊各長出一塊純黑（跟島接起來像島變寬了）：左邊電量、右邊時間（選單列藏起來了，平常看這裡）。大家從這兩塊後面穿過去
+enum WalkingLayer {
+    static func width(_ c: Walker, bun: CGSize) -> CGFloat {
+        c.mate ? c.fig.width : bun.width
+    }
+
+    /// 有沒有一部分露在島外面（畫不畫、摸不摸得到都看這個）
+    static func shown(_ c: Walker, half: CGFloat, bun: CGSize) -> Bool {
+        abs(c.x) + width(c, bun: bun) / 2 > half - 2
+    }
+
+    /// 畫的範圍（面板座標）：角色整張圖＋AI 頭上記號的空間
+    static func frame(_ c: Walker, island: CGRect, bun: CGSize) -> CGRect {
+        let w = width(c, bun: bun), h = c.mate ? c.fig.height + (c.ai ? MateBadge.size.height : 0) : bun.height + 1 + (c.knight ? 0 : MateBadge.size.height)
+        return CGRect(x: island.midX + c.x - w / 2, y: island.maxY - h, width: w, height: h)
+    }
+
+    // Deskmates 角色的動作：睡著、走路、開心跳（做完、在等你），其他站著呼吸
+    static func matePose(_ c: Walker) -> String {
+        if c.asleep { return "sleep" }
+        switch c.mode {
+        case .walk: return "walk"
+        case .cheer, .hop: return "done"
+        default: return "rest"
+        }
+    }
+}
+
+// 島兩邊各長出一塊純黑：左電量、右時間。不看角色走路（Crowd.walkers 不是 Published），走一步這裡不重算
+struct CrowdLobes: View {
+    @ObservedObject var crowd: Crowd
+    let g: IslandGeo
+    let size: CGSize
+
+    var body: some View {
+        lobes(max(crowd.half, g.seen.width / 2))
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .allowsHitTesting(false)
+    }
+
+    // 島兩邊：左電量、右時間（整條的位置跟卡片收合時同一個 Crowd.bar）
+    private func lobes(_ vis: CGFloat) -> some View {
+        let a = g.seen, w = Crowd.lobe, b = Crowd.bar(island: a, vis: vis, lift: g.lift)
+        let r = g.reveal, slide = (1 - r) * 18     // 字從島後面往外滑出來、邊變清楚
+        return ZStack {
+            Capsule().fill(Color.black)
+            HStack(spacing: 0) {
+                Group {
+                    if let b = crowd.battery {
+                        HStack(spacing: 3) {
+                            Image(systemName: b.symbol)
+                                .foregroundStyle(b.charging ? Palette.green : b.percent <= 20 ? Palette.red : .white.opacity(0.85))
+                            Text("\(b.percent)%")
+                        }
+                    }
+                }
+                .frame(width: w)
+                .offset(x: slide)
+                Spacer(minLength: 0)
+                BarClock(p: crowd.pomodoro)     // 番茄鐘在跑時換成倒數（Pomodoro.swift）
+                .frame(width: w)
+                .offset(x: -slide)
+            }
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white.opacity(0.9))
+            .monospacedDigit()
+            .opacity(Double(r))
+            .blur(radius: (1 - r) * 4)
+            .scaleEffect(0.9 + 0.1 * r)
+            .clipShape(Capsule())
+        }
+        .frame(width: b.width, height: b.height)
+        .offset(x: px(b.minX), y: px(b.minY))
+        .opacity(a.height > 50 ? 0 : 1)       // 系統的島整個展開（音樂大播放器）時先收起來
+    }
+
+    private func px(_ v: CGFloat) -> CGFloat { (v * 2).rounded() / 2 }   // 對齊螢幕像素，格子邊不糊
+}
+
+// 頭上記號的格子畫法（MateBadge 用）
+enum Critter {
+    static let dark = Color(red: 28 / 255, green: 28 / 255, blue: 28 / 255)
+
+    static let bang = ["o", "o", "o", ".", "o"]
+    static let check = ["....o", "...o.", "o.o..", ".o..."]
+
+    // 先畫四向 1 點深色外框（亮的背景上也看得到），再畫格子；Canvas 多留 1 點，從 (1,1) 開始
+    static func draw(_ rows: [String], cell: CGSize, color: Color, in g: inout GraphicsContext) {
+        var outline = Path(), body = Path(), eyes = Path()
+        for (y, r) in rows.enumerated() {
+            for (x, c) in r.enumerated() where c != "." {
+                let rc = CGRect(x: 1 + CGFloat(x) * cell.width, y: 1 + CGFloat(y) * cell.height, width: cell.width, height: cell.height)
+                outline.addRect(rc.insetBy(dx: -1, dy: 0))
+                outline.addRect(rc.insetBy(dx: 0, dy: -1))
+                if c == "e" { eyes.addRect(rc) } else { body.addRect(rc) }
+            }
+        }
+        g.fill(outline, with: .color(dark))
+        g.fill(body, with: .color(color))
+        g.fill(eyes, with: .color(dark))
+    }
+}

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 元素窄的時候的樣子（小卡）：番茄鐘、桌布。夠寬時畫整頁那種（Island.swift 的 element 照寬度挑）。
+// 元素窄的時候的樣子（小卡）：番茄鐘、桌布。夠寬時畫整頁那種（CardBody.swift 的 element 照寬度挑）。
 
 /// 番茄鐘小卡：一圈倒數，下面開始／停止
 struct PomodoroCard: View {

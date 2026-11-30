@@ -1,0 +1,67 @@
+import AppKit
+import ApplicationServices
+import IOKit.ps
+import SwiftUI
+import UniformTypeIdentifiers
+import Combine
+
+// 時間旁邊的角色：預設是你在夥伴裡選的角色（跟島邊走的那隻同一張圖）；可以換成居民、或不放
+struct ClockMate: View {
+    @ObservedObject var desk: DeskmatesLink
+    @ObservedObject var store = ConfigStore.shared
+    let compact: Bool
+    let fallback: Anim?
+
+    static func pick(_ desk: DeskmatesLink, _ want: String?) -> MateInfo? {
+        let me = desk.mates.first { $0.kind == "user" }
+        guard let want, want != "user" else { return me }
+        return desk.mates.first { $0.id == want && $0.kind == "resident" } ?? me   // 那位居民搬走了：換回你
+    }
+
+    var body: some View {
+        if store.c.clockMate == "none" {
+            EmptyView()
+        } else if let m = Self.pick(desk, store.c.clockMate), let sheet = desk.sheets[m.id] {
+            // 整數倍放大，只框身體那塊
+            let fig = sheet.figure, sz = sheet.size
+            let k = max(1, min(4, ((CardLayout.body - 32) * 0.95 / fig.height).rounded(.down), ((compact ? 64 : 130) / fig.width).rounded(.down)))
+            MateSprite(sheet: sheet, pose: "rest", dir: 1)
+                .frame(width: sz.width, height: sz.height)
+                .scaleEffect(k)
+                .frame(width: sz.width * k, height: sz.height * k)
+                .offset(x: (sz.width / 2 - fig.midX) * k, y: (sz.height / 2 - fig.midY) * k)
+                .frame(width: fig.width * k + 2 * k, height: fig.height * k + 2 * k)
+        } else if let pet = fallback {
+            // 高、寬都塞得進（右邊要留給時間），整數倍不糊
+            let k = min(4, ((CardLayout.body - 32) * 0.95 / pet.size.height).rounded(.down), ((compact ? 64 : 130) / pet.size.width).rounded(.down))
+            Sprite(pick: { _ in pet }, scale: max(1, k))
+        } else {
+            Bunbun(awake: true, size: compact ? 72 : 110)      // 旁邊有音樂時小一點，時間才放得下
+        }
+    }
+}
+
+// 時間那格按右鍵：選時間旁邊放誰
+struct ClockMateMenu: View {
+    @ObservedObject var desk: DeskmatesLink
+    @ObservedObject var store = ConfigStore.shared
+
+    var body: some View {
+        let now = store.c.clockMate == "none" ? "none" : ClockMate.pick(desk, store.c.clockMate)?.id
+        Section(L("時間旁邊放", "Next to the clock")) {
+            let me = desk.mates.first { $0.kind == "user" }
+            Button { store.update { $0.clockMate = nil } } label: {
+                let name = me?.name ?? L("你", "You")
+                if now != "none" && (now == nil || now == me?.id) { Label(name, systemImage: "checkmark") } else { Text(name) }
+            }
+            ForEach(desk.mates.filter { $0.kind == "resident" }, id: \.id) { m in
+                Button { store.update { $0.clockMate = m.id } } label: {
+                    if now == m.id { Label(m.name, systemImage: "checkmark") } else { Text(m.name) }
+                }
+            }
+            Button { store.update { $0.clockMate = "none" } } label: {
+                if now == "none" { Label(L("不放角色", "Nobody"), systemImage: "checkmark") } else { Text(L("不放角色", "Nobody")) }
+            }
+        }
+    }
+}

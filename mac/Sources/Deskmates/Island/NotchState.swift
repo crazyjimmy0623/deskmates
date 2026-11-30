@@ -1,0 +1,144 @@
+import AppKit
+import ApplicationServices
+import IOKit.ps
+import SwiftUI
+import UniformTypeIdentifiers
+import Combine
+
+// 面板座標（左上原點）裡要畫的東西，每格由 IslandController 算好
+enum DrawnIsland: Equatable { case island, notch }   // 沒有瀏海的螢幕自己畫的島
+
+struct IslandGeo: Equatable {
+    var drawn: DrawnIsland?    // 沒有瀏海：自己畫一塊黑的當島（有瀏海、有系統的島就是 nil）
+    var island = CGRect.zero   // 系統的島（主島，平滑過）
+    var group = CGRect.zero    // 主島加旁邊的小泡泡（平滑過）
+    var seen = CGRect.zero     // 主島加緊貼著它的小泡泡（放音樂時多出來的那顆圓）：黑條、電量、時間、走路的都讓到這塊外面
+    var open: CGFloat = 0      // 0 收著、1 展開成卡片（彈簧會稍微超過 1）
+    var bar = CGRect.zero      // 收著時那整條黑的（島＋兩邊電量、時間），卡片從這裡長出來
+    var reveal: CGFloat = 1    // 黑條上的電量、時間：卡片縮回黑條後才淡進來（0 看不到、1 清楚）
+    var lift: CGFloat = 0      // 滑鼠在系統的島上（島會長大）：黑條跟著多長幾點
+    var body = CardLayout.body // 下面那排多高（房間分頁：Deskmates 的房間那麼高）
+    var bodyW: CGFloat = 0     // 下面那排至少多寬（房間分頁：房間開抽屜會變寬）
+    var half = CardLayout.width / 2   // 卡片半寬（換頁時彈簧慢慢變）
+    var below: CGFloat = 0     // 分頁那排搬到島下面（0 在島左邊、1 在島下面，彈簧慢慢變）
+    var goalHalf = CardLayout.width / 2   // 卡片最後會停的半寬：裡面的東西照這個排，長大縮小的途中不用每格重排
+    var tabsBelow = false      // 最後分頁在不在島下面
+}
+
+/// 卡片下半現在是什麼：版面上的某一頁（號碼是 LayoutPage.id，Layout.swift）、設定卡、房子畫在卡片裡（除錯用，平常房子是自己的視窗）
+enum CardTab: Equatable { case page(Int), settings, room }
+
+/// 島和卡片的位置。開合、島長大縮小時每一格都在變，所以獨立一個：只有 IslandView 最外面那層在看，卡片裡的東西不跟著重算
+final class GeoBox: ObservableObject {
+    @Published var geo = IslandGeo()
+}
+
+final class NotchState: ObservableObject {
+    let geoBox = GeoBox()
+    var geo: IslandGeo {
+        get { geoBox.geo }
+        set { geoBox.geo = newValue }
+    }
+    @Published var message: String?
+    @Published var sessions: [ClaudeSession] = []   // 每個 Claude 在幹嘛：卡片裡列清單
+    let crowd = Crowd()                             // 島兩邊走來走去的小騎士（Crowd/Crowd.swift）
+    @Published var battery: Battery?
+    @Published var touchMode = false                // 用手點開的：點卡片外面才收（觸控沒有「滑鼠離開」）
+    var dismissTap: () -> Void = {}
+    var focusSession: (ClaudeSession) -> Void = { _ in }   // 點清單裡的 Claude：跳到它的視窗
+    var openTerminal: (CGDirectDisplayID) -> Void = { _ in }   // Claude 卡右上的按鈕：在那個螢幕開新桌面＋全螢幕終端
+    var seekTarget: (snap: NowPlaying, at: Date)?        // 剛點進度條後畫面上的樣子：系統的「正在播放」要一下下才更新，這段時間讀到舊位置先不蓋掉
+    @Published var tab = CardTab.page(0)            // 卡片下半停在哪一頁，每次打開回到第一頁（號碼對不到＝第一頁）
+    @Published var unity = UnityStatus()            // Unity 在編譯／在 Play（右上角）
+    @Published var music: NowPlaying?               // 正在播的歌（主頁左邊）
+    @Published var artwork: NSImage?
+    @Published var dropTarget = false               // 檔案拖到卡片上了
+    @Published var batteries: [DeviceBattery] = []  // 所有裝置的電量（右上角）
+    let tray = Tray()
+    let shot = ShotTool()          // 島上的截圖、錄影（Screenshot.swift）
+    let git = GitWatch()                            // Git 分頁（Readers/GitWatch.swift、Card/GitPage.swift）
+    let config = ConfigStore.shared                 // 設定（改了分頁、語言馬上跟著變）
+    let settingsUI = SettingsUI()                   // 設定卡（Settings.swift）
+    let layoutUI = LayoutUI()                       // 編輯版面：哪幾頁、每頁放哪些元素（Layout.swift）
+    let clips = ClipHistory()                       // 托盤右邊：剛剛複製的文字
+    @Published var reviewers: [Walker.Kind] = []    // 在跑的 GPT／Gemini 複查：Claude 清單也列出來
+    var openPlayer: (NowPlaying) -> Void = { _ in }   // 點音樂小卡的封面、歌名：跳到在播的 app（瀏覽器就切到那個分頁）
+    var overMusic = false                           // 滑鼠在音樂小卡上：兩指滑動調音量、切歌
+    let desk = DeskmatesLink()                      // Deskmates 動態島模式：角色、房子（Deskmates.swift）
+    let matesUI = MatesUI()                         // 夥伴分頁的狀態（Mates.swift）
+    let roomUI = RoomUI()                           // 房間分頁的狀態（RoomPage.swift）
+    let deskIcons = DeskIcons()
+    var refreshMusic: () -> Void = {}
+    private var trayLink: AnyCancellable?
+    private var deskLink: AnyCancellable?
+    private var pomodoroLink: AnyCancellable?
+    private var gitLink: AnyCancellable?
+    private var configLink: AnyCancellable?
+    private var layoutLink: AnyCancellable?
+    var pomodoro: Pomodoro { crowd.pomodoro }
+    @Published var art: Mascot
+    @Published var mascots: [String]    // 右鍵「換角色」的清單，卡片打開時重掃
+
+    init() {
+        let all = Mascot.all, saved = UserDefaults.standard.string(forKey: "character") ?? Mascot.standard
+        mascots = all
+        art = Mascot(all.contains(saved) ? saved : Mascot.standard)
+        trayLink = tray.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁上的數字跟著變
+        deskLink = desk.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 房間分頁跟著出現、消失
+        pomodoroLink = crowd.pomodoro.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 時間小卡換成倒數
+        gitLink = git.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // Git 分頁上的數字
+        configLink = config.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁、語言
+        layoutLink = layoutUI.$editing.sink { [weak self] _ in self?.objectWillChange.send() }   // 進出編輯版面
+    }
+
+    // 掛著那隻現在的大小（深夜換休息動畫，大小可能不一樣）
+    var bunSize: CGSize { art.island(at: Date())?.size ?? CGSize(width: 42, height: 45) }
+
+    func use(_ name: String) {
+        guard name != art.name else { return }
+        art = Mascot(name)
+        UserDefaults.standard.set(name, forKey: "character")
+    }
+
+    func rescan() {
+        let all = Mascot.all
+        if all != mascots { mascots = all }
+    }
+
+    // ---- 版面（Layout.swift）：哪幾頁、現在在哪一頁 ----
+
+    /// 這個元素現在出不出現（夥伴：Deskmates 接手了才有；沒接手時留在設定裡、不畫）
+    func visible(_ e: String) -> Bool { e != "mates" || desk.active }
+
+    /// 看得到的頁（每頁只留看得到的元素；整頁都看不到的不算）
+    var pagesShown: [LayoutPage] {
+        config.pages.compactMap { p in
+            let items = p.items.filter(visible)
+            return items.isEmpty ? nil : LayoutPage(id: p.id, items: items)
+        }
+    }
+
+    /// 現在這一頁（不在某一頁上、或那一頁不見了＝第一頁）
+    var page: LayoutPage? {
+        let all = pagesShown
+        if case .page(let id) = tab, let p = all.first(where: { $0.id == id }) { return p }
+        return all.first
+    }
+
+    /// 現在這一頁上有沒有這個元素
+    func on(_ e: String) -> Bool {
+        if case .page = tab { return page?.items.contains(e) == true }
+        return false
+    }
+
+    /// 切到放著這個元素的那一頁（沒放就不動）
+    func show(_ e: String) {
+        if let p = pagesShown.first(where: { $0.items.contains(e) }), tab != .page(p.id) { tab = .page(p.id) }
+    }
+
+    /// 回第一頁
+    func home() {
+        if let p = pagesShown.first { if tab != .page(p.id) { tab = .page(p.id) } }
+        else if tab != .page(-1) { tab = .page(-1) }      // 一頁都看不到：站在空的那一頁（編輯時下面那排在那裡）
+    }
+}
