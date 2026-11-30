@@ -1,3 +1,4 @@
+import Accelerate
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -624,16 +625,12 @@ public final class CanvasBitmap: Ctx2D {
     /// The picture as the bytes the screen keeps (BGRA, premultiplied), `rowBytes` to a row.
     func writeBGRA(_ dst: UnsafeMutablePointer<UInt8>, _ rowBytes: Int) {
         let w = width, h = height
-        px.withUnsafeBufferPointer { s in
-            @inline(__always) func byte(_ f: Float) -> UInt8 { let v = f * 255 + 0.5; return v <= 0 ? 0 : v >= 255 ? 255 : UInt8(v) }
-            for y in 0..<h {
-                var q = s.baseAddress! + y * w * 4
-                var o = dst + y * rowBytes
-                for _ in 0..<w {
-                    o[0] = byte(q[2]); o[1] = byte(q[1]); o[2] = byte(q[0]); o[3] = byte(q[3])
-                    q += 4; o += 4
-                }
-            }
+        guard w > 0, h > 0 else { return }
+        px.withUnsafeMutableBufferPointer { s in
+            var src = vImage_Buffer(data: s.baseAddress!, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 16)
+            var out = vImage_Buffer(data: dst, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: rowBytes)
+            var hi: [Float] = [1, 1, 1, 1], lo: [Float] = [0, 0, 0, 0]
+            vImageConvert_ARGBFFFFtoARGB8888_dithered(&src, &out, &hi, &lo, Int32(kvImageConvert_DitherNone), [2, 1, 0, 3], vImage_Flags(kvImageNoFlags))
         }
     }
 
