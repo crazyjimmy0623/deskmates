@@ -19,7 +19,24 @@ cp tools/claude-hooks/claude-status.sh "$APP/Contents/Resources/"   # 設定卡�
 mkdir -p "$APP/Contents/Resources/wallpaper-tools"
 cp tools/wallpaper/*.py "$APP/Contents/Resources/wallpaper-tools/"   # 桌布分頁的 Wallpaper Engine 鍵：拆場景、轉影片
 
-mkdir -p "$APP/Contents/Resources"
+# 音樂封面：系統只把封面給蘋果簽名的程式，借系統的 perl 載入 mediaremote-adapter（開源、BSD-3）去讀
+MRA=tools/mediaremote-adapter
+MRA_BIN=.build/mediaremote-adapter/MediaRemoteAdapter
+MRA_FLAGS=(-dynamiclib -fobjc-arc -fvisibility=default -arch arm64 -arch x86_64 -mmacosx-version-min=14.0
+    -I"$MRA/include" -I"$MRA/src" -framework Foundation -framework AppKit -framework UniformTypeIdentifiers
+    -install_name @rpath/MediaRemoteAdapter.framework/MediaRemoteAdapter)
+MRA_SRC=("$MRA"/src/adapter/*.m "$MRA"/src/private/*.m "$MRA"/src/utility/*.m)
+# 原始碼（連檔名）或編譯參數變了才重編
+MRA_SIG=$( (printf '%s\n' "${MRA_FLAGS[@]}" "${MRA_SRC[@]}"; cat "${MRA_SRC[@]}" "$MRA"/src/*/*.h "$MRA"/include/*.h) | shasum | cut -d' ' -f1)
+if [ ! -f "$MRA_BIN" ] || [ "$(cat "$MRA_BIN.sig" 2>/dev/null)" != "$MRA_SIG" ]; then
+    mkdir -p "$(dirname "$MRA_BIN")"
+    clang "${MRA_FLAGS[@]}" -o "$MRA_BIN" "${MRA_SRC[@]}"
+    echo "$MRA_SIG" > "$MRA_BIN.sig"
+fi
+mkdir -p "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework"
+cp "$MRA_BIN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/"
+cp "$MRA/bin/mediaremote-adapter.pl" "$MRA/LICENSE" "$APP/Contents/Resources/mediaremote-adapter/"
+
 cp tools/icon/AppIcon.icns "$APP/Contents/Resources/"   # 小騎士的頭（tools/icon/make-icon.swift 產）
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -43,6 +60,7 @@ PLIST
 
 # 給別人下載的：不用這台電腦自己的簽名（別台不認得），到這裡就好，不動正在跑的那一隻
 if [ -n "${DESKMATES_BIN:-}" ]; then
+    codesign --force -s - "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
     codesign --force -s - "$APP"
     echo "完成：$APP"
     exit 0
@@ -55,6 +73,8 @@ for ID in "Deskmates Local" "KnightNotch Local" "BunbunNotch Local"; do
     HASH=$(security find-identity -v -p codesigning 2>/dev/null | awk -v id="\"$ID\"" 'index($0, id) { print $2; exit }')
     [ -n "$HASH" ] && break
 done
+SIGN="${HASH:--}"
+codesign --force -s "$SIGN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
 if [ -n "$HASH" ]; then
     codesign --force -s "$HASH" "$APP"
 else

@@ -98,7 +98,7 @@ extension IslandController {
         }
     }
 
-    // 正在播的歌（卡片開著時每秒，背景佇列）；換歌才重抓封面（Music 才抓得到）
+    // 正在播的歌（卡片開著時每秒，背景佇列）；換歌、換封面才重抓封面
     func readMusic() {
         if SelfTest.demo { if state.music == nil { state.music = SelfTest.demoMusic }; return }
         guard !readingMusic else { return }
@@ -106,9 +106,9 @@ extension IslandController {
         let lastKey = musicKey
         mediaQueue.async { [weak self] in
             let np = MediaControl.read()
-            let key = np.map { "\($0.app)\u{1}\($0.title)\u{1}\($0.artist)\u{1}\($0.duration)" } ?? ""
+            let key = np.map { "\($0.app)\u{1}\($0.title)\u{1}\($0.artist)\u{1}\($0.duration)\u{1}\($0.artId ?? "")" } ?? ""
             // 換歌才抓封面；這次沒抓到下次再試
-            let art: NSImage?? = key == lastKey ? .none : .some(np?.app == "com.apple.Music" ? MediaControl.musicArtwork() : nil)
+            let art: NSImage?? = key == lastKey ? .none : .some(MediaControl.artwork(for: np))
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.readingMusic = false
@@ -133,7 +133,10 @@ extension IslandController {
                 if !stale, np != self.state.music { self.state.music = np }
                 guard case .some(let a) = art else { return }
                 self.state.artwork = a
-                if a != nil || np?.app != "com.apple.Music" { self.musicKey = key }
+                // 讀到了、系統說沒封面、試了 3 次：這首不再讀；不然下次再試
+                if key != self.artMisses.key { self.artMisses = (key, 0) }
+                let none = np?.artId == nil && np?.app != "com.apple.Music"
+                if a != nil || none || self.artMisses.count >= 2 { self.musicKey = key } else { self.musicKey = ""; self.artMisses.count += 1 }   // 清掉：切回上一首也會重抓
             }
         }
     }

@@ -4,7 +4,9 @@ import Darwin
 import SwiftUI
 
 // 系統的「正在播放」：MediaRemote 只給蘋果簽名的程式讀，所以叫系統的 osascript（JavaScript）去讀，約 0.07 秒，放背景、限時。
-// 讀得到歌名、歌手、播到哪、在不在播、哪個 app；讀不到封面。封面：Music 在播時叫 osascript 問 Music（第一次系統會問要不要讓 Deskmates 控制「音樂」）。
+// 讀得到歌名、歌手、播到哪、在不在播、哪個 app，和封面的編號；讀不到封面本身。
+// 封面：有編號才叫系統的 perl 載入 app 裡的 mediaremote-adapter 讀（約 0.9 秒，所以只在換歌、換封面時讀）；
+// 沒裝（swift run）或讀不到、又是 Music 在播，叫 osascript 問 Music（第一次系統會問要不要讓 Deskmates 控制「音樂」）。
 // 上一首／播放暫停／下一首：模擬鍵盤的媒體鍵（要輔助使用權限），哪個 app 在播都能控制
 struct NowPlaying: Equatable {
     var title: String
@@ -15,6 +17,7 @@ struct NowPlaying: Equatable {
     var duration: Double     // 0＝不知道
     var stamp: Date          // elapsed 是哪一刻的
     var rate: Double
+    var artId: String? = nil  // 封面的編號：沒有＝這首沒封面；換了＝封面換了
 
     /// 現在播到第幾秒（在播卻沒給速度的 app 當一倍速）
     func position(at d: Date) -> Double {
@@ -41,6 +44,7 @@ enum MediaControl {
                               playing: ObjC.unwrap(R.localIsPlaying), app: app,
                               elapsed: g('kMRMediaRemoteNowPlayingInfoElapsedTime'), duration: g('kMRMediaRemoteNowPlayingInfoDuration'),
                               rate: g('kMRMediaRemoteNowPlayingInfoPlaybackRate'),
+                              artId: g('kMRMediaRemoteNowPlayingInfoArtworkIdentifier'),
                               stamp: (ts && !ts.isNil()) ? ts.timeIntervalSince1970 : null });
     }
     """
@@ -54,11 +58,42 @@ enum MediaControl {
         return NowPlaying(title: title, artist: j["artist"] as? String ?? "",
                           playing: j["playing"] as? Bool ?? false, app: j["app"] as? String ?? "",
                           elapsed: num("elapsed"), duration: num("duration"),
-                          stamp: j["stamp"] is NSNumber ? Date(timeIntervalSince1970: num("stamp")) : Date(), rate: num("rate"))
+                          stamp: j["stamp"] is NSNumber ? Date(timeIntervalSince1970: num("stamp")) : Date(), rate: num("rate"),
+                          artId: (j["artId"] as? String) ?? (j["artId"] as? NSNumber)?.stringValue)
     }
 
-    /// Music 現在那首的封面（背景佇列，osascript 寫到暫存檔再讀）
-    static func musicArtwork() -> NSImage? {
+    /// 現在那首的封面（背景佇列）。讀不到回 nil，下次再試
+    static func artwork(for np: NowPlaying?) -> NSImage? {
+        guard let np else { return nil }
+        if adapter != nil, np.artId != nil, let a = adapterArtwork(np) { return a }   // 系統說沒封面就不叫 perl
+        return np.app == "com.apple.Music" ? musicArtwork() : nil
+    }
+
+    private static let adapter: (pl: String, fw: String)? = {
+        guard let dir = Bundle.main.resourceURL?.appendingPathComponent("mediaremote-adapter") else { return nil }
+        let pl = dir.appendingPathComponent("mediaremote-adapter.pl").path
+        let fw = dir.appendingPathComponent("MediaRemoteAdapter.framework").path
+        let fm = FileManager.default
+        return fm.fileExists(atPath: pl) && fm.fileExists(atPath: fw + "/MediaRemoteAdapter") ? (pl, fw) : nil
+    }()
+
+    // 跟剛剛讀的不是同一首（剛好換歌、換 app）就不要，免得掛錯封面；有時第一次讀圖還沒好，再讀一次
+    private static func adapterArtwork(_ np: NowPlaying) -> NSImage? {
+        guard let a = adapter else { return nil }
+        for _ in 0..<2 {
+            guard let r = Proc.run("/usr/bin/perl", [a.pl, a.fw, "get"], timeout: 4), r.ok,
+                  let j = try? JSONSerialization.jsonObject(with: r.data) as? [String: Any],
+                  j["title"] as? String == np.title, j["artist"] as? String ?? "" == np.artist,
+                  np.duration <= 0 || abs(((j["duration"] as? NSNumber)?.doubleValue ?? np.duration) - np.duration) < 1,
+                  np.app.isEmpty || [j["bundleIdentifier"], j["parentApplicationBundleIdentifier"]].contains(where: { $0 as? String == np.app })
+            else { return nil }
+            if let b64 = j["artworkData"] as? String, let d = Data(base64Encoded: b64) { return NSImage(data: d) }
+        }
+        return nil
+    }
+
+    /// Music 現在那首的封面（osascript 寫到暫存檔再讀）
+    private static func musicArtwork() -> NSImage? {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty else { return nil }
         let path = NSTemporaryDirectory() + "deskmates-artwork.bin"
         try? FileManager.default.removeItem(atPath: path)

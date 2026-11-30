@@ -64,6 +64,7 @@ final class IslandController: NSObject {
     var dragBase = 0             // 滑鼠放開時拖曳剪貼簿的編號；按著時變了＝正在拖東西
     var dragging = false
     var musicKey = ""            // 換歌才重抓封面
+    var artMisses = (key: "", count: 0)   // 哪一首讀封面失敗幾次（讀不到最多再試幾次就放棄）
     var readingMusic = false
     var island = CGRect.zero    // 主島現在真正的位置（面板座標，沒平滑）
     var group = CGRect.zero     // 主島加旁邊的小泡泡（沒平滑）
