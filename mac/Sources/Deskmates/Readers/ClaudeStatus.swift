@@ -16,7 +16,7 @@ enum ClaudeState: Equatable {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
         var list: [ClaudeSession] = []
-        for n in names {
+        for n in names where !n.hasPrefix(".") {
             guard let s = try? String(contentsOf: dir.appendingPathComponent(n), encoding: .utf8) else { continue }
             let f = s.trimmingCharacters(in: .newlines).split(separator: "\t", omittingEmptySubsequences: false)
             guard f.count >= 2, let ts = Double(f[1]), ts.isFinite else { continue }
