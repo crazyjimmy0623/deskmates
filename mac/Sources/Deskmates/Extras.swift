@@ -93,9 +93,10 @@ final class ConfigStore: ObservableObject {
     func update(_ f: (inout Config) -> Void) {
         var n = c
         f(&n)
+        let renamed = n.name != c.name
         if n != c { c = n }
         Words.english = Lang.english(c)       // 引擎那邊的字（物品名、提示、角色說的話）跟著換
-        DeskmatesLink.applyName(c.name)
+        if renamed { DeskmatesLink.applyName(c.name) }      // 名字真的改了才寫進存檔（不然改別的設定會把另一台改的名字蓋回去）
         save()
         onChange()
     }

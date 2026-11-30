@@ -94,7 +94,39 @@ final class DeskmatesLink: ObservableObject {
 
     /// 設定檔的 name＝你在房間裡的名字（引擎拿到存檔之後才寫得進去）
     static func applyName(_ name: String?) {
-        if let name, let d = engine, d.server.bound { d.cast.setUserName(name) }
+        guard let d = engine, d.server.bound else { return }
+        let name = name?.trimmingCharacters(in: .whitespaces) ?? ""
+        let want = name.isEmpty ? "你" : name           // 清掉名字＝回到預設的「你」（跟 Windows 一樣），另一台也跟著清
+        // 一樣就不寫（同步來的長名字不會被切成 12 字寫回去）
+        if d.store.settings["userName"].string != want {
+            if name.isEmpty { d.store.updateSettings(["userName": .string(want)]) } else { d.cast.setUserName(name) }
+        }
+        UserDefaults.standard.set(name, forKey: nameKey)
+    }
+    /// 上次跟存檔對好時，這台設定裡的名字（app 關著時改了 config.json，下次接手就照這台的）
+    private static let nameKey = "name.synced"
+
+    /// 接手時對名字：這台關著時改過 config.json 的名字＝照這台的寫進存檔；
+    /// 不然照存檔（可能是另一台改的、同步過來的），這台的設定跟著改。從沒對過、存檔還是預設的「你」：這台取過名字就用這台的
+    private static func adoptName(_ d: Desk) {
+        let s = d.store.settings["userName"].string ?? "", stored = s == "你" ? "" : s
+        let local = Config.shared.name ?? "", last = UserDefaults.standard.string(forKey: nameKey)
+        if let last, local != last { applyName(local) }
+        else if last == nil, stored.isEmpty { applyName(local) }
+        else if stored != local { ConfigStore.shared.update { $0.name = stored.isEmpty ? nil : stored } }
+        UserDefaults.standard.set(Config.shared.name ?? "", forKey: nameKey)
+    }
+
+    /// 存檔裡的名字被同步改掉了：這台的設定跟著（設定卡的名字欄位看的是設定）。
+    /// 只看「變了」：第一次讀只記下來（接手時 adoptName 已經對過）；變回「你」＝另一台清掉了名字
+    private var nameSeen: String?
+    private func readName(_ d: Desk) {
+        guard adopted, d.server.bound, let n = d.store.settings["userName"].string, n != nameSeen else { return }
+        let first = nameSeen == nil
+        nameSeen = n
+        guard !first else { return }
+        let want: String? = n.isEmpty || n == "你" ? nil : n
+        if want != Config.shared.name { ConfigStore.shared.update { $0.name = want } }
     }
 
     /// engine：給檢查用的、已經建好的引擎（存檔的複本），不開伺服器
@@ -135,12 +167,15 @@ final class DeskmatesLink: ObservableObject {
                 // 47321 還沒拿到（Deskmates 剛關，舊連線還佔著半分鐘）：伺服器自己一直重試；
                 // 這段時間 Deskmates 又開起來回答了，就放手、不寫存檔，5 秒後再看
                 var ready = false
-                d.server.onState = { [weak d] up in
+                d.server.onState = { [weak self, weak d] up in
                     guard up else { return }
                     ready = true
                     DispatchQueue.main.async {
-                        Self.applyName(Config.shared.name)
-                        guard let d, Self.engine === d, !live else { return }
+                        guard let d, Self.engine === d, !live, d.server.bound else { return }
+                        self?.adoptLocalPomodoro(d)     // 番茄鐘先：名字寫進存檔時會讀一次分鐘數，那時還沒搬就被 25／5 蓋掉了
+                        Self.adoptName(d)
+                        self?.adopted = true
+                        self?.read()
                         live = true
                         held.forEach(post)
                         held = []
@@ -178,6 +213,7 @@ final class DeskmatesLink: ObservableObject {
         if !mates.isEmpty { mates = [] }
         if collection != nil { collection = nil }
         if build != nil { build = nil }
+        adopted = false; pomodoroSeen = nil; nameSeen = nil
     }
 
     /// 結束（選單的結束、登出、launchctl 送的 SIGTERM）前把還沒寫的房子和存檔寫完
@@ -213,6 +249,41 @@ final class DeskmatesLink: ObservableObject {
         if !active { active = true }
         if self.mates != mates { self.mates = mates }
         if collection == nil { localCollection(d) }      // 夥伴分頁比引擎早開：補上，不會一直「讀取中」
+        readPomodoro(d)
+        readName(d)
+    }
+
+    // ---- 番茄鐘幾分：存檔的 settings.pomodoro（跟著同步） ----
+
+    private var adopted = false     // 接手時番茄鐘、名字都對過了（之前同步先觸發的讀取不算，不然還沒搬就被存檔的預設值蓋掉）
+    var onPomodoro: (Int, Int) -> Void = { _, _ in }    // 存檔裡的分鐘數變了：島上的番茄鐘跟著改
+    private var pomodoroSeen: [Int]?
+
+    /// 引擎真的接手了（拿到 47321）才讀：之前讀到的可能是舊 Deskmates 回來前的那份
+    private func readPomodoro(_ d: Desk) {
+        guard adopted, d.server.bound else { return }
+        let p = d.store.settings["pomodoro"]
+        guard let f = p["focus"].int, let r = p["break"].int, f > 0, r > 0, [f, r] != pomodoroSeen else { return }
+        pomodoroSeen = [f, r]
+        onPomodoro(f, r)
+    }
+
+    /// 你在島上選了幾分
+    func savePomodoro(focus: Int, rest: Int) {
+        guard let d = Self.engine, d.server.bound, pomodoroSeen != nil, [focus, rest] != pomodoroSeen else { return }   // 還沒讀過存檔的不寫（不然另一格會用這台的舊值蓋掉）
+        pomodoroSeen = [focus, rest]
+        d.store.updateSettings(["pomodoro": .object(["focus": .number(Double(focus)), "break": .number(Double(rest))])])
+    }
+
+    /// 以前 Mac 只記在這台：第一次接手時，存檔還是預設的 25／5、這台選過別的，就把這台的寫進存檔（只做一次）
+    private func adoptLocalPomodoro(_ d: Desk) {
+        let ud = UserDefaults.standard
+        guard !ud.bool(forKey: "pomodoro.synced") else { return }
+        ud.set(true, forKey: "pomodoro.synced")
+        let f = ud.object(forKey: "pomodoro.focus") as? Int ?? 25, r = ud.object(forKey: "pomodoro.rest") as? Int ?? 5
+        let p = d.store.settings["pomodoro"]
+        guard p["focus"].int == 25, p["break"].int == 5, f != 25 || r != 5 else { return }
+        d.store.updateSettings(["pomodoro": .object(["focus": .number(Double(f)), "break": .number(Double(r))])])
     }
 
     private func localCollection(_ d: Desk) {

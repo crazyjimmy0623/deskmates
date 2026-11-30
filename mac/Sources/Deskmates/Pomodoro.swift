@@ -9,12 +9,22 @@ final class Pomodoro: ObservableObject {
     static let focusChoices = [15, 25, 45, 60]
     static let restChoices = [5, 10, 15]
 
-    // 專注／休息幾分：記住上次選的
+    // 專注／休息幾分：存在存檔的 settings.pomodoro（跟著同步，跟 Windows 同一格）；引擎沒接手時先記在這台
     @Published var focusMinutes = UserDefaults.standard.object(forKey: "pomodoro.focus") as? Int ?? 25 {
-        didSet { UserDefaults.standard.set(focusMinutes, forKey: "pomodoro.focus") }
+        didSet { UserDefaults.standard.set(focusMinutes, forKey: "pomodoro.focus"); if !applying { save(focusMinutes, restMinutes) } }
     }
     @Published var restMinutes = UserDefaults.standard.object(forKey: "pomodoro.rest") as? Int ?? 5 {
-        didSet { UserDefaults.standard.set(restMinutes, forKey: "pomodoro.rest") }
+        didSet { UserDefaults.standard.set(restMinutes, forKey: "pomodoro.rest"); if !applying { save(focusMinutes, restMinutes) } }
+    }
+    var save: (Int, Int) -> Void = { _, _ in }      // 你選了幾分：寫進存檔（DeskmatesLink.savePomodoro）
+    private var applying = false
+
+    /// 存檔裡的分鐘數變了（另一台改的、同步過來的）：照著改，不再寫回去
+    func apply(focus: Int, rest: Int) {
+        applying = true
+        if focusMinutes != focus { focusMinutes = focus }
+        if restMinutes != rest { restMinutes = rest }
+        applying = false
     }
     @Published private(set) var doneToday = Pomodoro.loadToday()
 
@@ -71,7 +81,7 @@ final class Pomodoro: ObservableObject {
         switch phase {
         case .focus:
             countDone()
-            let rest = restMinutes, minutes = focusMinutes
+            let rest = restMinutes, minutes = Int((total / 60).rounded())     // 照這一輪真的跑了幾分算（跑到一半被同步改了分鐘數也一樣）
             begin(.rest)        // 先進休息再問金幣：金幣當場就回來時（引擎在自己這裡）下面那句才說得出來
             let ends = endsAt
             reward(minutes) { [weak self] coins in

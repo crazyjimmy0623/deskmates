@@ -1518,6 +1518,8 @@ final class IslandController: NSObject {
             }
         }
         state.pomodoro.announce = { [weak self] m in self?.say(m) }
+        state.pomodoro.save = { [weak self] f, r in self?.state.desk.savePomodoro(focus: f, rest: r) }
+        state.desk.onPomodoro = { [weak self] f, r in self?.state.pomodoro.apply(focus: f, rest: r) }
         state.pomodoro.onPhase = { [weak self] p, ends, total in
             self?.state.desk.focus(phase: p == .focus ? "focus" : p == .rest ? "break" : nil, endsAt: ends, total: total)
         }
