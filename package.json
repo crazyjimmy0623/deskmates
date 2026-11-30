@@ -16,7 +16,8 @@
     "uninstall-hooks": "node scripts/install-hooks.js --uninstall",
     "icon": "node scripts/make-icon.js",
     "predist": "npm run icon",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "login-item": "node scripts/login-item.js"
   },
   "devDependencies": {
     "electron": "^44.7.2",
