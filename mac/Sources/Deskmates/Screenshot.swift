@@ -23,6 +23,7 @@ final class ShotTool: ObservableObject {
     private var proc: Process?
     private var upMonitor: Any?
     private var taken: Set<URL> = []     // 已經收進托盤的（連拍好幾張時，每張各收各的）
+    private var waiting: [Timer] = []    // 等系統存檔的（連拍時每張各等各的；只收檔名時間落在自己那次的，按 Esc 後留著的不會搶走之後拍的）
 
     var recording: Bool { recordingSince != nil }
     /// 還在拉框、選視窗（這時候卡片不打開，不然會被拍進去）
@@ -32,7 +33,10 @@ final class ShotTool: ObservableObject {
         guard proc == nil else { return }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.firstIndex { $0.frame.contains(mouse) } ?? 0
-        var args = ["-u"]          // 拍完冒系統的縮圖（後面給的檔名系統不用，但不給它會不拍）
+        // 系統的儲存位置是資料夾：加 -u 拍完冒系統的縮圖（後面給的檔名系統不用，但不給它會不拍）。
+        // 選了剪貼簿、預覽程式這些：資料夾不會有檔，改回自己存到截圖資料夾、拍完馬上收
+        let thumb = Self.savesToFolder(m.video)
+        var args = thumb ? ["-u"] : []
         switch m {
         case .area: args += ["-i", "-s"]
         case .window: args += ["-i", "-w"]
@@ -41,20 +45,22 @@ final class ShotTool: ObservableObject {
         case .recScreen: args += ["-v", "-D\(screen + 1)"]
         }
         if delay > 0 && !m.video { args.append("-T\(delay)") }
-        args.append(FileManager.default.temporaryDirectory.appendingPathComponent("deskmates-shot." + (m.video ? "mov" : "png")).path)
+        let ext = m.video ? "mov" : "png"
+        let own: URL? = thumb ? nil : Self.ownURL(ext)
+        args.append((own ?? FileManager.default.temporaryDirectory.appendingPathComponent("deskmates-shot." + ext)).path)
 
         busy = true
         collapse()
         // 卡片收完再開始（全螢幕那張才不會拍到收到一半的卡片）
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.run(args, m) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.run(args, m, own: own) }
     }
 
-    private func run(_ args: [String], _ m: Mode) {
+    private func run(_ args: [String], _ m: Mode, own: URL?) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
         p.arguments = args
         let since = Date()
-        p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.finished(m, since: since) } }
+        p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.finished(m, since: since, own: own) } }
         do { try p.run() } catch {
             NSLog("Deskmates: screencapture 開不起來：\(error)")
             busy = false
@@ -80,47 +86,88 @@ final class ShotTool: ObservableObject {
     /// 停止錄影（跟系統選單列的停止鍵一樣，檔案會好好存完）
     func stop() { proc?.interrupt() }
 
-    private func finished(_ m: Mode, since: Date) {
+    private func finished(_ m: Mode, since: Date, own: URL?) {
         if let mon = upMonitor { NSEvent.removeMonitor(mon); upMonitor = nil }
         proc = nil
         busy = false
         let wasRecording = recording
         recordingSince = nil
         if wasRecording { changed() }
-        // 縮圖還在右下角時檔案還沒存（滑鼠停在縮圖上會一直留著）：每半秒看一次資料夾，5 分鐘內出現新的才收
-        //（按了 Esc、從縮圖刪掉、拖去別的地方＝不會出現）
-        let dir = Self.folder(), ext = m.video ? "mov" : "png", start = since.addingTimeInterval(-1)
+        let clip = NSPasteboard.general.changeCount
+        if let own {        // 自己存的：拍完就在（按了 Esc 就沒有）
+            if FileManager.default.fileExists(atPath: own.path) { collect(own, m, clip: clip) }
+            return
+        }
+        // 縮圖還在右下角時檔案還沒存（滑鼠停在縮圖上會一直留著）：每半秒看一次資料夾，2 分鐘內出現新的才收
+        //（按了 Esc、從縮圖刪掉、拖去別的地方＝不會出現）。檔名裡的時間要落在這次拍的期間，之後自己按 ⌘⇧4 拍的不收
+        let dir = Self.folder(), ext = m.video ? "mov" : "png", window = (since.addingTimeInterval(-2), Date().addingTimeInterval(2))
         var tries = 0
-        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
             tries += 1
             guard let self else { return t.invalidate() }
-            if let url = Self.fresh(in: dir, ext: ext, after: start, skip: self.taken) {
-                t.invalidate()
+            let url = Self.fresh(in: dir, ext: ext, shot: window, skip: self.taken)
+            guard url != nil || tries >= 240 else { return }
+            t.invalidate()
+            self.waiting.removeAll { $0 === t }
+            if let url {
                 self.taken.insert(url)
-                self.collect(url, m)
-            } else if tries >= 600 { t.invalidate() }
+                self.collect(url, m, clip: clip)
+            }
         }
+        waiting.append(timer)
+        if waiting.count > 4 { waiting.removeFirst().invalidate() }     // 等太多張：最舊的不等了
     }
 
-    /// 資料夾裡 after 之後才出現、還沒收過的最早那個檔（存檔中的暫存檔是點開頭的，不算）。
-    /// 照片要有系統截圖蓋的章（kMDItemIsScreenCapture），別的程式剛好存進來的圖不收
-    private static func fresh(in dir: URL, ext: String, after: Date, skip: Set<URL>) -> URL? {
+    /// 資料夾裡這次拍的那個檔（存檔中的暫存檔是點開頭的，不算）：開始拍之後才建的、還沒收過、
+    /// 有系統截圖蓋的章（kMDItemIsScreenCapture；錄影沒有章就不看）、檔名裡的時間在這次拍的期間
+    private static func fresh(in dir: URL, ext: String, shot: (Date, Date), skip: Set<URL>) -> URL? {
         let keys: [URLResourceKey] = [.creationDateKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
-        return files.filter { $0.pathExtension.lowercased() == ext && !skip.contains($0) && (ext == "mov" || isCapture($0)) }
-            .compactMap { u in (try? u.resourceValues(forKeys: Set(keys)).creationDate).flatMap { $0 > after ? (u, $0) : nil } }
-            .min { $0.1 < $1.1 }?.0
+        return files.filter { $0.pathExtension.lowercased() == ext && !skip.contains($0) }
+            .compactMap { u in (try? u.resourceValues(forKeys: Set(keys)).creationDate).flatMap { $0 > shot.0 ? (u, $0) : nil } }
+            .sorted { $0.1 < $1.1 }
+            .first { (ext == "mov" || isCapture($0.0)) && named($0.0, in: shot) }?.0     // 先比日期，剩下的才讀章
     }
 
     private static func isCapture(_ u: URL) -> Bool {
         getxattr(u.path, "com.apple.metadata:kMDItemIsScreenCapture", nil, 0, 0, 0) > 0
     }
 
-    private func collect(_ url: URL, _ m: Mode) {
+    /// 系統的檔名最後是拍的時間「…2.41.56」（幾點幾分幾秒，上午下午各語言寫法不同，只比分和秒）。
+    /// 讀不到時間（自己改過命名）就不擋
+    private static func named(_ u: URL, in shot: (Date, Date)) -> Bool {
+        let name = u.deletingPathExtension().lastPathComponent
+        guard let r = name.range(of: "[0-9]{1,2}[.:][0-9]{2}[.:][0-9]{2}", options: [.regularExpression, .backwards]) else { return true }
+        let parts = name[r].split(whereSeparator: { $0 == "." || $0 == ":" }).compactMap { Int($0) }
+        guard parts.count == 3 else { return true }
+        let sec = parts[1] * 60 + parts[2]
+        let cal = Calendar.current, from = cal.component(.minute, from: shot.0) * 60 + cal.component(.second, from: shot.0)
+        let span = Int(shot.1.timeIntervalSince(shot.0)) + 1
+        return span >= 3600 || (sec - from + 3600) % 3600 <= span
+    }
+
+    /// clip：拍完那一刻剪貼簿的號碼。等存檔的這幾秒裡你又複製了別的，就不蓋掉，只進托盤
+    private func collect(_ url: URL, _ m: Mode, clip: Int) {
         let pb = NSPasteboard.general
-        pb.clearContents()
-        if !m.video, let img = NSImage(contentsOf: url) { pb.writeObjects([img, url as NSURL]) } else { pb.writeObjects([url as NSURL]) }
+        if pb.changeCount == clip {
+            pb.clearContents()
+            if !m.video, let img = NSImage(contentsOf: url) { pb.writeObjects([img, url as NSURL]) } else { pb.writeObjects([url as NSURL]) }
+        }
         done(url)
+    }
+
+    /// 系統的截圖設定是存成檔案（不是剪貼簿、預覽程式、郵件…）。沒設過＝存檔案
+    private static func savesToFolder(_ video: Bool) -> Bool {
+        let d = UserDefaults(suiteName: "com.apple.screencapture")
+        let t = d?.string(forKey: video ? "target-screenrecording" : "target-screenshot") ?? d?.string(forKey: "target")
+        return t == nil || t == "file"
+    }
+
+    /// 不用系統縮圖時自己存的位置：截圖資料夾裡「Deskmates 日期時間.png」
+    private static func ownURL(_ ext: String) -> URL {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return folder().appendingPathComponent("Deskmates \(f.string(from: Date())).\(ext)")
     }
 
     /// 系統截圖存哪（截圖工具裡選的「儲存位置」），沒設或資料夾不在了就放桌面

@@ -692,7 +692,7 @@ struct CardBody: View, Equatable {
         if case .page(let id) = s.tab, !s.pagesShown.contains(where: { $0.id == id }) { s.home() }
     }
     /// 這一頁放不放得下：照以前的卡片寬算（換到小螢幕也排得下，不會有元素被擠掉）
-    private func fits(_ items: [String]) -> Bool { Element.need(items) <= CardLayout.width - CardLayout.pad * 2 }
+    private func fits(_ items: [String]) -> Bool { Element.need(items) <= min(CardLayout.width, CardLayout.maxHalf * 2) - CardLayout.pad * 2 }   // 小螢幕（較大文字、Sidecar）卡片最寬也比 1020 窄
     /// 那一頁存著的全部（連現在看不到的：之後 Deskmates 接手、夥伴回來也要排得下）
     private func saved(_ id: Int?) -> [String] { s.config.pages.first { $0.id == id }?.items ?? [] }
 
@@ -1372,6 +1372,7 @@ final class IslandController: NSObject {
     private var reading = false
     private var readingStatus = false
     private var generation = 0          // 換螢幕後丟掉舊的讀取結果
+    private var readGen = -1            // 讀到島的那一次是第幾代（＝generation：這台螢幕的島讀到了）
 
     // 主島、整群的四個邊（minX minY maxX maxY），展開
     private var edges = (0..<4).map { _ in Spring(0, response: 0.3, damping: 0.86, eps: 0.05) }
@@ -1383,6 +1384,9 @@ final class IslandController: NSObject {
     private var cardHalf = Spring(CardLayout.width / 2, response: 0.34, damping: 0.86, eps: 0.05)   // 卡片半寬：換頁時跟著那一頁變
     private var cardBelow = Spring(0, response: 0.34, damping: 0.86)                               // 分頁那排搬到島下面
     private var hoverUntil: CFTimeInterval = 0                    // 滑鼠離開島後系統的島還大一下下，黑條留到這時候
+    private var lastCard = CGRect.zero         // 上一拍的卡片
+    private var shrinkMouse: CGPoint?          // 卡片從游標底下縮走那時游標在哪：游標沒動就不收（換到窄的那頁不會一點就收掉）
+    private var editWide = false               // 編輯版面：長按那一下放開後才撐寬（按著時寬度跳，手上那格會跑掉）
     private static let hoverLift: CGFloat = 3.5
     private var walkers: [Walker] = []  // 每個 Claude、GPT／Gemini 各一隻小騎士，最多 maxWalkers 隻
     private var knight = Walker.makeKnight()
@@ -1460,7 +1464,10 @@ final class IslandController: NSObject {
             self.shots.start()
             self.state.clips.start()
             if Config.shared.islandStyle != style { style = Config.shared.islandStyle; self.layout() }   // 島的樣子換了
-            if Config.shared.islandScreen != place { place = Config.shared.islandScreen; self.layout() }   // 島換螢幕
+            if Config.shared.islandScreen != place {    // 島換螢幕（還是同一台就不重排，不然開著的設定卡會被收掉）
+                place = Config.shared.islandScreen
+                if Self.pickScreen()?.frame != self.screen?.frame { self.layout() }
+            }
         }
         state.layoutUI.onBegin = { [weak self] in     // 在設定卡上按「編輯版面」：先回到某一頁
             guard let st = self?.state else { return }
@@ -1574,6 +1581,7 @@ final class IslandController: NSObject {
     }
 
     func layout() {
+        SelfTest.armFlight()
         guard let scr = Self.pickScreen() else {
             panel?.orderOut(nil)
             screen = nil
@@ -1625,40 +1633,64 @@ final class IslandController: NSObject {
     /// 島放哪個螢幕（設定卡選的）：有瀏海那台（沒有就主螢幕）、主螢幕（選單列那台）、跟著滑鼠
     static func pickScreen() -> NSScreen? {
         let all = NSScreen.screens
+        if let i = SelfTest.flyTo, !all.isEmpty { return all[i % all.count] }
         switch Config.shared.islandScreen {
         case "main": return all.first
         case "mouse":
             let m = NSEvent.mouseLocation
             return all.first { NSMouseInRect(m, $0.frame, false) } ?? all.first
-        default: return all.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? all.first
+        default: return all.first { $0.safeAreaInsets.top > 0 } ?? all.first     // NSScreen.main 是作用中視窗那台，會跟著跳
         }
     }
 
-    /// 跟著滑鼠換螢幕：舊螢幕上的島淡掉，新螢幕上的島從中間一點長出來
+    /// 跟著滑鼠換螢幕：小人躲回島後面，這邊的島收起來、新螢幕同時長出來（IslandSwap）
     private var moving = false
+    private var swap: IslandSwap?
     private func moveScreen() {
         guard !moving, let p = panel else { return }
         moving = true
-        NSAnimationContext.runAnimationGroup({ c in
-            c.duration = 0.16
-            p.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
+        state.crowd.tuckAt = CACurrentMediaTime()      // 小人先躲回島後面，島才收
+        let s = IslandSwap(from: blackRect(in: p), level: p.level.rawValue + 1) { [weak self] in
+            guard let self, let p = self.panel else { return nil }
+            return self.blackRect(in: p)       // 每一格都重看：新螢幕的島長到一半位置變了也跟得上
+        }
+        swap = s
+        s.run(prepare: { [weak self] in      // 一樣的黑已經疊在上面了：這時才收掉真的島、搬到新螢幕（很花時間，搬完才開始動）
             guard let self else { return }
+            self.panel?.alphaValue = 0
             self.layout()
-            // 島、整群、黑條都從島中間一條線長回原本的大小（彈簧從這裡跑到 layout 放好的位置）
-            for i in 0..<4 {
-                let mid = i % 2 == 0 ? (self.edges[0].target + self.edges[2].target) / 2 : (self.edges[1].target + self.edges[3].target) / 2
-                if i % 2 == 0 { self.edges[i].value = mid; self.groupEdges[i].value = mid }
-            }
-            let mid = (self.seenEdges[0].target + self.seenEdges[1].target) / 2
-            for i in 0..<2 { self.seenEdges[i].value = mid }
             self.publish()
-            p.alphaValue = 0
-            NSAnimationContext.runAnimationGroup({ c in
-                c.duration = 0.22
-                p.animator().alphaValue = 1
-            }, completionHandler: { [weak self] in self?.moving = false })
+        }, ready: { [weak self] in
+            guard let self else { return true }
+            return self.readGen == self.generation
+        }, landed: { [weak self] in
+            guard let self else { return }
+            self.emerge()
+            self.panel?.alphaValue = 1
+        }, done: { [weak self] in
+            guard let self else { return }
+            self.panel?.alphaValue = 1
+            self.state.crowd.tuckAt = 0
+            self.swap = nil
+            self.moving = false
         })
+    }
+
+    /// 新螢幕的島長好、真的島出來那一格：小人從島後面彈出來，黑條上的電量、時間重新滑出來（不然一下全冒出來）
+    private func emerge() {
+        state.crowd.tuckAt = 0
+        state.crowd.emergeAt = CACurrentMediaTime()
+        reveal.snap(0)
+        reveal.target = 1
+        publish()
+        state.crowd.screen?.update()
+        wake()
+    }
+
+    /// 現在黑的那塊（黑條，沒有就主島）在螢幕上的位置
+    private func blackRect(in p: NSWindow) -> CGRect {
+        let g = state.geo, r = g.bar.width > 0 ? g.bar : g.island
+        return CGRect(x: p.frame.minX + r.minX, y: p.frame.maxY - r.maxY, width: r.width, height: r.height)
     }
 
     func say(_ msg: String) {
@@ -1675,7 +1707,9 @@ final class IslandController: NSObject {
     private func setExpanded(_ v: Bool) {
         guard v != expanded, !(v && (state.shot.picking || moving)) else { return }     // 換螢幕途中也不打開（搬完會被收掉）     // 正在拉截圖的框：什麼都不打開卡片（不然會被拍進去）
         expanded = v
-        Hover.shared.clear()        // 開、收的那一下不算指著誰（收起來時畫面不一定會說滑鼠離開了）
+        shrinkMouse = nil
+        lastCard = .zero
+        Hover.shared.clear()       // 開、收的那一下不算指著誰（收起來時畫面不一定會說滑鼠離開了）
         if v {
             state.rescan()
             state.tray.prune()
@@ -1724,15 +1758,17 @@ final class IslandController: NSObject {
                 IslandSpace.shared?.recheck()
             }
             // 跟著滑鼠：滑鼠到別的螢幕、卡片收著時，島搬過去
-            if ticks % 10 == 0, Config.shared.islandScreen == "mouse", !expanded, let cur = screen,
+            if ticks % 10 == 0, !moving, Config.shared.islandScreen == "mouse", !expanded, let cur = screen,
                let to = Self.pickScreen(), to.frame != cur.frame { moveScreen(); return }
             if unseen {
                 // 沒人看得到：不走路、不重畫（白白吃 CPU）。讀狀態那些照原本的拍子做：回來時是最新的
                 reads()
                 return
             }
-            if ticks % (expanded ? 1 : 3) == 0 { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
-            reads()
+            // 島換螢幕的那半秒什麼都不讀（新螢幕的島讀到一次就好）：每讀一次畫面要重排，動畫會頓一兩格
+            let swapping = moving && readGen == generation
+            if ticks % (expanded ? 1 : 3) == 0, !swapping { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
+            if !moving { reads() }
         } else if unseen { return }
 
         let m = NSEvent.mouseLocation
@@ -1786,7 +1822,10 @@ final class IslandController: NSObject {
             state.layoutUI.unstick()
             let editing = state.layoutUI.editing && (NSEvent.pressedMouseButtons & 1 != 0 || card.insetBy(dx: -120, dy: -120).contains(p))
             let typing = (panel as? IslandPanel)?.typing ?? false       // 正在打名字：滑鼠滑出去也不收
-            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing && !typing {
+            if card.width < lastCard.width - 0.5, lastCard.contains(p), shrinkMouse == nil { shrinkMouse = p }
+            if let s = shrinkMouse, card.contains(p) || hypot(p.x - s.x, p.y - s.y) > 2 { shrinkMouse = nil }
+            lastCard = card
+            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing && !typing && shrinkMouse == nil {
                 setExpanded(false)
             }
         } else if dragging && approach.contains(p) {
@@ -2301,6 +2340,7 @@ final class IslandController: NSObject {
     private func readIsland() {
         guard !reading, let scr = screen else { return }
         if IslandTracker.drawn(scr) != nil {   // 自己畫的島：不用讀系統的
+            readGen = generation
             apply(.items([]), hole: IslandTracker.hole(scr))
             return
         }
@@ -2312,7 +2352,9 @@ final class IslandController: NSObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.reading = false
-                if gen == self.generation { self.apply(r, hole: hole) }
+                guard gen == self.generation else { return }
+                if case .failed = r {} else { self.readGen = gen }      // 這次沒讀到的不算：換螢幕時再讀，讀到才出發（等太久就不等）
+                self.apply(r, hole: hole)
             }
         }
     }
@@ -2341,10 +2383,11 @@ final class IslandController: NSObject {
         let e = [island.minX, island.minY, island.maxX, island.maxY]
         let ge = [group.minX, group.minY, group.maxX, group.maxY]
         let se = [near.minX, near.maxX]
+        let glide = primed && !moving      // 換螢幕的途中讀到島：直接到位（長出來的位置不會一直動，畫面也不用每格重排）
         for i in 0..<4 {
-            if primed { edges[i].target = e[i]; groupEdges[i].target = ge[i] } else { edges[i].snap(e[i]); groupEdges[i].snap(ge[i]) }
+            if glide { edges[i].target = e[i]; groupEdges[i].target = ge[i] } else { edges[i].snap(e[i]); groupEdges[i].snap(ge[i]) }
         }
-        for i in 0..<2 { if primed { seenEdges[i].target = se[i] } else { seenEdges[i].snap(se[i]) } }
+        for i in 0..<2 { if glide { seenEdges[i].target = se[i] } else { seenEdges[i].snap(se[i]) } }
         primed = true
         publish()
         wake()
@@ -2438,7 +2481,7 @@ final class IslandController: NSObject {
         }
         for i in 0..<2 { seenEdges[i].step(CGFloat(dt)) }
         open.step(CGFloat(dt))
-        reveal.target = !expanded && open.value < 0.15 ? 1 : 0   // 卡片差不多縮回黑條了，字才淡進來
+        reveal.target = !expanded && state.crowd.tuckAt == 0 && open.value < 0.15 ? 1 : 0   // 卡片差不多縮回黑條了，字才淡進來（要換螢幕、小人躲起來時先淡掉）
         reveal.step(CGFloat(dt))
         hover.step(CGFloat(dt))
         cardHalf.step(CGFloat(dt))
@@ -2484,7 +2527,9 @@ final class IslandController: NSObject {
     private func contentWidth(_ bodyW: CGFloat) -> CGFloat {
         let widest = state.pagesShown.map { Element.natural($0.items) }.max() ?? 0
         // 編輯版面（下面那排還沒放上去的）、設定卡（兩欄）至少以前那麼寬
-        if state.layoutUI.editing || state.tab == .settings { return max(widest, CardLayout.width - CardLayout.pad * 2) }
+        let ui = state.layoutUI
+        if !ui.editing { editWide = false } else if ui.holdKey == nil && ui.dragId == nil { editWide = true }
+        if editWide || state.tab == .settings { return max(widest, CardLayout.width - CardLayout.pad * 2) }
         return max(widest, bodyW)
     }
 
@@ -2501,6 +2546,216 @@ final class IslandController: NSObject {
             w += b + 3
         }
         return w + 18 + 14 + 12      // 齒輪
+    }
+}
+
+/// 島換螢幕：這邊收起來、那邊長出來，中間沒有東西在螢幕之間跑。
+/// 躲：島兩邊的小人先滑回島後面（CrowdScreen 照 Crowd.tuckAt 做）
+/// → 蓋：在原地疊一塊一樣的黑（看不出來），等它真的上了畫面，才把真的島收掉、搬到新螢幕。
+///   搬島很花時間（整個畫面重排），這時畫面上只有一塊不動的黑；等搬完、每一格又準時了才開始動，不然一動就頓
+/// → 換：舊螢幕的黑往中間縮到不見，新螢幕的黑同時從一個點長出來、寬度彈一下、邊邊甩出幾顆小水珠；
+///   最後一格直接換成真的島（不交叉淡換，淡換會有半透明的灰）。
+/// 每台螢幕各一張透明視窗，視窗不動、只改形狀（搬視窗會頓），跟著螢幕更新的節拍畫
+final class IslandSwap: NSObject {
+    private enum Phase { case tuck, cover, calm, swap, done }
+    static let tuck: CFTimeInterval = 0.1          // 小人躲回島後面要多久
+    private var wins: [(NSPanel, CAShapeLayer)] = []
+    private let from: CGRect
+    private let to: () -> CGRect?
+    private var link: CADisplayLink?
+    private var phase = Phase.tuck
+    private let fromPin: CGFloat
+    private var toPin: CGFloat = 1
+    // 這一段走了多久、過了幾格：一格最多算 1/40 秒（慢一格就慢一點，不跳一大段）
+    private var phaseTime: CGFloat = 0, lastTick: CFTimeInterval = 0, frames = 0, steady = 0
+    private var drips: [(side: CGFloat, v: CGPoint, r: CGFloat)] = []
+    private var prepare: () -> Void = {}
+    private var ready: () -> Bool = { true }
+    private var landed: () -> Void = {}
+    private var finish: () -> Void = {}
+    private var ended = false
+    private var log: [String] = []                  // 除錯（DESKMATES_FLIGHT）：每一格隔多久
+
+    init(from: CGRect, level: Int, to: @escaping () -> CGRect?) {
+        self.from = from
+        self.to = to
+        fromPin = Self.pin(from)
+        super.init()
+        // 更新最快的那台排第一個：節拍跟它走。只蓋螢幕上面那一段就夠
+        for scr in NSScreen.screens.sorted(by: { $0.maximumFramesPerSecond > $1.maximumFramesPerSecond }) {
+            let f = scr.frame, h = min(f.height, 640)
+            let w = NSPanel(contentRect: NSRect(x: f.minX, y: f.maxY - h, width: f.width, height: h),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            w.level = NSWindow.Level(rawValue: level)
+            w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.hasShadow = false
+            w.ignoresMouseEvents = true
+            let v = NSView(frame: NSRect(x: 0, y: 0, width: f.width, height: h))
+            v.wantsLayer = true
+            let s = CAShapeLayer()
+            s.fillColor = NSColor.black.cgColor
+            s.actions = ["path": NSNull()]
+            v.layer?.addSublayer(s)
+            w.contentView = v
+            wins.append((w, s))
+        }
+    }
+
+    /// prepare＝把真的島收掉、搬到新螢幕（疊上去的黑上了畫面才叫）；ready＝新螢幕的島讀到了沒；landed＝長好了，真的島出來
+    func run(prepare: @escaping () -> Void, ready: @escaping () -> Bool, landed: @escaping () -> Void, done: @escaping () -> Void) {
+        self.prepare = prepare
+        self.ready = ready
+        self.landed = landed
+        finish = done
+        for (w, _) in wins { w.orderFrontRegardless() }      // 先空的：小人躲好了才蓋上黑
+        guard let v = wins.first?.0.contentView else { prepare(); return end() }
+        let l = v.displayLink(target: self, selector: #selector(frame(_:)))
+        l.add(to: .main, forMode: .common)
+        link = l
+        // 螢幕中途拔掉、重排，節拍可能就不來了：最久 3 秒一定收掉（島不會卡在看不到）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.end() }
+    }
+
+    @objc private func frame(_ l: CADisplayLink) {
+        let now = CACurrentMediaTime(), gap = lastTick > 0 ? now - lastTick : 0
+        lastTick = now
+        phaseTime += CGFloat(min(gap, 1.0 / 40))
+        frames += 1
+        if SelfTest.flight { log.append("\(phase):\(String(format: "%.1f", gap * 1000))") }
+        let k = phaseTime
+        switch phase {
+        case .tuck:
+            guard k >= CGFloat(Self.tuck) else { return }
+            draw([Self.pill(from)])
+            next(.cover)
+        case .cover:
+            guard frames >= 3 else { return }       // 疊上去的黑真的上了畫面，才收掉真的島
+            prepare()
+            if SelfTest.flight { log.append("prepare:\(String(format: "%.1f", (CACurrentMediaTime() - now) * 1000))") }
+            next(.calm)
+        case .calm:
+            guard let target = to() else { return end() }
+            // 搬完島後畫面還會忙幾格、新螢幕的島也要讀一下：等島讀到、連著三格都準時（或等太久）才開始
+            steady = gap < (l.targetTimestamp - l.timestamp) * 1.5 ? steady + 1 : 0
+            guard (ready() && steady >= 3) || k > 0.35 else { return }
+            toPin = Self.pin(target)
+            splash(target)
+            next(.swap)
+        case .swap:
+            guard let target = to() else { return end() }
+            var shapes: [CGPath] = []
+            // 舊的：往中間縮成一個點再不見，越縮越快
+            let e = min(k / 0.16, 1), s = 1 - e * e, ow = from.width * s
+            if ow > 1 { shapes.append(Self.pill(from, w: ow, h: min(from.height * (0.6 + 0.4 * s), ow), pin: fromPin)) }
+            // 新的：晚一點點開始（兩邊疊著），先冒出一個點，寬度用彈簧撐開、衝過頭一點再回來；窄的時候高一點、撐過頭時扁一點
+            let t = k - 0.06
+            if t > 0 {
+                let W = target.width, H = target.height, grow = Self.smooth(t / 0.07)
+                let w = max(W + Self.spring(H - W, 0, t, hz: 4.6, damp: 0.6), H)
+                let h = H * min(max(pow(W / w, 0.3), 0.8), 1.2)
+                let shape = CGMutablePath(), bw = w * grow, bh = h * grow, rad = min(bw, bh) / 2
+                let y = target.minY + target.height * toPin - bh * toPin
+                shape.addRoundedRect(in: CGRect(x: target.midX - bw / 2, y: y, width: bw, height: bh), cornerWidth: rad, cornerHeight: rad)
+                for d in drips {                // 撐開的邊甩出幾顆小水珠：往下掉一點又被吸回去，邊飛邊變小
+                    let r = d.r * pow(max(0, 1 - t / 0.26), 0.6)
+                    guard r > 0.5, grow >= 1 else { continue }
+                    let c = CGPoint(x: target.midX + d.side * (bw / 2 + r) + d.v.x * t, y: target.midY + d.v.y * t + 2600 * t * t / 2)
+                    shape.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))    // 跟島同一個方向畫的，疊到也不會挖洞
+                }
+                shapes.append(shape)
+                if t >= 0.3 {
+                    draw([Self.pill(target)])
+                    landed()                    // 真的島出來；這塊再多蓋三格才收（真的島第一次畫出來可能晚一兩格，兩個都是全黑，疊著看不出來）
+                    return next(.done)
+                }
+            }
+            draw(shapes)
+        case .done:
+            if frames >= 3 { end() }
+        }
+    }
+
+    private func next(_ ph: Phase) { phase = ph; phaseTime = 0; frames = 0; steady = 0; lastTick = CACurrentMediaTime() }
+
+    /// 小水珠：兩邊各兩顆，大小、快慢不一樣（大小照島的面積）
+    private func splash(_ target: CGRect) {
+        let R = max(8, sqrt(target.width * target.height / .pi))
+        let spec: [(size: CGFloat, out: CGFloat, down: CGFloat)] = [(0.154, 190, 130), (0.091, 310, 190), (0.126, 150, 100), (0.077, 270, 210)]
+        drips = spec.enumerated().map { i, s in
+            let side: CGFloat = i % 2 == 0 ? 1 : -1, j = CGFloat.random(in: 0.85...1.15)
+            return (side, CGPoint(x: side * s.out * j, y: -s.down * j), R * s.size)
+        }
+    }
+
+    /// 彈簧離終點多遠：從 x0、速度 v0 放開，t 秒後（hz 晃多快，damp 越大停越快）
+    private static func spring(_ x0: CGFloat, _ v0: CGFloat, _ t: CGFloat, hz: CGFloat, damp: CGFloat) -> CGFloat {
+        let w = 2 * .pi * hz, wd = w * sqrt(1 - damp * damp)
+        return exp(-damp * w * t) * (x0 * cos(wd * t) + (v0 + damp * w * x0) / wd * sin(wd * t))
+    }
+
+    /// 0→1，兩頭都是慢慢的
+    private static func smooth(_ x: CGFloat) -> CGFloat {
+        let e = min(max(x, 0), 1)
+        return e * e * (3 - 2 * e)
+    }
+
+    private func end() {
+        guard !ended else { return }
+        ended = true
+        withExtendedLifetime(self) {      // 停掉節拍、外面把它放掉時，這一段還沒跑完
+            link?.invalidate()
+            link = nil
+            for (w, _) in wins { w.orderOut(nil) }
+            wins = []
+            if SelfTest.flight { SelfTest.note("deskmates-flight.log", log.joined(separator: " ")) }
+            let f = finish
+            finish = {}
+            f()
+        }
+    }
+
+    /// 這塊貼著螢幕頂（瀏海那種）＝1：縮放時頂邊不動；浮著的膠囊＝0.5：從中間縮放
+    private static func pin(_ r: CGRect) -> CGFloat {
+        let c = CGPoint(x: r.midX, y: r.midY)
+        guard let top = NSScreen.screens.first(where: { $0.frame.insetBy(dx: -2, dy: -2).contains(c) })?.frame.maxY else { return 0.5 }
+        return r.maxY > top - 2 ? 1 : 0.5
+    }
+
+    /// 這塊縮放成 w×h 的膠囊
+    private static func pill(_ r: CGRect, w: CGFloat, h: CGFloat, pin: CGFloat) -> CGPath {
+        pill(CGRect(x: r.midX - w / 2, y: r.minY + r.height * pin - h * pin, width: w, height: h))
+    }
+
+    /// 膠囊（圓角是短邊的一半）
+    private static func pill(_ r: CGRect) -> CGPath {
+        let rad = min(r.height, r.width) / 2
+        return CGPath(roundedRect: r, cornerWidth: rad, cornerHeight: rad, transform: nil)
+    }
+
+    /// 形狀用螢幕座標算（兩台螢幕各一塊），每台只畫落在自己身上的。圖層只開形狀那麼大（整張螢幕寬的圖層每格重畫很吃力）
+    private func draw(_ paths: [CGPath]) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let boxes = paths.map { $0.boundingBoxOfPath.insetBy(dx: -3, dy: -3).integral }
+        for (w, s) in wins {
+            let area = CGRect(origin: .zero, size: w.frame.size)
+            let mine = paths.indices.filter { boxes[$0].offsetBy(dx: -w.frame.minX, dy: -w.frame.minY).intersects(area) }
+            guard !mine.isEmpty else { s.isHidden = true; continue }
+            let box = mine.reduce(CGRect.null) { $0.union(boxes[$1]) }
+            s.isHidden = false
+            s.frame = box.offsetBy(dx: -w.frame.minX, dy: -w.frame.minY)
+            let t = CGAffineTransform(translationX: -box.minX, y: -box.minY), all = CGMutablePath()
+            for i in mine { all.addPath(paths[i], transform: t) }
+            s.path = all
+        }
+        CATransaction.commit()
+    }
+
+    deinit {
+        link?.invalidate()
+        for (w, _) in wins { w.orderOut(nil) }
     }
 }
 

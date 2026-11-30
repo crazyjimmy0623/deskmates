@@ -69,7 +69,21 @@ final class CrowdScreen: NSView {
         let bun = s.bunSize, resting = art.resting(at: now)
         let half = max(crowd.half, g.seen.width / 2) + Crowd.cover(g.seen)
         var seen = Set<String>()
-        let list = crowd.walkers.filter { seen.insert($0.id).inserted }
+        var list = crowd.walkers.filter { seen.insert($0.id).inserted }
+        // 島剛換到這台螢幕：大家從島中間（躲在島後面）往外彈到原本的位置，近的先出來，衝過頭一點再回來
+        let since = CACurrentMediaTime() - crowd.emergeAt
+        if since < 0.6 {
+            let rank = list.indices.sorted { abs(list[$0].x) < abs(list[$1].x) }
+            for (n, i) in rank.enumerated() {
+                let e = CGFloat(min(max((since - 0.045 * Double(n)) / 0.3, 0), 1)), c: CGFloat = 1.6
+                list[i].x *= 1 + (c + 1) * pow(e - 1, 3) + c * pow(e - 1, 2)
+            }
+        }
+        // 島要換螢幕：大家先滑回島後面躲起來，越滑越快
+        if crowd.tuckAt > 0 {
+            let e = CGFloat(min(max((CACurrentMediaTime() - crowd.tuckAt) / IslandSwap.tuck, 0), 1))
+            for i in list.indices { list[i].x *= 1 - e * e }
+        }
         let ids = list.map(\.id)
         if ids != order { reorder(ids) }
 

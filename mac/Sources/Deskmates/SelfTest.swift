@@ -20,6 +20,25 @@ enum SelfTest {
     static let frames = ProcessInfo.processInfo.environment["DESKMATES_FRAMES"] != nil     // 除錯：開合動畫每一格隔多久印出來（找掉格）
     static let bubble = ProcessInfo.processInfo.environment["DESKMATES_BUBBLE"] != nil     // 除錯：假裝系統的島右邊多一顆小泡泡（放音樂時那顆），看電量、時間有沒有讓開
     static let testing = ProcessInfo.processInfo.environment["DESKMATES_TEST"] != nil
+    /// 除錯：DESKMATES_FLIGHT＝每收到一次 kill -USR1 就把島換到下一台螢幕（不用搬滑鼠；要先選「跟著滑鼠」），
+    /// 換的時候每一格隔幾毫秒寫進暫存資料夾的 deskmates-flight.log（找哪一格慢了）
+    static let flight = ProcessInfo.processInfo.environment["DESKMATES_FLIGHT"] != nil
+    static var flyTo: Int?
+    private static var flySource: DispatchSourceSignal?
+    static func armFlight() {
+        guard flight, flySource == nil else { return }
+        signal(SIGUSR1, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        src.setEventHandler { flyTo = (flyTo ?? 0) + 1 }
+        src.resume()
+        flySource = src
+    }
+    /// 一行寫進暫存資料夾的那個檔
+    static func note(_ file: String, _ line: String) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(file)
+        let data = Data((line + "\n").utf8)
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() } else { try? data.write(to: url) }
+    }
     /// 除錯：DESKMATES_DEMO＝主頁的音樂、AI 清單用假的（錄 README 的圖，不露出自己在聽什麼、在做什麼）
     static let demo = ProcessInfo.processInfo.environment["DESKMATES_DEMO"] != nil
     static let demoMusic = NowPlaying(title: L("營火邊的歌", "Campfire Song"), artist: "Deskmates", playing: true, app: "",
@@ -32,9 +51,7 @@ enum SelfTest {
     /// 測試在跑時：一行寫進暫存資料夾的 deskmates-selftest.log
     static func log(_ line: @autoclosure () -> String) {
         guard testing else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("deskmates-selftest.log")
-        let data = Data((line() + "\n").utf8)
-        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() } else { try? data.write(to: url) }
+        note("deskmates-selftest.log", line())
     }
     static var down: Bool?      // 測試在跑時：假的滑鼠現在按著嗎（真的按鍵狀態不會跟著假事件變）
     static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }, show: @escaping (String) -> Void = { _ in }) {
