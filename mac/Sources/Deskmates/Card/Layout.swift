@@ -16,52 +16,42 @@ enum Element {
     static let gap: CGFloat = 12
     static let tall: CGFloat = 330      // 有夥伴的那一頁要這麼高（誰、角色、配件三排）
 
-    static func info(_ n: String) -> (icon: String, title: String) {
-        switch n {
-        case "music": return ("music.note", L("音樂", "Music"))
-        case "battery": return ("battery.75percent", L("電量", "Battery"))
-        case "ai": return ("sparkle", "AI")
-        case "tray": return ("tray.full.fill", L("托盤", "Tray"))
-        case "shot": return ("camera.viewfinder", L("截圖", "Screenshot"))
-        case "wallpaper": return ("photo.on.rectangle", L("桌布", "Wallpaper"))
-        case "pomodoro": return ("timer", L("番茄鐘", "Pomodoro"))
-        case "git": return ("arrow.triangle.branch", "Git")
-        case "mates": return ("person.2.fill", L("夥伴", "Mates"))
-        default: return ("clock.fill", L("時鐘", "Clock"))
-        }
+    /// 每個能放的元素一列：名字、圖示、標題、最少要多寬、卡片照內容長時想要多寬（比最少寬一點，看起來不擠）、有多的寬會不會長大。
+    /// 加一個元素：這裡加一列，CardBody.element 加它的畫面
+    struct Spec {
+        let id: String
+        let icon: String
+        let title: () -> String
+        let min: CGFloat
+        let pref: CGFloat
+        var grows = false
     }
+    static let specs: [Spec] = [
+        Spec(id: "music", icon: "music.note", title: { L("音樂", "Music") }, min: 300, pref: 300),
+        Spec(id: "clock", icon: "clock.fill", title: { L("時鐘", "Clock") }, min: 240, pref: 240),
+        Spec(id: "battery", icon: "battery.75percent", title: { L("電量", "Battery") }, min: 180, pref: 180),
+        Spec(id: "ai", icon: "sparkle", title: { "AI" }, min: 250, pref: 280, grows: true),
+        Spec(id: "tray", icon: "tray.full.fill", title: { L("托盤", "Tray") }, min: 240, pref: 320, grows: true),
+        Spec(id: "shot", icon: "camera.viewfinder", title: { L("截圖", "Screenshot") }, min: 250, pref: 260),
+        Spec(id: "wallpaper", icon: "photo.on.rectangle", title: { L("桌布", "Wallpaper") }, min: 250, pref: 300),
+        Spec(id: "pomodoro", icon: "timer", title: { L("番茄鐘", "Pomodoro") }, min: 190, pref: 190),
+        Spec(id: "git", icon: "arrow.triangle.branch", title: { "Git" }, min: 300, pref: 340, grows: true),
+        Spec(id: "mates", icon: "person.2.fill", title: { L("夥伴", "Mates") }, min: 520, pref: 520, grows: true),
+    ]
+    private static let byID = Dictionary(uniqueKeysWithValues: specs.map { ($0.id, $0) })
+    static func spec(_ n: String) -> Spec { byID[n] ?? byID["clock"]! }
 
+    static func info(_ n: String) -> (icon: String, title: String) { let s = spec(n); return (s.icon, s.title()) }
     /// 最少要多寬
-    static func min(_ n: String) -> CGFloat {
-        switch n {
-        case "music": return 300
-        case "battery": return 180
-        case "pomodoro": return 190
-        case "git": return 300
-        case "mates": return 520
-        case "clock", "tray": return 240
-        default: return 250      // ai、wallpaper
-        }
-    }
-
-    /// 卡片照內容長時，每個元素想要多寬（比最少寬一點，看起來不擠）
-    static func pref(_ n: String) -> CGFloat {
-        switch n {
-        case "ai": return 280
-        case "tray": return 320
-        case "wallpaper": return 300
-        case "git": return 340
-        case "shot": return 260
-        default: return min(n)
-        }
-    }
+    static func min(_ n: String) -> CGFloat { spec(n).min }
+    /// 卡片照內容長時，每個元素想要多寬
+    static func pref(_ n: String) -> CGFloat { spec(n).pref }
 
     /// 一頁照想要的寬排要多寬（卡片照這個長）
     static func natural(_ items: [String]) -> CGFloat {
         items.reduce(0) { $0 + pref($1) } + gap * CGFloat(Swift.max(0, items.count - 1))
     }
 
-    static let grow = ["mates", "git", "ai", "tray"]                                    // 有多的寬就長大（好幾個就平分）
     static let spare = ["wallpaper", "clock", "pomodoro", "battery", "music"]          // 一頁裡沒有會長大的：照這個順序挑一個吃掉剩下的寬
 
     static func need(_ items: [String]) -> CGFloat {
@@ -82,7 +72,7 @@ enum Element {
         var w = Dictionary(items.map { ($0, min($0)) }, uniquingKeysWith: { a, _ in a })
         var left = avail - need(items)
         guard left > 0 else { return w }
-        var growers = items.filter { grow.contains($0) }
+        var growers = items.filter { spec($0).grows }      // 有多的寬就長大（好幾個就平分）
         if growers.isEmpty, let s = spare.first(where: { items.contains($0) }) { growers = [s] }
         if items.contains("clock"), !growers.contains("clock"), left >= 90 { w["clock"] = 330; left -= 90 }     // 時鐘：放得下就寬一點
         // 像倒水：先把窄的補到跟寬的一樣，再大家一起長

@@ -25,6 +25,7 @@ final class Wallpaper: DesktopWallpaper {
     private var bunIndex = -1
     private var timer: Timer?
     private var frame = 0
+    private var occlusion: Any?
 
     init?() {
         let dir = Art.dir.appendingPathComponent("wallpaper")
@@ -51,7 +52,7 @@ final class Wallpaper: DesktopWallpaper {
         buf = pixels
 
         for (k, v) in j["colors"] as? [String: String] ?? [:] {
-            let n = Int(v.dropFirst(), radix: 16) ?? 0
+            let n = rgbValue(v) ?? 0
             color[k] = (UInt8(n >> 16 & 255), UInt8(n >> 8 & 255), UInt8(n & 255))
         }
         for s in j["stars"] as? [[Any]] ?? [] where s.count == 4 {
@@ -82,6 +83,18 @@ final class Wallpaper: DesktopWallpaper {
 
     func start() {
         buildWindows()
+        // 被視窗全部蓋住時計時器停掉，露出來再開
+        occlusion = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.runWhenSeen()
+        }
+        runWhenSeen()
+    }
+
+    private var seen: Bool { windows.contains { $0.win.occlusionState.contains(.visible) } }
+
+    private func runWhenSeen() {
+        if !seen { timer?.invalidate(); timer = nil; return }
+        guard timer == nil else { return }
         let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -116,7 +129,10 @@ final class Wallpaper: DesktopWallpaper {
     }
 
     func stop() {
+        if let occlusion { NotificationCenter.default.removeObserver(occlusion) }
+        occlusion = nil
         timer?.invalidate()
+        timer = nil
         windows.forEach { $0.win.orderOut(nil) }
         windows = []
     }
@@ -133,7 +149,7 @@ final class Wallpaper: DesktopWallpaper {
     }
 
     private func tick() {
-        guard windows.contains(where: { $0.win.occlusionState.contains(.visible) }) else { return }
+        guard seen else { return }
         frame += 1
         let t = Date().timeIntervalSinceReferenceDate
         buf = base

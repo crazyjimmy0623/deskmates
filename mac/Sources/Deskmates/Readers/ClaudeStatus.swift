@@ -12,7 +12,7 @@ enum ClaudeState: Equatable {
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/claude-status")
 
     /// 每個 session：等你 → 做事中 → 剛做完，同狀態新的在前
-    static func read(now: Date = Date()) -> [ClaudeSession] {
+    static func read(now: Date = Date(), in dir: URL = dir) -> [ClaudeSession] {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return [] }
         var list: [ClaudeSession] = []

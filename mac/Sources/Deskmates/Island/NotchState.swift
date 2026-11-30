@@ -83,7 +83,8 @@ final class NotchState: ObservableObject {
         mascots = all
         art = Mascot(all.contains(saved) ? saved : Mascot.standard)
         trayLink = tray.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁上的數字跟著變
-        deskLink = desk.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 房間分頁跟著出現、消失
+        // 房間分頁、夥伴跟著出現、消失。只看接手了沒：角色名單（AI 每換一件事就變）由用到的畫面自己看（ClockMate、MatesView），整張卡片不跟著重算
+        deskLink = desk.$active.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
         pomodoroLink = crowd.pomodoro.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 時間小卡換成倒數
         gitLink = git.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // Git 分頁上的數字
         configLink = config.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁、語言

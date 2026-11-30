@@ -27,9 +27,7 @@ struct Theme: Identifiable {
     let light, deep: Color
     var name: String { L(zh, en) }
 
-    private static func hex(_ v: UInt32) -> Color {
-        Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
-    }
+    private static func hex(_ v: UInt32) -> Color { Color(rgb: v) }
     static let all: [Theme] = [
         Theme(id: "amber", zh: "暖黃", en: "Amber", light: hex(0xfbb954), deep: hex(0xe6904e)),
         Theme(id: "rose", zh: "玫瑰", en: "Rose", light: hex(0xf68181), deep: hex(0xf04f78)),
@@ -56,7 +54,7 @@ struct Theme: Identifiable {
     }
 
     static func hsb(_ hex: String) -> (h: Double, s: Double, b: Double) {
-        let v = UInt32(hex.dropFirst(), radix: 16) ?? 0xfbb954
+        let v = rgbValue(hex) ?? 0xfbb954
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         NSColor(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         return (Double(h), Double(s), Double(b))

@@ -202,6 +202,8 @@ public final class Progress {
         store.editProgress { p in
             p["stats"]["focus"] = .number(add(p["stats"]["focus"].double ?? 0))
             p["days"][day]["focus"] = .number(add(p["days"][day]["focus"].double ?? 0))
+            // Pomodoros finished today, whatever their length: the island's "今天 N 輪".
+            p["days"][day]["rounds"] = .number((p["days"][day]["rounds"].double ?? 0) + 1)
         }
         let coins = Int((3 * share).rounded(.down))
         earn(coins, (20 * share).rounded(.down), "user")

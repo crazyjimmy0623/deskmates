@@ -661,8 +661,11 @@ struct CoinLabel: LabelStyle {
 }
 
 extension Color {
-    init(hex: String) {
-        let v = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0xffffff
+    init(hex: String) { self.init(rgb: rgbValue(hex) ?? 0xffffff) }
+    init(rgb v: UInt32) {
         self.init(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
     }
 }
+
+/// "#rrggbb"（前面的 # 可以不寫）→ 0xrrggbb；看不懂回 nil
+func rgbValue(_ hex: String) -> UInt32? { UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) }

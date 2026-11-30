@@ -12,5 +12,7 @@ let package = Package(
         .executableTarget(name: "Deskmates", dependencies: ["DeskArt", "DeskCore"], path: "Sources/Deskmates"),
         // tools/deskart: compares DeskArt's drawing with Deskmates' JavaScript, fill by fill.
         .executableTarget(name: "deskart-check", dependencies: ["DeskArt", "DeskCore"], path: "Sources/DeskArtCheck"),
+        // swift test：島的純計算（版面、改版面、設定檔、彈簧、Claude 狀態檔）
+        .testTarget(name: "DeskmatesTests", dependencies: ["Deskmates"], path: "Tests/DeskmatesTests"),
     ]
 )

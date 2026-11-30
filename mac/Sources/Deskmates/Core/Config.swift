@@ -34,7 +34,7 @@ struct Config: Codable, Equatable {
 
     static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates/config.json")
     static var shared: Config { ConfigStore.shared.c }
-    static let allElements = ["music", "clock", "battery", "ai", "tray", "shot", "wallpaper", "pomodoro", "git", "mates"]
+    static let allElements = Element.specs.map(\.id)
 
     /// 每一頁放什麼。每個元素只放一個地方（重複的留第一個）；沒有 layout 的舊設定照 pages、home 換過來
     var pageLists: [[String]] {

@@ -213,7 +213,9 @@ func checkCore(_ url: URL) -> Int32 {
         let owned = Set(back["progress"]["owned"].array?.compactMap(\.string) ?? [])
         let rawOwned = Set(raw["progress"]["owned"].array?.compactMap(\.string) ?? [])
         let gone: Set<String> = ["skin:scientist", "skin:cat", "skin:robot", "skin:droid"]
-        let ownedOK = rawOwned.subtracting(gone).subtracting(["skin:commander", "skin:clawd"]).isSubset(of: owned) && owned.isDisjoint(with: gone) && owned.contains("skin:office") && !owned.contains("skin:clawd")
+        // 已經升級過的存檔：之後抽到的那幾個照留，一個都不能少
+        let leave = (raw["settings"]["layoutVersion"].double ?? 0) < 11 ? gone : []
+        let ownedOK = rawOwned.subtracting(leave).subtracting(["skin:commander", "skin:clawd"]).isSubset(of: owned) && owned.isDisjoint(with: leave) && owned.contains("skin:office") && !owned.contains("skin:clawd")
         if !ownedOK { bad += 1; print("✗ v11/v12: owned \(owned.sorted())") }
         if missing.isEmpty { print("✓ real save: loads and writes back with nothing lost") } else { bad += 1; print("✗ real save lost: \(missing.prefix(10))") }
     }
