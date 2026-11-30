@@ -122,17 +122,30 @@ struct DeviceBattery: Equatable, Identifiable {
         return out
     }
 
-    private static func run(_ path: String, _ args: [String]) -> Data {
+    /// 跑一個外部程式拿它印的字。最多等 timeout 秒：藍牙卡住時不回來的話，跟它排同一條佇列的音樂鍵、調音量也會一起卡死
+    private static func run(_ path: String, _ args: [String], timeout: Double = 5) -> Data {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return Data() }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return data
+        // 字讀完、程式結束，兩件都等到才算好（只等其中一件的話，另一件卡住還是會卡死）
+        final class Box: @unchecked Sendable { var data = Data() }
+        let box = Box(), done = DispatchGroup(), exited = DispatchGroup()
+        done.enter(); done.enter(); exited.enter()
+        p.terminationHandler = { _ in done.leave(); exited.leave() }
+        do { try p.run() } catch { done.leave(); done.leave(); exited.leave(); return Data() }    // 沒開起來：計數歸零（沒歸零就丟掉 group 會當掉）
+        DispatchQueue.global(qos: .utility).async {
+            box.data = pipe.fileHandleForReading.readDataToEndOfFile()
+            done.leave()
+        }
+        if done.wait(timeout: .now() + timeout) == .timedOut {
+            p.terminate()
+            if exited.wait(timeout: .now() + 1) == .timedOut, p.isRunning { kill(p.processIdentifier, SIGKILL) }   // 叫不停就硬砍
+            return Data()
+        }
+        return box.data
     }
 
     // pmset -g accps：「 -AirPods Pro (id=43652103)⇥100%; charging; ...」→ 名字：（幾 %、充電中？）
@@ -149,7 +162,7 @@ struct DeviceBattery: Equatable, Identifiable {
     }
 
     private static func bluetooth() -> [DeviceBattery] {
-        guard let j = try? JSONSerialization.jsonObject(with: run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"])) as? [String: Any],
+        guard let j = try? JSONSerialization.jsonObject(with: run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"], timeout: 10)) as? [String: Any],
               let top = (j["SPBluetoothDataType"] as? [[String: Any]])?.first else { return [] }
         let near = nearby()
         let connected = top["device_connected"] as? [[String: Any]] ?? []
