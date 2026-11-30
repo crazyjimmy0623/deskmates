@@ -1693,13 +1693,43 @@ final class IslandController: NSObject {
         return CGRect(x: p.frame.minX + r.minX, y: p.frame.maxY - r.maxY, width: r.width, height: r.height)
     }
 
-    func say(_ msg: String) {
-        state.message = msg.isEmpty ? L("嗨！", "Hi!") : msg
+    // 要說的話排隊，一句一句來（升級＋成就常常一起到）；說在卡片的時間格上
+    private var sayQueue: [String] = []
+    private var saying = false              // 正在說一句，或說完停一下的那段
+    private var sayRetry: DispatchWorkItem?
+
+    func say(_ raw: String) {
+        let msg = raw.isEmpty ? L("嗨！", "Hi!") : raw
+        if msg != state.message, !sayQueue.contains(msg), sayQueue.count < 5 { sayQueue.append(msg) }
+        sayNext()
+    }
+
+    private func sayNext() {
+        guard !saying, !sayQueue.isEmpty else { return }
+        // 看不到就等一下再試：鎖著、螢幕睡了、正在拉截圖的框或錄影（不然會被拍進去）、換螢幕途中、卡片開著但停在沒有時間格的那頁（你在看別的）
+        if unseen || state.shot.picking || state.shot.recording || moving || (expanded && anyPage("clock") && !state.on("clock")) {
+            sayRetry?.cancel()
+            let w = DispatchWorkItem { [weak self] in self?.sayNext() }
+            sayRetry = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: w)
+            return
+        }
+        saying = true
+        state.message = sayQueue.removeFirst()
         setExpanded(true)
+        state.show("clock")
         NSSound(named: "Pop")?.play()
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)   // 手指在觸控板上會輕輕震一下
         hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.state.message = nil }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.state.message = nil
+            self.hideWork = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in      // 停一下再說下一句
+                self?.saying = false
+                self?.sayNext()
+            }
+        }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
     }

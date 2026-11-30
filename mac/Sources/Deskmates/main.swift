@@ -8,6 +8,7 @@ let notifyName = Notification.Name("com.crazyjimmy0623.deskmates.notify")
 extension Notification.Name {
     static let chooseVideo = Notification.Name("chooseVideo")
     static let pixelWallpaper = Notification.Name("pixelWallpaper")
+    static let deskToast = Notification.Name("deskToast")      // 引擎要說的話（Deskmates.swift → 島）
 }
 
 // `Deskmates notify 訊息`：叫已經開著的邦邦跳出來說話，然後結束
@@ -268,6 +269,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(
             forName: notifyName, object: nil, queue: .main
         ) { [weak self] note in self?.island.say(note.object as? String ?? "") }
+        NotificationCenter.default.addObserver(forName: .deskToast, object: nil, queue: .main) { [weak self] note in
+            if let t = note.object as? String, !t.isEmpty { self?.island.say(t) }
+        }
     }
 
     // 系統說「螢幕變了」：等它說完（0.4 秒內沒有再說；一直說個不停最多等 2 秒），桌布的視窗真的跟螢幕對不上才重蓋。

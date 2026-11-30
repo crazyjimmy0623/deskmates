@@ -122,13 +122,29 @@ final class DeskmatesLink: ObservableObject {
                 let d = Desk()
                 Self.engine = d
                 d.onChange = { [weak self] in self?.read() }
+                // 升級、成就、簽到、新角色、同步換存檔：島打開說一聲。
+                // 伺服器拿到 47321 才算真的接手；之前說的先留著（舊 Deskmates 回來接手時就丟掉，那些沒存進存檔）
+                var live = false, held: [String] = []
+                func post(_ t: String) { NotificationCenter.default.post(name: .deskToast, object: t) }
+                d.onToast = { [weak d] text in
+                    DispatchQueue.main.async {
+                        guard let d, Self.engine === d else { return }
+                        if live { post(text) } else { held.append(text) }
+                    }
+                }
                 // 47321 還沒拿到（Deskmates 剛關，舊連線還佔著半分鐘）：伺服器自己一直重試；
                 // 這段時間 Deskmates 又開起來回答了，就放手、不寫存檔，5 秒後再看
                 var ready = false
-                d.server.onState = { up in
+                d.server.onState = { [weak d] up in
                     guard up else { return }
                     ready = true
-                    DispatchQueue.main.async { Self.applyName(Config.shared.name) }
+                    DispatchQueue.main.async {
+                        Self.applyName(Config.shared.name)
+                        guard let d, Self.engine === d, !live else { return }
+                        live = true
+                        held.forEach(post)
+                        held = []
+                    }
                 }
                 d.start()
                 func watch() {
