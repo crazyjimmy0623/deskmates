@@ -14,6 +14,8 @@ Claude is waiting for your OK, he jumps up and waves at you.
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/license-MIT-1f1f24)](LICENSE)
 
+Made by the indie game studio **隙陽遊戲**
+
 [**Download for Mac**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
 
 <img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
@@ -167,6 +169,18 @@ Windows (Electron, `src/`) and the macOS island (Swift, `mac/`) are two codebase
 
 All the art is drawn by code; there are no external assets. Everything is drawn on a double-resolution grid (characters 64x56, floor tiles 32x32 fine cells) with no black outlines: each part is edged with a darker step of its own colour. Characters are two heads tall: big head, flat face, dot eyes.
 
+## About us
+
+Deskmates is made by **隙陽遊戲**, an indie game studio. We're working on Monster Meal Time (the wallpaper in the picture above is from it).
+
+If you like these little people, come and see our game too:
+
+- Monster Meal Time: (Steam page coming soon)
+
+Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmates/issues).
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is MIT. See [LICENSE](LICENSE).
+
+The art from Monster Meal Time (wallpapers, characters and so on) is not in this repo, is not covered by the MIT license, and is copyright 隙陽遊戲.

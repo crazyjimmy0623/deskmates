@@ -14,6 +14,8 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-1f1f24)](LICENSE)
 
+由獨立遊戲工作室 **隙陽遊戲** 製作
+
 [**下載 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](README.en.md)
 
 <img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
@@ -165,6 +167,18 @@ Windows（Electron，`src/`）和 macOS 的島（Swift，`mac/`）是同一個�
 
 美術全部用程式畫，沒有外部素材。圖都畫在兩倍細的網格上（角色 64x56、地磚 32x32 細格），不描黑邊，每個部位用自己顏色深一階收邊。角色是兩頭身：大頭、扁臉、豆豆眼。
 
+## 關於我們
+
+Deskmates 是 **隙陽遊戲** 做的。我們是一間獨立遊戲工作室，正在做《怪物食光》（上面換桌布那張圖就是它）。
+
+喜歡這些小人的話，也來看看我們的遊戲：
+
+- 《怪物食光》：（Steam 頁面準備中）
+
+有想法、抓到 bug，歡迎開 [Issue](https://github.com/crazyjimmy0623/deskmates/issues)。
+
 ## 授權
 
-MIT，詳見 [LICENSE](LICENSE)。
+程式碼用 MIT，詳見 [LICENSE](LICENSE)。
+
+《怪物食光》的美術（桌布、角色等）不在這個 repo 裡，不適用 MIT，版權屬於隙陽遊戲。
