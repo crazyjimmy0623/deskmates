@@ -1,0 +1,53 @@
+name: 回報問題 Bug report
+description: 有東西壞掉、跟預期不一樣 / Something is broken or not working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        謝謝回報！填得越清楚，我們越快修好。中文、英文都可以。
+        Thanks for reporting! Chinese or English are both fine.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 哪一版 / Platform
+      options:
+        - Mac
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Deskmates 版本 / Version
+      description: 下載的檔名上有，例如 Deskmates-0.1.1-mac.zip 就是 0.1.1 / It is in the file name you downloaded, e.g. Deskmates-0.1.1-mac.zip is 0.1.1
+      placeholder: "0.1.1"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 系統版本 / OS version
+      description: 例如 macOS 15.2（M2）、Windows 11 23H2 / e.g. macOS 15.2 (M2), Windows 11 23H2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生了什麼 / What happened
+      description: 你做了什麼、看到什麼、本來以為會怎樣 / What you did, what you saw, what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎麼重現 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: media
+    attributes:
+      label: 截圖或錄影 / Screenshots or video
+      description: 直接拖進來就好 / Drag files in here
