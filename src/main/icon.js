@@ -1,5 +1,5 @@
 // The app icon, the same as the macOS one (mac/tools/icon/make-icon.swift): a little person with bean
-// eyes peeking over a laptop, hands on the keys, on a warm yellow tile. It is pixel art all the way
+// eyes peeking over a laptop, hands on the keys, on a white tile. It is pixel art all the way
 // down (the tile's stepped corners too): a 32x32 drawing, plus a 16x16 one for the smallest size.
 // Every size shows one of them scaled by a whole number, centred, so nothing is ever blurred.
 // build/icon.ico and build/icon.png come from here via scripts/make-icon.js (npm run icon, which
@@ -14,6 +14,7 @@ const ART32 = [
   '...raaaaaaaaaaaaaaaaaaaaaaaar...',
   '...rbbbbbbbbbbbbbbbbbbbbbbbbr...',
   '..rbbbbbbbbbbbbbbbbbbbbbbbbbbr..',
+  '..rbbbbbbbbbbbbbbbbbbbbbbbbbbr..',
   '..rbbbbbbbOOOOOOOOOOOObbbbbbbr..',
   '..rbbbbbbOHHHHHHHHHHHHObbbbbbr..',
   '..rbbbbbOHHhhHHHHHHHHHHObbbbbr..',
@@ -25,13 +26,12 @@ const ART32 = [
   '..rbbbbOSSESSSSSSSSSSESSObbbbr..',
   '..rbbbbOSBBSSSSSSSSSSBBSObbbbr..',
   '..rbbbbbOSSSSSSSSSSSSSSObbbbbr..',
-  '..rbbbbbbOOOOOOOOOOOOOObbbbbbr..',
-  '..rbbbbbbbOGGGGGGGGGGObbbbbbbr..',
+  '..rbbbbbbOOGGGGGGGGGGOObbbbbbr..',
   '..rbbbbbbbOGGGGGGGGGGObbbbbbbr..',
   '..rbbbbbbbOGGGGggGGGGObbbbbbbr..',
   '..rbbbbbOOOGGGGggGGGGOOObbbbbr..',
-  '..rbbbbOSSOGGGGGGGGGGOSSObbbbr..',
-  '..rbbbOOSSOGGGGGGGGGGOSSOObbbr..',
+  '..rbbbbOSSSGGGGGGGGGGSSSObbbbr..',
+  '..rbbbOOSSSGGGGGGGGGGSSSOObbbr..',
   '..rbbOKKKKKKKKKKKKKKKKKKKKObbr..',
   '...rccOOOOOOOOOOOOOOOOOOOOccr...',
   '...rccccccccccccccccccccccccr...',
@@ -44,22 +44,22 @@ const ART16 = [ // the same person, cut down to what still reads at 16 pixels
   '................',
   '..rrrrrrrrrrrr..',
   '.raaaaaaaaaaaar.',
+  '.rbbbbbbbbbbbbr.',
   '.rbbOOOOOOOObbr.',
   '.rbOHHHHHHHHObr.',
-  '.rbOHHSSSSHHObr.',
-  '.rbOSSSSSSSSObr.',
+  '.rbOHSSSSSSHObr.',
   '.rbOSESSSSESObr.',
   '.rbOBSSSSSSBObr.',
-  '.rbbOOOOOOOObbr.',
-  '.rbbOGGggGGObbr.',
-  '.rbOSOGGGGOSObr.',
+  '.rbbOGGGGGGObbr.',
+  '.rbOSGGggGGSObr.',
   '.rOKKKKKKKKKKOr.',
   '.rcOOOOOOOOOOcr.',
+  '.rccccccccccccr.',
   '..rrrrrrrrrrrr..',
   '................',
 ];
 const COLORS = {
-  a: '#ffd98a', b: '#fbb954', c: '#f09a3e', r: '#d97a2b', // tile: top band, middle, bottom band, rim
+  a: '#ffffff', b: '#f7f5f0', c: '#e9e4da', r: '#cfc8bb', // tile: top band, middle, bottom band, rim
   O: '#2b2233', E: '#2b2233', // outline and bean eyes (the sprites' ink, never pure black)
   H: '#3a2a20', h: '#6a5040', S: '#f6cfa6', B: '#f5a3a3', // hair, its shine, skin, blush
   G: '#d4d7e0', g: '#ffffff', K: '#8a8f9c', // laptop lid, its logo, the base
