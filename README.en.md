@@ -53,7 +53,7 @@ There is also a file tray, Git, the room, and a sync code that lets several comp
 ## Download
 
 - **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.en.md#install).
-- **Windows**: there is no installer yet. Build it yourself as described in [Development](#development).
+- **Windows**: get `Deskmates-Setup-<version>.exe` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases) and double-click it. It installs and opens by itself, no admin rights needed. The installer is not signed by Microsoft, so Windows may say "Windows protected your PC": press "More info → Run anyway".
 
 ## What the characters act out
 

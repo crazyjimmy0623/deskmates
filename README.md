@@ -51,7 +51,7 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 ## 下載
 
 - **Mac**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」。第一次打開怎麼過系統那一關、怎麼設定，看 [Mac 版說明](mac/README.md#裝起來)。
-- **Windows**：還沒有安裝檔，先照下面〈[開發](#開發)〉自己編。
+- **Windows**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-Setup-<版本>.exe`，雙擊就裝好並自動打開，不用管理員權限。這個安裝檔沒有微軟的簽名，Windows 可能跳出「Windows 已保護您的電腦」：按「其他資訊 → 仍要執行」。
 
 ## 角色在演什麼
 
