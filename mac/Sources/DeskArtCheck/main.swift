@@ -159,6 +159,14 @@ func checkCore(_ url: URL) -> Int32 {
         && cast.islandMates().allSatisfy { cast.sheet($0) != nil }
     print(castOK ? "✓ cast: draw, wear, preview, sheets, collection" : "✗ cast: \(saved) \(col["homemade"])")
     if !castOK { return 1 }
+    // 每個專案的 AI 夥伴各一套：換了就自己穿、清單裡標 own；改回後跟 AI 夥伴一樣
+    cast.equip(target: "project:demo", skin: "office")
+    let own = cast.collection()["people"].array?.first { $0["target"].string == "project:demo" }
+    cast.forgetProject("demo")
+    let gone = store.settings["characters"]["projects"]["demo"].isNull
+    let projOK = own?["own"].truthy == true && gone
+    print(projOK ? "✓ cast: per-project look, forget" : "✗ cast: per-project \(String(describing: own))")
+    if !projOK { return 1 }
     try? FileManager.default.removeItem(at: tmp)
 
     guard let theirs = try? JSON.parse(Data(contentsOf: url.appendingPathComponent("core-js.json"))) else { print("no core-js.json"); return 2 }

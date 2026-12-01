@@ -304,7 +304,12 @@
     const p = kit.progress();
     if (!s || !p) return null;
     const lang = kit.L('zh', 'en');
-    if (cache.s === s && cache.p === p && cache.lang === lang) return cache.m;
+    // AI mates of each project folder can wear their own look: those given one, and those on screen now.
+    const names = new Set(Object.keys(s.characters?.projects || {}));
+    for (const a of kit.actors?.() || []) if (a.kind === 'ai' && a.name) names.add(a.name);
+    names.delete('__proto__');
+    const projects = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+    if (cache.s === s && cache.p === p && cache.lang === lang && cache.projects === projects.join('\n')) return cache.m;
     const nm = (zh) => kit.L(zh, NAMES[zh] || zh);
     const chars = s.characters || {};
     const looks = JSON.stringify([chars.customs, chars.drawings]);
@@ -328,6 +333,10 @@
         // Your name: only the stock one is translated (Words.userName).
         slot('user', !s.userName || s.userName === '你' ? nm('你') : s.userName, chars.user),
         slot('ai', nm('AI 夥伴'), chars.ai),
+        ...projects.map((name) => {
+          const own = Object.hasOwn(chars.projects || {}, name) ? chars.projects[name] : null;
+          return { ...slot(`project:${name}`, name, own || chars.ai), own: !!own };
+        }),
         ...(chars.residents || []).map((r) => slot(`resident:${r.id}`, r.name, r)),
       ],
       parts: Object.fromEntries(Object.entries(Sprites.PARTS).map(([kind, opts]) => [kind, Object.entries(opts).map(([key, name]) => {
@@ -345,7 +354,7 @@
       gacha: JSON.stringify([m.items.length, m.items.filter((i) => i.owned).length]),
       trophies: JSON.stringify(m.achievements),
     };
-    cache = { s, p, lang, m, looks: cache.looks };
+    cache = { s, p, lang, m, looks: cache.looks, projects: projects.join('\n') };
     return m;
   }
 
@@ -402,6 +411,13 @@
         + (m ? `<span class="mt-coin">${ic('mt-coin')}<span>${m.coins}</span></span><span class="mt-lv">Lv ${m.level}</span>` : '');
     }
 
+    function whoHelp(x) {
+      if (x.target === 'ai') return L('沒自己換過的 AI 夥伴都穿這套', 'Every AI mate without its own look wears this');
+      if (!x.target.startsWith('project:')) return x.name;
+      return x.own ? L(`在「${x.name}」工作的 AI 夥伴（右鍵可改回跟 AI 夥伴一樣）`, `AI mates working in ${x.name} (right-click to match AI Mate again)`)
+        : L(`在「${x.name}」工作的 AI 夥伴：換一套，就只有它穿`, `AI mates working in ${x.name}: pick a look just for them`);
+    }
+
     // ---- Wardrobe: who, then look, then extra ----
     function wardrobe(m) {
       const p = person(m);
@@ -409,7 +425,9 @@
       const skins = m.items.filter((i) => i.type === 'skin').sort(byOwned);
       const accs = m.items.filter((i) => i.type === 'accessory').sort(byOwned);
       return '<div class="mt-ward">'
-        + `<div class="mt-people">${m.people.map((x) => tile(x.target === p.target, `data-who="${esc(x.target)}"`, `${pic(skinID(x.skin))}<b>${esc(x.name)}</b>`)).join('')}</div>`
+        // Who: you, AI Mate (what every AI mate wears by default), each project's AI mates, residents. Scrolls sideways when full.
+        + `<div class="mt-people">${m.people.map((x) => tile(x.target === p.target, `data-who="${esc(x.target)}" title="${esc(whoHelp(x))}"`,
+          `${pic(skinID(x.skin))}<b>${x.target.startsWith('project:') ? '📁 ' : ''}${esc(x.name)}</b>`)).join('')}</div>`
         + row(L('角色', 'Look'), skins.map((i) => tile(p.skin === i.id.slice(5), `data-skin="${esc(i.id.slice(5))}"`, pic(i.id), !i.owned)).join('')
           + m.homemade.map((h) => tile(p.skin === h.id, `data-skin="${esc(h.id)}"`, pic(h.id))).join(''))
         + row(L('配件', 'Extra'), tile(p.accessory == null, 'data-acc=""', `<i class="mt-ic none">${ic('mt-nosign')}</i>`)
@@ -678,6 +696,24 @@
       tools = body.querySelector('.mt-tools');
       if (board) { boardKey = ''; toolsKey = ''; }
     }
+
+    // A mouse wheel scrolls the row of people sideways.
+    el.addEventListener('wheel', (e) => {
+      const row = e.target.closest('.mt-people');
+      if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      row.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
+
+    // Right-click a project's AI mates: back to wearing what AI Mate wears.
+    el.addEventListener('contextmenu', (e) => {
+      const t = e.target.closest('[data-who^="project:"]');
+      if (!t) return;
+      e.preventDefault();
+      const m = collection(kit);
+      const x = m?.people.find((q) => q.target === t.dataset.who);
+      if (x?.own) desk.invoke('project:forget', x.target.slice(8));
+    });
 
     // ---- Clicks ----
     el.addEventListener('click', (e) => kit.live(() => {

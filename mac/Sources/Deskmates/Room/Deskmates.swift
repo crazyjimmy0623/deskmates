@@ -205,6 +205,8 @@ final class DeskmatesLink: ObservableObject {
         }
     }
 
+    private var projectsSeen: [String] = []
+
     private func drop() {
         checked = Date()
         sheets = [:]
@@ -248,7 +250,9 @@ final class DeskmatesLink: ObservableObject {
         sheets = fresh
         if !active { active = true }
         if self.mates != mates { self.mates = mates }
-        if collection == nil { localCollection(d) }      // 夥伴分頁比引擎早開：補上，不會一直「讀取中」
+        // 夥伴分頁比引擎早開：補上，不會一直「讀取中」；來了新專案的 AI，換裝頁也多一個可以換的
+        let projects = d.cast.projectNames()
+        if collection == nil || projects != projectsSeen { projectsSeen = projects; localCollection(d) }
         readPomodoro(d)
         readName(d)
     }
@@ -432,6 +436,12 @@ final class DeskmatesLink: ObservableObject {
     func equip(_ target: String, skin: String? = nil, accessory: String?? = nil) {
         guard let d = engine else { return }
         d.cast.equip(target: target, skin: skin, accessory: accessory)
+        localCollection(d); localRead(d)
+    }
+
+    func forgetProject(_ name: String) {
+        guard let d = engine else { return }
+        d.cast.forgetProject(name)
         localCollection(d); localRead(d)
     }
 
