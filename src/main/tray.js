@@ -1,4 +1,4 @@
-// The island's tray page, main-process side. A copy of the macOS one (mac/Sources/KnightNotch):
+// The island's tray page, main-process side. A copy of the macOS one (mac/Sources/Deskmates/Card/Tray.swift):
 // the file tray (Watchers.swift Tray), the clipboard history beside it (Extras.swift ClipHistory)
 // and new screenshots dropped into the tray (Extras.swift ScreenshotWatch).
 const { app, clipboard, nativeImage, shell, Menu, BrowserWindow } = require('electron');

@@ -1,4 +1,4 @@
-// Desktop wallpapers on Windows, a copy of the Mac's (mac/Sources/KnightNotch: Wallpaper.swift,
+// Desktop wallpapers on Windows, a copy of the Mac's (mac/Sources/Deskmates/Wallpaper: Wallpaper.swift,
 // VideoWallpaper.swift, WallpaperPicker.swift). One borderless window per display sits behind the
 // desktop icons (the WorkerW trick, done by wallpaper-host.ps1) and shows the pixel campfire, a
 // looping muted video, or a web wallpaper (a folder with index.html); changing blurs one into the
@@ -221,7 +221,9 @@ function setup(ctx) {
   const LIB = path.join(DATA, 'wallpapers'); // videos added from the card, web wallpaper folders
   const THUMBS = path.join(DATA, 'wallpaper-thumbs');
   const STILLS = path.join(DATA, 'system-wallpaper'); // stills set as the Windows wallpaper
-  const MAC_ART = path.join(os.homedir(), '.knightnotch', 'wallpaper'); // static.png + layout.json from a Mac
+  // static.png + layout.json from a Mac: ~/.deskmates now; ~/.knightnotch is where the app kept it before the rename
+  const MAC_ART = ['.deskmates', '.knightnotch'].map((d) => path.join(os.homedir(), d, 'wallpaper'))
+    .find((p) => fs.existsSync(path.join(p, 'static.png'))) || path.join(os.homedir(), '.deskmates', 'wallpaper');
 
   const lang = () => {
     const l = ctx.store?.settings?.language || 'system';

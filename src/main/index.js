@@ -324,7 +324,7 @@ function boot() {
     settings: outward(store.settings), progress: progress.snapshot(), actors: actors.list(), room: store.room,
     assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
     platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery }, systemLang: systemLang(),
-    // The settings card's last line, as the Mac's shows ~/.knightnotch/config.json.
+    // The settings card's last line, as the Mac's shows ~/.deskmates/config.json.
     settingsFile: path.basename(store.file),
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.

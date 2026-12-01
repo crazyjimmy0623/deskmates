@@ -1,6 +1,6 @@
 /* global desk, Sprites, Common */
 // The island: mates walk beside a black capsule at the top of the screen; touching it grows the
-// capsule into a card of pages. A copy of the macOS one (mac/Sources/KnightNotch): CardLayout and
+// capsule into a card of pages. A copy of the macOS one (mac/Sources/Deskmates/Card): CardLayout and
 // the card's tabs and elements in Island.swift, widths in Layout.swift, the pomodoro in
 // Pomodoro.swift, the lobes in Helpers.swift. When one changes, change the other.
 (function () {

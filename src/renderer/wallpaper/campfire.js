@@ -1,8 +1,8 @@
 /* global Sprites */
-// The moving pixel wallpaper (mac/Sources/KnightNotch/Wallpaper.swift): stars twinkle, the fire
+// The moving pixel wallpaper (mac/Sources/Deskmates/Wallpaper/Wallpaper.swift): stars twinkle, the fire
 // dances, sparks drift up, the pot steams, fireflies wander, and 邦邦 stands by the campfire.
 // One background cell = 4 points on screen, one 邦邦 cell = 2 points (as fine as the island's mates).
-// 10 frames a second. The Mac reads its painted background from ~/.knightnotch/wallpaper/static.png +
+// 10 frames a second. The Mac reads its painted background from ~/.deskmates/wallpaper/static.png +
 // layout.json; when those are there (copied over from a Mac) they are used here too, otherwise the
 // same kind of night is painted from code, sized to the screen.
 (function () {

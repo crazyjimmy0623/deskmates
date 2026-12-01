@@ -1,6 +1,6 @@
 /* global Sprites, Common, Catalog */
 // The card's 夥伴 page: dress-up, make a character, recruit, trophies, all drawn in the card (no
-// window, no sideways scrolling). A copy of the macOS MatesView (mac/Sources/KnightNotch/Mates.swift)
+// window, no sideways scrolling). A copy of the macOS MatesView (mac/Sources/Deskmates/Mates/Mates.swift)
 // and its drawing board (Drawing.swift); the list of what is shown is DeskCore Cast.collection(),
 // which is the same as the engine's collection() in src/main/index.js. Keep the numbers in step.
 (function () {

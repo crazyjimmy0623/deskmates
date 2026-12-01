@@ -1,4 +1,4 @@
-// The island's Git card: a copy of the Mac's GitPage (mac/Sources/KnightNotch/Extras.swift). One row
+// The island's Git card: a copy of the Mac's GitPage (mac/Sources/Deskmates/Card/GitPage.swift). One row
 // per repo, the changed and unpushed first; a click opens it in GitHub Desktop. The reading itself
 // is in the main process (src/main/git.js), which sends the list on 'git'.
 (function () {
