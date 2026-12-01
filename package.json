@@ -3,7 +3,7 @@
   "productName": "Deskmates",
   "version": "0.1.1",
   "private": true,
-  "description": "Tiny pixel deskmates that work beside you and act out what your Claude Code sessions are doing.",
+  "description": "A Dynamic Island that does more than the built-in one, with pixel buddies who act out what you and your AI agents are doing.",
   "license": "MIT",
   "author": "crazyjimmy0623",
   "main": "src/main/index.js",

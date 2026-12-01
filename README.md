@@ -4,10 +4,10 @@
 
 # Deskmates
 
-**住在螢幕上面的像素夥伴**
+**比原生更好用的動態島**
 
-你寫程式，他就打字；Claude 在看檔案，他就看書；<br>
-Claude 在等你點頭，他就跳起來揮手叫你。
+常用的東西摸一下就展開，還住著一群陪你工作的像素夥伴。<br>
+你寫程式，他就打字；Claude 在等你點頭，他就跳起來揮手叫你。
 
 [![最新版](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
@@ -16,18 +16,40 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 
 由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作
 
-[**下載 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](README.en.md)
+[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Mac 版說明](mac/README.md) · [English](README.en.md)
 
 <img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
 
 </div>
 
+有動態島的 Mac，它接在系統的島下面；只有瀏海的，從瀏海長出來；沒有瀏海的螢幕和 Windows，它自己畫一座島。滑鼠碰到就展開成卡片，常用的東西都在裡面。島的兩邊還住著像素夥伴，陪你工作，替你盯著 AI。
+
+## 動態島
+
+- **音樂**：封面、播放鍵；網頁播的歌，點封面就跳回那個瀏覽器分頁
+- **時鐘、電量、番茄鐘**：一眼看完；專注時倒數，休息時小人去喝咖啡
+- **托盤**：截圖、剪貼簿紀錄，拖進拖出
+- **桌布**：動態桌布、影片桌布，換的時候舊的糊掉淡出、新的慢慢清楚
+- **Git**：每個專案的狀態一眼看完
+- **AI 狀態**：Claude Code 在做什麼、是不是在等你，點一下跳到那個終端機
+- **主題色**：六個現成的，也能自己調；用一組同步碼讓幾台電腦共用同一份設定和存檔
+
+<p align="center"><img src="docs/images/switch.gif" width="640" alt="換桌布"><br><b>換桌布</b>　卡片是透明的玻璃，看得到後面的桌布（圖上的桌布是我們的遊戲《怪物食光》）</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="番茄鐘"><br><b>番茄鐘</b>　專注時倒數，休息時小人去喝咖啡</td>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="主題色"><br><b>主題色</b>　六個現成的，也能自己調</td>
+</tr>
+</table>
+
+## 像素夥伴
+
+- **你和每個 AI 都是一個小人**：在島的兩邊把你們在做的事演出來，可以抓起來拖
+- **Claude 在等你點頭**，他就跳起來揮手叫你
+- **用電腦存金幣**：抽角色、配件、家具，換裝、佈置房間、慢慢解開成就
+
 沒在用 AI 也能養。打開「電腦活動」，你的小人就會跟著你正在用的程式換動作。也可以在夥伴手冊按「＋ 邀請居民」，找最多 6 個角色住進房間，他們會自己看書、喝咖啡、打電動，晚上就去睡覺。
-
-## 功能
-
-- **時間、音樂、電量、AI**：摸到島就打開，一眼看完（最上面那張）
-- **島邊的小人**：你和每個 AI 都在島兩邊走，可以抓起來拖
 
 <table>
 <tr>
@@ -36,17 +58,9 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/wardrobe.png" alt="換裝"><br><b>換裝</b>　你和每個 AI 都是一個像素角色</td>
-<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="主題色"><br><b>主題色</b>　六個現成的，也能自己調</td>
-</tr>
-<tr>
 <td width="50%" valign="top"><img src="docs/images/achievements.png" alt="成就"><br><b>成就</b>　陪你工作，一邊慢慢解開</td>
-<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="番茄鐘"><br><b>番茄鐘</b>　專注時倒數，休息時小人去喝咖啡</td>
 </tr>
 </table>
-
-<p align="center"><img src="docs/images/switch.gif" width="640" alt="換桌布"><br><b>換桌布</b>　舊的糊掉淡出，新的慢慢清楚；卡片是透明的玻璃，看得到後面的桌布（圖上的桌布是我們的遊戲《怪物食光》）</p>
-
-另外還有托盤、Git、房間，以及用一組同步碼讓幾台電腦共用同一份存檔。
 
 ## 下載
 

@@ -4,10 +4,10 @@
 
 # Deskmates
 
-**Pixel buddies that live at the top of your screen**
+**A Dynamic Island that does more than the built-in one**
 
-You write code, he types. Claude reads a file, he reads a book.<br>
-Claude is waiting for your OK, he jumps up and waves at you.
+Everything you reach for is one touch away, with pixel buddies keeping you company.<br>
+You write code, he types. Claude is waiting for your OK, he jumps up and waves at you.
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
@@ -16,20 +16,42 @@ Claude is waiting for your OK, he jumps up and waves at you.
 
 Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan
 
-[**Download for Mac**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
+[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
 
 <img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
 
 </div>
 
-You can keep one without using AI. Turn on "Computer activity" and your little person follows whatever app you are using. You can also press "＋ Invite a resident" in the buddy handbook and have up to 6 characters move into the room. They read, drink coffee and play games on their own, and go to bed at night.
+On a Mac with a Dynamic Island it hangs below the system's island; on a Mac with a notch it grows out of the notch; on screens without a notch and on Windows it draws its own island. Touch it with the mouse and it opens into a card with everything you reach for. Pixel buddies live on both sides of the island, keeping you company and keeping an eye on your AI.
 
 The screenshots show the Traditional Chinese interface. The Mac app also has English.
 
-## Features
+## The island
 
-- **Clock, music, battery, AI**: touch the island and it opens, all at a glance (the picture at the top)
-- **Little people by the island**: you and every AI walk on both sides of it, and you can pick them up and drag them
+- **Music**: cover art and playback keys; for songs playing in a browser, click the cover to jump back to that tab
+- **Clock, battery, pomodoro**: all at a glance; it counts down while you focus, and on breaks your person goes for coffee
+- **Tray**: screenshots and clipboard history, drag in and out
+- **Wallpapers**: live and video wallpapers; the old one blurs and fades as the new one comes into focus
+- **Git**: the state of every project at a glance
+- **AI status**: what Claude Code is doing and whether it is waiting for you; click to jump to its terminal
+- **Theme colour**: six ready-made ones, or mix your own; a sync code lets several computers share one set of settings and save
+
+<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
+</tr>
+</table>
+
+## Pixel buddies
+
+- **You and every AI are each a little person**: they act out what you are doing on both sides of the island, and you can pick them up and drag them
+- **When Claude is waiting for your OK**, he jumps up and waves at you
+- **Save coins by using your computer**: draw characters, accessories and furniture, dress up, decorate the room, and unlock achievements along the way
+
+You can keep one without using AI. Turn on "Computer activity" and your little person follows whatever app you are using. You can also press "＋ Invite a resident" in the buddy handbook and have up to 6 characters move into the room. They read, drink coffee and play games on their own, and go to bed at night.
 
 <table>
 <tr>
@@ -38,17 +60,9 @@ The screenshots show the Traditional Chinese interface. The Mac app also has Eng
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/wardrobe.png" alt="Wardrobe"><br><b>Wardrobe</b>　You and every AI are each a pixel character</td>
-<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
-</tr>
-<tr>
 <td width="50%" valign="top"><img src="docs/images/achievements.png" alt="Achievements"><br><b>Achievements</b>　They unlock slowly while it keeps you company</td>
-<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
 </tr>
 </table>
-
-<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The old one blurs and fades, the new one comes into focus; the card is clear glass over it (the wallpapers are from our game, Monster Meal Time)</p>
-
-There is also a file tray, Git, the room, and a sync code that lets several computers share one save.
 
 ## Download
 
