@@ -349,11 +349,36 @@ struct FeatureChip: View {
 struct ClaudeHookChip: View {
     @ObservedObject var ui: SettingsUI
     var compact = false
+    var short = false        // 旁邊還有 Codex、Antigravity 時寫短一點
 
     var body: some View {
-        FeatureChip(icon: "dot.radiowaves.left.and.right", title: compact ? nil : L("Claude 狀態", "Claude status"), on: ui.hookOn,
+        FeatureChip(icon: "dot.radiowaves.left.and.right", title: compact ? nil : short ? "Claude" : L("Claude 狀態", "Claude status"), on: ui.hookOn,
                     tip: ui.hookOn ? L("島看得到每個 Claude 在做什麼。按一下關掉", "The island shows what each Claude is doing. Click to turn off")
                         : L("關著：島看不到 Claude 在做什麼。按一下打開", "Off: the island can't see what Claude is doing. Click to turn on")) { ui.flipHook() }
+    }
+}
+
+/// AI 那一格上的 Codex、Antigravity 開關（開＝幫它裝 hook）
+struct AgentHookChip: View {
+    @ObservedObject var ui: SettingsUI
+    let agent: AgentHooks.Agent
+    var short = false
+
+    var body: some View {
+        let on = ui.agentsOn[agent] ?? false
+        FeatureChip(icon: "dot.radiowaves.left.and.right", title: short ? (agent == .codex ? "Codex" : "Agy") : L("\(agent.label) 狀態", "\(agent.label) status"), on: on,
+                    tip: on ? L("島看得到 \(agent.label) 在做什麼。按一下關掉", "The island shows what \(agent.label) is doing. Click to turn off")
+                        : L("關著：島看不到 \(agent.label) 在做什麼。按一下打開", "Off: the island can't see what \(agent.label) is doing. Click to turn on")) { ui.flipAgent(agent) }
+    }
+}
+
+/// 剛接上 Codex、Antigravity 時的提醒（Codex 要在 /hooks 信任），或改不了的原因
+struct AgentNoteLine: View {
+    @ObservedObject var ui: SettingsUI
+    var body: some View {
+        if let n = ui.agentNote {
+            Text(n).font(.system(size: 12, design: .rounded)).foregroundStyle(Palette.dim).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
