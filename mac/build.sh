@@ -37,7 +37,7 @@ mkdir -p "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framewo
 cp "$MRA_BIN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/"
 cp "$MRA/bin/mediaremote-adapter.pl" "$MRA/LICENSE" "$APP/Contents/Resources/mediaremote-adapter/"
 
-cp tools/icon/AppIcon.icns "$APP/Contents/Resources/"   # 小騎士的頭（tools/icon/make-icon.swift 產）
+cp tools/icon/AppIcon.icns "$APP/Contents/Resources/"   # 筆電小人（tools/icon/make-icon.swift 產）
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

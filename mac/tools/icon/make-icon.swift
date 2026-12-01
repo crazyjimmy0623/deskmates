@@ -1,47 +1,94 @@
-// 小騎士的頭做成 app 圖示：swift tools/icon/make-icon.swift → tools/icon/AppIcon.icns（build.sh 會放進 app）
-// 頭照數字地下城最原始的小騎士（白盔、偏右的黑 T 面罩），深色圓角底，跟系統圖示一樣的大小比例
+// App 圖示：豆豆眼小人從筆電後面探頭、手放在鍵盤上，暖黃底。swift tools/icon/make-icon.swift → tools/icon/AppIcon.icns（build.sh 會放進 app）
+// 整張都是像素畫（連圓角都是一階一階的）：32x32 一張，16 像素用簡化的 16x16。每個尺寸都用整數倍放大、置中，不會糊。
+// 圖和顏色跟 Windows 的 src/main/icon.js 一模一樣，改一邊另一邊要跟著改。
 import AppKit
 
-let art = [             // 數字地下城小騎士的頭，照原圖一格一格（原圖每格 3 像素）
-    "WWWWWWWW",
-    "WWWWWWWW",
-    "WWKKKKKW",
-    "WWWWKWWW",
-    "WWWWKWWW",
-    "WWWWKWWW",
-    "WWWWKWWW",
+let art32 = [
+    "................................",
+    "................................",
+    "......rrrrrrrrrrrrrrrrrrrr......",
+    "....rraaaaaaaaaaaaaaaaaaaarr....",
+    "...raaaaaaaaaaaaaaaaaaaaaaaar...",
+    "...rbbbbbbbbbbbbbbbbbbbbbbbbr...",
+    "..rbbbbbbbbbbbbbbbbbbbbbbbbbbr..",
+    "..rbbbbbbbOOOOOOOOOOOObbbbbbbr..",
+    "..rbbbbbbOHHHHHHHHHHHHObbbbbbr..",
+    "..rbbbbbOHHhhHHHHHHHHHHObbbbbr..",
+    "..rbbbbOHHhHHHHHHHHHHHHHObbbbr..",
+    "..rbbbbOHHHHHHHSSSSHHHHHObbbbr..",
+    "..rbbbbOHHSSSSSSSSSSSSHHObbbbr..",
+    "..rbbbbOHSSSSSSSSSSSSSSHObbbbr..",
+    "..rbbbbOSSSSSSSSSSSSSSSSObbbbr..",
+    "..rbbbbOSSESSSSSSSSSSESSObbbbr..",
+    "..rbbbbOSBBSSSSSSSSSSBBSObbbbr..",
+    "..rbbbbbOSSSSSSSSSSSSSSObbbbbr..",
+    "..rbbbbbbOOOOOOOOOOOOOObbbbbbr..",
+    "..rbbbbbbbOGGGGGGGGGGObbbbbbbr..",
+    "..rbbbbbbbOGGGGGGGGGGObbbbbbbr..",
+    "..rbbbbbbbOGGGGggGGGGObbbbbbbr..",
+    "..rbbbbbOOOGGGGggGGGGOOObbbbbr..",
+    "..rbbbbOSSOGGGGGGGGGGOSSObbbbr..",
+    "..rbbbOOSSOGGGGGGGGGGOSSOObbbr..",
+    "..rbbOKKKKKKKKKKKKKKKKKKKKObbr..",
+    "...rccOOOOOOOOOOOOOOOOOOOOccr...",
+    "...rccccccccccccccccccccccccr...",
+    "....rrccccccccccccccccccccrr....",
+    "......rrrrrrrrrrrrrrrrrrrr......",
+    "................................",
+    "................................",
 ]
-let colors: [Character: NSColor] = [
-    "W": NSColor(srgbRed: 1, green: 0.996, blue: 1, alpha: 1),
-    "K": NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1),
+let art16 = [
+    "................",
+    "..rrrrrrrrrrrr..",
+    ".raaaaaaaaaaaar.",
+    ".rbbOOOOOOOObbr.",
+    ".rbOHHHHHHHHObr.",
+    ".rbOHHSSSSHHObr.",
+    ".rbOSSSSSSSSObr.",
+    ".rbOSESSSSESObr.",
+    ".rbOBSSSSSSBObr.",
+    ".rbbOOOOOOOObbr.",
+    ".rbbOGGggGGObbr.",
+    ".rbOSOGGGGOSObr.",
+    ".rOKKKKKKKKKKOr.",
+    ".rcOOOOOOOOOOcr.",
+    "..rrrrrrrrrrrr..",
+    "................",
+]
+let colors: [Character: (UInt8, UInt8, UInt8)] = [
+    "a": (255, 217, 138),
+    "b": (251, 185, 84),
+    "c": (240, 154, 62),
+    "r": (217, 122, 43),
+    "O": (43, 34, 51),
+    "E": (43, 34, 51),
+    "H": (58, 42, 32),
+    "h": (106, 80, 64),
+    "S": (246, 207, 166),
+    "B": (245, 163, 163),
+    "G": (212, 215, 224),
+    "g": (255, 255, 255),
+    "K": (138, 143, 156),
 ]
 
 func render(_ size: Int) -> Data {
+    let art = size >= 32 ? art32 : art16
+    let n = art.count, k = max(1, size / n), o = (size - n * k) / 2
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8, samplesPerPixel: 4,
-                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    let s = CGFloat(size) / 1024
-    // 系統圖示格：1024 裡 824 的圓角方塊，置中
-    let box = NSRect(x: 100 * s, y: 100 * s, width: 824 * s, height: 824 * s)
-    let path = NSBezierPath(roundedRect: box, xRadius: 185 * s, yRadius: 185 * s)
-    NSGradient(starting: NSColor(srgbRed: 0.20, green: 0.21, blue: 0.27, alpha: 1),
-               ending: NSColor(srgbRed: 0.07, green: 0.07, blue: 0.10, alpha: 1))!.draw(in: path, angle: -90)
-    NSGraphicsContext.current?.imageInterpolation = .none
-    let cell = CGFloat(Int(520 * s / CGFloat(art[0].count)))
-    let w = cell * CGFloat(art[0].count), h = cell * CGFloat(art.count)
-    let ox = ((CGFloat(size) - w) / 2).rounded(), oy = ((CGFloat(size) - h) / 2 + 10 * s).rounded()
-    // 腳下一點影子
-    NSColor(white: 0, alpha: 0.35).setFill()
-    NSBezierPath(ovalIn: NSRect(x: ox + w * 0.12, y: oy - cell * 1.1, width: w * 0.76, height: cell * 1.2)).fill()
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: size * 4, bitsPerPixel: 32)!
+    let p = rep.bitmapData!
+    memset(p, 0, size * size * 4)
     for (r, line) in art.enumerated() {
         for (c, ch) in line.enumerated() {
-            guard let col = colors[ch] else { continue }
-            col.setFill()
-            NSRect(x: ox + CGFloat(c) * cell, y: oy + h - CGFloat(r + 1) * cell, width: cell, height: cell).fill()
+            guard let (cr, cg, cb) = colors[ch] else { continue }
+            for y in (o + r * k)..<(o + (r + 1) * k) {
+                for x in (o + c * k)..<(o + (c + 1) * k) {
+                    let i = (y * size + x) * 4
+                    p[i] = cr; p[i + 1] = cg; p[i + 2] = cb; p[i + 3] = 255
+                }
+            }
         }
     }
-    NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
 
