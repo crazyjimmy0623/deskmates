@@ -14,7 +14,7 @@ Claude 在等你點頭，他就跳起來揮手叫你。
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-1f1f24)](LICENSE)
 
-由獨立遊戲工作室 **隙陽遊戲** 製作
+由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作
 
 [**下載 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](README.en.md)
 
@@ -169,11 +169,12 @@ Windows（Electron，`src/`）和 macOS 的島（Swift，`mac/`）是同一個�
 
 ## 關於我們
 
-Deskmates 是 **隙陽遊戲** 做的。我們是一間獨立遊戲工作室，正在做《怪物食光》（上面換桌布那張圖就是它）。
+Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的。我們是台灣的獨立遊戲工作室，正在做《怪物食光》（上面換桌布那張圖就是它）。
 
 喜歡這些小人的話，也來看看我們的遊戲：
 
-- 《怪物食光》：（Steam 頁面準備中）
+- **《怪物食光》**：經營一隻會走路的巨蟹餐車，在 2.5D 怪物世界裡抓怪物當食材、煮奇葩料理，一路追著移動的巨獸，送迷路的人類女孩回家。
+  [**👉 在 Steam 加入願望清單**](https://store.steampowered.com/app/5542590) · [官網](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
 
 有想法、抓到 bug，歡迎開 [Issue](https://github.com/crazyjimmy0623/deskmates/issues)。
 
@@ -181,4 +182,4 @@ Deskmates 是 **隙陽遊戲** 做的。我們是一間獨立遊戲工作室，�
 
 程式碼用 MIT，詳見 [LICENSE](LICENSE)。
 
-《怪物食光》的美術（桌布、角色等）不在這個 repo 裡，不適用 MIT，版權屬於隙陽遊戲。
+《怪物食光》的美術（桌布、角色等）不在這個 repo 裡，不適用 MIT，版權屬於隙陽遊戲股份有限公司。

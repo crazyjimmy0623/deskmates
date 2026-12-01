@@ -14,7 +14,7 @@ Claude is waiting for your OK, he jumps up and waves at you.
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/license-MIT-1f1f24)](LICENSE)
 
-Made by the indie game studio **隙陽遊戲**
+Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan
 
 [**Download for Mac**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
 
@@ -171,11 +171,12 @@ All the art is drawn by code; there are no external assets. Everything is drawn 
 
 ## About us
 
-Deskmates is made by **隙陽遊戲**, an indie game studio. We're working on Monster Meal Time (the wallpaper in the picture above is from it).
+Deskmates is made by [**Sunscar Games**](https://sunscargames.com) (隙陽遊戲), an indie game studio from Taiwan. We're working on Monster Meal Time (the wallpaper in the picture above is from it).
 
 If you like these little people, come and see our game too:
 
-- Monster Meal Time: (Steam page coming soon)
+- **Monster Meal Time**: run a walking giant-crab food cart through a 2.5D monster world. Catch monster ingredients, cook outlandish dishes to pay your way, and chase a wandering giant beast to bring a lost human girl home.
+  [**👉 Wishlist on Steam**](https://store.steampowered.com/app/5542590) · [Website](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
 
 Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmates/issues).
 
@@ -183,4 +184,4 @@ Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmate
 
 The code is MIT. See [LICENSE](LICENSE).
 
-The art from Monster Meal Time (wallpapers, characters and so on) is not in this repo, is not covered by the MIT license, and is copyright 隙陽遊戲.
+The art from Monster Meal Time (wallpapers, characters and so on) is not in this repo, is not covered by the MIT license, and is copyright Sunscar Games Co., Ltd.
