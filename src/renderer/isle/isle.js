@@ -731,6 +731,8 @@
   let recording = false;
   let hookOn = false;
   let hookError = '';
+  let agentsOn = { codex: false, agy: false }; // Codex / Antigravity hooks (agent-hooks.js)
+  let agentNote = '';
   // 跨電腦同步 (Settings.swift SettingsUI.sync): syncState (up by BODY) comes from main; the code itself never comes here.
   let syncNote = '';
   let syncBusy = false;
@@ -784,7 +786,9 @@
         + `${toggle('截圖進托盤', 'Screenshots to tray', 'camera', isl.screenshotsToTray ?? true, 'data-flip="screenshotsToTray"')}`
         + `${toggle('剪貼簿紀錄', 'Clipboard history', 'clipboard', (isl.clipboardHistory ?? 8) > 0, 'data-flip="clipboardHistory"')}`
         + `${toggle('專注時小人安靜', 'Quiet while focusing', 'moon', isl.pomodoroQuiet ?? true, 'data-flip="pomodoroQuiet"')}`
-        + `${toggle('Claude 狀態', 'Claude status', 'sparkle', hookOn, 'data-flip="hook"')}</div>`
+        + `${toggle('Claude 狀態', 'Claude status', 'sparkle', hookOn, 'data-flip="hook"')}`
+        + `${toggle('Codex 狀態', 'Codex status', 'sparkle', agentsOn.codex, 'data-agent="codex"')}`
+        + `${toggle('Antigravity 狀態', 'Antigravity status', 'sparkle', agentsOn.agy, 'data-agent="agy"')}</div>`
         + (syncState.available
           ? `<div class="srow ssync">${title('sync', '跨電腦同步', 'Sync')}`
             + (syncState.on ? pill(L('複製同步碼', 'Copy code'), false, 'data-sync="copy"') + pill(L('停止同步', 'Stop'), false, 'data-sync="leave"')
@@ -794,6 +798,7 @@
         + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
         + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t === theme() ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}</div>`
         + `${hookError ? `<div class="serr">${esc(hookError)}</div>` : ''}`
+        + `${agentNote ? `<div class="sline">${esc(agentNote)}</div>` : ''}`
         + `</div><div class="scol right">`
         + `${title('globe', '語言', 'Language')}<div class="srow">${pill(L('跟系統', 'System'), (s.language || 'system') === 'system', 'data-lang="system"')}${pill('中文', s.language === 'zh', 'data-lang="zh"')}${pill('English', s.language === 'en', 'data-lang="en"')}</div>`
         + `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>`
@@ -803,13 +808,21 @@
         + `</div></div>`;
     }
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-flip],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
+      const t = e.target.closest('[data-flip],[data-agent],[data-theme],[data-lang],[data-style],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
       if (!t) return;
       const d = t.dataset;
       const isl = settings.island || {};
       if (d.rec) { recording = !recording; key = ''; return; }
       recording = false;
-      if (d.flip === 'hook') {
+      if (d.agent) {
+        const on = !agentsOn[d.agent];
+        const st = await desk.invoke('agents:set', d.agent, on).catch((err) => ({ error: String(err) }));
+        hookError = st?.error || '';
+        if (!st?.error) agentsOn = { ...agentsOn, [d.agent]: !!st?.installed };
+        agentNote = st?.error || !on ? ''
+          : d.agent === 'codex' ? L('下次打開 Codex 時，它會問要不要信任新的 hook：在 /hooks 裡按信任', 'Next time you open Codex it asks about the new hooks: trust them in /hooks')
+            : L('重開 Antigravity 之後生效', 'Takes effect after restarting Antigravity');
+      } else if (d.flip === 'hook') {
         const st = await desk.invoke(hookOn ? 'hooks:uninstall' : 'hooks:install').catch((err) => ({ error: String(err) }));
         hookError = st?.error || '';
         if (!st?.error) hookOn = !!st?.installed;
@@ -828,7 +841,7 @@
     return {
       el,
       update() {
-        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
+        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
         if (k === key) return;
         key = k;
         render();
@@ -1516,6 +1529,7 @@
     actors = init.actors;
     hasBattery = init.power?.hasBattery ?? null;
     hookOn = !!init.hooks?.installed;
+    agentsOn = { codex: !!init.agents?.codex?.installed, agy: !!init.agents?.agy?.installed };
     applyLook();
     sysLang = init.systemLang || 'zh';
     if (init.settingsFile) settingsFile = init.settingsFile;

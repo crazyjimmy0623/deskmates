@@ -139,6 +139,24 @@ function renderHooks(status) {
 }
 
 $('hooks-install').addEventListener('click', async () => renderHooks(await desk.invoke('hooks:install')));
+
+// Codex and Antigravity: the same connect / disconnect pair (agent-hooks.js in the main process).
+function renderAgent(agent, status) {
+  const el = $(`agent-${agent}-status`);
+  if (status.error) {
+    el.textContent = `改不了設定：${status.error}`;
+    el.className = 'status off';
+  } else {
+    el.textContent = status.installed ? (agent === 'codex' ? '✔ 已連上（第一次要在 Codex 的 /hooks 按信任）' : '✔ 已連上（重開 Antigravity 生效）')
+      : status.partial ? '△ 沒接好，再按一次連上' : '✖ 還沒連';
+    el.className = `status ${status.installed ? 'ok' : 'off'}`;
+  }
+  document.querySelector(`[data-agent="${agent}"][data-on="1"]`).disabled = !!status.installed;
+  document.querySelector(`[data-agent="${agent}"][data-on="0"]`).disabled = !status.installed && !status.partial;
+}
+document.querySelectorAll('[data-agent]').forEach((b) => b.addEventListener('click', async () => {
+  renderAgent(b.dataset.agent, await desk.invoke('agents:set', b.dataset.agent, b.dataset.on === '1'));
+}));
 $('hooks-uninstall').addEventListener('click', async () => renderHooks(await desk.invoke('hooks:uninstall')));
 
 function renderPomodoro() {
@@ -227,6 +245,7 @@ desk.invoke('init').then((init) => {
   focusState = init.focus;
   $('version').textContent = `v${init.version}`;
   renderHooks(init.hooks);
+  for (const [agent, st] of Object.entries(init.agents || {})) renderAgent(agent, st);
   renderAssets(init.assets);
   renderBuiltIn();
   // Windows has only the island; macOS can still pick the strip or the room when the notch app isn't there.

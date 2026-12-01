@@ -110,7 +110,9 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 
 ## AI 狀態
 
-**Claude Code**：設定卡打開「Claude 狀態」就裝好了（改 `~/.claude/settings.json` 前會備份成 `settings.json.deskmates.bak`）。要 `jq`（macOS 15 以後內建，舊的 `brew install jq`）。
+**Claude Code**：設定卡「連接 AI」按 Claude Code（或 AI 那一格的「Claude 狀態」）就裝好了（改 `~/.claude/settings.json` 前會備份成 `settings.json.deskmates.bak`）。要 `jq`（macOS 15 以後內建，舊的 `brew install jq`）。
+
+**Codex、Antigravity**：設定卡「連接 AI」按一下就裝好（改它們的 `hooks.json`，第一次改之前備份成 `hooks.json.deskmates-backup`，別人的 hook 不動）。不用 Python 也不用 jq：hook 跑的是 Deskmates 自己。Codex 第一次會問要不要信任新的 hook，在 `/hooks` 按信任；Antigravity 要重開才生效。
 
 **其他 AI 或腳本**：用指令回報，會跟 Claude 列在同一張清單、標出是哪個：
 

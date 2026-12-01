@@ -57,6 +57,17 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "status" {
     exit(0)
 }
 
+// `Deskmates hook <codex|agy> <事件>`：Codex、Antigravity 的 hook 叫的（AgentHooks.swift 裝的）。
+// 事件的 JSON 從 stdin 來；不管成不成都回 {}、exit 0，不能擋到 AI
+if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "hook" {
+    let data = FileHandle.standardInput.readDataToEndOfFile()
+    if let p = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+        AgentHooks.report(CommandLine.arguments[2], CommandLine.arguments[3], p)
+    }
+    print("{}")
+    exit(0)
+}
+
 // 已經有一隻開著就結束（開機自動啟動之後又手動點開）。用檔案鎖：同時開兩隻也只會留一隻。
 // exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
 let instanceLock: Int32 = {

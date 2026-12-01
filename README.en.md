@@ -33,7 +33,7 @@ The screenshots show the Traditional Chinese interface. The Mac app also has Eng
 - **Tray**: screenshots and clipboard history, drag in and out
 - **Wallpapers**: live and video wallpapers; the old one blurs and fades as the new one comes into focus
 - **Git**: the state of every project at a glance
-- **AI status**: what Claude Code is doing and whether it is waiting for you; click to jump to its terminal
+- **AI status**: what Claude Code, Codex and Antigravity are doing and whether they are waiting for you; connect each with one click in settings
 - **Theme colour**: six ready-made ones, or mix your own; a sync code lets several computers share one set of settings and save
 
 <p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
@@ -73,11 +73,11 @@ You can keep one without using AI. Turn on "Computer activity" and your little p
 
 | Source | What happens |
 |---|---|
-| Claude Code | Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
+| Claude Code | Press "Connect" in settings. Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
 | Computer activity | Looks at the app you are using: VS Code and Unity are coding, Photoshop and Aseprite are drawing, a browser is browsing, Spotify makes him dance. All of this can be changed in settings. When you leave the computer he goes to sleep |
 | Pomodoro | Counts down while you focus, goes for coffee on breaks |
 | Your own programs | Any program can control a buddy by POSTing to `http://127.0.0.1:47321/api/event` |
-| Codex CLI | `notify = ["curl", "-s", "-m", "1", "http://127.0.0.1:47321/codex", "-H", "Content-Type: application/json", "-d"]` |
+| Codex, Antigravity | Press "Connect" in settings. They walk around and jump up when they need you, just like Claude. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks` |
 
 Privacy: it only looks at which app you are using and whether you are active. It does not record what you type or look inside windows. Everything stays on your own computer.
 
