@@ -1,5 +1,5 @@
 /* The island: a black capsule at the top of the screen that grows into a card. A copy of the macOS
-   one (mac/Sources/KnightNotch): sizes from CardLayout and Element, colours from Palette and Plate,
+   one (mac/Sources/Deskmates/Card): sizes from CardLayout and Element, colours from Palette and Plate,
    timings from Motion and the open/hover/reveal springs. Keep the numbers in step with the Swift. */
 @font-face { font-family: "Round"; src: url("../fonts/GenSenRounded-R.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "Round"; src: url("../fonts/GenSenRounded-M.woff2") format("woff2"); font-weight: 500; }

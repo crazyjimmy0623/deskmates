@@ -1,6 +1,6 @@
 /* global desk, Sprites, Common */
 // The island: mates walk beside a black capsule at the top of the screen; touching it grows the
-// capsule into a card of pages. A copy of the macOS one (mac/Sources/KnightNotch): CardLayout and
+// capsule into a card of pages. A copy of the macOS one (mac/Sources/Deskmates/Card): CardLayout and
 // the card's tabs and elements in Island.swift, widths in Layout.swift, the pomodoro in
 // Pomodoro.swift, the lobes in Helpers.swift. When one changes, change the other.
 (function () {
@@ -857,6 +857,8 @@
   }
   // FeatureChip: a feature's own little switch, on its own element. Lit = on; a click flips it.
   const chip = (icon, title, on, tip, attrs) => `<div class="fchip${on ? ' on' : ''}" title="${esc(tip)}" ${attrs}>${ic(icon)}${title ? `<span>${esc(title)}</span>` : ''}</div>`;
+  let agentsOn = { codex: false, agy: false }; // Codex / Antigravity hooks (agent-hooks.js)
+  let agentNote = '';
   // 跨電腦同步 (Settings.swift SettingsUI.sync): syncState (up by BODY) comes from main; the code itself never comes here.
   let syncNote = '';
   let syncBusy = false;
@@ -918,6 +920,9 @@
       const isl = s.island || {};
       const custom = isHex(themePreview || isl.theme);
       el.innerHTML = `<div class="scols"><div class="scol">`
+        + `${title('sparkle', 'AI', 'AI')}<div class="srow">`
+        + `${pill(L('Codex 狀態', 'Codex status'), agentsOn.codex, 'data-agent="codex"')}`
+        + `${pill(L('Antigravity 狀態', 'Antigravity status'), agentsOn.agy, 'data-agent="agy"')}</div>`
         + (syncState.available
           ? `<div class="srow ssync">${title('sync', '跨電腦同步', 'Sync')}`
             + (syncState.on ? pill(L('複製同步碼', 'Copy code'), false, 'data-sync="copy"') + pill(L('停止同步', 'Stop'), false, 'data-sync="leave"')
@@ -928,6 +933,8 @@
         // Six ready-made, or your own on the pad: left and right the colour, up and down how strong.
         + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t[0] === theme()[0] ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}`
         + `<div class="hpad${custom ? ' on' : ''}" title="${L('自己調：左右選顏色，上下選濃淡', 'Your own: left and right for the colour, up and down for how strong')}"><b class="hidden"></b></div></div>`
+        + `${hookError ? `<div class="serr">${esc(hookError)}</div>` : ''}`
+        + `${agentNote ? `<div class="sline">${esc(agentNote)}</div>` : ''}`
         + `</div><div class="scol right">`
         + `${title('globe', '語言', 'Language')}<div class="srow">${pill(L('跟系統', 'System'), (s.language || 'system') === 'system', 'data-lang="system"')}${pill('中文', s.language === 'zh', 'data-lang="zh"')}${pill('English', s.language === 'en', 'data-lang="en"')}</div>`
         + `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>`
@@ -972,12 +979,20 @@
       pad.addEventListener('pointercancel', up);
     });
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
+      const t = e.target.closest('[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
       if (!t) return;
       const d = t.dataset;
       if (d.rec) { recording = !recording; key = ''; return; }
       recording = false;
-      if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
+      if (d.agent) {
+        const on = !agentsOn[d.agent];
+        const st = await desk.invoke('agents:set', d.agent, on).catch((err) => ({ error: String(err) }));
+        hookError = st?.error || '';
+        if (!st?.error) agentsOn = { ...agentsOn, [d.agent]: !!st?.installed };
+        agentNote = st?.error || !on ? ''
+          : d.agent === 'codex' ? L('下次打開 Codex 時，它會問要不要信任新的 hook：在 /hooks 裡按信任', 'Next time you open Codex it asks about the new hooks: trust them in /hooks')
+            : L('重開 Antigravity 之後生效', 'Takes effect after restarting Antigravity');
+      } else if (d.theme) setIsland({ theme: d.theme === 'amber' ? null : d.theme });
       else if (d.screen !== undefined) setIsland({ islandScreen: d.screen || null });
       else if (d.lang) desk.invoke('settings:set', { language: d.lang });
       else if (d.style !== undefined) setIsland({ islandStyle: d.style || null });
@@ -992,7 +1007,7 @@
       el,
       update() {
         if (themePreview) return; // dragging on the pad: don't rebuild under the pointer
-        const k = [JSON.stringify(settings.island), settings.language, recording, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
+        const k = [JSON.stringify(settings.island), settings.language, recording, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
         if (k === key) return;
         key = k;
         render();
@@ -1816,6 +1831,7 @@
     actors = init.actors;
     hasBattery = init.power?.hasBattery ?? null;
     hookOn = !!init.hooks?.installed;
+    agentsOn = { codex: !!init.agents?.codex?.installed, agy: !!init.agents?.agy?.installed };
     applyLook();
     sysLang = init.systemLang || 'zh';
     if (init.settingsFile) settingsFile = init.settingsFile;

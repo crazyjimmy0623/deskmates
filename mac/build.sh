@@ -37,7 +37,7 @@ mkdir -p "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framewo
 cp "$MRA_BIN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/"
 cp "$MRA/bin/mediaremote-adapter.pl" "$MRA/LICENSE" "$APP/Contents/Resources/mediaremote-adapter/"
 
-cp tools/icon/AppIcon.icns "$APP/Contents/Resources/"   # 小騎士的頭（tools/icon/make-icon.swift 產）
+cp tools/icon/AppIcon.icns "$APP/Contents/Resources/"   # 筆電小人（tools/icon/make-icon.swift 產）
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -50,7 +50,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleExecutable</key><string>Deskmates</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
+    <key>CFBundleShortVersionString</key><string>0.1.1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>Deskmates 用它控制音樂播放、跳到正在播的分頁和 AI 所在的終端機視窗。 / Used to control music playback and to jump to the playing tab or an agent's terminal window.</string>

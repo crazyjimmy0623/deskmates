@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const INVOKE = new Set([
   'init', 'settings:set', 'room:set', 'room:resize', 'gacha:pull', 'equip', 'project:forget', 'chest:open',
-  'focus:start', 'focus:stop', 'hooks:install', 'hooks:uninstall', 'assets:reload',
+  'focus:start', 'focus:stop', 'hooks:install', 'hooks:uninstall', 'agents:set', 'assets:reload',
   'assets:open-folder', 'demo', 'share:save', 'share:copy',
   'autostart:get', 'autostart:set', 'actors:clear', 'actors:regroup', 'app:quit', 'focus:toggle',
   'coins:spend', 'resident:add', 'resident:rename', 'resident:remove', 'custom:save', 'custom:remove', 'homemade:remove',

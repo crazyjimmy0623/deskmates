@@ -221,6 +221,10 @@ extension CardBody {
         .frame(maxHeight: .infinity)
     }
 
+    private func agentChips(short: Bool) -> some View {
+        ForEach(AgentHooks.Agent.allCases, id: \.self) { a in AgentHookChip(ui: s.settingsUI, agent: a, short: short) }
+    }
+
     // 每個 Claude 在幹嘛：等你的排最前面；compact＝旁邊有音樂，不寫「做事中」（看圖示的顏色）
     func claudeList(compact: Bool) -> some View {
         TimelineView(.everyMinute) { ctx in
@@ -229,9 +233,11 @@ extension CardBody {
                     Image(systemName: "sparkle").foregroundStyle(Palette.accentDeep)
                     Text("AI").foregroundStyle(Palette.dim).fixedSize()
                     Spacer(minLength: 6)
-                    // Claude 狀態的開關：放得下寫字，再不行只留圖示，還是不行就不放（按右鍵也能開關）
+                    // 連接 AI 的開關（Claude、Codex、Antigravity）：放得下寫全名，再不行寫短名，
+                    // 還是不行只留 Claude 的圖示，最後都不放（按右鍵也能開關）
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI); newTerminalButtons }
+                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI); agentChips(short: false); newTerminalButtons }
+                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI, short: true); agentChips(short: true); newTerminalButtons }
                         HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI, compact: true); newTerminalButtons }
                         newTerminalButtons
                     }
@@ -240,6 +246,7 @@ extension CardBody {
                 .contentShape(Rectangle())
                 .contextMenu { ClaudeHookMenu(ui: s.settingsUI) }
                 ClaudeHookError(ui: s.settingsUI)
+                AgentNoteLine(ui: s.settingsUI)
                 if s.sessions.isEmpty && s.reviewers.isEmpty {
                     ClaudeIdleLine(ui: s.settingsUI)
                         .transition(.opacity)

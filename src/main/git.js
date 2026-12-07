@@ -1,5 +1,5 @@
-// The island's Git card, main-process half: a copy of the Mac's GitWatch (mac/Sources/KnightNotch/
-// Extras.swift). Looks one level under a few folders for repos, reads `git status` for each, and
+// The island's Git card, main-process half: a copy of the Mac's GitWatch (mac/Sources/Deskmates/
+// Readers/GitWatch.swift). Looks one level under a few folders for repos, reads `git status` for each, and
 // opens one in GitHub Desktop when clicked. Read-only: never fetches, pulls or writes the index.
 const fs = require('fs');
 const os = require('os');

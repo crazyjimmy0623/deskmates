@@ -10,7 +10,7 @@ struct DeskCollection: Decodable, Equatable {
     struct Item: Decodable, Equatable { let id, type, rarity, name, desc: String; let owned: Bool }
     struct Achievement: Decodable, Equatable { let id, name, desc: String; let reward: Int; let done: Bool; let count, goal: Double }
     struct Homemade: Decodable, Equatable { let id, name: String }
-    struct Person: Decodable, Equatable { let target, name, skin: String; let accessory: String? }
+    struct Person: Decodable, Equatable { let target, name, skin: String; let accessory: String?; var own: Bool? = nil }
     struct Part: Decodable, Equatable { let key, name: String; let open: Bool }
     let coins, level: Int
     let xp, levelFloor, levelCeil: Double
@@ -220,12 +220,25 @@ struct MatesView: View {
         let skins = c.items.filter { $0.type == "skin" }.sorted { $0.owned && !$1.owned }
         let accs = c.items.filter { $0.type == "accessory" }.sorted { $0.owned && !$1.owned }
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ForEach(c.people, id: \.target) { p in
-                    tile(on: p.target == person.target) { ui.target = p.target } content: {
-                        VStack(spacing: 2) {
-                            PixelIcon(icons: icons, id: Self.skinID(p.skin))
-                            Text(p.name).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1)
+            // 誰：你、AI 夥伴（大家預設穿的）、每個專案的 AI 夥伴、居民。人多了左右捲
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(c.people, id: \.target) { p in
+                        tile(on: p.target == person.target) { ui.target = p.target } content: {
+                            VStack(spacing: 2) {
+                                PixelIcon(icons: icons, id: Self.skinID(p.skin))
+                                HStack(spacing: 2) {
+                                    if p.target.hasPrefix("project:") { Image(systemName: "folder.fill").font(.system(size: 8)).opacity(0.6) }
+                                    Text(p.name).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(1).truncationMode(.middle)
+                                }
+                                .frame(maxWidth: 64)
+                            }
+                        }
+                        .help(Self.whoHelp(p))
+                        .contextMenu {
+                            if p.target.hasPrefix("project:"), p.own == true {
+                                Button(L("改回跟 AI 夥伴一樣", "Same as AI Mate again")) { desk.forgetProject(String(p.target.dropFirst(8))) }
+                            }
                         }
                     }
                 }
@@ -265,6 +278,13 @@ struct MatesView: View {
         if let last = ui.lastMade, "mix:\(last.id)" == id { ui.lastMade = nil }
         if let d = ui.drawing.id, "draw:\(d)" == id { ui.drawing.id = nil; ui.drawing.loadedFor = nil }
         withAnimation(Motion.snap) { desk.removeHomemade(id) }
+    }
+
+    static func whoHelp(_ p: DeskCollection.Person) -> String {
+        if p.target == "ai" { return L("沒自己換過的 AI 夥伴都穿這套", "Every AI mate without its own look wears this") }
+        guard p.target.hasPrefix("project:") else { return p.name }
+        return p.own == true ? L("在「\(p.name)」工作的 AI 夥伴（右鍵可改回跟 AI 夥伴一樣）", "AI mates working in \(p.name) (right-click to match AI Mate again)")
+            : L("在「\(p.name)」工作的 AI 夥伴：換一套，就只有它穿", "AI mates working in \(p.name): pick a look just for them")
     }
 
     static func skinID(_ skin: String) -> String {

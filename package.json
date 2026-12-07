@@ -1,9 +1,9 @@
 {
   "name": "deskmates",
   "productName": "Deskmates",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
-  "description": "Tiny pixel deskmates that work beside you and act out what your Claude Code sessions are doing.",
+  "description": "A Dynamic Island that does more than the built-in one, with pixel buddies who act out what you and your AI agents are doing.",
   "license": "MIT",
   "author": "crazyjimmy0623",
   "main": "src/main/index.js",
@@ -36,12 +36,24 @@
     ],
     "npmRebuild": false,
     "win": {
-      "target": "nsis",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico"
     },
     "nsis": {
       "artifactName": "Deskmates-Setup-${version}.${ext}",
-      "shortcutName": "Deskmates"
+      "shortcutName": "Deskmates",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
     }
   }
 }

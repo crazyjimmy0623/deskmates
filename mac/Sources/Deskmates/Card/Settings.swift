@@ -15,6 +15,20 @@ final class SettingsUI: ObservableObject {
         let v = !hookOn
         if let err = ClaudeHook.set(v) { hookError = err } else { hookError = nil; hookOn = v }
     }
+    /// Codex、Antigravity 接上了沒（AgentHooks.swift）。裝過舊的 Python 那支、或 app 搬過位置的，先換成現在這個
+    @Published var agentsOn: [AgentHooks.Agent: Bool] = {
+        AgentHooks.upgrade()
+        return Dictionary(uniqueKeysWithValues: AgentHooks.Agent.allCases.map { ($0, AgentHooks.installed($0)) })
+    }()
+    @Published var agentNote: String?
+    func flipAgent(_ a: AgentHooks.Agent) {
+        let v = !(agentsOn[a] ?? false)
+        if let err = AgentHooks.set(a, v) { agentNote = err; return }
+        agentsOn[a] = v
+        agentNote = !v ? nil : a == .codex
+            ? L("下次打開 Codex 時，它會問要不要信任新的 hook：在 /hooks 裡按信任", "Next time you open Codex it asks about the new hooks: trust them in /hooks")
+            : L("重開 Antigravity 之後生效", "Takes effect after restarting Antigravity")
+    }
     var editLayout: () -> Void = {}           // 「編輯版面」：回到某一頁進編輯
     var done: () -> Void = {}                 // 「完成」：收起卡片
 
@@ -117,6 +131,21 @@ struct SettingsPage: View {
                     Text(ui.syncLine)
                         .font(.system(size: 11, design: .rounded))
                         .foregroundStyle(Palette.dim)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // 接上哪些 AI：接上的，島才看得到它在做什麼、在不在等你
+                title("sparkles", L("連接 AI", "Connect AI"))
+                HStack(spacing: 8) {
+                    pill("Claude Code", ui.hookOn) { ui.flipHook() }
+                    ForEach(AgentHooks.Agent.allCases, id: \.self) { a in
+                        pill(a.label, ui.agentsOn[a] ?? false) { ui.flipAgent(a) }
+                    }
+                }
+                if let note = ui.hookError ?? ui.agentNote {
+                    Text(note)
+                        .font(.system(size: 11, design: .rounded))
+                        .foregroundStyle(ui.hookError != nil ? Palette.red : Palette.dim)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -320,11 +349,36 @@ struct FeatureChip: View {
 struct ClaudeHookChip: View {
     @ObservedObject var ui: SettingsUI
     var compact = false
+    var short = false        // 旁邊還有 Codex、Antigravity 時寫短一點
 
     var body: some View {
-        FeatureChip(icon: "dot.radiowaves.left.and.right", title: compact ? nil : L("Claude 狀態", "Claude status"), on: ui.hookOn,
+        FeatureChip(icon: "dot.radiowaves.left.and.right", title: compact ? nil : short ? "Claude" : L("Claude 狀態", "Claude status"), on: ui.hookOn,
                     tip: ui.hookOn ? L("島看得到每個 Claude 在做什麼。按一下關掉", "The island shows what each Claude is doing. Click to turn off")
                         : L("關著：島看不到 Claude 在做什麼。按一下打開", "Off: the island can't see what Claude is doing. Click to turn on")) { ui.flipHook() }
+    }
+}
+
+/// AI 那一格上的 Codex、Antigravity 開關（開＝幫它裝 hook）
+struct AgentHookChip: View {
+    @ObservedObject var ui: SettingsUI
+    let agent: AgentHooks.Agent
+    var short = false
+
+    var body: some View {
+        let on = ui.agentsOn[agent] ?? false
+        FeatureChip(icon: "dot.radiowaves.left.and.right", title: short ? (agent == .codex ? "Codex" : "Agy") : L("\(agent.label) 狀態", "\(agent.label) status"), on: on,
+                    tip: on ? L("島看得到 \(agent.label) 在做什麼。按一下關掉", "The island shows what \(agent.label) is doing. Click to turn off")
+                        : L("關著：島看不到 \(agent.label) 在做什麼。按一下打開", "Off: the island can't see what \(agent.label) is doing. Click to turn on")) { ui.flipAgent(agent) }
+    }
+}
+
+/// 剛接上 Codex、Antigravity 時的提醒（Codex 要在 /hooks 信任），或改不了的原因
+struct AgentNoteLine: View {
+    @ObservedObject var ui: SettingsUI
+    var body: some View {
+        if let n = ui.agentNote {
+            Text(n).font(.system(size: 12, design: .rounded)).foregroundStyle(Palette.dim).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -333,6 +387,9 @@ struct ClaudeHookMenu: View {
     @ObservedObject var ui: SettingsUI
     var body: some View {
         Button(ui.hookOn ? L("關掉 Claude 狀態", "Turn Claude status off") : L("打開 Claude 狀態", "Turn Claude status on")) { ui.flipHook() }
+        ForEach(AgentHooks.Agent.allCases, id: \.self) { a in
+            Button((ui.agentsOn[a] ?? false) ? L("關掉 \(a.label) 狀態", "Turn \(a.label) status off") : L("打開 \(a.label) 狀態", "Turn \(a.label) status on")) { ui.flipAgent(a) }
+        }
     }
 }
 

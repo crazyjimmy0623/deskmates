@@ -25,9 +25,15 @@ extension IslandController {
                     self.seenEdges[1].target = self.near.maxX
                     self.wake()
                 }
-                if let a, a != self.agents {          // 讀不到程序清單就先不動
-                    self.agents = a
-                    self.state.reviewers = SelfTest.demo ? [] : [Walker.Kind.gpt, .gemini].filter { a.contains($0) }
+                if let a {          // 讀不到程序清單就先不動
+                    let covered = Set(self.state.sessions.compactMap { session -> Walker.Kind? in
+                        if session.id.hasPrefix("hook-codex-") { return .gpt }
+                        if session.id.hasPrefix("hook-agy-") { return .gemini }
+                        return nil
+                    })
+                    let visible = a.subtracting(covered)
+                    self.agents = visible
+                    self.state.reviewers = SelfTest.demo ? [] : [Walker.Kind.gpt, .gemini].filter { visible.contains($0) }
                     self.syncWalkers()
                 }
                 self.state.desk.forward(agents: Set(self.agents.map { $0 == .gpt ? "gpt" : "gemini" }))
@@ -156,6 +162,7 @@ extension IslandController {
                     self.state.sessions = list
                     self.syncWalkers()
                 }
+                self.state.desk.forward(sessions: list)
                 if self.batteryPending { self.batteryPending = false; self.readBattery() }
                 self.wake()
             }

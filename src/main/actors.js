@@ -160,17 +160,18 @@ class Actors extends EventEmitter {
     for (const a of this.map.values()) if (a.kind === 'ai') this.leave(a);
   }
 
-  // ---- Claude Code hooks ----------------------------------------------------
+  // ---- Claude Code hooks (and Codex / Antigravity, whose hooks look the same) ----
 
-  claude(ev) {
-    if (!this.store.settings.sources.claude) return;
-    const id = `claude:${ev.session}`;
+  // source: 'claude', or 'codex' / 'agy' for the other agents' lifecycle hooks (agent-hooks.js).
+  claude(ev, source = 'claude') {
+    if (source === 'claude' && !this.store.settings.sources.claude) return;
+    const id = `${source}:${ev.session}`;
     let a = this.map.get(id);
     if (ev.event === 'SessionEnd') {
       if (a) this.leave(a);
       return;
     }
-    if (!a) a = this.ensure(id, { kind: 'ai', source: 'claude', name: ev.project, cwd: ev.cwd, demo: !!ev.demo });
+    if (!a) a = this.ensure(id, { kind: 'ai', source, name: ev.project, cwd: ev.cwd, demo: !!ev.demo });
     if (a.state === 'leaving') return;
     a.lastEvent = Date.now();
     if (ev.cwd && ev.project !== a.name) {
@@ -234,6 +235,9 @@ class Actors extends EventEmitter {
       case 'Stop':
         this.setState(a, 'done');
         this.emit('turn', a, { duration: Date.now() - a.turnStart });
+        break;
+      case 'Interrupt': // Codex: the user stopped the turn
+        this.setState(a, 'done');
         break;
       case 'StopFailure':
         this.setState(a, 'idle');

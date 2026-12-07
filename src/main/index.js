@@ -47,6 +47,7 @@ const { summarize } = require('./summarize');
 const { runDemo } = require('./demo');
 const { loadCustomAssets, openCustomFolder } = require('./assets');
 const hooks = require('./hooks-install');
+const agentHooks = require('./agent-hooks');
 const { BUILT_IN } = require('./app-map');
 
 const PORT = Number(process.env.DESKMATES_PORT) || 47321;
@@ -95,6 +96,27 @@ function boot() {
     if (debug) console.log('[deskmates] hook', ev?.event, ev?.project, ev?.tool || '');
     if (ev) actors.claude(demo ? { ...ev, demo: true } : ev);
   };
+  // Codex and Antigravity hooks (agent-hooks.js): POST /agent/<agent>/<Event> with the hook's own JSON.
+  // Their payloads are shaped like Claude Code's, so they go through the same summary.
+  const AGENT_NAMES = { codex: 'Codex', agy: 'Antigravity' };
+  const dispatchAgent = (agent, event, p) => {
+    if (!p || typeof p !== 'object') return;
+    if (agent === 'agy' && event === 'Stop' && !p.fullyIdle) return; // a step ended, not the whole turn
+    const roots = Array.isArray(p.workspacePaths) ? p.workspacePaths : [];
+    const name = { PreInvocation: 'UserPromptSubmit' }[event] || event; // agy: a turn starts
+    const ev = summarize({
+      ...p,
+      hook_event_name: name,
+      session_id: p.session_id || p.conversationId,
+      cwd: typeof p.cwd === 'string' ? p.cwd : roots[0],
+    });
+    if (!ev) return;
+    if (!ev.cwd) ev.project = AGENT_NAMES[agent];
+    if (debug) console.log('[deskmates] hook', agent, ev.event, ev.project, ev.tool || '');
+    actors.claude(ev, agent);
+  };
+  const agentRoutes = Object.fromEntries(Object.entries(agentHooks.AGENTS).flatMap(([agent, { events }]) =>
+    events.map((event) => [`/agent/${agent}/${event}`, (p) => dispatchAgent(agent, event, p)])));
   ctx = {
     store, actors, progress, fx, focus, activity, windows, sync,
     runDemo: () => runDemo((p) => dispatchClaude(p, { demo: true })),
@@ -196,6 +218,7 @@ function boot() {
     '/event': dispatchClaude,
     '/api/event': (p) => actors.api(p),
     '/codex': (p) => actors.codex(p),
+    ...agentRoutes,
     '/api/island/room/toggle': (p) => windows.toggleIslandRoom(typeof p?.open === 'boolean' ? p.open : undefined, p?.seq),
     // The island's card grew a room-sized space: { x, y, w, h } in screen points (top-left origin).
     '/api/island/room/place': (p) => windows.placeIslandRoom(p),
@@ -328,9 +351,9 @@ function boot() {
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => fn(...args, e));
   handle('init', () => ({
     settings: outward(store.settings), progress: progress.snapshot(), actors: actors.list(), room: store.room,
-    assets, focus: focus.state, hooks: hooks.status(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
+    assets, focus: focus.state, hooks: hooks.status(), agents: agentHooks.statusAll(), version: app.getVersion(), port: PORT, appMapBuiltIn: BUILT_IN,
     platform: process.platform, island: { limit: windows.islandLimit || null }, power: { hasBattery }, systemLang: systemLang(),
-    // The settings card's last line, as the Mac's shows ~/.knightnotch/config.json.
+    // The settings card's last line, as the Mac's shows ~/.deskmates/config.json.
     settingsFile: path.basename(store.file),
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
@@ -539,6 +562,7 @@ function boot() {
   handle('focus:toggle', () => (focus.state ? focus.stop() : focus.start()));
   handle('hooks:install', () => hooks.install());
   handle('hooks:uninstall', () => hooks.uninstall());
+  handle('agents:set', (agent, on) => agentHooks.set(String(agent), !!on));
   handle('assets:reload', () => {
     assets = loadCustomAssets();
     assetsRev += 1;

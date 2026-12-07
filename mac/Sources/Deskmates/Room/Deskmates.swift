@@ -80,6 +80,7 @@ final class DeskmatesLink: ObservableObject {
     private(set) var sheets: [String: MateSheet] = [:]   // 角色 id → 圖（走路那層每格都重畫，不用 Published）
     private var viewSent: CGSize?
     private var dprSent: CGFloat = 0
+    private var hookSessions: [String: ClaudeSession] = [:]
     private var sentAgents: Set<String> = []
     private var agentRun: [String: Int] = [:]   // 每跑一次加一：舊的「20 秒後下班」不會趕走新的那次
     private var retired: [String: Date] = [:]   // 剛離開名單的角色：圖再留 180 秒，走回島裡那段才畫得出來
@@ -204,6 +205,8 @@ final class DeskmatesLink: ObservableObject {
         }
     }
 
+    private var projectsSeen: [String] = []
+
     private func drop() {
         checked = Date()
         sheets = [:]
@@ -247,7 +250,9 @@ final class DeskmatesLink: ObservableObject {
         sheets = fresh
         if !active { active = true }
         if self.mates != mates { self.mates = mates }
-        if collection == nil { localCollection(d) }      // 夥伴分頁比引擎早開：補上，不會一直「讀取中」
+        // 夥伴分頁比引擎早開：補上，不會一直「讀取中」；來了新專案的 AI，換裝頁也多一個可以換的
+        let projects = d.cast.projectNames()
+        if collection == nil || projects != projectsSeen { projectsSeen = projects; localCollection(d) }
         readPomodoro(d)
         readName(d)
     }
@@ -434,6 +439,12 @@ final class DeskmatesLink: ObservableObject {
         localCollection(d); localRead(d)
     }
 
+    func forgetProject(_ name: String) {
+        guard let d = engine else { return }
+        d.cast.forgetProject(name)
+        localCollection(d); localRead(d)
+    }
+
     func pull(_ count: Int, done: @escaping ([PullResult], String?) -> Void) {
         guard let d = engine else { return done([], L("還在準備，等一下再抽", "Still getting ready. Try again in a moment")) }
         let r = d.progress.pull(count == 10 ? 10 : 1)
@@ -488,6 +499,24 @@ final class DeskmatesLink: ObservableObject {
         localCollection(d)
         if r.error == nil { onHomemadeChanged(); localRead(d) }
         done(r.id, r.error)
+    }
+
+    /// The same lifecycle reports feed both the AI tab and the island characters.
+    func forward(sessions: [ClaudeSession]) {
+        guard let d = engine, active else { return }
+        let current = Dictionary(uniqueKeysWithValues: sessions.filter {
+            $0.id.hasPrefix("hook-")
+        }.map { ($0.id, $0) })
+        for (id, session) in current where hookSessions[id] != session {
+            let status = session.state == .working ? "work" : session.state == .waiting ? "wait" : "done"
+            d.actors.api(["id": id, "name": session.agent + " · " + session.title,
+                          "source": id.hasPrefix("hook-codex-") ? "codex" : "agy",
+                          "state": status, "label": session.note.isEmpty ? session.label : session.note])
+        }
+        for id in hookSessions.keys where current[id] == nil {
+            d.actors.api(["id": id, "state": "end"])
+        }
+        hookSessions = current
     }
 
     /// GPT／Gemini 在跑（島自己看得到 codex exec、agy -p）：變成 AI 夥伴走出來；跑完說好了，20 秒後下班

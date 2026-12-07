@@ -4,30 +4,54 @@
 
 # Deskmates
 
-**Pixel buddies that live at the top of your screen**
+**A Dynamic Island that does more than the built-in one**
 
-You write code, he types. Claude reads a file, he reads a book.<br>
-Claude is waiting for your OK, he jumps up and waves at you.
+Everything you reach for is one touch away, with pixel buddies keeping you company.<br>
+You write code, he types. Claude is waiting for your OK, he jumps up and waves at you.
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/license-MIT-1f1f24)](LICENSE)
 
-[**Download for Mac**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
+Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan
+
+[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Mac guide](mac/README.en.md) · [繁體中文](README.md)
 
 <img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
 
 </div>
 
-You can keep one without using AI. Turn on "Computer activity" and your little person follows whatever app you are using. You can also press "＋ Invite a resident" in the buddy handbook and have up to 6 characters move into the room. They read, drink coffee and play games on their own, and go to bed at night.
+On a Mac with a Dynamic Island it hangs below the system's island; on a Mac with a notch it grows out of the notch; on screens without a notch and on Windows it draws its own island. Touch it with the mouse and it opens into a card with everything you reach for. Pixel buddies live on both sides of the island, keeping you company and keeping an eye on your AI.
 
 The screenshots show the Traditional Chinese interface. The Mac app also has English.
 
-## Features
+## The island
 
-- **Clock, music, battery, AI**: touch the island and it opens, all at a glance (the picture at the top)
-- **Little people by the island**: you and every AI walk on both sides of it, and you can pick them up and drag them
+- **Music**: cover art and playback keys; for songs playing in a browser, click the cover to jump back to that tab
+- **Clock, battery, pomodoro**: all at a glance; it counts down while you focus, and on breaks your person goes for coffee
+- **Tray**: screenshots and clipboard history, drag in and out
+- **Wallpapers**: live and video wallpapers; the old one blurs and fades as the new one comes into focus
+- **Git**: the state of every project at a glance
+- **AI status**: what Claude Code, Codex and Antigravity are doing and whether they are waiting for you; connect each with one click in settings
+- **Theme colour**: six ready-made ones, or mix your own; a sync code lets several computers share one set of settings and save
+
+<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
+</tr>
+</table>
+
+## Pixel buddies
+
+- **You and every AI are each a little person**: they act out what you are doing on both sides of the island, and you can pick them up and drag them
+- **When Claude is waiting for your OK**, he jumps up and waves at you
+- **Save coins by using your computer**: draw characters, accessories and furniture, dress up, decorate the room, and unlock achievements along the way
+
+You can keep one without using AI. Turn on "Computer activity" and your little person follows whatever app you are using. You can also press "＋ Invite a resident" in the buddy handbook and have up to 6 characters move into the room. They read, drink coffee and play games on their own, and go to bed at night.
 
 <table>
 <tr>
@@ -36,32 +60,24 @@ The screenshots show the Traditional Chinese interface. The Mac app also has Eng
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/wardrobe.png" alt="Wardrobe"><br><b>Wardrobe</b>　You and every AI are each a pixel character</td>
-<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
-</tr>
-<tr>
 <td width="50%" valign="top"><img src="docs/images/achievements.png" alt="Achievements"><br><b>Achievements</b>　They unlock slowly while it keeps you company</td>
-<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
 </tr>
 </table>
-
-<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The old one blurs and fades, the new one comes into focus; the card is clear glass over it (the wallpapers are from our game, Monster Meal Time)</p>
-
-There is also a file tray, Git, the room, and a sync code that lets several computers share one save.
 
 ## Download
 
 - **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.en.md#install).
-- **Windows**: there is no installer yet. Build it yourself as described in [Development](#development).
+- **Windows**: get `Deskmates-Setup-<version>.exe` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases) and double-click it. It installs and opens by itself, no admin rights needed. The installer is not signed by Microsoft, so Windows may say "Windows protected your PC": press "More info → Run anyway".
 
 ## What the characters act out
 
 | Source | What happens |
 |---|---|
-| Claude Code | Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
+| Claude Code | Press "Connect" in settings. Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
 | Computer activity | Looks at the app you are using: VS Code and Unity are coding, Photoshop and Aseprite are drawing, a browser is browsing, Spotify makes him dance. All of this can be changed in settings. When you leave the computer he goes to sleep |
 | Pomodoro | Counts down while you focus, goes for coffee on breaks |
 | Your own programs | Any program can control a buddy by POSTing to `http://127.0.0.1:47321/api/event` |
-| Codex CLI | `notify = ["curl", "-s", "-m", "1", "http://127.0.0.1:47321/codex", "-H", "Content-Type: application/json", "-d"]` |
+| Codex, Antigravity | Press "Connect" in settings. They walk around and jump up when they need you, just like Claude. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks` |
 
 Privacy: it only looks at which app you are using and whether you are active. It does not record what you type or look inside windows. Everything stays on your own computer.
 
@@ -167,6 +183,19 @@ Windows (Electron, `src/`) and the macOS island (Swift, `mac/`) are two codebase
 
 All the art is drawn by code; there are no external assets. Everything is drawn on a double-resolution grid (characters 64x56, floor tiles 32x32 fine cells) with no black outlines: each part is edged with a darker step of its own colour. Characters are two heads tall: big head, flat face, dot eyes.
 
+## About us
+
+Deskmates is made by [**Sunscar Games**](https://sunscargames.com) (隙陽遊戲), an indie game studio from Taiwan. We're working on Monster Meal Time (the wallpaper in the picture above is from it).
+
+If you like these little people, come and see our game too:
+
+- **Monster Meal Time**: run a walking giant-crab food cart through a 2.5D monster world. Catch monster ingredients, cook outlandish dishes to pay your way, and chase a wandering giant beast to bring a lost human girl home.
+  [**👉 Wishlist on Steam**](https://store.steampowered.com/app/5542590) · [Website](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
+
+Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmates/issues).
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is MIT. See [LICENSE](LICENSE).
+
+The art from Monster Meal Time (wallpapers, characters and so on) is not in this repo, is not covered by the MIT license, and is copyright Sunscar Games Co., Ltd.

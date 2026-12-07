@@ -38,7 +38,9 @@
 
 /* ---- Wardrobe ---- */
 .mt-ward { display: flex; flex-direction: column; gap: 10px; }
-.mt-people { display: flex; gap: 8px; }
+.mt-people { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.mt-people::-webkit-scrollbar { display: none; }
+.mt-people .mt-tile b { max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
 .mt-tile {
   padding: 4px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none;
   background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.8);

@@ -110,7 +110,9 @@ Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's co
 
 ## AI status
 
-**Claude Code:** turn on "Claude status" in the settings card. It backs up `~/.claude/settings.json` to `settings.json.deskmates.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
+**Claude Code:** press Claude Code under "Connect AI" in the settings card (or "Claude status" on the AI tile). It backs up `~/.claude/settings.json` to `settings.json.deskmates.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
+
+**Codex, Antigravity:** one click under "Connect AI" in the settings card. It edits their `hooks.json`, backs up the original to `hooks.json.deskmates-backup` the first time, and leaves other hooks alone. No Python or jq needed: the hook runs Deskmates itself. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks`. Antigravity needs a restart.
 
 **Other agents or scripts:** report with a command. They appear in the same list, labeled:
 

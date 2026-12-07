@@ -89,6 +89,16 @@ public final class Cast {
         }
     }
 
+    /// 這個專案的 AI 夥伴不再自己一套，改回穿「AI 夥伴」那套
+    public func forgetProject(_ name: String) {
+        editCharacters { chars in
+            guard var projects = chars["projects"].object, projects[name] != nil else { return false }
+            projects[name] = nil
+            chars["projects"] = .object(projects)
+            return true
+        }
+    }
+
     public func saveCustom(id: String?, name: String, recipe: JSON) -> (id: String?, error: String?) {
         var out: (String?, String?) = (nil, nil)
         editCharacters { chars in
@@ -328,6 +338,13 @@ public final class Cast {
 
     // ---- The 夥伴 page ------------------------------------------------------------------------------
 
+    /// AI partners that can wear their own look: projects given one, and those on screen now.
+    public func projectNames() -> [String] {
+        var names = Set(store.settings["characters"]["projects"].object?.keys.map { $0 } ?? [])
+        for a in actors.list() where a.kind == "ai" && !a.name.isEmpty { names.insert(a.name) }
+        return names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     public func collection() -> JSON {
         let snap = progress.snapshot()
         let owned = Set(snap.owned)
@@ -339,6 +356,13 @@ public final class Cast {
             .object(["target": .string(target), "name": .string(name), "skin": .string(s["skin"].string ?? ""), "accessory": s["accessory"].string.map { .string($0) } ?? .null])
         }
         var people: [JSON] = [slot("user", Words.userName(store.settings["userName"].string), chars["user"]), slot("ai", Words.name("AI 夥伴"), chars["ai"])]
+        // 每個專案資料夾的 AI 夥伴可以各穿一套：換過的、和現在在場的；沒換過的穿「AI 夥伴」那套
+        for name in projectNames() where name != "__proto__" {
+            let own = chars["projects"][name]
+            var p = slot("project:\(name)", name, own.isNull ? chars["ai"] : own)
+            if !own.isNull, case .object(var o) = p { o["own"] = .bool(true); p = .object(o) }
+            people.append(p)
+        }
         for r in chars["residents"].array ?? [] { people.append(slot("resident:\(r["id"].string ?? "")", r["name"].string ?? "", r)) }
         let homemade = (chars["customs"].array ?? []).map { JSON.object(["id": .string("mix:\($0["id"].string ?? "")"), "name": $0["name"]]) }
             + (chars["drawings"].array ?? []).filter { !$0["friend"].truthy }.map { JSON.object(["id": .string("draw:\($0["id"].string ?? "")"), "name": $0["name"]]) }

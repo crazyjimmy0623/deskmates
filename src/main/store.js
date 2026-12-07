@@ -35,7 +35,7 @@ const DEFAULTS = {
     reminders: { water: 0, stretch: 0 }, // minutes between reminders, 0 = off
     ambient: true,
     language: 'system', // system | zh | en (the island's 語言)
-    // The island's own settings, the same ones the macOS app keeps in ~/.knightnotch/config.json.
+    // The island's own settings, the same ones the macOS app keeps in ~/.deskmates/config.json.
     // Patch the whole object (updateSettings merges one level deep).
     island: {
       screenshotsToTray: true,
