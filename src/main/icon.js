@@ -1,7 +1,8 @@
 // The app icon, the same as the macOS one (mac/tools/icon/make-icon.swift): a little person with bean
-// eyes peeking over a laptop, hands on the keys, on a white tile. It is pixel art all the way
-// down (the tile's stepped corners too): a 32x32 drawing, plus a 16x16 one for the smallest size.
-// Every size shows one of them scaled by a whole number, centred, so nothing is ever blurred.
+// eyes peeking over a laptop, hands on the keys. Pixel art: a 32x32 drawing, plus a 16x16 one for
+// the smallest size. The white tile in the drawings (a b c r) is left out: just the person, on
+// nothing. Every size shows the person scaled by the biggest whole number that fits, centred, so
+// nothing is ever blurred.
 // build/icon.ico and build/icon.png come from here via scripts/make-icon.js (npm run icon, which
 // npm run dist runs first). Keep the drawings in step with make-icon.swift.
 const zlib = require('zlib');
@@ -67,18 +68,40 @@ const COLORS = {
 };
 const RGB = Object.fromEntries(Object.entries(COLORS).map(([k, h]) => [k, [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))]));
 
-// The icon at size x size, as RGBA: the biggest drawing that fits a whole number of times, centred.
+const TILE = new Set(['a', 'b', 'c', 'r']);
+// The icon at size x size, as RGBA: the person (no tile) filling it, centred. When a whole number
+// of times fills it (near enough) it is drawn that way, every pixel sharp; otherwise (24, 32, 48: the
+// taskbar's sizes) it is scaled to fill and each pixel averaged from 8x8 samples, soft at the edges
+// like any other icon, rather than small in the middle of an empty square.
 function pixels(size) {
-  const art = size >= 32 ? ART32 : ART16;
-  const n = art.length;
-  const k = Math.max(1, Math.floor(size / n));
-  const o = Math.floor((size - n * k) / 2);
+  const art = size <= 16 ? ART16 : ART32;
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  art.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (!RGB[ch] || TILE.has(ch)) return;
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }));
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const fit = size / Math.max(bw, bh);
+  const k = fit >= 1 && Math.floor(fit) / fit >= 0.9 ? Math.floor(fit) : fit;
+  const ox = (size - bw * k) / 2, oy = (size - bh * k) / 2;
+  const at = (ax, ay) => {
+    const cx = Math.floor(ax), cy = Math.floor(ay);
+    if (cx < 0 || cy < 0 || cx >= bw || cy >= bh) return null;
+    const ch = art[y0 + cy][x0 + cx];
+    return RGB[ch] && !TILE.has(ch) ? RGB[ch] : null;
+  };
   const buf = Buffer.alloc(size * size * 4);
+  const N = Number.isInteger(k) ? 1 : 8;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const col = RGB[art[Math.floor((y - o) / k)]?.[Math.floor((x - o) / k)]];
-      if (!col || x < o || y < o) continue;
-      buf.set([...col, 255], (y * size + x) * 4);
+      let r = 0, g = 0, bl = 0, n = 0;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const col = at((x + (i + 0.5) / N - ox) / k, (y + (j + 0.5) / N - oy) / k);
+        if (!col) continue;
+        r += col[0]; g += col[1]; bl += col[2]; n++;
+      }
+      if (!n) continue;
+      buf.set([Math.round(r / n), Math.round(g / n), Math.round(bl / n), Math.round((255 * n) / (N * N))], (y * size + x) * 4);
     }
   }
   return buf;

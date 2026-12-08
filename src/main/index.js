@@ -1,10 +1,14 @@
-const { app, BrowserWindow, ClipboardItem, Menu, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, screen, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
 app.setName('Deskmates');
 if (process.platform === 'win32') app.setAppUserModelId('com.crazyjimmy0623.deskmates');
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// Windows: Chromium stops drawing a window it thinks is covered or off the screen, and takes a few
+// frames to start again. The drop's window waits off the screen to be pulled off the bar (windows.js
+// warmOrb): it has to be drawn the moment it comes on. (The wallpaper pauses itself when covered.)
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 const { Store } = require('./store');
 const { Sync } = require('./sync');
@@ -796,6 +800,7 @@ function boot() {
   windows.applyMode();
   if (testMode) setTimeout(() => windows.broadcast('fx', { type: 'toast', text: '🧪 測試模式：金幣無限、全部解鎖（玩的是存檔副本）' }), 2500);
   handle('app:quit', () => app.quit());
+  if (process.platform === 'win32') trayIcon(windows, store);
   screen.on('display-metrics-changed', () => windows.placeStrip());
   screen.on('display-added', () => windows.placeStrip());
   screen.on('display-removed', () => windows.placeStrip());
@@ -805,6 +810,24 @@ function boot() {
     const m = /^--open=(settings|guild)$/.exec(arg);
     if (m) m[1] === 'settings' ? windows.openSettings() : windows.openGuild();
   }
+}
+
+// Windows: an icon in the notification area (the windows have no taskbar button). Clicked, the
+// settings; right-clicked, a small menu.
+let tray = null;
+function trayIcon(windows, store) {
+  if (tray) return;
+  const L = (zh, en) => ((store.settings.language && store.settings.language !== 'system' ? store.settings.language : systemLang()) === 'zh' ? zh : en);
+  tray = new Tray(require('./icon').buildIcon(16));
+  tray.setToolTip('Deskmates');
+  tray.on('click', () => windows.openSettings());
+  const menu = () => Menu.buildFromTemplate([
+    { label: L('設定', 'Settings'), click: () => windows.openSettings() },
+    { label: L('夥伴手冊', 'Handbook'), click: () => windows.openGuild() },
+    { type: 'separator' },
+    { label: L('結束 Deskmates', 'Quit Deskmates'), click: () => app.quit() },
+  ]);
+  tray.on('right-click', () => tray.popUpContextMenu(menu()));
 }
 
 app.on('second-instance', () => ctx?.windows.bringUp());
