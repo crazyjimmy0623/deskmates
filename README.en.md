@@ -62,6 +62,22 @@ No AI needed: turn on "Computer activity" and your person follows the app you ar
 </tr>
 </table>
 
+## The room
+
+Everyone builds their own little house. The light follows the time of day, and you can pick the weather. These are the five ready-made houses:
+
+<table>
+<tr>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-shop.gif" alt="Corner shop"><br>Corner shop, petals in the afternoon</td>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cyber.gif" alt="Cyber apartment"><br>Cyber apartment, rainy night</td>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-lake.gif" alt="Lakeside greenhouse"><br>Lakeside greenhouse, leaves at dusk</td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-beach.gif" alt="Beach hut"><br>Tropical beach hut, sunny</td>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cabin.gif" alt="Forest cabin"><br>Forest cabin, snowy night</td>
+</tr>
+</table>
+
 ## Download
 
 - **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.en.md#install).

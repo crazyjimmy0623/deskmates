@@ -60,6 +60,22 @@
 </tr>
 </table>
 
+## 房間
+
+每個人都有一間自己蓋的小房子，燈光跟著時間變，也能選天氣。下面是五間現成的房子：
+
+<table>
+<tr>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-shop.gif" alt="街角小店"><br>街角小店・午後花瓣</td>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cyber.gif" alt="賽博公寓"><br>賽博公寓・雨夜</td>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-lake.gif" alt="湖畔溫室"><br>湖畔溫室・黃昏落葉</td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-beach.gif" alt="海邊小屋"><br>熱帶海邊小屋・晴天</td>
+<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cabin.gif" alt="森林木屋"><br>森林木屋・雪夜</td>
+</tr>
+</table>
+
 ## 下載
 
 - **Mac**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」。第一次打開怎麼過系統那一關、怎麼設定，看 [Mac 版說明](mac/README.md#裝起來)。
