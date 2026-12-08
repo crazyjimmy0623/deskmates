@@ -132,10 +132,35 @@
     };
   }
 
+  // A video with a depth map beside it answers the mouse (live.js). Without WebGL2, or when the depth
+  // map or the video won't load into it, it is the plain video.
+  function liveOrVideo(spec, el) {
+    let inner;
+    try {
+      inner = window.Live.layer(spec, el, { covered: () => covered });
+    } catch {
+      return videoLayer(spec, el);
+    }
+    const outer = {
+      ready: inner.ready.catch(() => {
+        inner.destroy();
+        el.replaceChildren();
+        inner = videoLayer(spec, el);
+        outer.pause = inner.pause;
+        outer.resume = inner.resume;
+        return inner.ready;
+      }),
+      pause: () => inner.pause(),
+      resume: () => inner.resume(),
+      destroy: () => inner.destroy(),
+    };
+    return outer;
+  }
+
   function makeLayer(spec) {
     const el = document.createElement('div');
     el.className = 'layer';
-    const make = spec.kind === 'video' ? videoLayer : spec.kind === 'web' ? webLayer : pixelLayer;
+    const make = spec.kind === 'video' ? (spec.depth && window.Live ? liveOrVideo : videoLayer) : spec.kind === 'web' ? webLayer : pixelLayer;
     const layer = make(spec, el);
     layer.el = el;
     return layer;
@@ -248,10 +273,61 @@
     return c.toDataURL('image/jpeg', 0.92);
   }
 
+  // ---- The still a depth map is made from (WallpaperImport.medianStill) ------------------------
+
+  // n frames spread over the video (at dur * (i + 0.5) / n), each squeezed to w x h, and per pixel the
+  // median of them (snow, particles and fireflies move, so the median leaves them out). RGBA bytes.
+  async function frames(url, n = 9, w = 518, h = 392) {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.preload = 'auto';
+    v.src = url;
+    try {
+      await settle(v, ['loadedmetadata', 'error'], 10000);
+      const dur = v.duration;
+      if (!v.videoWidth || !Number.isFinite(dur) || dur <= 0) throw new Error("can't read the video");
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      const got = [];
+      for (let i = 0; i < n; i++) {
+        const shown = new Promise((ok) => { v.requestVideoFrameCallback?.(() => ok()); setTimeout(ok, 4000); });
+        v.currentTime = Math.min(dur * (i + 0.5) / n, Math.max(0, dur - 0.05));
+        await settle(v, ['seeked', 'error'], 8000);
+        await shown;
+        if (v.error) break;
+        g.drawImage(v, 0, 0, w, h);
+        got.push(g.getImageData(0, 0, w, h).data);
+      }
+      if (!got.length) throw new Error("couldn't grab frames");
+      const out = new Uint8Array(w * h * 4).fill(255);
+      const col = new Uint8Array(got.length);
+      const mid = got.length >> 1;
+      for (let p = 0; p < out.length; p++) {
+        if ((p & 3) === 3) continue;
+        for (let f = 0; f < got.length; f++) col[f] = got[f][p];
+        col.sort();
+        out[p] = col[mid];
+      }
+      return out;
+    } finally {
+      v.removeAttribute('src');
+      v.load();
+    }
+  }
+
   window.wall = {
     show,
     covered: setCovered,
     still,
+    frames,
+    // Where the cursor is on this display (0..1 from the top left; outside when on another one).
+    pointer: (x, y, inside) => window.Live?.pointer(x, y, inside),
+    // A click on the bare desktop here.
+    ripple: (x, y) => window.Live?.ripple(x, y),
     current: () => current?.spec.key || null,
     // Nothing on screen (wallpapers turned off while the window is still fading away).
     clear() {

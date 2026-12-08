@@ -30,7 +30,7 @@
 .rw.chrome .rw-sheet, .rw.editing .rw-sheet { opacity: 1; transition-duration: 0.16s; }
 
 /* The title bar: 28 high, drags the window; the traffic lights in it. */
-.rw-bar { position: absolute; left: 0; right: 0; top: 0; height: 28px; -webkit-app-region: drag; }
+.rw-bar { position: absolute; left: 0; right: 0; top: 0; height: 28px; }
 .rw-lights {
   position: absolute; left: 8px; top: 8px; display: flex; gap: 8px; -webkit-app-region: no-drag;
   opacity: 0; transition: opacity 0.3s ease-in-out;

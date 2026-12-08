@@ -43,8 +43,10 @@ const DEFAULTS = {
       pomodoroQuiet: true, // mates stand still while focusing
       theme: null, // null = amber, or rose | sky | mint | violet | mono, or your own '#rrggbb'
       islandStyle: null, // null = a capsule, 'notch' = flush with the top edge
+      edgeHoverLearned: false, // this computer has opened the tucked-away island with the mouse
       islandScreen: null, // null = the main screen, 'mouse' = whichever screen the pointer is on
       clockMate: null, // who stands next to the clock: null = you, a resident's id, or 'none'
+      rememberTabMinutes: 3, // reopened within this many minutes, the card stays on the page it was on
       shotDelay: 0, // the screenshot cell waits this many seconds before a photo: 0, 3 or 10
       shotPlaced: false, // the screenshot cell was put into a layout of your own once (isle.js placeShot)
       hotkey: 'ctrl+alt+space', // '' = none
@@ -99,12 +101,14 @@ class Store extends EventEmitter {
       try { fs.copyFileSync(path.join(dir, 'deskmates.json'), this.file); } catch { /* no real save yet: start fresh */ }
     }
     let raw = {};
+    this.firstRun = false; // no save yet when we started: the island opens its settings card once
     try {
       raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
     } catch (err) {
       // First run: start from defaults. A save that can't be read is set aside first, so starting
       // over never writes on top of someone's coins; if even that fails, nothing is written at all.
-      if (err.code !== 'ENOENT') {
+      if (err.code === 'ENOENT') this.firstRun = true;
+      else {
         const aside = `${this.file}.unreadable-${Date.now()}`;
         try {
           fs.renameSync(this.file, aside);

@@ -14,8 +14,11 @@
   <link rel="stylesheet" href="mates.css">
 </head>
 <body class="pass">
+  <div id="edge-guide" role="status"><span id="edge-instruction"></span></div>
   <div id="walkers"></div>
   <div id="shell" class="shell">
+    <div class="orb-glass" aria-hidden="true"><canvas class="orb-backdrop"></canvas><div class="orb-tint"></div></div>
+    <div class="orb-rim" aria-hidden="true"></div>
     <div class="glass"></div>
     <div class="lobes"><span id="lobe-left"></span><span id="lobe-right" class="num"></span></div>
     <div class="content">
@@ -33,6 +36,7 @@
   <script src="git.js"></script>
   <script src="wallpaper.js"></script>
   <script src="mates.js"></script>
+  <script src="orb-motion.js"></script>
   <script src="isle.js"></script>
 </body>
 </html>

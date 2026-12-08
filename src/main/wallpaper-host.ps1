@@ -5,6 +5,8 @@
 #   alive <hwnd> ...                 1/0 each: still sitting behind the icons (Explorer restarts drop it)
 #   covered <pids> <x,y,w,h;...>     1/0 per display: a window (not ours) covers all of it
 #   getwall / setwall <style> <path> the system wallpaper (path, WallpaperStyle, TileWallpaper)
+#   clicks 1|0                       watch for clicks on the bare desktop (the live wallpaper's ripples):
+#                                    each one is a line of its own, {"ev":"click","x":..,"y":..} (physical px)
 # It exits when stdin closes, i.e. when Deskmates goes away. Only window classes and rectangles are
 # read, never titles or contents.
 $ErrorActionPreference = 'Stop'
@@ -13,6 +15,7 @@ using System;
 using System.Text;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Microsoft.Win32;
 public static class Wall {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -41,6 +44,16 @@ public static class Wall {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint b, string c, uint f);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+
+  // stdout, shared by the answers and the click thread (one whole line at a time).
+  static System.IO.TextWriter Out;
+  public static void SetOut(System.IO.TextWriter w) { Out = System.IO.TextWriter.Synchronized(w); }
+  public static void Emit(string line) { Out.WriteLine(line); Out.Flush(); }
 
   public static void Init() { try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { } }
   static string Cls(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
@@ -153,6 +166,40 @@ public static class Wall {
     return sb.Append("]").ToString();
   }
 
+  // Clicks on the desktop itself: the left button going down (the right one when they are swapped)
+  // where the top-level window under the cursor is Progman or WorkerW (the icons and the wallpaper,
+  // ours included). Not on other windows or the taskbar. Polled ~60 times a second, only while on.
+  static volatile bool clicksOn;
+  static Thread clickThread;
+  public static string Clicks(bool on) {
+    clicksOn = on;
+    if (on && clickThread == null) {
+      clickThread = new Thread(() => {
+        bool was = false;
+        while (true) {
+          if (!clicksOn) { was = false; Thread.Sleep(250); continue; }
+          Thread.Sleep(16);
+          int vk = GetSystemMetrics(23) != 0 ? 0x02 : 0x01; // SM_SWAPBUTTON
+          bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+          if (down && !was) {
+            POINT p;
+            if (GetCursorPos(out p)) {
+              IntPtr root = GetAncestor(WindowFromPoint(p), 2); // GA_ROOT
+              string c = root == IntPtr.Zero ? "" : Cls(root);
+              if (c == "Progman" || c == "WorkerW") {
+                try { Emit("{\"ev\":\"click\",\"x\":" + p.X + ",\"y\":" + p.Y + "}"); } catch { }
+              }
+            }
+          }
+          was = down;
+        }
+      });
+      clickThread.IsBackground = true;
+      clickThread.Start();
+    }
+    return on ? "true" : "false";
+  }
+
   static string Q(string s) { return "\"" + (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""; }
 
   public static string GetWall() {
@@ -176,6 +223,7 @@ public static class Wall {
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $in = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
 $stdout = New-Object System.IO.StreamWriter ([Console]::OpenStandardOutput()), $utf8
+[Wall]::SetOut($stdout)
 while ($true) {
   $line = $in.ReadLine()
   if ($null -eq $line) { exit }
@@ -190,12 +238,12 @@ while ($true) {
       'alive' { $out = [Wall]::Alive([string[]]($parts | Select-Object -Skip 2)) }
       'covered' { $out = [Wall]::Covered($parts[2], $parts[3]) }
       'getwall' { $out = [Wall]::GetWall() }
+      'clicks' { $out = [Wall]::Clicks($parts[2] -eq '1') }
       # The path may hold spaces: everything after the style and tile.
       'setwall' { $out = [Wall]::SetWall($parts[2], $parts[3], (($parts | Select-Object -Skip 4) -join ' ')) }
       default { $err = 'unknown' }
     }
   } catch { $err = $_.Exception.Message }
   if ($err) { $out = 'null'; $e = ',"error":"' + ($err -replace '["\\\r\n]', ' ') + '"' } else { $e = '' }
-  $stdout.WriteLine('{"id":' + $id + ',"r":' + $out + $e + '}')
-  $stdout.Flush()
+  [Wall]::Emit('{"id":' + $id + ',"r":' + $out + $e + '}')
 }

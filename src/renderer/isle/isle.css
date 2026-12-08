@@ -92,6 +92,10 @@ canvas { image-rendering: pixelated; display: block; }
 }
 .tab.seg-l.sel::before, .tab.seg-r.sel::before { opacity: 1; transform: none; }
 .status { position: absolute; right: 30px; top: 5px; height: 32px; display: flex; align-items: center; gap: 14px; }
+.uchip { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--chip);
+  font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.85); white-space: nowrap; animation: uchip-in 0.28s var(--snap); }
+.uchip svg.ic { width: 13px; height: 13px; }
+@keyframes uchip-in { from { opacity: 0; transform: scale(0.9); } }
 
 /* ---- Pages ---- */
 .body { position: absolute; left: 20px; right: 20px; top: var(--body-top, 49px); height: var(--body); }
@@ -146,6 +150,12 @@ canvas { image-rendering: pixelated; display: block; }
 .ai .empty.off > div:first-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .on-btn { background: var(--accent-deep); color: #000; padding: 0 14px; }
 .ai .head { overflow: hidden; }
+.ai .terms { display: flex; gap: 6px; flex: none; }
+.ai .hk { display: flex; gap: 6px; flex: none; }
+.ai .snote { font-size: 12px; line-height: 1.3; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row.go { cursor: pointer; }
+.row.go:active { transform: scale(0.985); }
+.row.go { transition: transform 0.2s var(--press); }
 .ai .head .hk { display: flex; flex: none; }
 .ai .serr { font-size: 12px; line-height: 1.3; margin-top: -4px; }
 /* FeatureChip: a feature's own switch, on its element. Lit (white) = on. */
@@ -227,6 +237,8 @@ canvas { image-rendering: pixelated; display: block; }
 /* 280 high like the Mac's. Its 8 / 10 apart don't fit with these line heights; 8 / 6 do. */
 .settings .scol { gap: 8px; }
 .settings .scol.right { flex: none; width: 330px; gap: 6px; }
+.settings .scol.right { overflow-y: auto; scrollbar-width: thin; }
+.settings .scol.right > :not(.sp) { flex-shrink: 0; }
 .stitle { display: flex; align-items: center; gap: 6px; height: 16px; font-size: 13px; font-weight: 600; color: var(--dim); }
 .stitle svg.ic { width: 13px; height: 13px; color: var(--accent-deep); }
 .srow { display: flex; align-items: center; gap: 6px; min-height: 26px; }
@@ -285,3 +297,63 @@ canvas { image-rendering: pixelated; display: block; }
 .chip-off.dragging { background: rgba(0, 0, 0, 0.6); }
 .shelf-tip { flex: 1; text-align: right; font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-tip.warn { color: var(--accent); }
+
+body.compact #shell, body.compact #walkers { visibility: hidden; }
+body.orb-mode { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", sans-serif; }
+body.orb-mode .clock .time { font-weight: 600; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+body.orb-mode #walkers, body.orb-mode .lobes { visibility: hidden; }
+/* Orb mode: the card grows out of the ball (orb-motion.js clips the shell and moves the rim every frame).
+   The glass is a blurred snapshot of the screen behind, taken as the card opens (Windows can't round off
+   its own backdrop blur); until it comes, and when it can't be taken, a dark sheet. */
+.orb-glass, .orb-rim { display: none; }
+body.orb-mode .shell {
+  top: var(--orb-card-top, 1px); width: var(--card-w); height: var(--h);
+  background: transparent; overflow: visible; border-radius: 0; transition: none; will-change: clip-path;
+}
+body.orb-closed .shell { pointer-events: none; }
+/* Docked from the drop (isle.js 'docked-now'): no second way in. */
+body.docked-now .shell, body.docked-now .shell *, body.docked-now .lobes, body.docked-now .lobes * { transition: none !important; animation: none !important; }
+body.orb-mode .glass { display: none; }
+body.orb-mode .orb-glass { display: block; position: absolute; inset: 0; pointer-events: none; }
+/* The picture goes in at once under the dark sheet, which then clears to a light tint: never a frame
+   of the sharp screen in between. */
+.orb-backdrop { position: absolute; image-rendering: auto; visibility: hidden; }
+.orb-tint { position: absolute; inset: -80px; background-color: rgba(14, 14, 18, 0.9); transition: background-color 0.3s ease; }
+/* inherit, not visible: a child set visible shows through its hidden parent, and the closed card's
+   glass stayed on the screen where the card had been. */
+.orb-glass.ready .orb-backdrop { visibility: inherit; }
+.orb-glass.ready .orb-tint { background-color: rgba(8, 8, 12, 0.4); }
+/* The glass's edge: a bright hairline catching light top left and bottom right, a soft inner glow
+   for its thickness (the Mac's NSGlassEffectView .clear). */
+body.orb-mode .orb-rim {
+  display: block; position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), inset 0 -1px 1px rgba(255, 255, 255, 0.1),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), inset 0 0 24px rgba(255, 255, 255, 0.05);
+}
+body.orb-mode .orb-rim::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.08) 26%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.08) 74%, rgba(255, 255, 255, 0.34));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+}
+body.orb-mode .plate { border-radius: 18px; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08); }
+body.orb-mode .content, body.orb-mode .open .content { transition: none; will-change: transform, opacity; }
+#edge-guide {
+  display: none; position: fixed; z-index: 51; top: 0; left: 50%; transform: translateX(-50%);
+  padding: 0 12px 5px; border-radius: 0 0 12px 12px; background: #232326;
+  box-shadow: 0 1px 2px #0006; pointer-events: none; text-align: center;
+}
+#edge-guide::before {
+  content: ''; display: block; width: 32px; height: 3px; margin: 2px auto 0;
+  border-radius: 3px; background: #e1e1e4;
+}
+#edge-instruction { display: none; padding-top: 4px; font-size: 12px; line-height: 18px; }
+.compact.edge-learning #edge-guide, .compact.edge-near #edge-guide { display: block; }
+.compact.edge-learning.edge-intro #edge-instruction, .compact.edge-learning.edge-near #edge-instruction { display: block; }
+body.compact.line-alert::after {
+  content: ''; position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  width: 72px; height: 2px; border-radius: 0 0 2px 2px;
+  background: var(--accent, #fbb954); pointer-events: none;
+}
+.compact.line-alert #edge-guide::before { background: var(--accent, #fbb954); }
+.battery .devices { max-height: 100%; overflow-y: auto; align-content: safe center; }
+.dev-name { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }

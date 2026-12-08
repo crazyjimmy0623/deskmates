@@ -57,6 +57,7 @@
   root.id = 'rw';
   el('div', 'rw-sheet', root);
   const bar = el('div', 'rw-bar', root);
+  let barDrag = false;
   const lights = el('div', 'rw-lights', bar);
   const [btnClose, btnMin, btnZoom] = ['close', 'min', 'zoom'].map((k) => {
     const b = el('button', `rw-light ${k}`, lights);
@@ -215,6 +216,27 @@
   });
   window.addEventListener('pointerdown', () => { pressing = true; }, true);
   window.addEventListener('pointerup', () => { pressing = false; }, true);
+
+  // ---- Moving the window by its title bar (windows.js dragRoom follows the pointer) ----
+
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    e.preventDefault();
+    try { bar.setPointerCapture(e.pointerId); } catch { /* a made-up event */ }
+    pressing = true;
+    barDrag = true;
+    RoomApp.setIgnore(false);
+    desk.send('room:drag', true);
+  });
+  const endBarDrag = () => {
+    if (!barDrag) return;
+    barDrag = false;
+    pressing = false;
+    desk.send('room:drag', false);
+  };
+  bar.addEventListener('pointerup', endBarDrag);
+  bar.addEventListener('lostpointercapture', endBarDrag);
+  bar.addEventListener('pointercancel', endBarDrag);
 
   // ---- Traffic lights and edges ----
 
