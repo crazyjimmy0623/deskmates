@@ -68,19 +68,9 @@
 
 ### 房間
 
-每個人都有一間自己蓋的小房子，燈光跟著時間變，也能選天氣。下面是五間現成的房子：
+每個人都有一間自己蓋的小房子。房子、時間、天氣隨時換，燈光和天空跟著走；下面是五間現成的房子：
 
-<table>
-<tr>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-shop.gif" alt="街角小店"><br>街角小店・午後花瓣</td>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cyber.gif" alt="賽博公寓"><br>賽博公寓・雨夜</td>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-lake.gif" alt="湖畔溫室"><br>湖畔溫室・黃昏落葉</td>
-</tr>
-<tr>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-beach.gif" alt="海邊小屋"><br>熱帶海邊小屋・晴天</td>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cabin.gif" alt="森林木屋"><br>森林木屋・雪夜</td>
-</tr>
-</table>
+<p align="center"><img src="docs/images/room.gif" width="720" alt="同一個房間即時換房子、時間和天氣"><br><b>隨時換</b>　拉時間燈就亮、點天氣就下雪，房子也能一鍵換</p>
 
 ## 下載
 

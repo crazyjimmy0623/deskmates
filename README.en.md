@@ -70,19 +70,9 @@ No AI needed: turn on "Computer activity" and your person follows the app you ar
 
 ### The room
 
-Everyone builds their own little house. The light follows the time of day, and you can pick the weather. These are the five ready-made houses:
+Everyone builds their own little house. Change the house, the time and the weather any time, and the light and sky follow. Here are the five ready-made houses:
 
-<table>
-<tr>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-shop.gif" alt="Corner shop"><br>Corner shop, petals in the afternoon</td>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cyber.gif" alt="Cyber apartment"><br>Cyber apartment, rainy night</td>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-lake.gif" alt="Lakeside greenhouse"><br>Lakeside greenhouse, leaves at dusk</td>
-</tr>
-<tr>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-beach.gif" alt="Beach hut"><br>Tropical beach hut, sunny</td>
-<td width="33%" align="center" valign="bottom"><img src="docs/images/room-cabin.gif" alt="Forest cabin"><br>Forest cabin, snowy night</td>
-</tr>
-</table>
+<p align="center"><img src="docs/images/room-en.gif" width="720" alt="One room, with its house, time and weather changed as it runs"><br><b>Change it any time</b>　Drag the time and the lights come on, pick the weather and it snows, swap the whole house in one click</p>
 
 ## Download
 

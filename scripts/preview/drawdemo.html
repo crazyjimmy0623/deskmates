@@ -13,24 +13,30 @@ const W = Sprites.ART.W, H = Sprites.ART.H;
 // The drawing, in the order a person would paint it: stroke after stroke.
 const strokes = [];
 const px = new Array(W * H).fill(null);
-const put = (list, col) => strokes.push(list.filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H).map(([x, y]) => [x, y, col]));
-const area = (test) => { const l = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (test(x, y)) l.push([x, y]); return l; };
-const inEll = (x, y, cx, cy, rx, ry) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1;
-const cap = (x, y) => y <= 15 && inEll(x, y, 16, 12, 14, 10);
-put(area((x, y) => cap(x, y) && y < 14), '#e05252');
-put(area((x, y) => cap(x, y) && y >= 14), '#b83a3a');
-put(area((x, y) => [[9, 7, 2.6], [20, 5, 2.2], [24, 11, 2], [14, 11, 1.6]].some(([cx, cy, r]) => inEll(x, y, cx, cy, r, r)) && cap(x, y)), '#fff4e8');
-put(area((x, y) => y >= 16 && y <= 26 && x >= 9 && x <= 22 && !((y === 26) && (x === 9 || x === 22))), '#f7dcbc');
-put(area((x, y) => y === 26 && x >= 10 && x <= 21), '#e7bf98');
-put(area((x, y) => (x === 12 || x === 13 || x === 18 || x === 19) && y >= 19 && y <= 21), '#2a2230');
-put([[12, 19], [18, 19]].map(([x, y]) => [x + 1, y]), '#ffffff');
-put(area((x, y) => y === 23 && (x === 10 || x === 11 || x === 20 || x === 21)), '#f29a9a');
-put(area((x, y) => y >= 27 && y <= 36 && x >= 10 && x <= 21), '#4f86e0');
-put(area((x, y) => y >= 27 && y <= 36 && x === 21), '#3a68b8');
-put(area((x, y) => y >= 28 && y <= 33 && (x === 8 || x === 9 || x === 22 || x === 23)), '#4f86e0');
-put(area((x, y) => y >= 34 && y <= 35 && (x === 8 || x === 9 || x === 22 || x === 23)), '#f7dcbc');
-put(area((x, y) => y >= 37 && y <= 41 && ((x >= 11 && x <= 14) || (x >= 17 && x <= 20))), '#3b3a4c');
-put(area((x, y) => y >= 42 && y <= 43 && ((x >= 10 && x <= 14) || (x >= 17 && x <= 21))), '#7a5236');
+// The drawing is the default office worker: render it at one canvas pixel per fine pixel, crop it,
+// stand it at the bottom middle of the grid, then paint it colour by colour from the top down.
+(() => {
+  const RES = 2, mw = Sprites.MINI.W * RES, mh = Sprites.MINI.H * RES;
+  const off = document.createElement('canvas'); off.width = mw; off.height = mh;
+  const o = off.getContext('2d'); o.imageSmoothingEnabled = false;
+  Sprites.drawMiniAt(o, RES, 0, 0, 'office', 'idle', 0, Sprites.colorsFor(1), 1, {});
+  const d = o.getImageData(0, 0, mw, mh).data;
+  let x0 = mw, y0 = mh, x1 = -1, y1 = -1;
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) if (d[(y * mw + x) * 4 + 3] > 128) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const dx = Math.floor((W - (x1 - x0 + 1)) / 2) - x0, dy = H - 1 - y1;
+  const hex = (i) => '#' + [0, 1, 2].map((k) => d[i + k].toString(16).padStart(2, '0')).join('');
+  const byCol = new Map();
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = (y * mw + x) * 4;
+    if (d[i + 3] <= 128) continue;
+    const X = x + dx, Y = y + dy;
+    if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+    const col = hex(i);
+    if (!byCol.has(col)) byCol.set(col, []);
+    byCol.get(col).push([X, Y, col]);
+  }
+  for (const list of byCol.values()) strokes.push(list);
+})();
 const ALL = strokes.flat();
 
 const T_DRAW = 3600, T_HOLD = 700, T_MORPH = 700;
@@ -50,7 +56,7 @@ function studio(ms) {
   }
   // A faint guide for the body, as the studio has.
   ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(GX + 16 * G, GY); ctx.lineTo(GX + 16 * G, GY + H * G); ctx.stroke();
-  const pal = ['#e05252', '#fff4e8', '#f7dcbc', '#2a2230', '#f29a9a', '#4f86e0', '#3b3a4c', '#7a5236'];
+  const pal = strokes.filter((l) => l.length >= [...strokes].sort((p, q) => q.length - p.length)[Math.min(7, strokes.length - 1)].length).slice(0, 8).map((l) => l[0][2]);
   const cur = n ? ALL[Math.min(n, ALL.length) - 1][2] : pal[0];
   pal.forEach((col, i) => {
     const x = 70, y = 70 + i * 34;
@@ -103,7 +109,7 @@ function desktop(ms, k) {
   ctx.globalAlpha = k;
   Sprites.drawMiniAt(ctx, u, Math.round(x), Math.round(y), 'draw:__demo', pose, Math.floor(ms / 170), Sprites.colorsFor(1), -1, {});
   // A second buddy already living on the other side.
-  Sprites.drawMiniAt(ctx, u, ix - 54, iy + ih + 4 - Sprites.MINI.H * u, 'office', 'type', Math.floor(ms / 300), Sprites.colorsFor(4), 1, {});
+  Sprites.drawMiniAt(ctx, u, ix - 54, iy + ih + 4 - Sprites.MINI.H * u, 'robot', 'type', Math.floor(ms / 300), Sprites.colorsFor(4), 1, {});
   ctx.globalAlpha = 1;
   if (t > 1900) {
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.roundRect(endX - 40, iy + ih + 26, 128, 28, 14); ctx.fill();
