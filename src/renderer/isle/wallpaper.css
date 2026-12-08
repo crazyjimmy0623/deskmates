@@ -15,7 +15,7 @@
 .wall .pill svg.ic { width: 12px; height: 12px; }
 .wall .pill.on { background: var(--accent); color: #000; }
 .wall .pill:hover:not(.on) { background: rgba(0, 0, 0, 0.45); }
-.wall .pill:active, .wall .arrow:active, .wall .tile:active, .wall .rot:active, .wall .pw:active { transform: scale(0.94); opacity: 0.8; }
+.wall .pill:active, .wall .arrow:active, .wall .tile:active, .wall .rot:active { transform: scale(0.94); opacity: 0.8; }
 .wall .err { font-size: 11px; color: var(--red); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .wall .busy {
   height: 22px; padding: 0 10px; border-radius: 11px; background: var(--chip); color: rgba(255, 255, 255, 0.75);
@@ -88,12 +88,6 @@
 }
 .wall .rot svg.ic { width: 11px; height: 11px; }
 .wall .rot.on { background: var(--accent); color: #000; }
-.wall .pw {
-  width: 22px; height: 22px; border-radius: 50%; background: var(--chip); color: rgba(255, 255, 255, 0.75); display: grid; place-items: center;
-  transition: background 0.2s var(--snap), color 0.2s, transform 0.2s var(--press);
-}
-.wall .pw svg.ic { width: 11px; height: 11px; }
-.wall .pw.on { background: var(--accent); color: #000; }
 
 /* ---- Working (copying, depth map, Steam): the capsule says what, Cancel beside it for Steam ---- */
 .wall .busy { min-width: 0; flex: 0 1 auto; }

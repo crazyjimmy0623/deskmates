@@ -11,7 +11,7 @@
   const NAMES = {
     初始: 'Starter', 普通: 'Common', 稀有: 'Rare', 史詩: 'Epic', 傳說: 'Legendary', 秘密: 'Secret',
     上班族: 'Office Worker', 研究員: 'Researcher', 貓貓: 'Kitty', 機器人: 'Robot', 暴走機器人: 'Rogue Robot', 小騎士: 'Little Knight',
-    忍者: 'Ninja', 廚師: 'Chef', 太空人: 'Astronaut', 冷酷吉米: 'Cool Jimmy', 你: 'You', 'AI 夥伴': 'AI Mate', 我的角色: 'My Character',
+    忍者: 'Ninja', 廚師: 'Chef', 太空人: 'Astronaut', 冷酷吉米: 'Cool Jimmy', 米亞: 'Mia', 邦邦: 'Bunbun', 你: 'You', 'AI 夥伴': 'AI Mate', 我的角色: 'My Character',
     派對帽: 'Party Hat', 小花: 'Flower', 眼鏡: 'Glasses', 蝴蝶結: 'Bow', 耳機: 'Headphones', 墨鏡: 'Sunglasses', 光環: 'Halo', 'VR 眼鏡': 'VR Headset',
     金屬網格: 'Metal Grid', 霓虹地磚: 'Neon Tiles', 木地板: 'Wood Floor', 磁磚: 'Tiles', 地毯: 'Carpet', 石磚: 'Stone Bricks', 大理石: 'Marble',
     紅陶磚: 'Terracotta', 木棧板: 'Decking', 沙灘: 'Sand', 星星地毯: 'Star Carpet', 草地: 'Grass',

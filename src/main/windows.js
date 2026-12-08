@@ -164,10 +164,14 @@ class Windows {
       if (this.orb && e.sender === this.isle?.webContents) this.orb.window.webContents.send('isle', { alert: true });
     });
     ipcMain.on('orb:badge', (e, badge) => {
-      if (this.orb && e.sender === this.isle?.webContents) this.orb.window.webContents.send('isle', { badge });
+      if (!this.orb || e.sender !== this.isle?.webContents) return;
+      this.orb.window.webContents.send('isle', { badge });
+      if (badge && 'open' in badge) this.orbCovered(!!badge.open);
     });
     ipcMain.on('orb:shape', (e, info) => {
-      if (this.orb && e.sender === this.orb.window.webContents) this.orb.shape(info);
+      if (!this.orb || e.sender !== this.orb.window.webContents) return;
+      this.orb.shape(info);
+      if (info?.bar > 0 && info.bar !== this.orbBar) { this.orbBar = info.bar; this.placeIsle(); }
     });
     ipcMain.on('orb:glass', e => {
       if ((this.orb || process.platform === 'win32') && e.sender === this.isle?.webContents) this.captureGlass();
@@ -230,6 +234,26 @@ class Windows {
     this.leaveWatch = setInterval(() => { if (off()) { clearInterval(this.leaveWatch); leave(); } }, 50);
   }
 
+  // The card is open over the bar it grew out of. The ball stays the ball under the pointer that
+  // opened it (a click there pins the card, a pull carries it off); once the pointer has moved off, or
+  // was never on it, that spot belongs to the card underneath.
+  orbCovered(on) {
+    const orb = this.orb;
+    if (!orb || orb.window.isDestroyed() || orb.covered === on) return;
+    orb.covered = on;
+    clearInterval(this.coverWatch);
+    if (!on) { orb.window.setIgnoreMouseEvents(false); return; }
+    const pass = () => {
+      if (this.orb !== orb || orb.window.isDestroyed() || !orb.covered) return true;
+      if (orb.moving) return false;
+      const p = screen.getCursorScreenPoint(), b = orb.ball();
+      if (Math.hypot(p.x - (b.x + b.width / 2), p.y - (b.y + b.height / 2)) <= b.width / 2) return false;
+      orb.window.setIgnoreMouseEvents(true);
+      return true;
+    };
+    if (!pass()) this.coverWatch = setInterval(() => { if (pass()) clearInterval(this.coverWatch); }, 50);
+  }
+
   toggleOrbCard() {
     if (!this.isle || this.isleHidden) return;
     this.isle.show();
@@ -269,7 +293,7 @@ class Windows {
           clearInterval(this.leaveWatch);
           this.isle?.webContents.send('isle', { dismiss: 'drag' });
           this.orb.move({ x: ORB_BALL.x + ORB_BALL.size / 2, y: ORB_BALL.y + ORB_BALL.size / 2 }, true);
-          if (this.orb.moving) w.webContents.send('isle', { grabbed: true });
+          if (this.orb.moving) w.webContents.send('isle', { grabbed: true, pointer: screen.getCursorScreenPoint() });
         }
       };
       w.webContents.on('did-finish-load', ready);
@@ -792,8 +816,11 @@ class Windows {
     if (this.orb) {
       const ball = this.orb.ball();
       const height = Math.min(this.orbCardHeight || ISLE.height, want.height);
-      const below = ball.y + ball.height - 3;
-      const top = below + height <= area.y + area.height ? below : ball.y - height + 6;
+      // In place, like the Mac's island: the card's top edge is the bar's (orb.html: 30 high, 9 down
+      // from the ball's square), or its bottom edge where there is no room below (height: the card and
+      // 20 under it for the spring's overshoot).
+      const below = ball.y + 8;
+      const top = below + height <= area.y + area.height ? below : ball.y + 39 + 20 - height;
       const cardY = Math.max(area.y, Math.min(top, area.y + area.height - height));
       // Include the ball in the animation surface so the first frame can start exactly under it.
       want.y = Math.min(ball.y, cardY);
@@ -805,11 +832,12 @@ class Windows {
     const b = this.isle.getBounds();
     if (b.x !== want.x || b.y !== want.y || b.width !== want.width || b.height !== want.height) this.isle.setBounds(want);
     if (!this.isle.webContents.isLoading() && this.isleReady) {
-      if (this.sentCenter !== this.orbCenter || this.sentAnchorY !== this.orbAnchorY || this.sentOffset !== this.cardOffset) {
+      if (this.sentCenter !== this.orbCenter || this.sentAnchorY !== this.orbAnchorY || this.sentOffset !== this.cardOffset || this.sentBar !== this.orbBar) {
+        this.sentBar = this.orbBar;
         this.sentCenter = this.orbCenter;
         this.sentAnchorY = this.orbAnchorY;
         this.sentOffset = this.cardOffset;
-        this.isle.webContents.send('isle', { orbCenter: this.orbCenter, anchorY: this.orbAnchorY, cardOffset: this.cardOffset });
+        this.isle.webContents.send('isle', { orbCenter: this.orbCenter, anchorY: this.orbAnchorY, cardOffset: this.cardOffset, orbBar: this.orbBar });
       }
       if (moved) this.refreshVisibility();
       else this.updateIsleCover();

@@ -4,10 +4,10 @@
 
 # Deskmates
 
-**A Dynamic Island that does more than the built-in one**
+**A feature island at the top of your screen, with pixel buddies who work alongside you**
 
-Everything you reach for is one touch away, with pixel buddies keeping you company.<br>
-You write code, he types. Claude is waiting for your OK, he jumps up and waves at you.
+Everything you reach for lives in the island, one touch away.<br>
+You write code, your buddy types. Claude is waiting for your OK, he jumps up and waves at you.
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
@@ -26,7 +26,9 @@ On a Mac with a Dynamic Island it hangs below the system's island; on a Mac with
 
 The screenshots show the Traditional Chinese interface. The Mac app also has English.
 
-## The island
+## 1. The island
+
+Music, the clock, the tray and the rest of what you use often live in an island at the top of the screen. Most of the time it is a small black capsule; touch it and it opens into a card.
 
 - **Music**: cover art and playback keys; click the cover to jump to the playing tab
 - **Clock, battery, pomodoro**
@@ -35,6 +37,8 @@ The screenshots show the Traditional Chinese interface. The Mac app also has Eng
 - **Git**: the state of each of your projects
 - **AI status**: what Claude Code, Codex and Antigravity are doing, and whether they are waiting for you
 - **Theme and sync**: six theme colours; a sync code shares settings and saves across computers
+
+<p align="center"><img src="docs/images/orb.gif" width="640" alt="Pull the island off the top into a drop, set it down anywhere, toss it back up"><br><b>Take it with you (Windows)</b>　Pull the island off the top of the screen and it becomes a drop you can set down anywhere; point at it to open, toss it back up and it is the island again</p>
 
 <p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
 
@@ -45,7 +49,7 @@ The screenshots show the Traditional Chinese interface. The Mac app also has Eng
 </tr>
 </table>
 
-## Pixel buddies
+## 2. Pixel buddies
 
 You and every AI are each a little person acting out what you are doing. Using your computer earns coins for drawing characters, accessories and furniture.
 
@@ -64,7 +68,7 @@ No AI needed: turn on "Computer activity" and your person follows the app you ar
 </tr>
 </table>
 
-## The room
+### The room
 
 Everyone builds their own little house. The light follows the time of day, and you can pick the weather. These are the five ready-made houses:
 
@@ -159,7 +163,7 @@ Characters walk to the matching furniture, climbing stairs if they have to: the 
 <details>
 <summary><b>Customising</b></summary>
 
-- 9 characters and 8 accessories; AI buddies start as the rampage robot. The legendary character is our own team member, Cool Jimmy (white helmet, red cape), and can only be drawn
+- 11 characters and 8 accessories; AI buddies start as the rampage robot. The legendary characters can only be drawn: our own team member Cool Jimmy (white helmet, red cape), and Mia and Bunbun from Monster Meal Time
 - Room editor: place furniture, paint floors, change walls, adjust heights
 - Put your own assets in `%APPDATA%\Deskmates\custom\`:
   - `characters/<name>/`: PNG + JSON exported from Aseprite, with frame tags naming the actions (idle, walk, work, type, command, game, read, wait, done, sleep…)
@@ -214,4 +218,4 @@ Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmate
 
 The code is MIT. See [LICENSE](LICENSE).
 
-The art from Monster Meal Time (wallpapers, characters and so on) is not in this repo, is not covered by the MIT license, and is copyright Sunscar Games Co., Ltd.
+The art from Monster Meal Time (wallpapers, characters and so on) is not covered by the MIT license and is copyright Sunscar Games Co., Ltd. The wallpapers are not in this repo. The pixel versions of Mia and Bunbun are in `src/shared/sprites.js`, but the characters themselves are not MIT either.

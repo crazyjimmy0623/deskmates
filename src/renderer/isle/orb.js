@@ -25,6 +25,8 @@ function badge(b) {
   timeLobe.classList.toggle('timing', !!b.timing);
   if (b.timing && b.color) timeLobe.style.setProperty('--pomo', b.color);
   // The card is open: it shows all of this itself, and may reach over the mate.
+  // Back under a pointer that never left this spot: that is not the pointer arriving (no card again).
+  if (document.body.classList.contains('away') && !b.open) quietUntil = performance.now() + 600;
   document.body.classList.toggle('away', !!b.open);
   lobes();
 }
@@ -103,6 +105,7 @@ function lobes() {
     box(songLobe, CX + MID, half - MID, false);
   }
   body.toggle('flat', !carried);
+  barWidth = 2 * half;
   reshape();
 }
 
@@ -124,6 +127,7 @@ function setMate(m) {
 
 // ---- What takes the pointer: the ball (main knows it), the capsule and the mate ------------------
 let shapeKey = '';
+let barWidth = 60; // the bar at rest, for the card to grow out of (orb-motion.js)
 let shapeFrame = 0;
 function reshape() {
   if (shapeFrame) return;
@@ -138,10 +142,10 @@ function reshape() {
       if (r.width && r.height) rects.push({ x: r.x - 1, y: r.y - 1, width: r.width + 2, height: r.height + 2 });
     }
     const full = sim.run || moving || document.body.classList.contains('docking');
-    const key = JSON.stringify([full, rects.map(r => [r.x, r.y, r.width, r.height].map(Math.round))]);
+    const key = JSON.stringify([full, barWidth, rects.map(r => [r.x, r.y, r.width, r.height].map(Math.round))]);
     if (key === shapeKey) return;
     shapeKey = key;
-    desk.send('orb:shape', { full, rects });
+    desk.send('orb:shape', { full, rects, bar: barWidth });
   });
 }
 const sizes = new ResizeObserver(() => lobes());
@@ -294,6 +298,7 @@ for (const el of [button, mateEl]) {
 button.addEventListener('click', e => { if (e.detail === 0) desk.send('orb:gesture', 'activate'); });
 desk.on('isle', data => {
   if ('orbHover' in data) hoverEnabled = data.orbHover;
+  if (data.pointer) { sim.px = data.pointer.x; sim.py = data.pointer.y; } // carried off the bar: main says where the pointer is
   // Pulled off the bar at the top of the screen (windows.js isle:undock): already held.
   if (data.grabbed && !moving) {
     moving = true;
@@ -350,8 +355,11 @@ desk.on('isle', data => {
   if (data.side) side(data.side);
   if (data.orbHint) hint = data.orbHint;
   if (data.badge) badge(data.badge);
-  if (data.orbHint || data.badge) button.title = button.ariaLabel = tip ? `${tip}
+  if (data.orbHint || data.badge) {
+    button.ariaLabel = tip ? `${tip}
 ${hint}` : hint;
+    button.title = document.body.classList.contains('away') ? '' : button.ariaLabel; // no tooltip over the open card
+  }
   if (data.alert) {
     button.classList.add('alert');
     clearTimeout(alertTimer);

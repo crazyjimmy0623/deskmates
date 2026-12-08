@@ -279,7 +279,8 @@ canvas { image-rendering: pixelated; display: block; }
 .editing .page.on > [data-e] { animation: wiggle-e 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
 .editing .page.on > [data-e] * { pointer-events: none; }
 .editing .tabs .tab[data-p]:not([data-p="mates"]):not([data-p="settings"]) { animation: wiggle-t 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
-.editing .dragging { animation: none !important; z-index: 5; transition: none; opacity: 0.95; }
+.reordering .editlayer { opacity: 0; }
+.editing .dragging {animation: none !important; z-index: 5; transition: none; opacity: 0.95; }
 .tab.plusslot { background: none; border: 1px dashed rgba(255, 255, 255, 0.35); color: rgba(255, 255, 255, 0.7); }
 .editlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 .xbadge {
@@ -305,7 +306,9 @@ body.orb-mode #walkers, body.orb-mode .lobes { visibility: hidden; }
 /* Orb mode: the card grows out of the ball (orb-motion.js clips the shell and moves the rim every frame).
    The glass is a blurred snapshot of the screen behind, taken as the card opens (Windows can't round off
    its own backdrop blur); until it comes, and when it can't be taken, a dark sheet. */
-.orb-glass, .orb-rim { display: none; }
+.orb-glass, .orb-rim, .orb-ink { display: none; }
+/* The bar's black, over the glass: all of it as the card leaves the bar, gone halfway out (orb-motion.js). */
+body.orb-mode .orb-ink { display: block; position: absolute; inset: -80px; background: #000; pointer-events: none; will-change: opacity; }
 body.orb-mode .shell {
   top: var(--orb-card-top, 1px); width: var(--card-w); height: var(--h);
   background: transparent; overflow: visible; border-radius: 0; transition: none; will-change: clip-path;

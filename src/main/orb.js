@@ -149,6 +149,9 @@ class Orb {
     const x = Math.round(Math.max(a.x - SIZE / 2, Math.min(a.x + a.width - SIZE / 2, p.x - this.moving.dx)));
     const y = Math.round(Math.max(a.y - SIZE / 2, Math.min(a.y + a.height - SIZE / 2, p.y - this.moving.dy)));
     const m = this.moving, now = Date.now();
+    // Carried off the bar: the button is held over the island's window, so the drop's page gets no
+    // pointer moves of its own to stretch by (orb.js sim.px).
+    if (m.grabbed) this.window.webContents.send('isle', { pointer: { x: p.x, y: p.y } });
     const dt = Math.min(0.05, (now - m.t) / 1000);
     m.t = now;
     m.target = { x, y };

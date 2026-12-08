@@ -9,7 +9,7 @@
 // Workshop item from Steam (steam.js).
 //
 // setup(ctx) -> { stop() }. Channels: see the bottom of setup().
-const { BrowserWindow, clipboard, dialog, nativeImage, powerMonitor, screen, session } = require('electron');
+const { BrowserWindow, clipboard, dialog, nativeImage, powerMonitor, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -890,6 +890,41 @@ function setup(ctx) {
     return publicState();
   }
 
+  // A tile's right-click 移除: one we added (a video, or a web wallpaper's folder) goes to the Recycle
+  // Bin with its depth map. Ours built in and Wallpaper Engine's own downloads are not ours to remove.
+  // If it was the one up, the next one takes its place.
+  async function remove(id) {
+    if (!items.length) refresh();
+    const item = itemOf(id);
+    const inLib = (p) => path.resolve(p).toLowerCase().startsWith(path.resolve(LIB).toLowerCase() + path.sep);
+    if (!item || item.engine || !['video', 'web'].includes(item.kind) || !inLib(item.id)) return publicState();
+    const wasUp = state.current === id;
+    if (wasUp) {
+      const list = items.filter((x) => x.kind !== 'system');
+      const i = list.findIndex((x) => x.id === id);
+      const next = list.filter((x) => x.id !== id)[Math.max(0, i - 1)] || null;
+      state.current = next ? next.id : 'pixel';
+      save();
+      tell();
+      // Off the screen first: a playing video is locked on Windows.
+      if (state.enabled) { await apply(); await new Promise((r) => setTimeout(r, 600)); }
+    }
+    const gone = item.kind === 'web' ? [path.dirname(item.id)] : [item.id, `${baseOf(item.id)}.depth.png`, `${baseOf(item.id)}.live.json`];
+    for (const f of gone) {
+      if (!fs.existsSync(f)) continue;
+      try { await shell.trashItem(f); } catch (e) {
+        note(`wallpaper remove: ${e.message}`);
+        try { await fs.promises.rm(f, { recursive: true, force: true }); } catch (e2) {
+          error = { code: 'remove', name: path.basename(f), text: L(`刪不掉 ${path.basename(f)}（可能正在播放）`, `Couldn't remove ${path.basename(f)} (maybe still playing)`) };
+        }
+      }
+    }
+    refresh();
+    tell();
+    restartCarousel();
+    return publicState();
+  }
+
   // ---- Wallpaper Engine from a Workshop link on the clipboard (WEImport.fromClipboard) ----
   const steam = createSteam({
     dataDir: DATA, libDir: LIB, note, L, freeName,
@@ -943,6 +978,7 @@ function setup(ctx) {
   handle('wallpaper:engine', (on) => { state.engine = !!on; save(); refresh(); tell(); return publicState(); });
   handle('wallpaper:add', (paths) => add(paths));
   handle('wallpaper:thumb', (id) => thumb(String(id)));
+  handle('wallpaper:remove', (id) => remove(String(id)));
   // The Wallpaper Engine pill: a Workshop link from the clipboard; 'cancel' stops the one running.
   handle('wallpaper:import', (arg) => {
     if (arg === 'cancel') { steam.cancel(); return publicState(); }

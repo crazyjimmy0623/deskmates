@@ -1063,6 +1063,11 @@
     return px;
   }
   DRAWN.knight = makeDrawn({ base: knightArt() });
+  // From our game Monster Meal Time (怪物食光): 米亞, blonde with her goggles up and a red neckerchief,
+  // and 邦邦, the big black beast with the ladle. Drawn for this grid after the game's own pixel art;
+  // the same strings as Sprites.drawn on the macOS side.
+  DRAWN.mia = makeDrawn({ base: { pal: ["#b1932d", "#f6cc3f", "#5a3418", "#d4fafa", "#4fc8d0", "#7a4a24", "#e0a92a", "#fde3c6", "#1d4a2a", "#ffffff", "#2fa84a", "#f5a3a3", "#c8504a", "#b6a38f", "#9c2422", "#d8322f", "#b0aeaa", "#f4f2ec", "#3172d8", "#ffd65a", "#2458b0", "#23529c", "#4d2a13", "#6b3a1a"], px: '49.2a29.a2.a31.a24.8a22.2a8b2a18.2a12b2a15.a6c4b6ca13.abc2d2ec4bc2d2ecba10.4fc4ec4fc4ec4f8.4fc4ec4fc4ec4f8.a3b6c4b6c3ba8.a22ba8.a22ba7.a5bg5bg5bg6ba7.a3bghg3bghg3bghg4ba8.a2bg3hgbg3hgbg3hg3ba8.a2b5hg5hg5hg2ba8.a2b3h3i6h3i3h2ba8.a2b3hj2k6hj2k3h2ba7.a3b3h3k6h3k3h3ba6.a3b3h3k6h3k3h3ba6.a3bh2l12h2lh3ba7.a2b8h2m8h2ba8.a2bn16hn2ba8.3a.2n12h2n.3a8.a5.o10po5.a12.2qrs8psr2q16.q2rs8rs2rq16.q2rs8rs2rq16.nhst8stshn16.nh12shn16.2n3s6u3s2n18.v2s6u2sv20.v10sv20.v10sv20.v10sv20.v4s2v4sv21.n2hn2.n2hn22.n2hn2.n2hn22.4j2.4j21.w3xw2.w3xw20.w3xw2.w3xw20.5w2.5w10.' } });
+  DRAWN.bunbun = makeDrawn({ base: { pal: ["#26252d", "#706f79", "#9b9aa8", "#3a3944", "#c9ced8", "#f2f2f2", "#f0a640", "#4f4e58", "#e8e8ee"], px: '72.a15.a15.a15.a14.3a13.3a13.3a13.3a13.bca13.acb13.b2ca12.b2ca11.a3ca11.a3ca11.a3ca2.6a3.a3ca11.a3c11a.a3ca10.2a2c2a3d9a3c2a9.abc2ad13ac2ba11.18a13.20a12.e19a11.ae20a10.ae20a8.3ae3a2f8a2f6a6.a.2ae3a2f8a2f6a7.3ae21a8.2ae21a8.2ae21a.a6.2ae5afafafaf9a2.a5.2ae4a10f7a.a6.2ae3af10af6a8.2ae2af12af5a8.2ae21a7.3ae21a3b3.a.e3ge3a8c7a3cb5.e3ge2a10c6a3cb5.5ea12c5a3cb7.4a12c4a.b2cb7.4a12c4a.b2cb8.3a12c3a2.2bcb9.3a10c3a5.2h10.3a8c3a20.2a6c2a20.15a17.6a3.6a17.6a3.6a17.6a3.6a17.6a3.6a17.i.i.i4.i.i.i9.' } });
 
   return {
     W, H, RES, SKINS, FX, MINI, shade,

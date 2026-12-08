@@ -115,6 +115,18 @@
           else if (t.dataset.power) call('wallpaper:enable', !st.enabled);
         });
       });
+      // Right-click a tile we added: 移除 (it goes to the Recycle Bin). Built-ins and Wallpaper Engine's
+      // own downloads have no menu.
+      tiles.addEventListener('contextmenu', async (e) => {
+        const t = e.target.closest('.tile');
+        e.preventDefault();
+        e.stopPropagation();
+        const it = t && st?.items.find((i) => i.id === t.dataset.id);
+        if (!it || it.engine || !['video', 'web'].includes(it.kind)) return;
+        const items = [{ header: true, label: nameOf(kit, it) }, { id: 'remove', label: L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)') }];
+        const pick = await desk.invoke('isle:menu', { items }).catch(() => null);
+        if (pick === 'remove') { thumbs.delete(it.id); act(() => call('wallpaper:remove', it.id)); }
+      });
       // A mouse wheel scrolls the strip sideways (the Mac: two fingers on the trackpad).
       scroller.addEventListener('wheel', (e) => {
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {

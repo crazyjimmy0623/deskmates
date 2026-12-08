@@ -9,6 +9,7 @@
   let media = null; // what plays (null: nothing)
   let seekTarget = null; // { snap, at }: just jumped, and the player hasn't caught up yet
   let seekAt = 0; // the bar moves to a jump quickly, not over a second
+  let scrub = null; // 0..1 while the bar is held
   const L = (zh, en) => (kit ? kit.L(zh, en) : zh);
 
   // SF Symbols on a 24 grid: backward.fill / forward.fill, play.fill, pause.fill, music.note.
@@ -122,15 +123,39 @@
         parts.art.addEventListener('click', () => k.live(openPlayer));
         el.querySelectorAll('.mu-go').forEach((g) => g.addEventListener('click', () => k.live(openPlayer)));
         el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => k.live(() => send(b.dataset.c))));
-        // Click or drag on the bar: the song jumps to where the button comes up (14 high, easy to hit).
-        parts.bar.addEventListener('pointerdown', (e) => {
-          parts.bar.setPointerCapture(e.pointerId);
-        });
-        parts.bar.addEventListener('pointerup', (e) => {
-          if (!media || media.duration <= 0) return;
+        // Click or drag on the bar (14 high, easy to hit): while held, the bar grows a little and follows
+        // the pointer at once, the times say where it would land; the song jumps there on the release.
+        const at = (e) => {
           const r = parts.bar.getBoundingClientRect();
-          k.live(() => seek(Math.min(Math.max((e.clientX - r.left) / Math.max(r.width, 1), 0), 1) * media.duration));
+          return Math.min(Math.max((e.clientX - r.left) / Math.max(r.width, 1), 0), 1);
+        };
+        const show = (f) => {
+          parts.fill.style.width = `${f * 100}%`;
+          parts.times[0].textContent = clock(f * media.duration);
+          parts.times[1].textContent = `-${clock(Math.max(0, media.duration - f * media.duration))}`;
+        };
+        parts.bar.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || !media || media.duration <= 0) return;
+          parts.bar.setPointerCapture(e.pointerId);
+          scrub = at(e);
+          parts.prog.classList.add('scrub');
+          show(scrub);
         });
+        parts.bar.addEventListener('pointermove', (e) => {
+          if (scrub === null || !media || media.duration <= 0) return;
+          scrub = at(e);
+          show(scrub);
+        });
+        const letGo = (e, jump) => {
+          if (scrub === null) return;
+          const f = e.type === 'pointerup' ? at(e) : scrub;
+          scrub = null;
+          parts.prog.classList.remove('scrub');
+          key.sec = null; // the next update draws the bar again
+          if (jump && media && media.duration > 0) k.live(() => seek(f * media.duration));
+        };
+        parts.bar.addEventListener('pointerup', (e) => letGo(e, true));
+        parts.bar.addEventListener('pointercancel', (e) => letGo(e, false));
       }
 
       // A new picture fades in over the old one (0.35 s); no picture: the note on the warm gradient.
@@ -189,12 +214,15 @@
           // column is 112 high and two lines don't fit beside the bar and the buttons).
           set('dur', m.duration > 0, (v) => { p.prog.classList.toggle('hidden', !v); p.title.classList.toggle('two', !v); });
           if (m.duration <= 0) return;
-          // Once a second, gliding to the next second over that second; to a jump, quickly.
+          if (scrub !== null) return; // held: the pointer says where it is
+          // The bar every frame, where the song is (a second-by-second glide stuttered whenever an update
+          // came a little late); to a jump, a quick glide. The times once a second.
           const pos = position(m, now);
-          set('sec', `${Math.floor(pos)}|${Math.floor(m.duration)}`, (v, first) => {
-            p.fill.classList.toggle('snap', now - seekAt < 1200);
-            p.fill.classList.toggle('still', first);
-            p.fill.style.width = `${Math.min(Math.max(pos / Math.max(m.duration, 0.001), 0), 1) * 100}%`;
+          const snap = now - seekAt < 300;
+          if (snap !== p.fill.classList.contains('snap')) p.fill.classList.toggle('snap', snap);
+          const width = `${(Math.min(Math.max(pos / Math.max(m.duration, 0.001), 0), 1) * 100).toFixed(2)}%`;
+          if (p.fill.style.width !== width) p.fill.style.width = width;
+          set('sec', `${Math.floor(pos)}|${Math.floor(m.duration)}`, () => {
             p.times[0].textContent = clock(pos);
             p.times[1].textContent = `-${clock(Math.max(0, m.duration - pos))}`;
           });

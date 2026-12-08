@@ -134,7 +134,7 @@
   const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];
 
   const shell = $('shell');
-  const orbMotion = createOrbMotion({ shell, rim: shell.querySelector('.orb-rim'), content: shell.querySelector('.content') });
+  const orbMotion = createOrbMotion({ shell, rim: shell.querySelector('.orb-rim'), ink: shell.querySelector('.orb-ink'), content: shell.querySelector('.content') });
   // The orb card's glass: a snapshot of the screen behind the card (the main process takes it without
   // our own windows in it), blurred once here and pinned in place while the card moves over it.
   // Top right of the card (CardBody.unityChip): Unity compiling or in Play. Not when the card is too
@@ -579,7 +579,8 @@
       drawMate(v.pic, a, pose, frame, v.dir, 1, now);
     }
     const top = FEET - size.h + size.rim + (v.mode === 'startle' ? -5 : 0);
-    v.el.style.transform = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${top}px)`;
+    const at = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${top}px)`;
+    if (at !== v.at) { v.at = at; v.el.style.transform = at; stirred = true; }
     // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
     // screen here, so the mark sits at the top edge on the shoulder away from the island.
     const mark = a.kind !== 'ai' ? '' : v.state === 'waiting' ? 'bang' : v.mode === 'cheer' ? 'check' : '';
@@ -1163,6 +1164,7 @@
   let hint = ''; // while dragging: what letting go would do
   let drag = null; // { kind: 'e' | 't' | 's', name, el, x0, y0, moved }
   let press = null; // a long-press in progress
+  let swallow = null; // the click catcher for the release of that long-press
   const editLayer = document.createElement('div');
   editLayer.className = 'editlayer';
   const shelf = document.createElement('div');
@@ -1360,29 +1362,114 @@
       startEdit();
       drag = { ...start, el: g.kind === 't' ? tabsEl.querySelector(`.tab[data-p="${g.name}"]`) : bodyEl.querySelector(`.page.on > [data-e="${g.name}"]`) || g.el };
       press = null;
-      // The release that ends this press must not click whatever is under it.
-      window.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+      // The release that ends this press must not click whatever is under it. Only that release:
+      // after a drag no click comes, and a lingering catcher would eat the next one (完成 needing two).
+      swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener('click', swallow, { capture: true, once: true });
     }, 450) };
   });
+  // LayoutUI.move: while the hand stays on its own row (lift: how far up or down still counts), the
+  // others slide out of the way as soon as it passes half of a neighbour, so you see where it lands.
+  // Nothing is saved until the release; the row is measured once, when the drag starts.
+  function liveRow(d) {
+    const ids = d.kind === 't' ? pagesNow().map((p) => String(p.id)) : null;
+    const els = d.kind === 'e' ? [...bodyEl.querySelectorAll('.page.on > [data-e]')]
+      : d.kind === 't' ? [...tabsEl.querySelectorAll('.tab[data-p]')].filter((el) => ids.includes(el.dataset.p)) : [];
+    const i = els.indexOf(d.el);
+    if (i < 0 || els.length < 2) return null;
+    const rs = els.map((el) => el.getBoundingClientRect());
+    const gap = i + 1 < rs.length ? rs[i + 1].left - rs[i].right : rs[i].left - rs[i - 1].right;
+    return { els, rs, i, step: rs[i].width + gap, lift: d.kind === 't' ? 22 : 70 };
+  }
+  function slide(d, dx, dy, x, y) {
+    const row = d.row;
+    if (!row) return;
+    const s = spot(x, y);
+    const own = Math.abs(dy) <= row.lift && (d.kind === 'e' ? s.kind === 'page' : s.kind === 'tab' || s.kind === 'fresh');
+    let t = null;
+    if (own) {
+      const mid = row.rs[row.i].left + row.rs[row.i].width / 2 + dx;
+      const prev = d.target ?? row.i;
+      // 4 px past a neighbour's middle before it changes sides: no flicker on the edge.
+      t = row.rs.filter((r, j) => {
+        if (j === row.i) return false;
+        const k = j < row.i ? j : j - 1;
+        return r.left + r.width / 2 + (k < prev ? -4 : 4) < mid;
+      }).length;
+    }
+    d.target = t;
+    row.els.forEach((el, j) => {
+      if (j === row.i) return;
+      const k = j < row.i ? j : j - 1; // its place among the others
+      const shift = t === null ? 0 : j > row.i && k < t ? -row.step : j < row.i && k >= t ? row.step : 0;
+      el.style.transition = 'translate 0.22s cubic-bezier(.2,.8,.3,1)';
+      el.style.translate = shift ? `${shift}px 0` : '';
+    });
+  }
+  function unslide(d) {
+    d.row?.els.forEach((el) => { el.style.translate = ''; setTimeout(() => { el.style.transition = ''; }, 240); });
+  }
+  // After the release the element is rebuilt in its new place: start it where the hand left it and
+  // let it settle (the spring in LayoutUI.drop).
+  function settle(sel, from) {
+    const el = document.querySelector(sel);
+    if (!el || !from) return;
+    const r = el.getBoundingClientRect();
+    const dx = from.left - r.left, dy = from.top - r.top;
+    if (Math.hypot(dx, dy) < 1) return;
+    el.style.transition = 'none';
+    el.style.translate = `${dx}px ${dy}px`;
+    el.getBoundingClientRect();
+    el.style.transition = 'translate 0.28s cubic-bezier(.25,1.25,.4,1)';
+    el.style.translate = '';
+    setTimeout(() => { el.style.transition = ''; }, 320);
+  }
+
   document.addEventListener('pointermove', (e) => {
     if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 6) { clearTimeout(press.timer); press = null; }
     if (!drag) return;
     const dx = e.clientX - drag.x0;
     const dy = e.clientY - drag.y0;
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    if (!drag.moved) { drag.row = liveRow(drag); shell.classList.add('reordering'); }
     drag.moved = true;
     drag.el.classList.add('dragging');
     drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
+    slide(drag, dx, dy, e.clientX, e.clientY);
     const h = hintFor(e.clientX, e.clientY);
     if (h !== hint) { hint = h; drawEdit(); }
   });
   document.addEventListener('pointerup', (e) => {
     if (press) { clearTimeout(press.timer); press = null; }
+    if (swallow) {
+      const s = swallow;
+      swallow = null;
+      setTimeout(() => window.removeEventListener('click', s, { capture: true }), 60);
+    }
     if (!drag) return;
     const d = drag;
+    const from = d.moved ? d.el.getBoundingClientRect() : null;
     d.el.classList.remove('dragging');
     d.el.style.transform = '';
-    if (d.moved) dropAt(e.clientX, e.clientY);
+    shell.classList.remove('reordering');
+    unslide(d);
+    if (d.moved && d.target != null && d.row) {
+      // Let go on its own row: it takes the place the others made for it.
+      if (d.target !== d.row.i) {
+        note = '';
+        if (d.kind === 'e') saveLayout(put(d.name, curPage().id, d.target, pagesModel));
+        else {
+          // The pages that have a tab, in their new order; the others stay where they are.
+          const shown = pagesNow().map((p) => String(p.id));
+          const order = shown.filter((id) => id !== d.name);
+          order.splice(d.target, 0, d.name);
+          let n = 0;
+          saveLayout(pagesModel.map((p) => (shown.includes(String(p.id)) ? pagesModel.find((q) => String(q.id) === order[n++]) : p)));
+        }
+        d.row.els.forEach((el) => { el.style.transition = ''; });
+        settle(d.kind === 'e' ? `.page.on > [data-e="${d.name}"]` : `.tabs .tab[data-p="${d.name}"]`, from);
+      }
+    } else if (d.moved) dropAt(e.clientX, e.clientY);
     else if (d.kind === 't') go(d.name);
     else if (d.kind === 's') {
       // A tap on a shelf chip: onto this page, or a page of its own when there's no room.
@@ -1734,6 +1821,7 @@
   }
   function setOpen(on) {
     if (on === open) return;
+    wake();
     const shot = window.IsleShot;
     // Picking a box or waiting to take a photo: the card stays shut (it would be in the picture).
     if (on && shot?.picking()) return;
@@ -1927,14 +2015,32 @@
 
   // ---- The loop -----------------------------------------------------------------
 
+  // Every frame while something on screen moves (a mate walking, the card open); with all of it still,
+  // or as the ball with its card shut (nothing of this window shows), 15 steps a second do: the
+  // clock, a mate's breathing, whoever starts walking next.
   let last = performance.now();
   let lobeKey = '';
+  let stirred = false; // a mate changed place this step (drawWalker)
+  let calm = false;
+  let calmTimer = 0;
+  let busyAt = 0;
+  function wake() {
+    if (!calm) return;
+    calm = false;
+    clearTimeout(calmTimer);
+    requestAnimationFrame(frame);
+  }
   function frame(t) {
-    const dt = Math.min(0.05, (t - last) / 1000);
+    const dt = Math.min(calm ? 0.1 : 0.05, (t - last) / 1000);
     last = t;
     const now = Date.now();
-    requestAnimationFrame(frame); // first: one bad frame must not stop the island for good
+    // first: one bad frame must not stop the island for good
+    if (calm) calmTimer = setTimeout(() => frame(performance.now()), 66);
+    else requestAnimationFrame(frame);
+    stirred = false;
     stepWalkers(dt, now);
+    if (open || dragId || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
+    calm = now - busyAt > 400;
     if (open) for (const p of parts) if (p.page === page) p.update(now);
     // Music starting or stopping changes what the home page holds.
     const slots = PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
@@ -1976,11 +2082,13 @@
     ].filter(Boolean).join(' · ');
     // The capsule beside the ball: the clock, or the pomodoro's countdown while it runs.
     const time = f ? mss(pomoLeft(f, now)) : barTime(new Date(now));
-    const key = `${ring === null ? '' : Math.round(ring * 400)}|${f?.phase}|${mood}|${low}|${tip}|${time}|${open}|${Math.floor(now / 30000)}`; // and again now and then: a reloaded orb starts blank
+    // The card is over the bar it grew out of: until it is nearly back in, the bar stays out of sight.
+    const out = open || orbMotion.value > 0.03;
+    const key = `${ring === null ? '' : Math.round(ring * 400)}|${f?.phase}|${mood}|${low}|${tip}|${time}|${out}|${Math.floor(now / 30000)}`; // and again now and then: a reloaded orb starts blank
     if (key !== badgeKey) {
       badgeKey = key;
       const color = f ? getComputedStyle(document.body).getPropertyValue(f.phase === 'break' ? '--green' : '--accent-deep').trim() : '';
-      desk.send('orb:badge', { ring, color, mood, low, tip, time, timing: f ? f.phase : '', open });
+      desk.send('orb:badge', { ring, color, mood, low, tip, time, timing: f ? f.phase : '', open: out });
     }
     orbMate(now);
   }
@@ -2087,6 +2195,7 @@
       orbCenter = s.orbCenter;
       orbAnchorY = s.anchorY ?? 0;
       cardOffset = orbCenter == null ? 0 : s.cardOffset ?? 0;
+      orbMotion.bar(s.orbBar);
       shell.style.setProperty('--orb-card-top', `${cardOffset + cardTop()}px`);
       if (orbCenter == null) shell.style.removeProperty('left');
       layout();

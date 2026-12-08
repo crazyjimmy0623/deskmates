@@ -1,11 +1,13 @@
-// The ball grows into the card the way the Mac's island does (IslandView, CardLayout.current): one
-// spring (IslandController.open: response 0.42, damping 0.72 opening, 1 closing) takes a rounded
-// rectangle from the ball to the card, the card's contents grow from 0.7 to full size around the
+// The ball's resting bar grows into the card the way the Mac's island does (IslandView,
+// CardLayout.current): one spring (IslandController.open: response 0.42, damping 0.72 opening, 1
+// closing) takes a rounded rectangle from the bar, where it is and as black as it is, to the card
+// (the black clears into the glass over the first half), the card's contents grow from 0.7 to full size around the
 // ball and fade in between 0.6 and 0.9 of the way. Every frame only moves a clip and a transform,
 // so nothing inside the card is laid out or painted again.
-function createOrbMotion({ shell, rim, content }) {
+function createOrbMotion({ shell, rim, ink, content }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const BALL = 44; // the ball as it is under the pointer (orb.html .ball)
+  const BAR_H = 30; // the bar the ball rests as (orb.html .g-lobe): this high, as wide as what it says
+  let barW = 60;
   const RADIUS = 40; // CardLayout.radius
   const open = { value: 0, velocity: 0, target: 0, damping: 1 };
   let frame = 0, previous = 0, active = false;
@@ -21,9 +23,10 @@ function createOrbMotion({ shell, rim, content }) {
       return;
     }
     const lerp = (a, b) => a + (b - a) * p;
-    const x = lerp(anchorX - BALL / 2, 0), y = lerp(anchorY - BALL / 2, 0);
-    const w = lerp(BALL, width), h = lerp(BALL, height);
-    const r = Math.min(lerp(BALL / 2, RADIUS), w / 2, h / 2);
+    const x = lerp(anchorX - barW / 2, 0), y = lerp(anchorY - BAR_H / 2, 0);
+    const w = lerp(barW, width), h = lerp(BAR_H, height);
+    const r = Math.min(lerp(BAR_H / 2, RADIUS), w / 2, h / 2);
+    const glass = Math.min(Math.max(p / 0.5, 0), 1);
     const px = (v) => v.toFixed(2) + 'px';
     shell.style.visibility = '';
     shell.style.clipPath = `xywh(${px(x)} ${px(y)} ${px(w)} ${px(h)} round ${px(r)})`;
@@ -31,6 +34,8 @@ function createOrbMotion({ shell, rim, content }) {
     rim.style.width = px(w);
     rim.style.height = px(h);
     rim.style.borderRadius = px(r);
+    rim.style.opacity = glass.toFixed(3); // the bar has no bright edge
+    ink.style.opacity = (1 - glass).toFixed(3);
     content.style.transformOrigin = `${px(anchorX)} ${px(anchorY)}`;
     content.style.transform = `scale(${(0.7 + 0.3 * Math.min(p, 1.05)).toFixed(4)})`;
     content.style.opacity = Math.min(Math.max((p - 0.6) / 0.3, 0), 1).toFixed(3);
@@ -70,10 +75,17 @@ function createOrbMotion({ shell, rim, content }) {
     for (const k of ['clip-path', 'visibility']) shell.style.removeProperty(k);
     for (const k of ['transform', 'transform-origin', 'opacity']) content.style.removeProperty(k);
     rim.removeAttribute('style');
+    ink.removeAttribute('style');
   }
   reduced.addEventListener('change', () => { if (reduced.matches) settle(); });
   return {
     get value() { return open.value; },
+    // How wide the bar is now (orb.js lobes, by way of main).
+    bar(w) {
+      if (!(w > 0) || w === barW) return;
+      barW = w;
+      draw();
+    },
     geometry(w, h, x, y) {
       if (w === width && h === height && x === anchorX && y === anchorY) return;
       width = w; height = h; anchorX = x; anchorY = y;
