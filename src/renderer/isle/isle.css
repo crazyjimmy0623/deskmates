@@ -99,8 +99,10 @@ canvas { image-rendering: pixelated; display: block; }
 
 /* ---- Pages ---- */
 .body { position: absolute; left: 20px; right: 20px; top: var(--body-top, 49px); height: var(--body); }
-.page { position: absolute; inset: 0; display: flex; gap: 12px; align-items: flex-start; opacity: 0; transform: scale(0.975); pointer-events: none; transition: opacity 0.16s; }
-.page.on { opacity: 1; transform: none; pointer-events: auto; transition: opacity 0.22s 0.04s, transform 0.3s var(--snap); }
+.page { position: absolute; inset: 0; display: flex; gap: 12px; align-items: flex-start; opacity: 0; transform: scale(0.975); pointer-events: none; transition: opacity 0.1s; }
+.page.on { opacity: 1; transform: none; pointer-events: auto; transition: opacity 0.14s, transform 0.24s var(--snap); }
+/* A page not shown takes no clicks, whatever its parts say (the tray's list sets pointer-events: auto). */
+.page:not(.on), .page:not(.on) * { pointer-events: none !important; }
 /* Plate: every element sits on dark see-through with a thin light rim. */
 .plate {
   position: relative; border-radius: 22px; background: rgba(0, 0, 0, 0.34); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
@@ -213,7 +215,14 @@ canvas { image-rendering: pixelated; display: block; }
 
 /* ---- Mates beside the island ---- */
 #walkers { position: absolute; inset: 0; z-index: 49; transition: opacity 0.12s; }
+/* The bar being peeled off the top (isle.js peelFrame). */
+.peel { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 #walkers.away { opacity: 0; }
+/* The bar being peeled off: the mates on it fade rather than vanish when it becomes the drop. */
+#walkers.peeling { visibility: hidden; }
+/* Torn off the top and carried as the drop: nothing of the island shows until its card is opened
+   (orb-motion.js sets the shell's visibility inline; this wins). */
+body.peel-gone .shell, body.peel-gone .lobes, body.peel-gone #walkers { visibility: hidden !important; }
 #walkers.swap { opacity: 0; transition: opacity 0.1s; }
 /* Changing screens (IslandSwap.swift): shrink to a point here, grow there with a bounce in the width. */
 .shell.swap-out { transform: translateX(-50%) scale(0.04, 0.3); opacity: 0; transition: transform 0.22s cubic-bezier(0.5, 0, 0.9, 0.4), opacity 0.18s 0.05s; }

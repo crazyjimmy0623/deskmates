@@ -12,7 +12,7 @@ const INVOKE = new Set([
   'wallpaper:state', 'wallpaper:select', 'wallpaper:step', 'wallpaper:enable', 'wallpaper:carousel', 'wallpaper:engine', 'wallpaper:add', 'wallpaper:thumb', 'wallpaper:import', 'wallpaper:remove','room:win', 'settings:reveal', 'secret:try',
   'shot:take', 'shot:area', 'shot:rec', 'sync:state', 'sync:isle', 'sync:code', 'sync:create', 'sync:join', 'sync:leave',
 ]);
-const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:pat', 'actor:menu', 'isle:room', 'isle:undock', 'isle:undock-drop', 'orb:gesture', 'orb:alert', 'orb:height', 'orb:glass', 'orb:badge', 'orb:shape', 'tray:drag', 'tray:menu', 'shot:picked']);
+const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:pat', 'actor:menu', 'isle:room', 'isle:undock', 'isle:undock-drop', 'isle:docked', 'orb:gesture', 'orb:alert', 'orb:height', 'orb:glass', 'orb:badge', 'orb:shape', 'tray:drag', 'tray:menu', 'shot:picked']);
 const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'assets', 'command', 'dock:open', 'island', 'isle', 'power', 'git', 'media', 'tray', 'clips', 'wallpaper', 'sync', 'shot']);
 
 contextBridge.exposeInMainWorld('desk', {

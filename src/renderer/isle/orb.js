@@ -296,7 +296,20 @@ for (const el of [button, mateEl]) {
   el.addEventListener('pointercancel', () => { endDrag(); cancelPress(); });
 }
 button.addEventListener('click', e => { if (e.detail === 0) desk.send('orb:gesture', 'activate'); });
+// Loaded ahead to be pulled off the bar (windows.js warmOrb): a drop from its first frame, never the
+// bar for a moment. Not pulled off after all, main says so ('rest') and it spreads into the bar.
+if (new URLSearchParams(location.search).has('spare')) {
+  for (const el of [gTime, gSong, timeLobe, songLobe]) el.classList.add('instant');
+  button.classList.add('dragging');
+  document.body.classList.add('dragging');
+}
 desk.on('isle', data => {
+  if (data.rest && !moving) {
+    button.classList.remove('dragging');
+    document.body.classList.remove('dragging');
+    for (const el of [gTime, gSong, timeLobe, songLobe]) el.classList.remove('instant');
+    lobes();
+  }
   if ('orbHover' in data) hoverEnabled = data.orbHover;
   if (data.pointer) { sim.px = data.pointer.x; sim.py = data.pointer.y; } // carried off the bar: main says where the pointer is
   // Pulled off the bar at the top of the screen (windows.js isle:undock): already held.
@@ -304,17 +317,31 @@ desk.on('isle', data => {
     moving = true;
     pulled = true;
     press = null;
-    // It was the bar up there: show the whole bar for a frame, then let it run into the drop.
+    // Just torn off the bar (isle.js peel): no bar here, a drop, long from the snap and still
+    // springing back up toward where it came from, that rounds itself off.
     const all = [gTime, gSong, timeLobe, songLobe];
     for (const el of all) el.classList.add('instant');
-    lobes();
-    void document.body.offsetWidth;
-    for (const el of all) el.classList.remove('instant');
+    for (const g of [gTime, gSong]) g.classList.remove('on');
     button.classList.add('dragging');
     document.body.classList.add('dragging');
     lobes();
-    sim.m.vy -= 90;
+    void document.body.offsetWidth;
+    for (const el of all) el.classList.remove('instant');
+    // The snap: tall and thin, then a jelly wobble (the squash spring, loose, its own: the carry's
+    // stretch would swallow it), drawn back up toward the bar a little and dropping into place.
+    Object.assign(sim.d, { x: 0, y: 0, vx: 0, vy: 0 });
+    Object.assign(sim.o, { x: 0, y: -5, vx: 0, vy: 0 });
+    Object.assign(sim.q, { x: -0.2, vx: -0.6 });
+    sim.m.vy -= 120;
     animate();
+    // On the screen as a drop: the island can stop drawing its own (isle.js peel).
+    requestAnimationFrame(() => desk.send('orb:gesture', 'shown'));
+  }
+  // Let go into the bar at the top: no landing, the docking comes with it (below).
+  if (data.moveEnded && data.docking && moving) {
+    moving = false;
+    pulled = false;
+    cancelPress();
   }
   if (data.moveEnded && moving) {
     quietUntil = performance.now() + 1500;
@@ -347,9 +374,10 @@ desk.on('isle', data => {
     document.body.style.setProperty('--dock-w', `${data.dock.w}px`);
     document.body.style.setProperty('--dock-h', `${data.dock.h}px`);
     document.body.classList.add('docking');
-    // Level with the bar it becomes: no stretch along the way it was thrown, no slide left over.
-    Object.assign(sim.d, { x: 0, y: 0, vx: 0, vy: 0 });
+    // Sucked up into the top: long along the way up, no slide left over from the throw.
+    Object.assign(sim.d, { x: 0, y: 0.3, vx: 0, vy: 0 });
     Object.assign(sim.o, { vx: 0, vy: 0 });
+    animate();
     lobes();
   }
   if (data.side) side(data.side);

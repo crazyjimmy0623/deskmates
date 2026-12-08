@@ -83,8 +83,8 @@
       transition: transform 300ms cubic-bezier(.3,1.15,.5,1), left 300ms cubic-bezier(.3,1.15,.5,1), width 300ms cubic-bezier(.3,1.15,.5,1),
         top 300ms cubic-bezier(.3,1.15,.5,1), height 300ms cubic-bezier(.3,1.15,.5,1), border-radius 300ms ease; }
     body.docking .mate { opacity: 0; }
-    /* ...and fades as the bar comes in over it (windows.js dockIfAtTop: 240 ms up, 90 ms, the bar). */
-    body.docking .goo { animation: dockfade 100ms ease 340ms forwards; }
+    /* ...and fades as the bar comes in over it (windows.js dockIfAtTop: 200 ms up, then the bar). */
+    body.docking .goo { animation: dockfade 60ms ease 400ms forwards; } /* only if the bar never came */
     @keyframes dockfade { to { opacity: 0; } }
     body.docking .ring, body.docking .low-dot { opacity: 0; }
     /* Pressed: the bar gives a little, like the ball did. */

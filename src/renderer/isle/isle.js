@@ -1709,9 +1709,17 @@
     if (k === tabsKey) return;
     tabsKey = k;
     for (const mode of ['full', 'compact', 'tight']) {
-      tabsEl.innerHTML = tabRow(mode);
-      if (tabsEl.firstChild.offsetWidth <= tabsW()) break;
+      measure.innerHTML = tabRow(mode);
+      if (measure.firstChild.offsetWidth <= tabsW()) break;
     }
+    // Only the selection moved: keep the buttons (and the one being pressed) and just move the
+    // highlight, instead of putting up a new row that drops the press and the hover mid-way.
+    const plain = (s) => s.replace(/ sel"/g, '"');
+    if (tabsEl.firstChild && plain(tabsEl.innerHTML) === plain(measure.innerHTML)) {
+      const want = [...measure.querySelectorAll('.tab')];
+      tabsEl.querySelectorAll('.tab').forEach((el, i) => el.classList.toggle('sel', want[i].classList.contains('sel')));
+    } else tabsEl.innerHTML = measure.innerHTML;
+    measure.innerHTML = '';
   }
 
   // `arg`: the guild book's tab to turn to (e.g. 'gacha', 'equip:user').
@@ -1820,6 +1828,7 @@
     dwell = null;
   }
   function setOpen(on) {
+    if (on) peelGoneEnd(); // torn off and carried: the card opened is the first of it to show again
     if (on === open) return;
     wake();
     const shot = window.IsleShot;
@@ -1928,15 +1937,21 @@
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || dragId || !canUndock() || !onIsland(e.clientX, e.clientY) || onMate(e.clientX, e.clientY)) return;
     if (open && e.target.closest('button, a, input, textarea, select, iframe, [role="button"], [data-room], .tab, [data-p]')) return;
+    if (peel && !peel.torn) { peelEnd(); peelShow(); }
     undock = { id: e.pointerId, x: e.clientX, y: e.clientY, sent: false };
     try { e.target.setPointerCapture(e.pointerId); } catch { /* gone */ }
   }, true);
   document.addEventListener('pointermove', (e) => {
+    if (peel?.torn && undock && e.pointerId === undock.id) { peel.px = e.clientX; peel.py = e.clientY; }
     if (!undock || undock.sent || e.pointerId !== undock.id) return;
-    if (Math.hypot(e.clientX - undock.x, e.clientY - undock.y) < 6) return;
+    if (Math.hypot(e.clientX - undock.x, e.clientY - undock.y) < (open ? 16 : 6)) return;
+    // From the closed bar it is peeled off: the bar stretches after the pointer and only lets go of
+    // the top once pulled far enough (peelAt). From the open card it comes off at once.
+    if (!open && !peelAt(undock, e.clientX, e.clientY)) return;
     undock.sent = true;
     if (open) { pinned = false; sticky = false; message = null; setOpen(false); }
-    desk.send('isle:undock');
+    // Torn off: the drop starts where it hung (behind the pointer), and springs on to it (main).
+    desk.send('isle:undock', peel?.torn ? { x: peel.bx + peel.sx, y: peel.by + peel.sy } : null);
     // The drop is there at once (windows.js warmOrb): its mate with it, not with the next change.
     orbMateKey = ''; orbMateAt = 0; badgeKey = '';
     orbMate(Date.now());
@@ -1948,8 +1963,143 @@
     // Cancelled: this window lets the pointer through once the drop is out, and loses it; main sees
     // the button let go itself (Orb.move, grabbed).
     if (u.sent) { if (e.type === 'pointerup') desk.send('isle:undock-drop'); }
+    else if (peel && !peel.torn) peelBack();
     else if (e.type === 'pointerup' && !open) { entered = true; setOpen(true); }
   };
+
+  // ---- Peeling the bar off the top ----
+  // Pulled down, the bar narrows and sags toward the pointer and a drop hangs off it on a neck that
+  // thins the further it goes. Far enough, the neck snaps: the drop is the orb (windows.js, already
+  // under the pointer) and what is left of the bar runs up into the top and is gone. Let go before
+  // that, it springs back into the bar. Drawn on a canvas over the shell, which hides meanwhile.
+  const PEEL_TEAR = 74;
+  const peelCv = document.createElement('canvas');
+  peelCv.className = 'peel';
+  document.body.append(peelCv);
+  const peelCx = peelCv.getContext('2d');
+  let peel = null; // { x0, y0, px, py, k, torn, back, ... }
+  const peelEase = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) ** 3);
+  // Where the pointer has the bar: true once it tears.
+  function peelAt(u, x, y) {
+    if (!peel) {
+      // sx/sy: the window's place on the screen as it started; the window may move (orb mode)
+      // before this is done, and the drawing stays where the bar was.
+      peel = { x0: u.x, y0: u.y, px: x, py: y, k: 0, torn: 0, back: 0, sx: window.screenX, sy: window.screenY, mid: mid(), handoff: 0 };
+      shell.style.visibility = 'hidden';
+      document.querySelector('.lobes')?.style.setProperty('visibility', 'hidden');
+      requestAnimationFrame(peelFrame);
+    }
+    peel.px = x; peel.py = y;
+    const pull = Math.hypot((x - peel.x0) * 0.55, Math.max(0, y - peel.y0));
+    peel.k = Math.min(1, pull / PEEL_TEAR);
+    if (peel.k < 1 || y < BAR.top + BAR.h + 26) return false;
+    peel.torn = performance.now();
+    ({ x: peel.bx, y: peel.by } = peelBlob());
+    // Torn: the drop's own window takes over under the pointer at once (windows.js warmOrb keeps it
+    // shown, clear). Nothing more is drawn here: main moves this window for orb mode right away, and
+    // anything drawn would drop with it. The bar stays hidden until orb mode is on.
+    const at = { x: peel.bx + peel.sx, y: peel.by + peel.sy };
+    walkersEl.classList.add('peeling'); // its mate goes with the drop
+    peelEnd();
+    peel = { torn: 1, bx: at.x, by: at.y, sx: 0, sy: 0 };
+    queueMicrotask(() => { peel = null; });
+    document.body.classList.add('peel-gone');
+    shell.style.visibility = ''; // the class holds it now
+    document.querySelector('.lobes')?.style.removeProperty('visibility');
+    // Orb mode never came (refused): the bar back.
+    clearTimeout(peelShowTimer);
+    peelShowTimer = setTimeout(() => { if (!orbMode) peelGoneEnd(); }, 3000);
+    return true;
+  }
+  // Where the hanging drop is: under the pointer (the neck thinning behind it is the pull).
+  const peelBlob = () => ({ x: peel.px, y: peel.py });
+  function peelBack() {
+    if (!peel) return;
+    peel.back = performance.now();
+    peel.kBack = peel.k;
+  }
+  // The bar and the hanging drop for pull k (0..1), the neck's far end at (bx, by).
+  function peelShape(k, bx, by, { blob = true, barScale = 1, alpha = 1 } = {}) {
+    const cx = peelCx;
+    const e = peelEase(k);
+    // Pulled, the whole bar gathers in toward the drop: by the snap it is hardly wider than it.
+    const w = (2 * BAR.half - (2 * BAR.half - 64) * e) * barScale;
+    const h = BAR.h + 4 * e;
+    const mx = peel.mid + (peel.px - peel.mid) * 0.3 * e;
+    cx.globalAlpha = alpha;
+    cx.fillStyle = '#000';
+    if (w > 2) { cx.beginPath(); cx.roundRect(mx - w / 2, BAR.top, w, h * Math.min(1, barScale * 1.6), Math.min(h / 2, w / 2)); cx.fill(); }
+    // The neck: a string of discs from the bar's underside down to the drop, thick where it leaves
+    // the bar, thinnest in the middle, the drop round at the end.
+    const ax = mx + (bx - mx) * 0.25, ay = BAR.top + h - 9;
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 1) return;
+    const rTop = (26 - 10 * e) * Math.min(1, barScale * 1.4), rMid = 15 - 11 * e, rEnd = blob ? 13 + 9 * e : rMid;
+    const n = Math.max(10, Math.ceil(len / 1.5));
+    const qx = ax, qy = (ay + by) / 2; // the control point: it hangs, it doesn't run straight
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t;
+      const x = u * u * ax + 2 * u * t * qx + t * t * bx, y = u * u * ay + 2 * u * t * qy + t * t * by;
+      const r = rMid + (rTop - rMid) * u ** 3 + (rEnd - rMid) * t ** 4;
+      if (r <= 0.3) continue;
+      cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
+    }
+  }
+  function peelFrame(now) {
+    if (!peel) return;
+    const dpr = devicePixelRatio || 1;
+    const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+    if (peelCv.width !== W || peelCv.height !== H) { peelCv.width = W; peelCv.height = H; }
+    peelCx.setTransform(1, 0, 0, 1, 0, 0);
+    peelCx.clearRect(0, 0, W, H);
+    peelCx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let done = false;
+    if (peel.torn) {
+      // Snapped: the drop is the orb now (a moment of it here while that window comes up); the stub
+      // runs back up into what is left of the bar, which draws in to nothing at the top.
+      const t = (now - peel.torn) / 150;
+      const e = peelEase(t);
+      const mx = peel.mid + (peel.px - peel.mid) * 0.3;
+      const stubY = BAR.top + BAR.h + (peel.by - BAR.top - BAR.h) * 0.45 * (1 - e) ** 2;
+      peelShape(1, mx + (peel.bx - mx) * 0.25 * (1 - e), stubY, { blob: false, barScale: 1 - e, alpha: 1 });
+      // The drop itself until its own window is up (and a beat more, so there is never a gap).
+      const drop = !peel.handoff && now - peel.torn < 700;
+      if (drop) { peelCx.globalAlpha = 1; peelCx.beginPath(); peelCx.arc(peel.px, peel.py, 22, 0, Math.PI * 2); peelCx.fill(); }
+      done = t >= 1 && !drop;
+    } else if (peel.back) {
+      // Let go too soon: it springs back into the bar, a little past it and back.
+      const t = (now - peel.back) / 420;
+      const s = Math.exp(-5 * t) * Math.cos(9 * t); // 1 -> 0, one small overshoot
+      const k = peel.kBack * Math.max(-0.12, s);
+      const f = Math.max(0, s);
+      const b = peelBlob();
+      peelShape(Math.max(0, k), peel.x0 + (b.x - peel.x0) * f, peel.y0 + (b.y - peel.y0) * f);
+      done = t >= 1;
+    } else { const b = peelBlob(); peelShape(peel.k, b.x, b.y); }
+    peelCx.globalAlpha = 1;
+    if (!done) { requestAnimationFrame(peelFrame); return; }
+    peelCx.setTransform(1, 0, 0, 1, 0, 0);
+    peelCx.clearRect(0, 0, peelCv.width, peelCv.height);
+    const torn = peel.torn;
+    peel = null;
+    // Torn off: the bar stays hidden until the island is in orb mode (no bar flashing back first).
+    if (!torn || orbMode) peelShow();
+    else { clearTimeout(peelShowTimer); peelShowTimer = setTimeout(peelShow, 2000); }
+  }
+  let peelShowTimer = 0;
+  function peelEnd() {
+    peelCx.setTransform(1, 0, 0, 1, 0, 0);
+    peelCx.clearRect(0, 0, peelCv.width, peelCv.height);
+    peel = null;
+  }
+  function peelGoneEnd() { document.body.classList.remove('peel-gone'); }
+  function peelShow() {
+    clearTimeout(peelShowTimer);
+    if (peel) return;
+    shell.style.visibility = '';
+    document.querySelector('.lobes')?.style.removeProperty('visibility');
+    walkersEl.classList.remove('peeling');
+  }
   for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, undockUp, true);
   document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));
   // Pick a mate up: it follows the pointer along the island's edge until let go.
@@ -2222,6 +2372,7 @@
       } else if (orbPreview && s.orbHover === 'leave') orbLeaveAt = Date.now() + 400;
       return;
     }
+    if (s.peelHandoff) { if (peel && !peel.handoff) peel.handoff = performance.now(); return; }
     if (s.orbToggle) {
       pinned = !open || orbPreview;
       orbPreview = false;
@@ -2235,8 +2386,25 @@
       if (orbMode && !s.orbMode) {
         document.body.classList.add('docked-now');
         requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('docked-now')));
+        // The drop lands in the middle of the top and spreads out into the bar, past it and back.
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          shell.animate([
+            { transform: 'translateX(-50%) scale(0.17, 1.12)' },
+            { transform: 'translateX(-50%) scale(1.09, 0.8)', offset: 0.32 },
+            { transform: 'translateX(-50%) scale(0.96, 1.08)', offset: 0.58 },
+            { transform: 'translateX(-50%) scale(1.02, 0.97)', offset: 0.8 },
+            { transform: 'translateX(-50%) scale(1, 1)' },
+          ], { duration: 340, easing: 'ease-out' });
+        }
+        // The bar is drawn over the drop now: its window can go (windows.js 'isle:docked').
+        requestAnimationFrame(() => desk.send('isle:docked'));
       }
       orbMode = !!s.orbMode;
+      // Torn off the top: orb mode moves this window (under the drop's card), so what is drawn here
+      // would land in the wrong place. The drop is its own window by now: stop drawing at once.
+      if (orbMode && peel?.torn) peelEnd();
+      if (orbMode) peelShow(); // the bar may show again, as orb mode has it
+      if (!orbMode) peelGoneEnd();
       if (!orbMode) orbPreview = false;
       compact = s.compact;
       if (!orbMode && compact && !pinned) setOpen(false);

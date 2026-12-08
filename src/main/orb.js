@@ -146,9 +146,13 @@ class Orb {
     this.moving.last = Date.now();
     const p = screen.getCursorScreenPoint();
     const a = screen.getDisplayNearestPoint(p).bounds;
-    const x = Math.round(Math.max(a.x - SIZE / 2, Math.min(a.x + a.width - SIZE / 2, p.x - this.moving.dx)));
-    const y = Math.round(Math.max(a.y - SIZE / 2, Math.min(a.y + a.height - SIZE / 2, p.y - this.moving.dy)));
+    const x0 = Math.round(Math.max(a.x - SIZE / 2, Math.min(a.x + a.width - SIZE / 2, p.x - this.moving.dx)));
+    const y0 = Math.round(Math.max(a.y - SIZE / 2, Math.min(a.y + a.height - SIZE / 2, p.y - this.moving.dy)));
     const m = this.moving, now = Date.now();
+    // Near where it docks, drawn to it (windows.js dockPull).
+    let x = x0, y = y0;
+    if (this.onDrag) ({ x, y } = this.onDrag(x0, y0, !m.pulled) || { x, y });
+    m.pulled = true;
     // Carried off the bar: the button is held over the island's window, so the drop's page gets no
     // pointer moves of its own to stretch by (orb.js sim.px).
     if (m.grabbed) this.window.webContents.send('isle', { pointer: { x: p.x, y: p.y } });
@@ -172,9 +176,19 @@ class Orb {
     if (!m) return false;
     this.moving = false;
     clearInterval(this.watch);
+    this.onDrag?.(null);
     if (this.window.isDestroyed()) return false;
     // Let go: the ball goes where the pointer is now; how far behind it still was, and how fast it was
     // going, the page plays out as the drop sliding the rest of the way (orb.js moveEnded).
+    // Let go by the bar at the top, or thrown at it: straight up into it from where it is, with no
+    // landing first (windows.js dockIfAtTop).
+    const ahead = { x: m.pos.x + m.vel.x * 0.12, y: m.pos.y + m.vel.y * 0.12 };
+    if (this.dockTest && this.onDrop && [m.target, m.pos, ahead].some(p => this.dockTest(p.x, p.y))) {
+      this.place(Math.round(m.pos.x), Math.round(m.pos.y));
+      this.window.webContents.send('isle', { moveEnded: true, docking: true });
+      this.onDrop(true);
+      return true;
+    }
     const fling = { x: m.pos.x - m.target.x, y: m.pos.y - m.target.y, vx: m.vel.x, vy: m.vel.y };
     this.place(m.target.x, m.target.y);
     this.applyShape();
