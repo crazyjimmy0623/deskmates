@@ -49,6 +49,8 @@
 
 不用 AI 也能養：打開「電腦活動」，小人會跟著你用的程式換動作；也能邀最多 6 個居民住進房間。
 
+<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="自己畫一個角色，它就走到島旁邊"><br><b>自己畫</b>　只畫正面，按完成，它就走到島旁邊</p>
+
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/cheer.gif" alt="招募"><br><b>招募</b>　用電腦存金幣，抽新角色、配件、家具</td>

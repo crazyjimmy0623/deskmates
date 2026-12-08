@@ -51,6 +51,8 @@ You and every AI are each a little person acting out what you are doing. Using y
 
 No AI needed: turn on "Computer activity" and your person follows the app you are using, or invite up to 6 residents into the room.
 
+<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="Draw a character and it walks out beside the island"><br><b>Draw your own</b>　Draw just the front, press Done, and it walks out beside the island</p>
+
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/cheer.gif" alt="Recruit"><br><b>Recruit</b>　Save coins by using your computer, then draw new characters, accessories and furniture</td>
