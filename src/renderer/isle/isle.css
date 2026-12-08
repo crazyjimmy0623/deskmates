@@ -314,6 +314,18 @@ body.orb-closed .shell { pointer-events: none; }
 /* Docked from the drop (isle.js 'docked-now'): no second way in. */
 body.docked-now .shell, body.docked-now .shell *, body.docked-now .lobes, body.docked-now .lobes * { transition: none !important; animation: none !important; }
 body.orb-mode .glass { display: none; }
+/* Windows, the bar's card: glass like the Mac's. Solid black down to just under the island, so the
+   island runs on into the card's top, then it thins out into the blurred desktop. */
+body.win-glass:not(.orb-mode) .orb-glass { display: block; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.12s; }
+body.win-glass:not(.orb-mode) .open .orb-glass { opacity: 1; transition: opacity 0.16s 0.06s; }
+body.win-glass:not(.orb-mode) .glass { background: linear-gradient(#000 0, #000 36px, rgba(0, 0, 0, 0.72) 50px, rgba(0, 0, 0, 0.28) 74px, rgba(0, 0, 0, 0) 104px); }
+/* Its edge: a hairline that only starts below the black, catching light along the sides and bottom. */
+body.win-glass:not(.orb-mode) .glass::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(rgba(255, 255, 255, 0) 0, rgba(255, 255, 255, 0) 48px, rgba(255, 255, 255, 0.22) 96px, rgba(255, 255, 255, 0.1) 70%, rgba(255, 255, 255, 0.3));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+}
+body.win-glass:not(.orb-mode) .shell.open .glass { border-radius: 40px; }
 body.orb-mode .orb-glass { display: block; position: absolute; inset: 0; pointer-events: none; }
 /* The picture goes in at once under the dark sheet, which then clears to a light tint: never a frame
    of the sharp screen in between. */

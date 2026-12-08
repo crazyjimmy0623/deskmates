@@ -170,7 +170,7 @@ class Windows {
       if (this.orb && e.sender === this.orb.window.webContents) this.orb.shape(info);
     });
     ipcMain.on('orb:glass', e => {
-      if (this.orb && e.sender === this.isle?.webContents) this.captureGlass();
+      if ((this.orb || process.platform === 'win32') && e.sender === this.isle?.webContents) this.captureGlass();
     });
     ipcMain.on('orb:height', (e, height, span) => {
       if (!this.orb || e.sender !== this.isle?.webContents || !Number.isFinite(height)) return;

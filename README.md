@@ -16,23 +16,23 @@
 
 由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作
 
-[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Mac 版說明](mac/README.md) · [English](README.en.md)
+[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](README.en.md)
 
 <img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
 
 </div>
 
-有動態島的 Mac，它接在系統的島下面；只有瀏海的，從瀏海長出來；沒有瀏海的螢幕和 Windows，它自己畫一座島。滑鼠碰到就展開成卡片，常用的東西都在裡面。島的兩邊還住著像素夥伴，陪你工作，替你盯著 AI。
+有動態島的 Mac，它接在系統的島下面；只有瀏海的，從瀏海長出來；沒有瀏海的螢幕和 Windows，它自己畫一座島（Windows 上還能拉下來變成一顆球）。滑鼠碰到就展開成卡片，兩邊住著像素夥伴，替你盯著 AI。
 
 ## 動態島
 
-- **音樂**：封面、播放鍵；網頁播的歌，點封面就跳回那個瀏覽器分頁
-- **時鐘、電量、番茄鐘**：一眼看完；專注時倒數，休息時小人去喝咖啡
+- **音樂**：封面、播放鍵，點封面跳回播歌的分頁
+- **時鐘、電量、番茄鐘**
 - **托盤**：截圖、剪貼簿紀錄，拖進拖出
-- **桌布**：動態桌布、影片桌布，換的時候舊的糊掉淡出、新的慢慢清楚
-- **Git**：每個專案的狀態一眼看完
-- **AI 狀態**：Claude Code、Codex、Antigravity 在做什麼、是不是在等你，設定裡按一下就接上
-- **主題色**：六個現成的，也能自己調；用一組同步碼讓幾台電腦共用同一份設定和存檔
+- **桌布**：動態、影片桌布
+- **Git**：列出每個專案的狀態
+- **AI 狀態**：Claude Code、Codex、Antigravity 在做什麼、是不是在等你
+- **主題色、同步**：六種主題色；一組同步碼讓幾台電腦共用設定和存檔
 
 <p align="center"><img src="docs/images/switch.gif" width="640" alt="換桌布"><br><b>換桌布</b>　卡片是透明的玻璃，看得到後面的桌布（圖上的桌布是我們的遊戲《怪物食光》）</p>
 
@@ -45,11 +45,9 @@
 
 ## 像素夥伴
 
-- **你和每個 AI 都是一個小人**：在島的兩邊把你們在做的事演出來，可以抓起來拖
-- **Claude 在等你點頭**，他就跳起來揮手叫你
-- **用電腦存金幣**：抽角色、配件、家具，換裝、佈置房間、慢慢解開成就
+你和每個 AI 都是一個小人，把你們在做的事演出來。用電腦存金幣，抽角色、配件和家具。
 
-沒在用 AI 也能養。打開「電腦活動」，你的小人就會跟著你正在用的程式換動作。也可以在夥伴手冊按「＋ 邀請居民」，找最多 6 個角色住進房間，他們會自己看書、喝咖啡、打電動，晚上就去睡覺。
+不用 AI 也能養：打開「電腦活動」，小人會跟著你用的程式換動作；也能邀最多 6 個居民住進房間。
 
 <table>
 <tr>
@@ -101,13 +99,13 @@
 </details>
 
 <details>
-<summary><b>兩種模式</b></summary>
+<summary><b>顯示模式</b></summary>
 
 - **工作列**：角色直接站在工作列上。可以拖、可以甩，點一下看狀態，雙擊摸頭
 - **房間**：桌面右下角的一間小房子，可以拖去別的地方
-- **動態島**（Windows）：螢幕上方中間一顆黑膠囊，角色在它兩邊走；滑鼠碰到就長成卡片，有時鐘、電量、AI 在做什麼、番茄鐘、夥伴和設定。在設定的顯示模式裡選
+- **動態島**（Windows）：螢幕上方中間一顆黑膠囊，角色在它兩邊走；滑鼠碰到就長成卡片，有時鐘、電量、AI 在做什麼、番茄鐘、夥伴和設定。在設定的顯示模式裡選。也可以把島拉下來變成一顆球，放在螢幕任何地方
 
-兩邊都有按鈕可以切換：工作列在右下角的小工具列，房間在右上角。
+工作列和房間都有按鈕可以切換：工作列在右下角的小工具列，房間在右上角。
 
 </details>
 
@@ -188,7 +186,7 @@ Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的�
 喜歡這些小人的話，也來看看我們的遊戲：
 
 - **《怪物食光》**：經營一隻會走路的巨蟹餐車，在 2.5D 怪物世界裡抓怪物當食材、煮奇葩料理，一路追著移動的巨獸，送迷路的人類女孩回家。
-  [**👉 在 Steam 加入願望清單**](https://store.steampowered.com/app/5542590) · [官網](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
+  [**在 Steam 加入願望清單**](https://store.steampowered.com/app/5542590) · [官網](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
 
 有想法、抓到 bug，歡迎開 [Issue](https://github.com/crazyjimmy0623/deskmates/issues)。
 

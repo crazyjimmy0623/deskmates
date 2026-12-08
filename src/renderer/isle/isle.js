@@ -155,10 +155,11 @@
   let glassAt = null; // the snapshot's rectangle on the screen
   let glassWanted = 0;
   function placeBackdrop() {
-    if (!glassAt || orbCenter == null) return;
-    // The shell's top left, in the window: centred on mid() (translateX(-50%)), cardOffset + cardTop() down.
+    if (!glassAt) return;
+    // The shell's top left, in the window: centred on mid() (translateX(-50%)), cardOffset + cardTop() down;
+    // at the top of the screen (the bar's card) 1 down (.shell.open).
     backdrop.style.left = `${glassAt.x - window.screenX - (mid() - half())}px`;
-    backdrop.style.top = `${glassAt.y - window.screenY - (cardOffset + cardTop())}px`;
+    backdrop.style.top = `${glassAt.y - window.screenY - (orbCenter == null ? 1 : cardOffset + cardTop())}px`;
   }
   // Taken as the pointer reaches the ball (main starts it on hover, off its own thread: about 0.1 s),
   // so the card is glass from its first frames instead of a grey sheet that clears later. Until the
@@ -172,8 +173,8 @@
     glassWanted = Date.now();
     clearTimeout(glassTimer);
     glassTimer = setTimeout(() => {
-      if (open && orbMode && !orbLeaveAt && Date.now() - glassGot > 1000) desk.send('orb:glass');
-    }, 120);
+      if (open && glassy() && !orbLeaveAt && Date.now() - glassGot > 1000) desk.send('orb:glass');
+    }, orbMode ? 120 : 0);
   }
   async function showGlass(g) {
     // Opened, closed and opened again while it was being taken: an older picture may be stale.
@@ -1683,6 +1684,8 @@
   let orbPreview = false;
   let orbLeaveAt = 0;
   let orbOpenSeen = false;
+  // Windows: the bar's card is glass too (the snapshot), black at the top where it comes out of the island.
+  const glassy = () => orbMode || windowsPlatform;
   let dwell = null;
   let leaveEdgeFirst = false;
   const edgeGuide = $('edge-guide');
@@ -1718,8 +1721,8 @@
   function updateLine() {
     document.body.classList.toggle('orb-mode', orbMode);
     document.body.classList.toggle('orb-closed', orbMode && !open);
-    if (orbMode && open && !orbOpenSeen) wantGlass();
-    orbOpenSeen = orbMode && open;
+    if (glassy() && open && !orbOpenSeen) wantGlass();
+    orbOpenSeen = glassy() && open;
     orbMotion.open(open, orbMode);
     clearTimeout(closeCheck);
     if (orbMode && !open) closeCheck = setTimeout(() => { if (orbMode && !open) orbMotion.hide(); }, 900);
@@ -2213,6 +2216,7 @@
 
   desk.invoke('init').then((init) => {
     windowsPlatform = init.platform === 'win32';
+    document.body.classList.toggle('win-glass', windowsPlatform);
     settings = init.settings;
     progress = init.progress;
     actors = init.actors;
