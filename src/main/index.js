@@ -803,7 +803,10 @@ function boot() {
   windows.applyMode();
   if (testMode) setTimeout(() => windows.broadcast('fx', { type: 'toast', text: '🧪 測試模式：金幣無限、全部解鎖（玩的是存檔副本）' }), 2500);
   handle('app:quit', () => app.quit());
-  if (process.platform === 'win32') trayIcon(windows, store);
+  if (process.platform === 'win32') {
+    trayIcon(windows, store);
+    updater = require('./updater').setupUpdater({ note, onReady: updateReady });
+  }
   screen.on('display-metrics-changed', () => windows.placeStrip());
   screen.on('display-added', () => windows.placeStrip());
   screen.on('display-removed', () => windows.placeStrip());
@@ -818,9 +821,11 @@ function boot() {
 // Windows: an icon in the notification area (the windows have no taskbar button). Clicked, the
 // settings; right-clicked, a small menu.
 let tray = null;
+let updater = null; // updater.js: a newer version downloaded and waiting
+let trayLang = (zh) => zh;
 function trayIcon(windows, store) {
   if (tray) return;
-  const L = (zh, en) => ((store.settings.language && store.settings.language !== 'system' ? store.settings.language : systemLang()) === 'zh' ? zh : en);
+  const L = trayLang = (zh, en) => ((store.settings.language && store.settings.language !== 'system' ? store.settings.language : systemLang()) === 'zh' ? zh : en);
   tray = new Tray(require('./icon').buildIcon(16));
   tray.setToolTip('Deskmates');
   tray.on('click', () => windows.openSettings());
@@ -828,9 +833,24 @@ function trayIcon(windows, store) {
     { label: L('設定', 'Settings'), click: () => windows.openSettings() },
     { label: L('夥伴手冊', 'Handbook'), click: () => windows.openGuild() },
     { type: 'separator' },
+    ...(updater?.ready() ? [{ label: L(`重新啟動，更新到 ${updater.ready()}`, `Restart to update to ${updater.ready()}`), click: () => updater.install() }] : []),
     { label: L('結束 Deskmates', 'Quit Deskmates'), click: () => app.quit() },
   ]);
   tray.on('right-click', () => tray.popUpContextMenu(menu()));
+}
+
+// A newer version is downloaded: the tray's icon says so once; it goes in when Deskmates quits, or
+// now from the tray menu.
+function updateReady(version) {
+  if (!tray) return;
+  tray.setToolTip(`Deskmates · ${trayLang(`${version} 已下載，結束時更新`, `${version} downloaded, updates on quit`)}`);
+  try {
+    tray.displayBalloon({
+      title: trayLang(`Deskmates ${version} 已經下載好`, `Deskmates ${version} is ready`),
+      content: trayLang('結束 Deskmates 時會自動更新；也可以在這個圖示按右鍵，馬上重新啟動更新。', 'It goes in when Deskmates quits, or right-click this icon to restart into it now.'),
+      iconType: 'info',
+    });
+  } catch { /* no balloons here */ }
 }
 
 app.on('second-instance', () => ctx?.windows.bringUp());

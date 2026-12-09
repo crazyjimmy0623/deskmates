@@ -496,14 +496,19 @@ class Windows {
     return { x: Math.round(x + (to.x - x) * m), y: Math.round(y + (to.y - y) * m) };
   }
 
-  // The slot's window, hidden until a drop comes near the top (dockHint).
+  // The slot's window (dockHint). It stays shown, empty and see-through, click-through: hidden for a
+  // while, Chromium let its drawing surface go, and showing it again as a drop was pulled held up the
+  // island's and the drop's frames too (they share the GPU process).
   hintWindow() {
     if (this.hintWin && !this.hintWin.isDestroyed()) return;
-    const hw = new BrowserWindow({ width: 420, height: 70, show: false, transparent: true, backgroundColor: '#00000000', frame: false,
+    const top = screen.getPrimaryDisplay().bounds;
+    const hw = new BrowserWindow({ x: Math.round(top.x + top.width / 2 - 210), y: top.y, width: 420, height: 70, show: false,
+      transparent: true, backgroundColor: '#00000000', frame: false,
       resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true,
       webPreferences: { sandbox: true, contextIsolation: true } });
     hw.setIgnoreMouseEvents(true);
     hw.setAlwaysOnTop(true, TOP_LEVEL);
+    hw.webContents.once('did-finish-load', () => { if (!hw.isDestroyed()) hw.showInactive(); });
     hw.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(DOCK_SLOT)}`);
     this.hintWin = hw;
     this.hintKey = '';
@@ -515,9 +520,7 @@ class Windows {
     if (p < 0.02 && !active) {
       if (w && !w.isDestroyed() && this.hintKey) {
         this.hintKey = '';
-        w.webContents.executeJavaScript('set(0, false)').catch(() => {});
-        clearTimeout(this.hintTimer);
-        this.hintTimer = setTimeout(() => { if (!this.hintKey && !w.isDestroyed()) w.hide(); }, 260);
+        w.webContents.executeJavaScript('set(0, false)').catch(() => {}); // faded out; the window stays (hintWindow)
       }
       return;
     }
@@ -529,10 +532,10 @@ class Windows {
     const top = d.bounds, b = { x: Math.round(top.x + top.width / 2 - 210), y: top.y, width: 420, height: 70 };
     const was = w.getBounds();
     if (was.x !== b.x || was.y !== b.y) w.setBounds(b);
-    clearTimeout(this.hintTimer);
-    if (!w.isVisible()) { w.showInactive(); this.orb?.window.moveTop(); }
+    if (!w.isVisible()) w.showInactive();
     const key = `${p.toFixed(2)}|${active}`;
     if (key === this.hintKey) return;
+    if (!this.hintKey) this.orb?.window.moveTop(); // the slot appearing: the drop stays above it
     this.hintKey = key;
     w.webContents.executeJavaScript(`set(${p.toFixed(3)}, ${active})`).catch(() => {});
   }
