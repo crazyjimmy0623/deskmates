@@ -113,8 +113,26 @@ class Orb {
   // Dragging: the page asks for a step every frame it draws (orb.js), and the ball goes where the
   // pointer is, keeping the spot it was picked up by. Windows' own move loop (SC_MOVE) would hold the
   // whole main process while it runs: the island, the card and the ball's messages all stood still.
+  // A drag or a dock that never finished (its end was missed) would refuse every pull after it: the
+  // ball could be pointed at and opened but no longer moved. Stale ones are let go of here.
+  unstick() {
+    const now = Date.now();
+    if (this.docking && now - this.docking > 1500) {
+      console.warn('[orb] cleared a dock that never finished');
+      this.docking = false;
+    }
+    if (this.moving && now - this.moving.last > 1000 && !primaryDown()) {
+      console.warn('[orb] cleared a drag that never ended');
+      this.endMove();
+    }
+  }
+
   move(at, grabbed = false) {
-    if (this.moving || this.docking || !this.window.isVisible()) return;
+    this.unstick();
+    if (this.moving || this.docking || !this.window.isVisible()) {
+      console.warn('[orb] pull refused:', this.moving ? 'moving' : this.docking ? 'docking' : 'hidden');
+      return;
+    }
     const start = this.ball();
     // Held by the spot it was pressed on: by the time the page says it moves, the pointer is already
     // a few pixels on, and the ball would stay that far behind it all the way.

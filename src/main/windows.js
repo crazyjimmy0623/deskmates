@@ -136,8 +136,9 @@ class Windows {
       } else if (action === 'leave') this.orbLeave();
       // The drop pulled off the bar is on the screen: the island stops drawing its stand-in (isle.js peel).
       else if (action === 'shown') this.isle?.webContents.send('isle', { peelHandoff: true });
-      else if (action === 'move' && !this.orb.moving) {
+      else if (action === 'move' && (this.orb.unstick(), !this.orb.moving)) {
         if (this.isleHidden || !this.orb.window.isVisible()) {
+          console.warn('[orb] pull refused:', this.isleHidden ? 'island hidden' : 'ball hidden');
           e.sender.send('isle', { moveEnded: true });
           return;
         }
@@ -566,7 +567,7 @@ class Windows {
     };
     // It only widens a little: the bar spreads out of it as it lands (isle.js, 'docked-now').
     w.webContents.send('isle', { dock: { w: 58, h: 34 } });
-    orb.docking = true;
+    orb.docking = Date.now();
     // Short, and shorter from close by. The bar is asked for part way up: it takes a moment to come,
     // and is there as the drop arrives, not a beat after it (the drop would sit and wait).
     const far = Math.hypot(to.x - from.x, to.y - from.y);
