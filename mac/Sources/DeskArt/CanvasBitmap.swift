@@ -1,5 +1,6 @@
 import Accelerate
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 
@@ -60,6 +61,9 @@ public final class CanvasBitmap: Ctx2D {
         var smoothing = true
         var shadowColor = "rgba(0, 0, 0, 0)"
         var shadowBlur = 0.0
+        var font = "10px sans-serif"
+        var textBaseline = "alphabetic"
+        var dash: [Double] = []
     }
     var st = State()
     var stack: [State] = []
@@ -77,6 +81,55 @@ public final class CanvasBitmap: Ctx2D {
     public var imageSmoothingEnabled: Bool { get { st.smoothing } set { st.smoothing = newValue } }
     public var shadowColor: String { get { st.shadowColor } set { st.shadowColor = newValue } }
     public var shadowBlur: Double { get { st.shadowBlur } set { st.shadowBlur = newValue } }
+    public var font: String { get { st.font } set { st.font = newValue } }
+    public var textBaseline: String { get { st.textBaseline } set { st.textBaseline = newValue } }
+    public func setLineDash(_ segments: [Double]) { st.dash = segments.count % 2 == 1 ? segments + segments : segments }
+
+    // ---- Text (CoreText, drawn as a coverage mask, then painted like any shape) ------------------
+    func ctFont() -> CTFont {
+        let size = RecordingCanvas.fontPx(st.font) * max(abs(st.t.a), abs(st.t.d))
+        let bold = st.font.contains("bold")
+        let base = CTFontCreateUIFontForLanguage(bold ? .emphasizedSystem : .system, CGFloat(max(1, size)), nil)
+            ?? CTFontCreateWithName("Helvetica" as CFString, CGFloat(max(1, size)), nil)
+        return base
+    }
+    func ctLine(_ text: String) -> CTLine {
+        let attr = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): ctFont(),
+                                                                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true])
+        return CTLineCreateWithAttributedString(attr)
+    }
+    public func measureText(_ text: String) -> Double {
+        let scale = max(abs(st.t.a), abs(st.t.d))
+        return Double(CTLineGetTypographicBounds(ctLine(text), nil, nil, nil)) / (scale == 0 ? 1 : scale)
+    }
+    public func fillText(_ text: String, _ x: Double, _ y: Double) {
+        let line = ctLine(text)
+        var asc: CGFloat = 0, desc: CGFloat = 0
+        let w = Int(ceil(CTLineGetTypographicBounds(line, &asc, &desc, nil))) + 2
+        let h = Int(ceil(asc + desc)) + 2
+        guard w > 2, h > 2, let mask = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
+                                               bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
+        mask.setFillColor(gray: 1, alpha: 1)
+        mask.textPosition = CGPoint(x: 1, y: 1 + desc)
+        CTLineDraw(line, mask)
+        guard let data = mask.data?.assumingMemoryBound(to: UInt8.self) else { return }
+        // Where the baseline goes, by textBaseline (top / middle / bottom; alphabetic otherwise).
+        let (dx, dy) = dev(x, y)
+        let base: Double
+        switch st.textBaseline {
+        case "top", "hanging": base = dy + Double(asc)
+        case "middle": base = dy + Double(asc - desc) / 2
+        case "bottom", "ideographic": base = dy - Double(desc)
+        default: base = dy
+        }
+        let left = dx - 1, top = base - Double(asc) - 1
+        let put = painter(Paint(st.fillStyle))
+        box(left, top, left + Double(w), top + Double(h)) { p, px, py in
+            let i = Int((px - left).rounded(.down)), j = Int((py - top).rounded(.down))
+            guard i >= 0, j >= 0, i < w, j < h, data[j * w + i] >= 128 else { return }   // pixel art: covered or not
+            put(p, px, py)
+        }
+    }
 
     public func save() { stack.append(st) }
     public func restore() { if let s = stack.popLast() { st = s } }
@@ -454,13 +507,28 @@ public final class CanvasBitmap: Ctx2D {
                 guard pts0.count >= 2 else { continue }
                 let pts = closed ? pts0 + [pts0[0]] : pts0
                 let xs = pts.map(\.0), ys = pts.map(\.1)
+                // A dashed line: on and off along the path, in device units.
+                let scale = max(abs(st.t.a), abs(st.t.d))
+                let dash = st.dash.map { $0 * scale }
+                let period = dash.reduce(0, +)
+                var starts: [Double] = [0]
+                for k in 0..<(pts.count - 1) {
+                    let vx = pts[k + 1].0 - pts[k].0, vy = pts[k + 1].1 - pts[k].1
+                    starts.append(starts[k] + (vx * vx + vy * vy).squareRoot())
+                }
+                func on(_ s: Double) -> Bool {
+                    guard period > 0 else { return true }
+                    var r = s.truncatingRemainder(dividingBy: period)
+                    for (i, d) in dash.enumerated() { if r < d { return i % 2 == 0 }; r -= d }
+                    return true
+                }
                 box(xs.min()! - half, ys.min()! - half, xs.max()! + half, ys.max()! + half) { p, x, y in
                     for k in 0..<(pts.count - 1) {
                         let (ax, ay) = pts[k], (bx, by) = pts[k + 1]
                         let vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy
                         let t = l2 == 0 ? 0 : max(0, min(1, ((x - ax) * vx + (y - ay) * vy) / l2))
                         let ex = ax + t * vx - x, ey = ay + t * vy - y
-                        if ex * ex + ey * ey <= half * half { put(p, x, y); return }
+                        if ex * ex + ey * ey <= half * half, on(starts[k] + t * l2.squareRoot()) { put(p, x, y); return }
                     }
                 }
             }

@@ -83,8 +83,14 @@ private func stateJSON(_ s: RoomBuildState) -> String {
               ("missing", n(p.missing)), ("total", n(p.total)), ("pay", n(p.pay)), ("back", n(p.back))])
     })
     let tool: JSONV = s.tool.map { .obj([("type", .str($0.type)), ("moving", b($0.moving))]) } ?? .null
-    return JSONV.obj([("editing", b(s.editing)), ("mode", .str(s.mode)), ("tool", tool), ("hint", .str(s.hint)), ("coins", n(s.coins)),
-                      ("shelves", shelves), ("house", .obj([("lands", lands), ("plans", plans)])), ("note", .str(s.note))]).stringify()
+    func pieces(_ l: [RoomPiece], price: Bool) -> JSONV {
+        .arr(l.map { p in
+            .obj([("kind", .str(p.kind)), ("id", .str(p.id)), ("name", .str(p.name))] + (price ? [("price", n(p.price))] : []) + [("have", b(p.have)), ("on", b(p.on))])
+        })
+    }
+    let build = JSONV.obj([("blocks", pieces(s.build.blocks, price: true)), ("floor", pieces(s.build.floor, price: false)), ("wall", pieces(s.build.wall, price: false))])
+    return JSONV.obj([("editing", b(s.editing)), ("mode", .str(s.mode)), ("tab", .str(s.tab)), ("tool", tool), ("hint", .str(s.hint)), ("coins", n(s.coins)),
+                      ("shelves", shelves), ("house", .obj([("lands", lands), ("plans", plans)])), ("note", .str(s.note)), ("build", build)]).stringify()
 }
 
 /// Runs one scene on an engine. `frame` is told about every frame (index, time, logged or not).
@@ -94,7 +100,7 @@ private final class Scene {
     var coins: Int
     var owned: [String]
     var io: [String] = []
-    var saved = false
+    var saved: String? = nil
     var clock: Double
     var seed: Int64
     init(_ sc: JSONV, maker: CanvasMaker) {
@@ -110,10 +116,12 @@ private final class Scene {
         e.coins = { [unowned self] in coins }
         e.owned = { [unowned self] in owned }
         e.spend = { [unowned self] n in io.append("spend \(n)"); coins -= n; return true }
-        e.saveRoom = { [unowned self] _ in saved = true }
+        e.saveRoom = { [unowned self] j in saved = j }
         e.priceOf = { Catalog.priceOf($0) }
         e.itemName = { id in Catalog.items.first { $0.id == id }?.name }
+        e.nameOf = { Catalog.nameOf($0) }
         e.random = { [unowned self] in seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+        e.clock = { [unowned self] in clock }
         e.fit(maxW: sc["limit"]!["w"]!.number!, maxH: sc["limit"]!["h"]!.number!)
     }
 
@@ -153,10 +161,12 @@ private final class Scene {
                 case "pick": e.pick(b["type"]?.string ?? "")
                 case "flip": e.flip()
                 case "erase": e.erase(b["on"]?.truthy ?? false)
-                case "hover": e.hover(x, y)
+                case "hover": e.hover(x, y, shift: b["shift"]?.truthy ?? false)
                 case "leave": e.leave()
-                case "click": e.click(x, y, button: b["button"]?.number == 2 ? 2 : 0)
-                case "land": e.land(Int(b["n"]?.number ?? 0))
+                case "click": e.click(x, y, button: b["button"]?.number == 2 ? 2 : 0, shift: b["shift"]?.truthy ?? false)
+                case "paint": e.paintStyle(b["key"]?.string ?? "", b["id"]?.string ?? "")
+                case "block": e.block(b["kind"]?.string ?? "", b["id"]?.string ?? "")
+                case "shelf": e.shelf(b["id"]?.string ?? "")
                 case "plan": e.plan(b["id"]?.string ?? "", pay: b["pay"]?.number.map { Int($0) }, dry: b["dry"]?.truthy ?? false)
                 default: break
                 }
@@ -166,7 +176,7 @@ private final class Scene {
             func after() {
                 for s in io { log(s) }
                 io = []
-                if saved { log("save \(e.roomJSON)"); saved = false }
+                if let j = saved { log("save \(j)"); saved = nil }
             }
             after()
             if st["build"] != nil { log("state \(stateJSON(e.state()))"); after() }
@@ -186,7 +196,16 @@ func checkRoom(_ url: URL) -> Int32 {
         func drain() { for l in rec.drain() { canon.feed(l) } }
         func mark(_ s: String) { drain(); canon.feed(s) }
         var main = rec.make(S.e.width, S.e.height)
+        // The page draws once as soon as its canvas is sized (room.js layout): at the start, and
+        // whenever the room's picture changes size.
+        main.imageSmoothingEnabled = false
+        S.e.draw(main, now: S.clock)
         mark("@main \((main as! RecordingCanvas).canvasId)")
+        S.e.onResize = {
+            main = rec.make(S.e.width, S.e.height)
+            mark("@main \((main as! RecordingCanvas).canvasId)")
+            S.e.draw(main, now: S.clock)
+        }
         S.run(log: mark, frame: { _, now, show in
             if main.width != S.e.width || main.height != S.e.height {
                 main = rec.make(S.e.width, S.e.height)
@@ -197,8 +216,10 @@ func checkRoom(_ url: URL) -> Int32 {
             if show { mark("@log off") }
             drain()
         }, fit: {
-            main = rec.make(S.e.width, S.e.height)
-            mark("@main \((main as! RecordingCanvas).canvasId)")
+            if main.width != S.e.width || main.height != S.e.height {
+                main = rec.make(S.e.width, S.e.height)
+                mark("@main \((main as! RecordingCanvas).canvasId)")
+            }
         }, icon: { id in
             if let c = S.e.iconCanvas(id, now: S.clock) as? RecordingCanvas { mark("icon \(id) #\(c.canvasId) \(c.width) \(c.height)") } else { mark("icon \(id) null") }
         })
@@ -217,7 +238,7 @@ func checkRoom(_ url: URL) -> Int32 {
         if b.hasPrefix("frame ") { frames += 1 } else if b.hasPrefix("state ") { states += 1 } else if b.hasPrefix("icon ") { icons += 1 } else if b.hasPrefix("pos ") { pos += 1 }
         if a != b {
             bad += 1
-            if bad <= 6 { print("✗ \(scene) line \(i + 1)\n   swift \(a.prefix(400))\n   js    \(b.prefix(400))") }
+            if bad <= 6 { let full = ProcessInfo.processInfo.environment["DESKART_FULL"] != nil; print("✗ \(scene) line \(i + 1)\n   swift \(full ? Substring(a) : a.prefix(400))\n   js    \(full ? Substring(b) : b.prefix(400))") }
         }
     }
     if bad == 0 {

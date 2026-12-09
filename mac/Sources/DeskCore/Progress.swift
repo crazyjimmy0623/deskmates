@@ -18,7 +18,14 @@ public final class Progress {
     public var random: () -> Double = { Double.random(in: 0..<1) }
     private var flow: (station: String?, minutes: Int, at: Date?) = (nil, 0, nil)
 
-    public init(store: Store) { self.store = store }
+    public init(store: Store) {
+        self.store = store
+        // 玻璃屋方塊變成了玻璃牆（牆改成一面一面自己蓋）：抽到過的人留著玻璃牆。
+        let owned = self.owned
+        if owned.contains("block:glass") && !owned.contains("wall:glass") {
+            store.editProgress { $0["owned"] = .array(($0["owned"].array ?? []) + [.string("wall:glass")]) }
+        }
+    }
 
     public static func level(_ xp: Double) -> Int { Int((xp / 50).squareRoot().rounded(.down)) + 1 }
 
@@ -273,6 +280,8 @@ public final class Progress {
 extension Catalog {
     /// What building costs: blocks by the piece, furniture and plants by rarity. Taking away gives half back.
     public static func priceOf(_ id: String) -> Int {
+        if id == "land" { return 8 } // one more square of ground past the free ones
+        if id == "wallpiece" { return 1 } // one tile's length of wall
         if id == "block:spiral" { return 8 }
         guard let item = items.first(where: { $0.id == id }) else { return id.hasPrefix("block:") ? 2 : 3 }
         if item.type == "block" { return ["starter": 2, "common": 3, "rare": 4][item.rarity] ?? 2 }

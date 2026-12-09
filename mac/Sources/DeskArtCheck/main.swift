@@ -114,6 +114,8 @@ func checkCore(_ url: URL) -> Int32 {
     let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("deskcore-\(getpid()).json")
     try? FileManager.default.removeItem(at: tmp)
     let store = Store(url: tmp)
+    // Someone who drew the old glass-house block: loading progress gives them the glass wall.
+    store.editProgress { $0["owned"] = .array(($0["owned"].array ?? []) + [.string("block:glass")]) }
     let p = Progress(store: store)
     var seed: Int64 = 12345
     p.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
@@ -223,7 +225,9 @@ func checkCore(_ url: URL) -> Int32 {
         let gone: Set<String> = ["skin:scientist", "skin:cat", "skin:robot", "skin:droid"]
         // 已經升級過的存檔：之後抽到的那幾個照留，一個都不能少
         let leave = (raw["settings"]["layoutVersion"].double ?? 0) < 11 ? gone : []
-        let ownedOK = rawOwned.subtracting(leave).subtracting(["skin:commander", "skin:clawd"]).isSubset(of: owned) && owned.isDisjoint(with: leave) && owned.contains("skin:office") && !owned.contains("skin:clawd")
+        // Things taken out of the catalog (the glass-house block, the plots) leave the collection on load.
+        let retired = rawOwned.filter { id in !Catalog.items.contains { $0.id == id } }
+        let ownedOK = rawOwned.subtracting(leave).subtracting(retired).subtracting(["skin:commander", "skin:clawd"]).isSubset(of: owned) && owned.isDisjoint(with: leave) && owned.contains("skin:office") && !owned.contains("skin:clawd")
         if !ownedOK { bad += 1; print("✗ v11/v12: owned \(owned.sorted())") }
         if missing.isEmpty { print("✓ real save: loads and writes back with nothing lost") } else { bad += 1; print("✗ real save lost: \(missing.prefix(10))") }
     }

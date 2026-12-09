@@ -37,7 +37,7 @@ struct CardBody: View, Equatable {
             Group {
                 switch s.tab {
                 case .settings:
-                    panel { SettingsPage(store: s.config, ui: s.settingsUI) }
+                    panel { SettingsPage(store: s.config, ui: s.settingsUI, orb: s.orbMode) }
                         .transition(Motion.swap)
                 case .room:
                     RoomPageView(desk: s.desk, ui: s.roomUI)
@@ -128,7 +128,7 @@ struct CardBody: View, Equatable {
                 panel {
                     VStack(alignment: .leading, spacing: 6) {
                         CarouselBar()
-                        SteamLoginOr { WallpaperPickerView(k: 1.45) }
+                        WallpaperPickerView(k: 1.45)
                     }
                     .frame(maxHeight: .infinity)
                 }

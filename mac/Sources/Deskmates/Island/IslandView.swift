@@ -38,22 +38,25 @@ struct IslandView: View {
                 TapCatcher { s.dismissTap() }
             }
             CrowdScreenView(s: s, g: g).frame(width: size.width, height: size.height)
+                .opacity(g.orb ? 0 : 1)       // 拖曳模式：小人不在頂端（圓球上站著一隻）
             CrowdLobes(crowd: s.crowd, g: g, size: size)     // 黑條不跟角色淡掉：卡片從它長出來、縮回它，上面的字自己淡進來
-            if let d = g.drawn, p <= 0.002 {   // 沒有瀏海：自己畫的島（畫在角色前面，大家從它後面穿過去，跟系統的島一樣）
+                .opacity(g.orb || g.peeling ? 0 : 1)
+            if let d = g.drawn, p <= 0.002, !g.peeling {   // 沒有瀏海：自己畫的島（畫在角色前面，大家從它後面穿過去，跟系統的島一樣）
                 drawnIsland(d, g.island)
             }
+            if g.peeling { PeelLayer(box: s.peelBox, mid: g.bar.midX) }      // 正在拉下來：拉長的那團
             if p > 0.002 {
                 RoundedRectangle(cornerRadius: r, style: .continuous)
                     .fill(Color.black.opacity(1 - fade))   // 打開後黑底讓開：玻璃要直接看到底下的桌布（上面的黑由 CardBackdrop 自己畫）
                     .frame(width: cur.width, height: cur.height)
-                    .overlay(CardBackdrop(black: g.island.maxY + 1.5 + g.lift - cur.minY, radius: r)   // 島的高度內純黑（滑鼠碰到系統的島、島長大時跟著多黑幾點），再往下是玻璃
+                    .overlay(CardBackdrop(black: g.orb ? 0 : g.island.maxY + 1.5 + g.lift - cur.minY, radius: r)   // 島的高度內純黑（滑鼠碰到系統的島、島長大時跟著多黑幾點），再往下是玻璃
                         .opacity(fade)
                         .clipShape(RoundedRectangle(cornerRadius: r, style: .continuous)))
                     .offset(x: cur.minX, y: cur.minY)
                     .contextMenu { menu }
                 // 卡片裡的東西，都用面板座標擺：左上分頁、右上狀態、下面那一頁
                 // 分頁：卡片夠寬時在島左邊，窄的時候搬到島正下方一排、置中
-                let bar = (y: g.island.minY, h: g.island.height), row = g.group.maxY + CardLayout.gap
+                let bar = (y: g.island.minY - g.shift, h: g.island.height), row = g.group.maxY + CardLayout.gap - g.shift
                 let low = g.tabsBelow
                 CardBody(s: s, size: size,
                          left: low ? CGRect(x: card.minX + CardLayout.pad, y: row, width: card.width - CardLayout.pad * 2, height: CardLayout.rowH)
@@ -74,6 +77,7 @@ struct IslandView: View {
                     }
             }
         }
+        .offset(g.carry)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 

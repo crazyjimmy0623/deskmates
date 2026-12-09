@@ -370,13 +370,14 @@ struct CarouselBar: View {
                 .padding(.horizontal, 10)
                 .frame(height: 22)
                 .background(Capsule().fill(Palette.chip))
+                if imp.engineBusy { pill(L("取消", "Cancel"), icon: nil, on: false) { WEImport.shared.cancel() } }
             } else {
                 if let e = imp.error {
                     Text(e).font(.system(size: 11, design: .rounded)).foregroundStyle(Palette.red).lineLimit(1).help(e)
                 }
                 pill("Wallpaper Engine", icon: "arrow.down.circle", on: false) { WEImport.shared.fromClipboard() }
-                    .help(L("Wallpaper Engine 是 Steam 上賣的動態桌布軟體。有買的話：在它的創意工坊打開一張桌布、複製網址，再按這裡，會自動下載、轉好、換上（只抓你複製的那一張，不是訂閱清單）",
-                             "Wallpaper Engine is a live-wallpaper app sold on Steam. If you own it: open a wallpaper in its Workshop, copy the link, then press here to download, convert and switch to it (only the one you copied, not your subscriptions)"))
+                    .help(L("匯入你在 Wallpaper Engine 訂閱、已經下載到這台電腦的桌布：複製它在創意工坊的網址，再按這裡，會轉好、換上。還沒訂閱的會在 Steam 打開它的頁面讓你訂閱。Deskmates 跟 Wallpaper Engine 沒有關係；桌布的版權屬於各自的作者，只給你自己用",
+                             "Bring in a wallpaper you subscribed to in Wallpaper Engine and that is already on this computer: copy its Workshop link, then press here to convert and switch to it. One you haven't subscribed to opens its page in Steam. Deskmates isn't affiliated with Wallpaper Engine; wallpapers belong to their creators and are for your own use"))
                 pill(L("加影片", "Add video"), icon: "plus", on: false) { imp.choose() }
             }
         }

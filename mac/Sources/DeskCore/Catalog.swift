@@ -184,16 +184,12 @@ public enum Catalog {
         Item(id: "obj:sakura", type: "plant", rarity: "rare", name: "櫻花樹", desc: ""),
         Item(id: "block:brick", type: "block", rarity: "starter", name: "磚地基", desc: ""),
         Item(id: "block:grass", type: "block", rarity: "starter", name: "草地方塊", desc: ""),
-        Item(id: "block:room", type: "block", rarity: "starter", name: "室內地板", desc: ""),
+        Item(id: "block:room", type: "block", rarity: "starter", name: "室內", desc: ""),
         Item(id: "block:stairs", type: "block", rarity: "starter", name: "樓梯", desc: ""),
         Item(id: "block:deck", type: "block", rarity: "common", name: "木平台", desc: ""),
         Item(id: "block:loft", type: "block", rarity: "common", name: "閣樓", desc: ""),
         Item(id: "block:water", type: "block", rarity: "common", name: "水池", desc: ""),
-        Item(id: "block:glass", type: "block", rarity: "rare", name: "玻璃屋", desc: ""),
         Item(id: "block:spiral", type: "block", rarity: "rare", name: "旋轉樓梯", desc: ""),
-        Item(id: "land:8", type: "land", rarity: "starter", name: "8×8 空地", desc: ""),
-        Item(id: "land:10", type: "land", rarity: "rare", name: "10×10 空地", desc: "大一點的地，現成的藍圖也蓋得下了"),
-        Item(id: "land:12", type: "land", rarity: "epic", name: "12×12 空地", desc: "最大的一塊地"),
     ]
     public static let achievements: [Achievement] = [
         Achievement(id: "first_turn", name: "第一個任務", desc: "AI 夥伴做完第一件事", reward: 5, count: "turns", goal: 1, goalCount: nil),
@@ -218,6 +214,14 @@ public enum Catalog {
         Achievement(id: "flow_50", name: "專注職人", desc: "專心滿 25 分鐘，累積 50 次", reward: 25, count: "flowSessions", goal: 50, goalCount: nil),
         Achievement(id: "checkin_7", name: "天天報到", desc: "連續簽到 7 天", reward: 15, count: "checkInBest", goal: 7, goalCount: nil),
     ]
+    public static let extraNames: [String: String] = [
+        "obj:workstation": "工作站",
+        "obj:holo": "全息投影",
+        "obj:screens": "螢幕牆",
+        "obj:pipes": "管線",
+        "block:glass": "玻璃屋",
+    ]
+    public static func nameOf(_ id: String) -> String { items.first { $0.id == id }?.name ?? extraNames[id] ?? id }
     public static let pullCost = 10
     public static let duplicateRefund = 3
 }

@@ -86,6 +86,12 @@ public protocol Ctx2D: AnyObject {
     var imageSmoothingEnabled: Bool { get set }
     var shadowColor: String { get set }
     var shadowBlur: Double { get set }
+    var font: String { get set }
+    var textBaseline: String { get set }
+    func setLineDash(_ segments: [Double])
+    /// measureText(text).width
+    func measureText(_ text: String) -> Double
+    func fillText(_ text: String, _ x: Double, _ y: Double)
     func save()
     func restore()
     func translate(_ x: Double, _ y: Double)
@@ -165,6 +171,19 @@ public final class RecordingCanvas: Ctx2D {
     public var imageSmoothingEnabled = true { didSet { L("set imageSmoothingEnabled \(imageSmoothingEnabled)") } }
     public var shadowColor = "rgba(0, 0, 0, 0)" { didSet { L("set shadowColor \(shadowColor)") } }
     public var shadowBlur: Double = 0 { didSet { L("set shadowBlur \(jsNum(shadowBlur))") } }
+    public var font = "10px sans-serif" { didSet { L("set font \(font)") } }
+    public var textBaseline = "alphabetic" { didSet { L("set textBaseline \(textBaseline)") } }
+    public func setLineDash(_ segments: [Double]) { L("setLineDash \(segments.map(jsNum).joined(separator: " "))") }
+    /// Text has no real metrics here: 0.6 of the font's px size per UTF-16 unit (the JS recorder does the same).
+    public func measureText(_ text: String) -> Double {
+        L("measureText \(text)")
+        return D(text.utf16.count) * RecordingCanvas.fontPx(font) * 0.6
+    }
+    public func fillText(_ text: String, _ x: Double, _ y: Double) { L("fillText \(text) \(n(x, y))") }
+    static func fontPx(_ font: String) -> Double {
+        guard let r = font.range(of: #"[0-9.]+(?=px)"#, options: .regularExpression) else { return 10 }
+        return Double(font[r]) ?? 10
+    }
 
     public func save() { stack.append(t); L("save") }
     public func restore() { if let s = stack.popLast() { t = s }; L("restore") }

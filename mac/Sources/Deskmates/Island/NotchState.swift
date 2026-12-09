@@ -22,6 +22,11 @@ struct IslandGeo: Equatable {
     var below: CGFloat = 0     // 分頁那排搬到島下面（0 在島左邊、1 在島下面，彈簧慢慢變）
     var goalHalf = CardLayout.width / 2   // 卡片最後會停的半寬：裡面的東西照這個排，長大縮小的途中不用每格重排
     var tabsBelow = false      // 最後分頁在不在島下面
+    var orb = false            // 拖曳模式：島是圓球那條黑的（小人、兩邊的電量時間不畫，卡片全是玻璃）
+    var peeling = false        // 島正被拉下來（畫拉長的那團，原本的黑條先藏起來）
+    var shift: CGFloat = 0     // 卡片往上挪多少（圓球在螢幕下面，往下放不下）
+    var clampW: CGFloat = 0    // 卡片左右不超出這麼寬（拖曳模式：圓球靠邊時卡片不跑出螢幕）
+    var carry = CGSize.zero    // 拖曳模式：卡片開著時直接拖走圓球，收起來的卡片跟著手（圓球）挪這麼多
 }
 
 /// 卡片下半現在是什麼：版面上的某一頁（號碼是 LayoutPage.id，Layout.swift）、設定卡、房子畫在卡片裡（除錯用，平常房子是自己的視窗）
@@ -34,6 +39,7 @@ final class GeoBox: ObservableObject {
 
 final class NotchState: ObservableObject {
     let geoBox = GeoBox()
+    let peelBox = PeelBox()         // 把島從頂部扯下來的那團（IslandController+Orb.swift）
     var geo: IslandGeo {
         get { geoBox.geo }
         set { geoBox.geo = newValue }
@@ -43,10 +49,12 @@ final class NotchState: ObservableObject {
     let crowd = Crowd()                             // 島兩邊走來走去的小騎士（Crowd/Crowd.swift）
     @Published var battery: Battery?
     @Published var touchMode = false                // 用手點開的：點卡片外面才收（觸控沒有「滑鼠離開」）
+    @Published var orbMode = false                  // 拖曳模式：島是一顆圓球（設定卡多一列「圓球開啟方式」）
     var dismissTap: () -> Void = {}
     var focusSession: (ClaudeSession) -> Void = { _ in }   // 點清單裡的 Claude：跳到它的視窗
     var openTerminal: (CGDirectDisplayID) -> Void = { _ in }   // Claude 卡右上的按鈕：在那個螢幕開新桌面＋全螢幕終端
     var seekTarget: (snap: NowPlaying, at: Date)?        // 剛點進度條後畫面上的樣子：系統的「正在播放」要一下下才更新，這段時間讀到舊位置先不蓋掉
+    @Published var scrub: Double? = nil             // 按著進度條：拖到哪（0…1），放開才跳
     @Published var tab = CardTab.page(0)            // 卡片下半停在哪一頁，每次打開回到第一頁（號碼對不到＝第一頁）
     @Published var unity = UnityStatus()            // Unity 在編譯／在 Play（右上角）
     @Published var music: NowPlaying?               // 正在播的歌（主頁左邊）

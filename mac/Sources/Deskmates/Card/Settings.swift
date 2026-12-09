@@ -113,6 +113,7 @@ final class SettingsUI: ObservableObject {
 struct SettingsPage: View {
     @ObservedObject var store: ConfigStore
     @ObservedObject var ui: SettingsUI
+    var orb = false         // 拖曳模式：島是圓球，換成「圓球開啟方式」（島在哪個螢幕用不到）
 
     var body: some View {
         HStack(alignment: .top, spacing: 22) {
@@ -198,11 +199,21 @@ struct SettingsPage: View {
                     pill(L("島", "Island"), store.c.islandStyle != "notch") { store.update { $0.islandStyle = nil } }
                     pill(L("瀏海", "Notch"), store.c.islandStyle == "notch") { store.update { $0.islandStyle = "notch" } }
                 }
-                title("display", L("島在哪個螢幕", "Which screen"))
-                HStack(spacing: 6) {
-                    pill(L("有瀏海的", "With notch"), store.c.islandScreen == nil) { store.update { $0.islandScreen = nil } }
-                    pill(L("主螢幕", "Main"), store.c.islandScreen == "main") { store.update { $0.islandScreen = "main" } }
-                    pill(L("跟著滑鼠", "Follow mouse"), store.c.islandScreen == "mouse") { store.update { $0.islandScreen = "mouse" } }
+                if orb {
+                    title("circle.fill", L("圓球開啟方式", "Open the ball"))
+                    HStack(spacing: 6) {
+                        pill(L("滑入即展開", "On hover"), store.c.orbTrigger != "click") { store.update { $0.orbTrigger = nil } }
+                        pill(L("點一下", "Click"), store.c.orbTrigger == "click") { store.update { $0.orbTrigger = "click" } }
+                    }
+                    Text(L("按住圓球拖到別的地方；拖回螢幕頂端中間變回島。", "Drag the ball anywhere. Drop it at the top middle to make it the island again."))
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                } else {
+                    title("display", L("島在哪個螢幕", "Which screen"))
+                    HStack(spacing: 6) {
+                        pill(L("有瀏海的", "With notch"), store.c.islandScreen == nil) { store.update { $0.islandScreen = nil } }
+                        pill(L("主螢幕", "Main"), store.c.islandScreen == "main") { store.update { $0.islandScreen = "main" } }
+                        pill(L("跟著滑鼠", "Follow mouse"), store.c.islandScreen == "mouse") { store.update { $0.islandScreen = "mouse" } }
+                    }
                 }
                 title("command", L("打開卡片的快捷鍵", "Shortcut to open the card"))
                 HStack(spacing: 6) {

@@ -64,7 +64,7 @@ extension IslandController {
         if !(expanded && open.value > 0.3) { state.crowd.walkers = all }
         state.crowd.screen?.update()
         if state.battery != state.crowd.battery { state.crowd.battery = state.battery }
-        guard !expanded else { return (false, nil) }
+        guard !expanded, !orbOn, peel == nil else { return (false, nil) }
         // 摸到島兩邊的電量、時間
         let lobes = CGRect(x: gi.midX - half, y: gi.minY, width: half * 2, height: min(gi.height, 40))
         let lobe = gi.height <= 50 && lobes.contains(p) && !lobes.insetBy(dx: Crowd.lobe, dy: 0).contains(p)

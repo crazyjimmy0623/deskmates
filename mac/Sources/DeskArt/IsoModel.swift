@@ -9,6 +9,9 @@ import Foundation
 //     rails: railing on open edges; lights: fairy lights on them;
 //   tiles: [x, y, zone] - one per floor tile.
 //   flights: stairs between zones, bottom step first.
+//   walls: built by hand, one tile edge at a time: [plane, at, u, f, style].
+//   rails: railings, also by hand, one tile edge at a time: [plane, at, u, f].
+//   paint: floor styles painted on single tiles, "x,y,f" -> style.
 
 public let STEP_Z = 32.0 // heights come in steps of half a storey
 
@@ -61,6 +64,24 @@ public struct IsoObject: Equatable {
     public var json: JSONV { .obj([("type", .str(type)), ("x", .num(D(x))), ("y", .num(D(y))), ("flip", .bool(flip)), ("f", .num(D(f)))]) }
 }
 
+/// A wall built by hand on one tile edge: [plane, at, u, f, style] - plane 'x' at x = at for y = u,
+/// plane 'y' at y = at for x = u; f is the floor it stands on, style its pattern.
+public struct IsoWallPiece: Equatable {
+    public var plane: String
+    public var at, u, f: Int
+    public var style: String?
+    public init(_ plane: String, _ at: Int, _ u: Int, _ f: Int, _ style: String?) { self.plane = plane; self.at = at; self.u = u; self.f = f; self.style = style }
+    public var json: JSONV { .arr([.str(plane), .num(D(at)), .num(D(u)), .num(D(f)), style.map { .str($0) } ?? .null]) }
+}
+
+/// A railing put up by hand on one tile edge: [plane, at, u, f].
+public struct IsoRailPiece: Equatable {
+    public var plane: String
+    public var at, u, f: Int
+    public init(_ plane: String, _ at: Int, _ u: Int, _ f: Int) { self.plane = plane; self.at = at; self.u = u; self.f = f }
+    public var json: JSONV { .arr([.str(plane), .num(D(at)), .num(D(u)), .num(D(f))]) }
+}
+
 func ints(_ a: [Int]) -> JSONV { .arr(a.map { .num(D($0)) }) }
 func ints2(_ a: [[Int]]) -> JSONV { .arr(a.map(ints)) }
 func xyKey(_ x: Int, _ y: Int) -> Int { x &* 1_000_003 &+ y }
@@ -68,8 +89,19 @@ func xyKey(_ x: Int, _ y: Int) -> Int { x &* 1_000_003 &+ y }
 public final class IsoRoom {
     public var iso = 5
     public var blueprint: String?
-    public var land: Int?
-    var landFirst = false
+    public var land: Int? { didSet { keyed("land", land != nil) } }
+    /// Hand-built walls; nil for a room from before walls were built by hand (derive works them out).
+    public var walls: [IsoWallPiece]? = nil { didSet { derived = nil; keyed("walls", walls != nil) } }
+    /// Hand-placed railings; nil for a room from before (derive puts them on every open edge of a railed layer).
+    public var rails: [IsoRailPiece]? = nil { didSet { derived = nil; keyed("rails", rails != nil) } }
+    /// Floor styles painted on single tiles ("x,y,f" -> style), in the order they were painted; nil when none.
+    public var paint: [(String, String)]? = nil { didSet { derived = nil; keyed("paint", paint != nil) } }
+    public func paintAt(_ k: String) -> String? { paint?.first { $0.0 == k }?.1 }
+    /// The order of the room's keys, as a JS object keeps them (a key added later goes last).
+    var keys = ["iso", "blueprint", "zones", "tiles", "flights", "door", "objects"]
+    func keyed(_ k: String, _ on: Bool) {
+        if on { if !keys.contains(k) { keys.append(k) } } else { keys.removeAll { $0 == k } }
+    }
     // Any change to what the layout is made of drops the worked-out layout (derive makes it again).
     public var zones: [IsoZone] = [] { didSet { derived = nil } }
     public var tiles: [IsoTile] = [] { didSet { derived = nil } }
@@ -78,28 +110,64 @@ public final class IsoRoom {
     public var objects: [IsoObject] = []
     var derived: IsoLayout?
     var cellsCache: IsoCells?
+    /// A house going up piece by piece keeps the finished house's frame (not saved), so the picture
+    /// does not grow and jump while it builds.
+    public var hold: (top: Double, bottom: Double, left: Double, right: Double)? = nil
     public init() {}
 
     /// JSON.stringify(room).
     public var json: JSONV {
-        var kv: [(String, JSONV)] = [("iso", .num(D(iso))), ("blueprint", blueprint.map { .str($0) } ?? .null)]
-        if landFirst, let l = land { kv.append(("land", .num(D(l)))) }
-        kv += [("zones", .arr(zones.map(\.json))), ("tiles", .arr(tiles.map { ints([$0.x, $0.y, $0.f]) })),
-               ("flights", .arr(flights.map(\.json))), ("door", ints(door)), ("objects", .arr(objects.map(\.json)))]
-        if !landFirst, let l = land { kv.append(("land", .num(D(l)))) }
-        return .obj(kv)
+        .obj(keys.compactMap { k -> (String, JSONV)? in
+            switch k {
+            case "iso": return (k, .num(D(iso)))
+            case "blueprint": return (k, blueprint.map { .str($0) } ?? .null)
+            case "land": return land.map { (k, .num(D($0))) }
+            case "zones": return (k, .arr(zones.map(\.json)))
+            case "tiles": return (k, .arr(tiles.map { ints([$0.x, $0.y, $0.f]) }))
+            case "flights": return (k, .arr(flights.map(\.json)))
+            case "walls": return walls.map { (k, .arr($0.map(\.json))) }
+            case "rails": return rails.map { (k, .arr($0.map(\.json))) }
+            case "paint": return paint.map { (k, .obj($0.map { ($0.0, .str($0.1)) })) }
+            case "door": return (k, ints(door))
+            case "objects": return (k, .arr(objects.map(\.json)))
+            default: return nil
+            }
+        })
+    }
+
+    /// Becomes a copy of `other` (what Object.assign(r, JSON.parse(snapshot)) does).
+    public func take(_ other: IsoRoom) {
+        iso = other.iso; blueprint = other.blueprint; land = other.land; walls = other.walls; rails = other.rails; paint = other.paint
+        zones = other.zones; tiles = other.tiles; flights = other.flights; door = other.door; objects = other.objects
+        keys = other.keys
     }
 
     /// A room from its saved JSON (as Deskmates stores it).
     public static func from(json v: JSONV) -> IsoRoom {
         let r = IsoRoom()
-        var sawZones = false
+        var seen: [String] = []
         for (k, val) in v.entries ?? [] {
+            if r.keys.contains(k) || ["land", "walls", "rails", "paint"].contains(k), !seen.contains(k) { seen.append(k) }
             switch k {
             case "iso": r.iso = Int(val.number ?? 5)
             case "blueprint": r.blueprint = val.string
-            case "land": r.land = val.number.map { Int($0) }; r.landFirst = !sawZones
-            case "zones": sawZones = true; r.zones = (val.array ?? []).map { IsoZone($0.entries ?? []) }
+            case "land": r.land = val.number.map { Int($0) }
+            case "rails":
+                r.rails = val.array.map { list in
+                    list.compactMap { w in
+                        guard let a = w.array, a.count >= 4, let plane = a[0].string, let at = a[1].number, let u = a[2].number, let f = a[3].number else { return nil }
+                        return IsoRailPiece(plane, Int(at), Int(u), Int(f))
+                    }
+                }
+            case "paint": r.paint = val.entries.map { $0.compactMap { k, v in v.string.map { (k, $0) } } }
+            case "walls":   // a wall needs its edge and floor; a broken entry is dropped
+                r.walls = val.array.map { list in
+                    list.compactMap { w in
+                        guard let a = w.array, a.count >= 4, let plane = a[0].string, let at = a[1].number, let u = a[2].number, let f = a[3].number else { return nil }
+                        return IsoWallPiece(plane, Int(at), Int(u), Int(f), a.count > 4 ? a[4].string : nil)
+                    }
+                }
+            case "zones": r.zones = (val.array ?? []).map { IsoZone($0.entries ?? []) }
             case "tiles":      // a tile needs x, y and its zone; shorter entries are dropped instead of trapping
                 r.tiles = (val.array ?? []).compactMap { t in let a = (t.array ?? []).map { Int($0.number ?? 0) }; return a.count >= 3 ? IsoTile(a[0], a[1], a[2]) : nil }
             case "flights":
@@ -119,6 +187,17 @@ public final class IsoRoom {
             default: break
             }
         }
+        // Keys the JSON did not have still come out (the room always has them), after the ones it had.
+        r.keys = seen.filter { k in
+            switch k {
+            case "land": return r.land != nil
+            case "walls": return r.walls != nil
+            case "rails": return r.rails != nil
+            case "paint": return r.paint != nil
+            default: return true
+            }
+        }
+            + ["iso", "blueprint", "zones", "tiles", "flights", "door", "objects"].filter { !seen.contains($0) }
         // Tiles and stairs that point at a zone the room does not have would index out of range later.
         let zones = r.zones.count
         if r.tiles.contains(where: { $0.f < 0 || $0.f >= zones }) { r.tiles = r.tiles.filter { $0.f >= 0 && $0.f < zones } }
@@ -129,15 +208,16 @@ public final class IsoRoom {
     }
 }
 
-/// [plane, at, from, to, height, facade?]: plane 'y' runs along x at y = at (face toward +y),
-/// plane 'x' runs along y at x = at (face toward +x).
+/// [plane, at, from, to, height, facade?, style]: plane 'y' runs along x at y = at (face toward +y),
+/// plane 'x' runs along y at x = at (face toward +x). A built wall has its pattern (style); a facade has none.
 public struct IsoWall: Equatable {
     public var plane: String
     public var at, from, to: Int
     public var h: Double
     public var facade: Bool
+    public var style: String? = nil
     /// `${wall}` in JS.
-    var text: String { "\(plane),\(at),\(from),\(to),\(jsNum(h))" + (facade ? ",facade" : "") }
+    var text: String { "\(plane),\(at),\(from),\(to),\(jsNum(h))" + (facade ? ",facade" : ",,\(style ?? "")") }
 }
 
 public struct IsoArea {
@@ -148,7 +228,8 @@ public struct IsoArea {
     public var kind: String? { zone.kind }
     public var thin: Bool { zone.thin }
     public var base: String? { zone.base }
-    public var rails: Bool { zone.rails }
+    /// The railings standing on this floor's edges (not the zone's own `rails` flag, as in JS).
+    public var rails: [IsoRailPiece] = []
     public var lights: Bool { zone.lights }
     public var depth: Double? { zone.depth }
 }
@@ -213,19 +294,23 @@ public let BLUEPRINTS: JSONV = try! JSONV.parse(BLUEPRINTS_JSON)
 public let BLUEPRINT_ORDER = BLUEPRINTS.entries!.map(\.0)
 
 /// Building by hand, one block at a time: a block is a tile of some kind, half a storey tall.
-public let BLOCKS: JSONV = try! JSONV.parse(#"{"brick":{"name":"磚地基","kind":"outdoor","wall":"brick","floor":"stone"},"grass":{"name":"草地","kind":"outdoor","base":"earth","wall":"brick","floor":"grass"},"deck":{"name":"木平台","kind":"outdoor","thin":true,"base":"stilts","rails":true,"wall":"wood","floor":"plank"},"room":{"name":"室內地板","kind":"room","wall":"cream","floor":"wood"},"loft":{"name":"閣樓","kind":"room","thin":true,"rails":true,"wall":"cream","floor":"wood"},"glass":{"name":"玻璃屋","kind":"room","wall":"glass","floor":"plank"},"water":{"name":"水池","kind":"water","wall":"brick","floor":"stone","depth":40}}"#)
+public let BLOCKS: JSONV = try! JSONV.parse(#"{"brick":{"name":"磚地基","kind":"outdoor","wall":"brick","floor":"stone"},"grass":{"name":"草地","kind":"outdoor","base":"earth","wall":"brick","floor":"grass"},"deck":{"name":"木平台","kind":"outdoor","thin":true,"base":"stilts","rails":true,"wall":"wood","floor":"plank"},"room":{"name":"室內","kind":"room","wall":"cream","floor":"wood"},"loft":{"name":"閣樓","kind":"room","thin":true,"rails":true,"wall":"cream","floor":"wood"},"water":{"name":"水池","kind":"water","wall":"brick","floor":"stone","depth":40}}"#)
 
 /// OBJECTS in JS key order.
 public let OBJECT_ORDER: [String] = (objectsA + objectsB).map(\.0)
 public let OBJECTS: [String: IsoObjDef] = Dictionary(uniqueKeysWithValues: objectsA + objectsB)
 
-let YARD: Set<String> = ["streetlamp", "telescope", "planter", "crate", "barrel", "signboard", "watertank", "antenna", "bin",
+let YARD: Set<String> = ["rock", "streetlamp", "telescope", "planter", "crate", "barrel", "signboard", "watertank", "antenna", "bin",
     "umbrella", "lounger", "surfboard", "tiki", "campfire", "logpile", "lantern", "bench", "mailbox", "fence", "swing",
     "fountain", "well", "birdhouse", "snowman", "gnome"]
 // 會亮的放自己一格（不管放地上、掛牆上還是院子）
 let LIGHTS: Set<String> = ["lamp", "lavalamp", "candles", "walllamp", "stringlights", "neon", "streetlamp", "lantern", "tiki"]
 
 public let LAND_SIZES = [8, 10, 12]
+/// Everyone starts on an 8x8 lawn; the ground can be laid out to 16 across, the first 64 squares free.
+public let LAND_START = 8
+public let LAND_MAX = 16
+public let LAND_FREE = LAND_START * LAND_START
 
 // ---- The engine's model functions -----------------------------------------------------------
 
@@ -235,7 +320,7 @@ public enum Iso {
     /// Which shelf of the editor a piece is kept on.
     public static func shelfOf(_ type: String) -> String? {
         guard let def = OBJECTS[type] else { return nil }
-        return LIGHTS.contains(type) ? "lights" : def.plant ? "plants" : def.wall ? "hang" : def.onWater || YARD.contains(type) ? "yard" : "furniture"
+        return LIGHTS.contains(type) ? "lights" : YARD.contains(type) ? "yard" : def.plant || type == "plant" ? "plants" : def.wall ? "hang" : def.onWater ? "yard" : "furniture"
     }
 
     /// Split a set of tiles into rects, greedily: widest run first, then as deep as it goes.
@@ -258,13 +343,13 @@ public enum Iso {
         return rects
     }
 
-    struct Edge { var plane: String; var at: Int; var u: Int; var h: Double; var facade: Bool }
+    struct Edge { var plane: String; var at: Int; var u: Int; var h: Double; var facade: Bool; var style: String? = nil }
     /// Merge unit edges into runs along u.
     static func runs(_ edges: [Edge]) -> [IsoWall] {
         var keys: [String] = []
         var groups: [String: (Edge, [Int])] = [:]
         for e in edges {
-            let key = "\(e.plane)|\(e.at)|\(e.h)|\(e.facade)"
+            let key = "\(e.plane)|\(e.at)|\(e.h)|\(e.facade)|\(e.style ?? "\u{0}")"
             if groups[key] == nil { keys.append(key); groups[key] = (e, []) }
             groups[key]!.1.append(e.u)
         }
@@ -275,7 +360,7 @@ public enum Iso {
             var start = us[0]
             for i in 1...us.count {
                 if i < us.count && us[i] == us[i - 1] + 1 { continue }
-                out.append(IsoWall(plane: e.plane, at: e.at, from: start, to: us[i - 1] + 1, h: e.h, facade: e.facade))
+                out.append(IsoWall(plane: e.plane, at: e.at, from: start, to: us[i - 1] + 1, h: e.h, facade: e.facade, style: e.style))
                 if i < us.count { start = us[i] }
             }
         }
@@ -283,7 +368,68 @@ public enum Iso {
     }
 
     static func hashText(_ room: IsoRoom) -> String {
-        JSONV.arr([.arr(room.zones.map(\.json)), .arr(room.tiles.map { ints([$0.x, $0.y, $0.f]) }), .arr(room.flights.map(\.json)), ints(room.door)]).stringify()
+        JSONV.arr([.arr(room.zones.map(\.json)), .arr(room.tiles.map { ints([$0.x, $0.y, $0.f]) }), .arr(room.flights.map(\.json)), ints(room.door),
+                   room.walls.map { .arr($0.map(\.json)) } ?? .null,
+                   room.paint.map { .obj($0.map { ($0.0, .str($0.1)) }) } ?? .null, room.rails.map { .arr($0.map(\.json)) } ?? .null]).stringify()
+    }
+
+    /// Walls for a room from before they were built by hand, worked out once by the old rule: back
+    /// edges of indoor floors, unless the floor carries on, rises behind, or a stair leads off there.
+    public static func autoWalls(_ room: IsoRoom) -> [IsoWallPiece] {
+        let zones = room.zones
+        var at: [Int: [TileRef]] = [:]
+        var mine = [[(Int, Int)]](repeating: [], count: zones.count)
+        var mineSet = [Set<Int>](repeating: [], count: zones.count)
+        for t in room.tiles {
+            guard t.f >= 0 && t.f < zones.count else { continue }
+            if mineSet[t.f].insert(xyKey(t.x, t.y)).inserted { mine[t.f].append((t.x, t.y)) }
+            at[xyKey(t.x, t.y), default: []].append(TileRef(f: t.f, z: zones[t.f].z))
+        }
+        var stairAt: [Int: [Int]] = [:]
+        for fl in room.flights { for c in fl.cells { stairAt[xyKey(c[0], c[1]), default: []] += [fl.from, fl.to] } }
+        var out: [IsoWallPiece] = []
+        for (f, zn) in zones.enumerated() where zn.kind == "room" {
+            for (x, y) in mine[f] {
+                for (dx, dy, plane, atv, u) in [(-1, 0, "x", x, y), (0, -1, "y", y, x)] {
+                    let nk = xyKey(x + dx, y + dy)
+                    let nb = at[nk] ?? []
+                    if mineSet[f].contains(nk) || (stairAt[nk] ?? []).contains(f) { continue }
+                    if nb.contains(where: { $0.z >= zn.z && !zones[$0.f].thin }) { continue }
+                    if nb.contains(where: { $0.z == zn.z && zones[$0.f].kind != "water" }) { continue }
+                    out.append(IsoWallPiece(plane, atv, u, f, zn.wall.flatMap { $0.isEmpty ? nil : $0 } ?? "cream"))
+                }
+            }
+        }
+        return out
+    }
+    /// The two tiles an edge lies between.
+    static func edgeSides(_ plane: String, _ at: Int, _ u: Int) -> [(Int, Int)] { plane == "x" ? [(at - 1, u), (at, u)] : [(u, at - 1), (u, at)] }
+    /// Walls standing on a floor that is still there.
+    static func liveWalls(_ room: IsoRoom, _ has: (Int, Int, Int) -> Bool) -> [IsoWallPiece] {
+        (room.walls ?? []).filter { w in
+            guard let zn = zone(room, w.f), zn.kind != "water" else { return false }
+            return edgeSides(w.plane, w.at, w.u).contains { has($0.0, $0.1, w.f) }
+        }
+    }
+
+    /// Railings for a room from before they were put up by hand: every open edge of a layer marked rails
+    /// (which of them show is still worked out as it is drawn).
+    public static func autoRails(_ room: IsoRoom) -> [IsoRailPiece] {
+        let zones = room.zones
+        var mine = [[(Int, Int)]](repeating: [], count: zones.count)
+        var mineSet = [Set<Int>](repeating: [], count: zones.count)
+        for t in room.tiles where t.f >= 0 && t.f < zones.count {
+            if mineSet[t.f].insert(xyKey(t.x, t.y)).inserted { mine[t.f].append((t.x, t.y)) }
+        }
+        var out: [IsoRailPiece] = []
+        for (f, zn) in zones.enumerated() where zn.rails && zn.kind != "water" {
+            for (x, y) in mine[f] {
+                for (dx, dy, plane, atv, u) in [(-1, 0, "x", x, y), (1, 0, "x", x + 1, y), (0, -1, "y", y, x), (0, 1, "y", y + 1, x)] {
+                    if !mineSet[f].contains(xyKey(x + dx, y + dy)) { out.append(IsoRailPiece(plane, atv, u, f)) }
+                }
+            }
+        }
+        return out
     }
 
     /// Everything drawable and walkable, worked out from zones, tiles and flights.
@@ -298,30 +444,23 @@ public enum Iso {
             byZone[t.f].append((t.x, t.y))
             at[xyKey(t.x, t.y), default: []].append(TileRef(f: t.f, z: zones[t.f].z))
         }
-        // Which zones each stair tile serves.
-        var stairAt: [Int: [Int]] = [:]
-        for fl in room.flights { for c in fl.cells { stairAt[xyKey(c[0], c[1]), default: []] += [fl.from, fl.to] } }
         func tilesAt(_ x: Int, _ y: Int) -> [TileRef] { at[xyKey(x, y)] ?? [] }
+        let built = room.walls ?? autoWalls(room)
+        let railed = room.rails ?? autoRails(room)
         var areas: [IsoArea] = []
         for (f, zn) in zones.enumerated() {
             var mineSet = Set<Int>()
             var mine: [(Int, Int)] = []
             for t in byZone[f] where mineSet.insert(xyKey(t.0, t.1)).inserted { mine.append(t) }
+            // The walls built on this floor, each in its own pattern (or the floor's, for one not known).
             var edges: [Edge] = []
-            for (x, y) in mine {
-                // Back edges of a room get walls, unless the floor carries on (same height), the space
-                // behind is a raised block (its facade is the wall) or a stair leads off there.
-                if zn.kind == "room" {
-                    for (dx, dy, plane, atv, u) in [(-1, 0, "x", x, y), (0, -1, "y", y, x)] {
-                        let nb = tilesAt(x + dx, y + dy)
-                        if mineSet.contains(xyKey(x + dx, y + dy)) || (stairAt[xyKey(x + dx, y + dy)] ?? []).contains(f) { continue }
-                        if nb.contains(where: { $0.z >= zn.z && !zones[$0.f].thin }) { continue }
-                        if nb.contains(where: { $0.z == zn.z && zones[$0.f].kind != "water" }) { continue }
-                        edges.append(Edge(plane: plane, at: atv, u: u, h: WALL_H, facade: false))
-                    }
+            if zn.kind != "water" {
+                for w in built where w.f == f && edgeSides(w.plane, w.at, w.u).contains(where: { mineSet.contains(xyKey($0.0, $0.1)) }) {
+                    edges.append(Edge(plane: w.plane, at: w.at, u: w.u, h: WALL_H, facade: false, style: w.style.flatMap { WALLS[$0] != nil ? $0 : nil } ?? zn.wall))
                 }
             }
-            areas.append(IsoArea(zone: zn, rects: toRects(mine), walls: runs(edges)))
+            let rails = zn.kind == "water" ? [] : railed.filter { rl in rl.f == f && edgeSides(rl.plane, rl.at, rl.u).contains { mineSet.contains(xyKey($0.0, $0.1)) } }
+            areas.append(IsoArea(zone: zn, rects: toRects(mine), walls: runs(edges), rails: rails))
         }
         // Facades: the front faces of solid bases, down to whatever floor lies in front. They belong
         // to the zone in front, so wall items there are placed from that zone.
@@ -369,6 +508,30 @@ public enum Iso {
     public static func floorZ(_ room: IsoRoom, _ f: Int) -> Double { f >= 0 && f < room.zones.count ? room.zones[f].z : 0 }
     public static func floorOf(_ room: IsoRoom, _ f: Int) -> IsoZone {
         f >= 0 && f < room.zones.count ? room.zones[f] : IsoZone([("wall", .str("brick")), ("floor", .str("stone"))])
+    }
+    /// The floor style of one tile: painted on its own, or the storey's.
+    public static func tileFloor(_ room: IsoRoom, _ f: Int, _ x: Int, _ y: Int) -> String? {
+        room.paintAt("\(x),\(y),\(f)").flatMap { $0.isEmpty ? nil : $0 } ?? floorOf(room, f).floor
+    }
+    /// Paint one tile (nil, or the storey's own style, clears it). Says whether anything changed.
+    @discardableResult public static func paintTile(_ room: IsoRoom, _ x: Int, _ y: Int, _ f: Int, _ id: String?) -> Bool {
+        guard let zn = zone(room, f), zn.kind != "water" else { return false }
+        let k = "\(x),\(y),\(f)"
+        let was = room.paintAt(k)
+        let now = id.flatMap { !$0.isEmpty && $0 != zn.floor && FLOORS[$0] != nil ? $0 : nil }
+        if was == now { return false }
+        var p = room.paint ?? []
+        if let now {
+            if let i = p.firstIndex(where: { $0.0 == k }) { p[i].1 = now } else { p.append((k, now)) }
+        } else { p.removeAll { $0.0 == k } }
+        room.paint = p.isEmpty ? nil : p
+        return true
+    }
+    /// A whole storey repainted: the tiles painted on their own there go back to it.
+    public static func clearPaint(_ room: IsoRoom, _ f: Int) {
+        guard let p = room.paint else { return }
+        let keep = p.filter { Int($0.0.split(separator: ",").last ?? "") != f }
+        room.paint = keep.isEmpty ? nil : keep
     }
 
     /// Every place a character can stand: open area tiles and each step of every open flight.
@@ -555,6 +718,7 @@ public enum Iso {
         let room = IsoRoom()
         room.blueprint = known ? id : "shop"
         fromSpec(bp, into: room)
+        room.walls = autoWalls(room)
         for o in bp["objects"]!.array! {
             let a = o.array!
             let f = Int(a[0].number!), type = a[1].string!, x = Int(a[2].number!), y = Int(a[3].number!)
@@ -566,15 +730,42 @@ public enum Iso {
     }
 
     // ---- Land and costs ----------------------------------------------------------------
+    // Everyone starts on an 8x8 lawn. The ground is the player's own to shape: any square of it can be
+    // taken away (a hole), and more laid beside it, one square at a time, up to 16 across. The first
+    // 64 squares are free (more for those who drew a bigger plot back when plots came from the recruit
+    // machine); each one past that costs priceOf("land").
     public static func extentOf(_ room: IsoRoom) -> (w: Int, d: Int) {
         var w = 0, d = 0
         for t in room.tiles { w = max(w, t.x + 1); d = max(d, t.y + 1) }
         return (w, d)
     }
+    /// How far across the ground reaches, at least the starting plot.
     public static func landOf(_ room: IsoRoom) -> Int {
-        if let l = room.land, l != 0 { return l }
         let e = extentOf(room)
-        return LAND_SIZES.first { $0 >= max(e.w, e.d) } ?? max(e.w, e.d, LAND_SIZES[0])
+        return max(e.w, e.d, LAND_START)
+    }
+    /// The squares of ground: every column with something standing in it, in the order first seen.
+    static func landCols(_ room: IsoRoom) -> [(Int, Int)] {
+        var seen = Set<Int>()
+        return room.tiles.compactMap { seen.insert(xyKey($0.x, $0.y)).inserted ? ($0.x, $0.y) : nil }
+    }
+    public static func landCount(_ room: IsoRoom) -> Int { Set(room.tiles.map { xyKey($0.x, $0.y) }).count }
+    /// Squares that cost nothing: the starting 64, or the plot drawn from the recruit machine before.
+    public static func landFree(_ owned: [String] = []) -> Int { owned.contains("land:12") ? 144 : owned.contains("land:10") ? 100 : LAND_FREE }
+    /// Everything moved by (dx, dy): ground, stairs, furniture, walls and the door.
+    static func shiftRoom(_ room: IsoRoom, _ dx: Int, _ dy: Int) {
+        if dx == 0 && dy == 0 { return }
+        func mv(_ c: [Int]) -> [Int] { [c[0] + dx, c[1] + dy] }
+        room.tiles = room.tiles.map { IsoTile($0.x + dx, $0.y + dy, $0.f) }
+        room.flights = room.flights.map { fl in var f = fl; f.cells = fl.cells.map(mv); f.bottom = mv(fl.bottom); f.top = mv(fl.top); return f }
+        for i in room.objects.indices { room.objects[i].x += dx; room.objects[i].y += dy }
+        if let ws = room.walls { room.walls = ws.map { w in var v = w; if w.plane == "x" { v.at += dx; v.u += dy } else { v.at += dy; v.u += dx }; return v } }
+        room.door = mv(room.door)
+    }
+    /// Ground laid behind or left of the plot: everything moves over so the corner stays at 0,0.
+    static func settle(_ room: IsoRoom) {
+        guard let mx = room.tiles.map(\.x).min(), let my = room.tiles.map(\.y).min() else { return }
+        shiftRoom(room, -mx, -my)
     }
     static func isLawn(_ zn: IsoZone?) -> Bool {
         guard let zn = zn else { return false }
@@ -606,8 +797,8 @@ public enum Iso {
         if zn.kind == "room" { return "room" }
         return zn.base == "earth" ? "grass" : "brick"
     }
-    public static func roomCost(_ room: IsoRoom, _ priceOf: (String) -> Double) -> Double {
-        var total = 0.0
+    public static func roomCost(_ room: IsoRoom, _ priceOf: (String) -> Double, free: Double = Double(LAND_FREE)) -> Double {
+        var total = max(0, D(landCount(room)) - free) * priceOf("land")
         for t in room.tiles {
             guard let zn = zone(room, t.f), !isLawn(zn) else { continue }
             let blocks = zn.thin || zn.kind == "water" ? 1 : max(1, jsRound(zn.z / STEP_Z))
@@ -615,6 +806,7 @@ public enum Iso {
         }
         for fl in room.flights { total += fl.style == "spiral" ? priceOf("block:spiral") : priceOf("block:stairs") * D(fl.cells.count) }
         for o in room.objects { total += priceOf("obj:\(o.type)") }
+        total += D(room.walls?.count ?? 0) * priceOf("wallpiece")
         return total
     }
     public static func needsOf(_ room: IsoRoom) -> [String] {
@@ -630,12 +822,24 @@ public enum Iso {
         }
         for fl in room.flights { add(fl.style == "spiral" ? "block:spiral" : "block:stairs") }
         for o in room.objects { add("obj:\(o.type)") }
+        for w in room.walls ?? [] { if let s = w.style, !s.isEmpty { add("wall:\(s)") } }
+        for (_, id) in room.paint ?? [] { add("floor:\(id)") }
         return need
     }
-    public static func blueprintRoom(_ id: String, _ n: Int) -> IsoRoom {
+    /// A blueprint built on an n x n square of ground: the design, and lawn on the rest.
+    public static func blueprintRoom(_ id: String, _ n: Int = LAND_START) -> IsoRoom {
+        blueprintRoom(id, cols: (0..<(n * n)).map { ($0 % n, $0 / n) })
+    }
+    /// A blueprint built on the ground a room has now (every square of it, lawn where the design leaves it).
+    public static func blueprintRoom(_ id: String, ground: IsoRoom) -> IsoRoom { blueprintRoom(id, cols: landCols(ground)) }
+    static func blueprintRoom(_ id: String, cols: [(Int, Int)]) -> IsoRoom {
         let room = generateRoom(id)
-        room.land = n
-        fillLawn(room, n)
+        room.land = nil
+        let f = zoneFor(room, "grass", 0)
+        var used = Set(landCols(room).map { xyKey($0.0, $0.1) })
+        for (x, y) in cols where used.insert(xyKey(x, y)).inserted { room.tiles.append(IsoTile(x, y, f)) }
+        room.walls = autoWalls(room)
+        room.rails = autoRails(room)
         tidy(room)
         return room
     }
@@ -643,8 +847,8 @@ public enum Iso {
     public static func starterRoom() -> IsoRoom {
         let room = IsoRoom()
         room.blueprint = nil
-        room.land = 8
-        room.landFirst = true
+        room.walls = []
+        room.keys = ["iso", "blueprint", "zones", "tiles", "flights", "walls", "door", "objects"]
         room.door = [7, 7]
         fillLawn(room, 8)
         room.zones[0].name = "草地"
@@ -664,7 +868,8 @@ public enum Iso {
         var top = 0.0, bottom = 0.0, left = 0.0, right = 0.0
         for a in L.areas {
             let walls = a.walls.filter { !$0.facade }
-            let tall = !walls.isEmpty ? walls.map(\.h).max()! + 3 : a.rails ? 16 : 4
+            // (JS tests the area's rails list here, which is always truthy.)
+            let tall = !walls.isEmpty ? walls.map(\.h).max()! + 3 : 16.0
             for r in a.rects {
                 let (x, y, w, d) = (D(r[0]), D(r[1]), D(r[2]), D(r[3]))
                 top = max(top, a.z + tall - ((x + y) * TU) / 2)
@@ -677,6 +882,7 @@ public enum Iso {
         for o in room.objects {
             if let def = OBJECTS[o.type] { top = max(top, floorZ(room, o.f) + max(def.h, def.top ?? 0) - (D(o.x + o.y) * TU) / 2) }
         }
+        if let h = room.hold { return (max(jsCeil(top) + 6, h.top), max(bottom, h.bottom), max(left, h.left), max(right, h.right)) }
         return (jsCeil(top) + 6, bottom, left, right)
     }
     public static func size(_ room: IsoRoom) -> (w: Double, h: Double) { let b = bounds(room); return (b.left + b.right + 40, b.top + b.bottom + 24) }
@@ -699,12 +905,16 @@ public enum Iso {
     /// Lay a floor tile of zone f at (x, y). A solid floor buries any lower floor in its column.
     public static func addTile(_ room: IsoRoom, _ x: Int, _ y: Int, _ f: Int) -> String? {
         guard let zn = zone(room, f) else { return Words.t("沒有這一層", "No such level") }
-        if x < 0 || y < 0 || x >= landOf(room) || y >= landOf(room) { return Words.t("超出這塊地了（可以到「土地與藍圖」換大一點的地）", "That is off the plot (pick a bigger plot under House)") }
         if tileIndex(room, x, y, f) >= 0 { return nil }
+        let xs = [x] + room.tiles.map(\.x), ys = [y] + room.tiles.map(\.y)
+        if xs.max()! - xs.min()! >= LAND_MAX || ys.max()! - ys.min()! >= LAND_MAX {
+            return Words.t("地最大 \(LAND_MAX)×\(LAND_MAX)，這邊鋪不出去了", "The ground can be \(LAND_MAX)×\(LAND_MAX) at most: it can't go further this way")
+        }
         let column = room.tiles.filter { $0.x == x && $0.y == y }
         if column.contains(where: { room.zones[$0.f].z > zn.z && !room.zones[$0.f].thin }) { return Words.t("上面有實心的地基，蓋不進去", "A solid foundation above is in the way") }
         room.tiles = room.tiles.filter { !($0.x == x && $0.y == y && (room.zones[$0.f].z == zn.z || (!zn.thin && room.zones[$0.f].z < zn.z))) }
         room.tiles.append(IsoTile(x, y, f))
+        settle(room)
         tidy(room)
         return nil
     }
@@ -749,6 +959,21 @@ public enum Iso {
     public static func tidy(_ room: IsoRoom) {
         resetCells(room)
         func has(_ x: Int, _ y: Int, _ f: Int) -> Bool { tileIndex(room, x, y, f) >= 0 }
+        if room.walls != nil { room.walls = liveWalls(room, has) }
+        if let rl = room.rails {
+            room.rails = rl.filter { r in
+                guard let zn = zone(room, r.f), zn.kind != "water" else { return false }
+                return edgeSides(r.plane, r.at, r.u).contains { has($0.0, $0.1, r.f) }
+            }
+        }
+        if let p = room.paint {
+            let keep = p.filter { k, id in
+                let n = k.split(separator: ",").map { Int($0) }
+                guard n.count == 3, let x = n[0], let y = n[1], let f = n[2], FLOORS[id] != nil, let zn = zone(room, f), zn.kind != "water" else { return false }
+                return has(x, y, f)
+            }
+            room.paint = keep.isEmpty ? nil : keep
+        }
         room.flights = room.flights.filter { fl in
             has(fl.bottom[0], fl.bottom[1], fl.from) && has(fl.top[0], fl.top[1], fl.to)
                 && abs(room.zones[fl.to].z - room.zones[fl.from].z) / (fl.style == "spiral" ? 5 : D(fl.cells.count + 1)) <= STEP_Z + 1
@@ -837,21 +1062,63 @@ public enum Iso {
         guard var t = t0 else { return Words.t("這裡放不了", "It can't go here") }
         if t.z > 8 * STEP_Z { return Words.t("太高了", "Too high") }
         if BLOCKS[id]?["kind"]?.string == "water" && t.z > 0 { t.z = 0 }
+        // Railings are put up by hand: a new deck or loft comes without, whatever the layer says.
+        if room.rails == nil { room.rails = autoRails(room) }
         return addTile(room, t.x, t.y, zoneFor(room, id, t.z))
     }
 
-    /// Take away one block: a solid stack gets one block shorter; a deck, loft or pool goes.
-    public static func removeBlock(_ room: IsoRoom, _ hit: BlockHit?) {
-        guard let hit = hit else { return }
-        if hit.stair != nil { removeFlightAt(room, hit.x, hit.y); return }
+    /// Take away one block: a solid stack gets one block shorter; a deck, loft or pool goes. Nil when
+    /// done, else why not.
+    @discardableResult public static func removeBlock(_ room: IsoRoom, _ hit: BlockHit?) -> String? {
+        guard let hit = hit else { return nil }
+        if hit.stair != nil { removeFlightAt(room, hit.x, hit.y); return nil }
         let zn = room.zones[hit.f]
         let i = tileIndex(room, hit.x, hit.y, hit.f)
-        if i < 0 { return }
+        if i < 0 { return nil }
+        if isLawn(zn) && landCount(room) <= 1 { return Words.t("至少要留一格地", "At least one square of ground has to stay") }
         room.tiles.remove(at: i)
         if !zn.thin && zn.kind != "water" && zn.z > STEP_Z { room.tiles.append(IsoTile(hit.x, hit.y, zoneFor(room, blockOf(zn), zn.z - STEP_Z))) }
-        // Nothing left standing here: the lawn grows back, rather than a hole in the plot.
-        if !room.tiles.contains(where: { $0.x == hit.x && $0.y == hit.y }) { room.tiles.append(IsoTile(hit.x, hit.y, zoneFor(room, "grass", 0))) }
+        // Nothing left standing here: paving or a block goes back to lawn; the lawn itself leaves a hole.
+        if !isLawn(zn) && !room.tiles.contains(where: { $0.x == hit.x && $0.y == hit.y }) { room.tiles.append(IsoTile(hit.x, hit.y, zoneFor(room, "grass", 0))) }
+        settle(room)
         tidy(room)
+        return nil
+    }
+
+    // ---- Walls, one tile edge at a time ---------------------------------------------------------
+    /// A tile edge to build a wall on: { plane, at, u, f } and the tile (x, y) it was found from.
+    public struct WallEdge: Equatable {
+        public var plane: String
+        public var at, u, f, x, y: Int
+        public init(plane: String, at: Int, u: Int, f: Int, x: Int, y: Int) { self.plane = plane; self.at = at; self.u = u; self.f = f; self.x = x; self.y = y }
+    }
+    public static func wallIndex(_ room: IsoRoom, _ e: WallEdge) -> Int {
+        (room.walls ?? []).firstIndex { $0.plane == e.plane && $0.at == e.at && $0.u == e.u && $0.f == e.f } ?? -1
+    }
+    public static func railIndex(_ room: IsoRoom, _ e: WallEdge) -> Int {
+        (room.rails ?? []).firstIndex { $0.plane == e.plane && $0.at == e.at && $0.u == e.u && $0.f == e.f } ?? -1
+    }
+    /// A railing on edge e: put up, or taken down if one is there.
+    public static func toggleRail(_ room: IsoRoom, _ e: WallEdge?) -> String? {
+        guard let e = e else { return Words.t("指到地板的邊才能放欄杆", "Point at the edge of a floor to put up a railing") }
+        if zone(room, e.f)?.kind == "water" { return Words.t("水池邊放不了欄杆", "A railing can't go on the edge of a pool") }
+        if room.rails == nil { room.rails = autoRails(room) }
+        let i = railIndex(room, e)
+        if i >= 0 { room.rails!.remove(at: i) } else { room.rails!.append(IsoRailPiece(e.plane, e.at, e.u, e.f)) }
+        tidy(room)
+        return nil
+    }
+    /// A wall of `style` on edge e: put up, or taken down if that same wall is there, or repainted.
+    public static func toggleWall(_ room: IsoRoom, _ e: WallEdge?, _ style: String) -> String? {
+        guard let e = e else { return Words.t("指到地板的邊才能蓋牆", "Point at the edge of a floor to build a wall") }
+        if WALLS[style] == nil { return Words.t("先選一種牆", "Pick a wall first") }
+        if room.walls == nil { room.walls = autoWalls(room) }
+        let i = wallIndex(room, e)
+        if i >= 0 && room.walls![i].style == style { room.walls!.remove(at: i) }
+        else if i >= 0 { room.walls![i] = IsoWallPiece(e.plane, e.at, e.u, e.f, style) }
+        else { room.walls!.append(IsoWallPiece(e.plane, e.at, e.u, e.f, style)) }
+        tidy(room)
+        return nil
     }
 
     public enum Plan { case plan(lo: TileAt, hi: TileAt, cell: [Int]?, from: Int?), error(String) }

@@ -28,7 +28,7 @@ public final class DeskRoom {
     /// Rooms handed over by reload() that the engine hasn't shown yet (main thread).
     private var loading = 0
     private var drawing = false
-    private var hoverAt: (Double, Double)?
+    private var hoverAt: (Double, Double, Bool)?
     private var hovering = false
     /// Stations the room has furniture for (read on the main thread by Actors.stationsHere).
     public private(set) var stations: Set<String> = []
@@ -56,6 +56,7 @@ public final class DeskRoom {
         }
         engine.priceOf = { Catalog.priceOf($0) }
         engine.itemName = { id in Catalog.items.first { $0.id == id }?.name }
+        engine.nameOf = { Catalog.nameOf($0) }
         engine.saveRoom = { [weak self, unowned engine] json in
             let stations = engine.stations
             DispatchQueue.main.async {
@@ -187,18 +188,19 @@ public final class DeskRoom {
     }
 
     /// The pointer over the picture (fractions 0...1): only the latest position is sent, one at a time.
-    public func hover(_ fx: Double, _ fy: Double, done: @escaping (RoomBuildState) -> Void) {
-        hoverAt = (fx, fy)
+    /// `shift`: Shift held (a floor click then repaints the whole storey).
+    public func hover(_ fx: Double, _ fy: Double, shift: Bool = false, done: @escaping (RoomBuildState) -> Void) {
+        hoverAt = (fx, fy, shift)
         guard !hovering else { return }
         sendHover(done)
     }
 
     private func sendHover(_ done: @escaping (RoomBuildState) -> Void) {
-        guard let (fx, fy) = hoverAt else { return }
+        guard let (fx, fy, shift) = hoverAt else { return }
         hoverAt = nil
         hovering = true
         queue.async { [weak self, engine] in
-            let s = engine.hover(fx, fy)
+            let s = engine.hover(fx, fy, shift: shift)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.hovering = false

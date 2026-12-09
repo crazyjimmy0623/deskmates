@@ -23,7 +23,7 @@ extension IslandController {
     func placeTapPanel() {
         guard let panel, let tap = tapPanel else { return }
         let gi = state.geo.seen
-        guard !expanded, Crowd.cover(gi) > 0, gi.width > 0 else {
+        guard !expanded, !orbOn, Crowd.cover(gi) > 0, gi.width > 0 else {
             if tap.isVisible { tap.orderOut(nil) }
             return
         }
@@ -68,7 +68,7 @@ extension IslandController {
     func toggleByKey() {
         if moving { return }      // 正在換螢幕：等搬完
         // 跟著滑鼠：還沒搬過去（每 1/3 秒才看一次）就先搬，卡片才開在滑鼠那台
-        if !expanded, Config.shared.islandScreen == "mouse", let cur = screen, let to = Self.pickScreen(), to.frame != cur.frame { layout() }
+        if !expanded, !orbOn, Config.shared.islandScreen == "mouse", let cur = screen, let to = Self.pickScreen(), to.frame != cur.frame { layout() }
         if expanded {
             touchClose()
             setExpanded(false)

@@ -93,6 +93,15 @@ final class IslandController: NSObject {
     var touchMode = false
     var touchMouse = CGPoint.zero   // 用手點開那時游標在哪（游標一動＝改用滑鼠了）
     var mouseMonitors: [Any] = []   // 觸控模式時聽滑鼠真的在動（事件監聽器收不到手指）
+    // 拖曳模式（IslandController+Orb.swift）：島拉下來變成圓球，放在螢幕哪裡都行
+    let orb = OrbController()
+    var orbOn = UserDefaults.standard.bool(forKey: IslandController.orbKey)
+    var peel: Peel?               // 正在把島從頂部扯下來
+    var undock: Undock?           // 按在島上（或卡片上島的位置），看要不要拉下來
+    var carryFrom: CGPoint?        // 拖曳模式：從開著的卡片拖走圓球時，圓球原本在哪（螢幕座標）：縮回去的卡片跟著它挪
+    var undockAt: CFTimeInterval = 0   // 上次看「按著島在拉嗎」是什麼時候（平常跟著螢幕更新；那個鐘沒在跑就由 poll 補）
+    var orbMateKey = ""
+    var lastBar = CGRect.zero     // 島平常那條黑的（螢幕座標）：拖回頂部時槽畫成它、吸到那裡
 
     static let size = CGSize(width: 1080, height: 480)
     static let micIsland: CGFloat = 112     // 有程式在用麥克風時系統畫的島至少這麼寬（比讀到的相機孔寬）
@@ -104,6 +113,7 @@ final class IslandController: NSObject {
     }()
 
     func start() {
+        setUpOrb()
         layout()
         SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) }, show: { [weak self] e in self?.state.show(e) })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
         readStatus(battery: true)
@@ -227,6 +237,7 @@ final class IslandController: NSObject {
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
             guard let self, let panel = self.panel, e.window === panel else { return e }
             if e.type == .leftMouseDown, !self.expanded, let id = self.underMouse { self.dragID = id; return nil }
+            if e.type == .leftMouseDown, self.pressIsland(e) { return nil }
             if e.type == .leftMouseUp, self.dragID != nil { self.dragID = nil; return nil }
             return e
         }
@@ -251,7 +262,8 @@ final class IslandController: NSObject {
 
     func layout() {
         SelfTest.armFlight()
-        guard let scr = Self.pickScreen() else {
+        if orbOn { orb.restore() }
+        guard let scr = orbOn ? orbScreen() : Self.pickScreen() else {
             panel?.orderOut(nil)
             screen = nil
             generation += 1
@@ -262,8 +274,10 @@ final class IslandController: NSObject {
         generation += 1
         queue.async { [tracker] in tracker.reset() }
         // 面板跟螢幕一樣寬：島邊的角色可以一路走到螢幕兩邊；卡片的寬度照 CardLayout.fit
-        let hole = IslandTracker.hole(scr), sz = CGSize(width: scr.frame.width, height: Self.size.height)
-        let frame = NSRect(x: scr.frame.minX, y: scr.frame.maxY - sz.height, width: sz.width, height: sz.height)
+        let sz = CGSize(width: scr.frame.width, height: Self.size.height)
+        // 拖曳模式：面板擺在圓球那裡（卡片從圓球那條黑的長出來），島就是那條黑的
+        let hole = orbOn ? orb.bar : IslandTracker.hole(scr)
+        let frame = orbOn ? orbPanelFrame(scr) : NSRect(x: scr.frame.minX, y: scr.frame.maxY - sz.height, width: sz.width, height: sz.height)
 
         if panel == nil {
             let p = IslandPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
@@ -419,6 +433,7 @@ final class IslandController: NSObject {
         }
         if !v { closedAt = Date(); sticky = false; state.overMusic = false; state.settingsUI.recording = false; state.layoutUI.end(); (panel as? IslandPanel)?.endTyping() }
         open.target = v ? 1 : 0
+        open.response = 0.42
         open.damping = v ? 0.72 : 1      // 打開彈一下，收回不彈（不然在 0 附近閃）
         if v { reveal.snap(0) }          // 打開時字馬上收掉（卡片從黑條長出來會蓋住）
         wake()
@@ -444,6 +459,7 @@ final class IslandController: NSObject {
         batteryCardShown = battery && (batteryCardShown || !wasBattery)
         let music = expanded && state.on("music"), wasMusic = readingMusic             // 歌：這頁有音樂格才讀，3 秒一次（進度條自己推）
         if music && (!musicShown || ticks % 90 == 15) { readMusic() }
+        else if orbOn && !expanded && ticks % 90 == 15 { readMusic() }      // 拖曳模式：圓球那條放歌時多一格封面
         musicShown = music && (musicShown || !wasMusic)
         if expanded && ticks % 300 == 150 && anyPage("git") { state.git.refresh() }    // Git 分頁上的數字（GitWatch 自己一分鐘最多讀一次）
         if ticks % 30 == 0 && state.shot.recording { showBubble() }     // 島邊的錄影秒數
@@ -462,7 +478,7 @@ final class IslandController: NSObject {
                 IslandSpace.shared?.recheck()
             }
             // 跟著滑鼠：滑鼠到別的螢幕、卡片收著時，島搬過去
-            if ticks % 10 == 0, !moving, Config.shared.islandScreen == "mouse", !expanded, let cur = screen,
+            if ticks % 10 == 0, !moving, !orbOn, peel == nil, Config.shared.islandScreen == "mouse", !expanded, let cur = screen,
                let to = Self.pickScreen(), to.frame != cur.frame { moveScreen(); return }
             if unseen {
                 // 沒人看得到：不走路、不重畫（白白吃 CPU）。讀狀態那些照原本的拍子做：回來時是最新的
@@ -471,7 +487,8 @@ final class IslandController: NSObject {
             }
             // 島換螢幕的那半秒什麼都不讀（新螢幕的島讀到一次就好）：每讀一次畫面要重排，動畫會頓一兩格
             let swapping = moving && readGen == generation
-            if ticks % (expanded ? 1 : 3) == 0, !swapping { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
+            // 拿著圓球走的時候不讀（放下來會排一次）：每讀一次島的畫面就要跟著重排，球會頓
+            if ticks % (expanded ? 1 : 3) == 0, !swapping, !orb.carrying { readIsland() }    // 卡片開著時島一變就跟上，不然被長大的島蓋住
             if !moving { reads() }
         } else if unseen { return }
 
@@ -486,7 +503,9 @@ final class IslandController: NSObject {
             publish()      // 彈簧都停了也要把新的大小送出去
         }
         let card = CardLayout.card(for: state.geo)
-        if beat { roomTick() }
+        if beat { roomTick(); if ticks % 4 == 0 { feedOrb() } }
+        if now - undockAt > 0.05 { stepUndock(p) }      // 平常在 step（跟著螢幕更新）裡看；它沒在跑時這裡補
+        orb.poll()
         if dragID != nil && NSEvent.pressedMouseButtons & 1 == 0 { dragID = nil }    // 在別的地方放開了
         let (lobe, under) = stepWalkers(dt, mouse: p)
         underMouse = under
@@ -513,7 +532,7 @@ final class IslandController: NSObject {
         let wide = near
         let seenHalf = max(state.crowd.half, wide.width / 2)
         let seen = CGRect(x: wide.midX - seenHalf, y: island.minY - 1, width: seenHalf * 2, height: island.height + 1)
-        if ([seen] + pieces).contains(where: { $0.insetBy(dx: -4, dy: -4).contains(p) }) { hoverUntil = now + 0.6 }
+        if !orbOn, ([seen] + pieces).contains(where: { $0.insetBy(dx: -4, dy: -4).contains(p) }) { hoverUntil = now + 0.6 }
         let overIsland: CGFloat = now < hoverUntil ? 1 : 0
         if hover.target != overIsland {
             hover.target = overIsland
@@ -534,7 +553,7 @@ final class IslandController: NSObject {
             }
         } else if dragging && approach.contains(p) {
             setExpanded(true)    // 拖檔案到島上：打開托盤
-        } else if lobe && !onSystem && dragID == nil && !state.shot.picking {      // 正在拉截圖的框：不打開（不然會被拍進去）
+        } else if lobe && !onSystem && dragID == nil && !state.shot.picking && undock == nil {      // 正在拉截圖的框：不打開（不然會被拍進去）
             setExpanded(true)    // 摸到島兩邊的電量、時間（摸到角色不打開，角色可以拖）
         }
         if expanded && dragging && approach.contains(p) && !dragTabbed {   // 拖檔案靠近島：切到托盤（卡片本來就開著也一樣）
@@ -545,7 +564,11 @@ final class IslandController: NSObject {
         // 只有滑鼠在畫出來的卡片上才接點擊；卡片外、還有島和小泡泡本身（音樂暫停之類）穿透給底下
         // 用手點開的：整張面板都接（手指點哪裡事先不知道），面板裡卡片外面的地方由 IslandView 收
         // 卡片收著時，滑鼠指著島邊的角色（或正在拖）也接，才抓得起來
-        panel.ignoresMouseEvents = touchMode ? false : !((expanded && drawn.contains(p) && !onSystem) || (!expanded && !dragging && (under != nil || dragID != nil)))
+        // 島那條黑的按得下去（拉下來變圓球）；正在拉的時候一直接
+        // 系統的島裡有東西（現在播放、麥克風…）時那幾塊是系統的，點擊留給它；只剩相機孔、或拖曳模式（島是我們自己的）就不用讓
+        let sysClick = onSystem && !orbOn && pieces.count > 1
+        let onBar = !expanded && !orbOn && !dragging && state.geo.bar.contains(p) && !sysClick
+        panel.ignoresMouseEvents = touchMode ? false : !((expanded && drawn.contains(p) && !sysClick) || (!expanded && !dragging && (under != nil || dragID != nil)) || onBar || undock != nil)
         wake()
     }
 
@@ -555,6 +578,11 @@ final class IslandController: NSObject {
     var shotWork: DispatchWorkItem?
     func readIsland() {
         guard !reading, let scr = screen else { return }
+        if orbOn {      // 拖曳模式：島＝圓球那條黑的
+            readGen = generation
+            apply(.items([]), hole: orb.bar)
+            return
+        }
         if IslandTracker.drawn(scr) != nil {   // 自己畫的島：不用讀系統的
             readGen = generation
             apply(.items([]), hole: IslandTracker.hole(scr))
@@ -627,8 +655,10 @@ final class IslandController: NSObject {
     var batteryShown = 0            // 現在顯示的是第幾次讀的：只收比它新的（舊的答案晚到不蓋掉新的）
     var powerSource: CFRunLoopSource?
     deinit { if let s = powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) } }    // 它手上的是沒抓住的 self
+    /// 按著島、正在拉：每一格都要看手在哪
+    var pulling: Bool { (undock.map { !$0.sent } ?? false) || (peel.map { !$0.gone } ?? false) }
     func wake() {
-        if !settled { link?.isPaused = false }
+        if !settled || pulling { link?.isPaused = false }
     }
 
     @objc func step(_ l: CADisplayLink) {
@@ -649,8 +679,17 @@ final class IslandController: NSObject {
         hover.step(CGFloat(dt))
         cardHalf.step(CGFloat(dt))
         cardBelow.step(CGFloat(dt))
+        if pulling, let panel {
+            let m = NSEvent.mouseLocation
+            stepUndock(CGPoint(x: m.x - panel.frame.minX, y: panel.frame.maxY - m.y))
+        }
         publish()
-        if settled {
+        if orbOn { orb.covered(expanded || open.value > 0.03) }
+        if carryFrom != nil && !expanded && open.value < 0.03 {      // 跟著圓球縮完了：島這層藏起來等放下
+            carryFrom = nil
+            panel?.alphaValue = 0
+        }
+        if settled && !pulling {
             l.isPaused = true
             lastFrame = 0
         }
@@ -666,7 +705,11 @@ final class IslandController: NSObject {
         let lo = min(seenEdges[0].value, isl.minX), hi = max(seenEdges[1].value, isl.maxX)
         let seen = CGRect(x: lo, y: isl.minY, width: hi - lo, height: isl.height)
         var g = IslandGeo(island: isl, group: rect(groupEdges), seen: seen, open: open.value,
-                          bar: Crowd.bar(island: seen, vis: state.crowd.half, lift: lift), reveal: reveal.value, lift: lift)
+                          bar: orbOn ? isl : Crowd.bar(island: seen, vis: state.crowd.half, lift: lift), reveal: reveal.value, lift: orbOn ? 0 : lift)
+        g.orb = orbOn
+        g.peeling = peel != nil
+        g.clampW = orbOn ? (panel?.frame.width ?? 0) : 0
+        if let c = carryFrom { let m = orb.ball.origin; g.carry = CGSize(width: m.x - c.x, height: c.y - m.y) }
         g.body = roomBody
         let want = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, content: contentWidth(), tabs: tabsWidth())
         if !expanded && open.value < 0.01 {       // 收著：直接換成這一頁的大小，打開時從黑條長到對的大小
@@ -680,7 +723,12 @@ final class IslandController: NSObject {
         g.below = cardBelow.value
         g.goalHalf = want.half
         g.tabsBelow = want.below
-        g.drawn = screen.flatMap(IslandTracker.drawn)
+        g.drawn = orbOn ? nil : screen.flatMap(IslandTracker.drawn)
+        if orbOn {
+            // 圓球在螢幕下面、卡片放不下：卡片往上長（底邊停在面板裡）
+            let natural = CardLayout.card(island: g.island, group: g.group, body: g.body, half: want.half, below: want.below ? 1 : 0, clampW: g.clampW)
+            g.shift = max(0, min(natural.maxY + 8 - Self.size.height, natural.minY - 1))
+        }
         if g != state.geo { state.geo = g }
         wake()
     }

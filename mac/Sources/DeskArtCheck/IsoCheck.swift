@@ -27,7 +27,10 @@ private func buildRoom(_ spec: JSONV, _ log: inout [String]) -> IsoRoom {
     let make = spec["make"]?.string
     let room: IsoRoom
     if make == "starter" { room = Iso.starterRoom() }
-    else if make == "blueprint" { room = Iso.blueprintRoom(spec["id"]!.string!, Int(spec["n"]!.number!)) }
+    else if make == "blueprint" {
+        if let over = spec["over"] { var none: [String] = []; room = Iso.blueprintRoom(spec["id"]!.string!, ground: buildRoom(over, &none)) }
+        else { room = Iso.blueprintRoom(spec["id"]!.string!, Int(spec["n"]!.number!)) }
+    }
     else { room = Iso.generateRoom(spec["id"]!.string!) }
     for (i, e) in (spec["edits"]?.array ?? []).enumerated() {
         let a = e.array!
@@ -38,7 +41,7 @@ private func buildRoom(_ spec: JSONV, _ log: inout [String]) -> IsoRoom {
         case "placeBlock": r = q(Iso.placeBlock(room, a[1].string!, (n(2), n(3), a[4].number!)))
         case "addTile": r = q(Iso.addTile(room, n(1), n(2), n(3)))
         case "setLand": r = q(Iso.setLand(room, n(1)))
-        case "removeTop": Iso.removeBlock(room, hitAt(room, n(1), n(2), "top"))
+        case "removeTop": r = q(Iso.removeBlock(room, hitAt(room, n(1), n(2), "top")))
         case "stairs": r = q(Iso.placeStairs(room, hitAt(room, n(1), n(2), a[3].string!)))
         case "spiral": r = q(Iso.placeSpiral(room, hitAt(room, n(1), n(2), "top")))
         case "removeFlightAt": r = "\(Iso.removeFlightAt(room, n(1), n(2)))"
@@ -48,6 +51,15 @@ private func buildRoom(_ spec: JSONV, _ log: inout [String]) -> IsoRoom {
             Iso.resetCells(room)
             r = "\(ok)"
         case "tidy": Iso.tidy(room)
+        case "wall":
+            let e = a[1].string.map { Iso.WallEdge(plane: $0, at: n(2), u: n(3), f: n(4), x: 0, y: 0) }
+            r = q(Iso.toggleWall(room, e, a[5].string!))
+        case "dropWalls": room.walls = nil
+        case "rail": r = q(Iso.toggleRail(room, a[1].string.map { Iso.WallEdge(plane: $0, at: n(2), u: n(3), f: n(4), x: 0, y: 0) }))
+        case "paintTile": r = "\(Iso.paintTile(room, n(1), n(2), n(3), a[4].string))"
+        case "clearPaint": Iso.clearPaint(room, n(1))
+        case "dropRails": room.rails = nil
+        case "dig": r = q(Iso.removeBlock(room, hitAt(room, room.tiles[0].x, room.tiles[0].y, "top")))
         default: break
         }
         log.append("edit \(i) \(op) \(r)")
@@ -64,9 +76,10 @@ private func roomData(_ room: IsoRoom, _ R: IsoRenderer, _ log: inout [String]) 
     log.append("room \(room.json.stringify())")
     let areas = JSONV.arr(L.areas.map { a in
         .arr([.arr(a.rects.map { .arr($0.map { .num(D($0)) }) }),
-              .arr(a.walls.map { w in .arr([.str(w.plane), .num(D(w.at)), .num(D(w.from)), .num(D(w.to)), .num(w.h)] + (w.facade ? [.str("facade")] : [])) })])
+              .arr(a.walls.map { w in .arr([.str(w.plane), .num(D(w.at)), .num(D(w.from)), .num(D(w.to)), .num(w.h)] + (w.facade ? [.str("facade")] : [.null, w.style.map { .str($0) } ?? .null])) }), .arr(a.rails.map(\.json))])
     })
     log.append("layout \(L.id) \(areas.stringify())")
+    log.append("autoRails \(JSONV.arr(Iso.autoRails(room).map(\.json)).stringify()) floors \(room.tiles.map { Iso.tileFloor(room, $0.f, $0.x, $0.y) ?? "" }.joined(separator: ","))")
     let S = Iso.size(room), o = Iso.origin(room)
     log.append("size \(jsNum(S.w)) \(jsNum(S.h)) origin \(jsNum(o.x)) \(jsNum(o.y))")
     log.append("cells \(JSONV.arr(C.list.map(\.json)).stringify())")
@@ -77,7 +90,8 @@ private func roomData(_ room: IsoRoom, _ R: IsoRenderer, _ log: inout [String]) 
               ("facing", .num(D(s.facing))), ("sit", s.sit.map { .arr($0.map { .num($0) }) } ?? .null), ("objIndex", .num(D(s.objIndex)))])
     })
     log.append("spots \(spots.stringify())")
-    log.append("needs \(JSONV.arr(Iso.needsOf(room).map { .str($0) }).stringify()) cost \(jsNum(Iso.roomCost(room, priceOf))) land \(Iso.landOf(room))")
+    log.append("needs \(JSONV.arr(Iso.needsOf(room).map { .str($0) }).stringify()) cost \(jsNum(Iso.roomCost(room, priceOf))) \(jsNum(Iso.roomCost(room, priceOf, free: 100))) land \(Iso.landOf(room)) \(Iso.landCount(room))")
+    log.append("auto \(JSONV.arr(Iso.autoWalls(room).map(\.json)).stringify())")
     log.append("door \(Iso.door(room).map { String($0.id) } ?? "null")")
     for k in 0..<24 {
         let fx = jsMod(D(k * 37 + 11), S.w), fy = jsMod(D(k * 53 + 7), S.h)
@@ -86,6 +100,8 @@ private func roomData(_ room: IsoRoom, _ R: IsoRenderer, _ log: inout [String]) 
         let ta = R.tileAt(room, fx, fy)
         let tw = R.tileAt(room, fx, fy, water: true)
         let wa = R.wallAt(room, fx, fy)
+        let ed = R.edgeAt(room, fx, fy)
+        log.append("edge \(ed.map { "\($0.plane) \($0.at) \($0.u) \($0.f) \($0.x) \($0.y) \(Iso.wallIndex(room, $0))" } ?? "null")")
         var pbs = "null"
         if let pb = pb {
             pbs = pb.stair.map { "stair \($0.id) \(pb.x) \(pb.y) \(jsNum(pb.z)) \(jsNum(pb.score))" } ?? "\(pb.x) \(pb.y) \(pb.f) \(jsNum(pb.z)) \(pb.face ?? "undefined") \(jsNum(pb.score))"

@@ -62,25 +62,34 @@ extension CardBody {
         .frame(maxHeight: .infinity)
     }
 
-    // 進度條：播到哪、全長（每秒走一格）。點或拖到哪就跳到哪（上下多留一點好點）
+    // 進度條：播到哪、全長（每秒走一格）。點或拖到哪就跳到哪（上下多留一點好點）；
+    // 按著的時候條變粗變亮、跟著手指，時間也跟著變，放開才真的跳
     func progress(_ m: NowPlaying) -> some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let pos = m.position(at: ctx.date)
+            let held = s.scrub != nil && m.duration > 0
+            let pos = held ? s.scrub! * m.duration : m.position(at: ctx.date)
             VStack(spacing: 2) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.18))
-                        Capsule().fill(Color.white.opacity(0.9)).frame(width: geo.size.width * CGFloat(min(max(pos / max(m.duration, 0.001), 0), 1)))
-                            // 平常一秒一秒順順地走；自己拖進度的那一下快快到位
-                            .animation(s.seekTarget.map { Date().timeIntervalSince($0.1) < 1.2 } == true ? Motion.snap : .linear(duration: 1), value: pos)
+                        Capsule().fill(Color.white.opacity(held ? 0.26 : 0.18))
+                        Capsule().fill(Color.white.opacity(held ? 1 : 0.9)).frame(width: geo.size.width * CGFloat(min(max(pos / max(m.duration, 0.001), 0), 1)))
+                            // 平常一秒一秒順順地走；拖著的時候直接跟手；自己拖進度的那一下快快到位
+                            .animation(held ? nil : s.seekTarget.map { Date().timeIntervalSince($0.1) < 1.2 } == true ? Motion.snap : .linear(duration: 1), value: pos)
                     }
-                    .frame(height: 4)
+                    .frame(height: held ? 7 : 4)
+                    .animation(Motion.press, value: held)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0).onEnded { v in
-                        let t = Double(min(max(v.location.x / max(geo.size.width, 1), 0), 1)) * m.duration
-                        seek(m, to: t)
-                    })
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            guard m.duration > 0 else { return }
+                            s.scrub = Double(min(max(v.location.x / max(geo.size.width, 1), 0), 1))
+                        }
+                        .onEnded { v in
+                            s.scrub = nil
+                            let t = Double(min(max(v.location.x / max(geo.size.width, 1), 0), 1)) * m.duration
+                            seek(m, to: t)
+                        })
                 }
                 .frame(height: 14)
                 HStack {
@@ -89,7 +98,7 @@ extension CardBody {
                     Text("-" + clock(max(0, m.duration - pos)))
                 }
                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(Palette.dim)
+                .foregroundStyle(held ? Color.white.opacity(0.85) : Palette.dim)
                 .monospacedDigit()
             }
         }

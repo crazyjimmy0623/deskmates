@@ -27,17 +27,19 @@ enum CardLayout {
     static var maxHalf: CGFloat { screenW / 2 - 8 }    // 最寬到螢幕兩邊各留 8 點
 
     /// island＝主島（相機孔那塊），group＝主島加旁邊的小泡泡。卡片以主島為中心，半寬 half，至少把整群包進來
-    static func card(island: CGRect, group: CGRect, body: CGFloat = body, half want: CGFloat, below: CGFloat) -> CGRect {
+    static func card(island: CGRect, group: CGRect, body: CGFloat = body, half want: CGFloat, below: CGFloat, shift: CGFloat = 0, clampW: CGFloat = 0) -> CGRect {
         let half = min(max(want, island.midX - group.minX + side, group.maxX - island.midX + side), maxHalf)
         let top = max(1, group.minY - margin)
         let bottom = group.maxY + gap + below * (rowH + gap) + body + pad
-        return CGRect(x: island.midX - half, y: top, width: half * 2, height: bottom - top)
+        var x = island.midX - half
+        if clampW > 0 { x = min(max(x, 8), clampW - half * 2 - 8) }      // 拖曳模式：靠邊的圓球，卡片不跑出螢幕
+        return CGRect(x: x, y: top - shift, width: half * 2, height: bottom - top)
     }
 
     /// 現在的大小（換頁時還在變）
-    static func card(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.half, below: g.below) }
+    static func card(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.half, below: g.below, shift: g.shift, clampW: g.clampW) }
     /// 最後會停的大小：卡片裡的東西照這個擺
-    static func goal(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.goalHalf, below: g.tabsBelow ? 1 : 0) }
+    static func goal(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.goalHalf, below: g.tabsBelow ? 1 : 0, shift: g.shift, clampW: g.clampW) }
 
     /// 卡片要多寬（半寬）、分頁要不要搬到島下面。最窄＝收著時那條黑的；下面那排照這一頁的元素（content＝那排要多寬）；
     /// 分頁（tabs＝那排要多寬）放得進島左邊就放上面，差一點點就撐寬一點，差很多就搬到島下面，不為了它把卡片撐寬

@@ -368,10 +368,10 @@ public final class IsoRenderer {
     /// Ground left to the weather grows a little: moss in the joints of stone, a weed by the edge.
     func groundDetail(_ P: Pix, _ room: IsoRoom, _ f: Int, _ r: [Int]) {
         let (x0, y0, w, d) = (r[0], r[1], r[2], r[3])
-        let floor = Iso.floorOf(room, f).floor
-        if floor != "stone" && floor != "tile" && floor != "plank" { return }
         for y in y0..<(y0 + d) {
             for x in x0..<(x0 + w) {
+                let floor = Iso.tileFloor(room, f, x, y)
+                if floor != "stone" && floor != "tile" && floor != "plank" { continue }
                 if !exposed(room, f, x, y) { continue }
                 let lx = D(x - x0) * TU, ly = D(y - y0) * TU
                 let X = D(x), Y = D(y)
@@ -491,7 +491,7 @@ public final class IsoRenderer {
                 facadeDetail(P, w, d, h - SLAB, D(r[0]) * 7 + D(r[1]) * 13 + D(f))
             } else if a.base == "earth" { earthFaces(P, w, d, SLAB + 6, floor == "grass", floor == "sand") }
             else { P.box(0, 0, -SLAB, w * TU, d * TU, SLAB, TLR(fl.base, dk(fl.base, 0.3), dk(fl.base, 0.45)), false) }
-            for y in 0..<r[3] { for x in 0..<r[2] { fl.draw(P, D(x), D(y), 0) } }
+            for y in 0..<r[3] { for x in 0..<r[2] { (FLOORS[Iso.tileFloor(room, f, r[0] + x, r[1] + y) ?? ""] ?? fl).draw(P, D(x), D(y), 0) } }
             shadeFloor(P, room, f, r)
             if a.kind != "room" && a.kind != "water" { groundDetail(P, room, f, r) }
             if !wet.isEmpty { weatherFloor(P, room, f, r, wet) }
@@ -516,7 +516,7 @@ public final class IsoRenderer {
 
     func wallSprite(_ room: IsoRoom, _ f: Int, _ wall: IsoWall) -> IsoSprite {
         let plane = wall.plane, from = wall.from, to = wall.to, h = wall.h
-        let wallId = Iso.floorOf(room, f).wall
+        let wallId = wall.style.flatMap { $0.isEmpty ? nil : $0 } ?? Iso.floorOf(room, f).wall
         let w = WALLS[wallId ?? ""] ?? WALLS["plum"]!
         let L = D(to - from) * TU
         // Timber framing: a cap along the top and a post at the open end.
@@ -680,12 +680,8 @@ public final class IsoRenderer {
                 P.box(0, 0, -SLAB, TU, TU, SLAB, TLR(fl.base, "#5a3a2a", "#432a1e"), false)
             } else if b["base"]?.string == "earth" { earthFaces(P, 1, 1, 16, true) }
             else { brickFaces(P, 1, 1, 16, (WALLS[b["wall"]?.string ?? ""] ?? WALLS["brick"]!).base) }
+            // Just the block: walls are put up by hand now, so an indoor block comes without them.
             fl.draw(P, 0, 0, 0)
-            if b["kind"]?.string == "room" {
-                let w = WALLS[b["wall"]?.string ?? ""] ?? WALLS["cream"]!
-                P.left(0, 0, TU, 12, w.base, 0)
-                P.right(TU, 0, TU, 12, w.glass ? w.base : dk(w.base, 0.1), 0)
-            }
         }, false, 24) }
     }
 
@@ -714,30 +710,28 @@ public final class IsoRenderer {
                 items.append(IsoItem(x0: x0, y0: y0, x1: x1, y1: y1, z0: a.z, z1: a.z + wall.h, sprite: { [unowned self] in self.wallSprite(room, f, wall) },
                                      wx: (wall.plane == "y" ? from : at) * TU, wy: (wall.plane == "y" ? at : from) * TU, wz: a.z))
             }
-            if a.rails {
-                // Railing on every open edge: not inside the area, not along a wall, and not where a
-                // neighbouring floor or the top of a flight meets it.
+            if !a.rails.isEmpty {
+                // A railing on each edge it was put on that is still open: not inside the area, not
+                // along a wall, and not where a neighbouring floor or the top of a flight meets it.
                 func inside(_ x: Int, _ y: Int) -> Bool { a.rects.contains { x >= $0[0] && x < $0[0] + $0[2] && y >= $0[1] && y < $0[1] + $0[3] } }
                 func onWall(_ plane: String, _ at: Int, _ u: Int) -> Bool { a.walls.contains { !$0.facade && $0.plane == plane && $0.at == at && u >= $0.from && u < $0.to } }
                 func meets(_ x: Int, _ y: Int) -> Bool { C.at(x, y).contains { abs($0.z - a.z) <= 20 } || L.higher(x, y, a.z) }
                 var k = 0
                 let lights = a.lights
-                for r in a.rects {
-                    for x in r[0]..<(r[0] + r[2]) {
-                        for (edge, out) in [(r[1], r[1] - 1), (r[1] + r[3], r[1] + r[3])] {
-                            if inside(x, out) || onWall("y", edge, x) || meets(x, out) { continue }
-                            let n = k; k += 1
-                            items.append(IsoItem(x0: D(x), y0: D(edge) - 0.1, x1: D(x + 1), y1: D(edge) - e / 2, z0: a.z, z1: a.z + 16,
-                                                 sprite: { [unowned self] in self.railSprite(room, f, "y", lights, n) }, wx: D(x) * TU, wy: D(edge) * TU, wz: a.z))
-                        }
-                    }
-                    for y in r[1]..<(r[1] + r[3]) {
-                        for (edge, out) in [(r[0], r[0] - 1), (r[0] + r[2], r[0] + r[2])] {
-                            if inside(out, y) || onWall("x", edge, y) || meets(out, y) { continue }
-                            let n = k; k += 1
-                            items.append(IsoItem(x0: D(edge) - 0.1, y0: D(y), x1: D(edge) - e / 2, y1: D(y + 1), z0: a.z, z1: a.z + 16,
-                                                 sprite: { [unowned self] in self.railSprite(room, f, "x", lights, n) }, wx: D(edge) * TU, wy: D(y) * TU, wz: a.z))
-                        }
+                for rl in a.rails {
+                    let (plane, edge, u) = (rl.plane, rl.at, rl.u)
+                    let sides = Iso.edgeSides(plane, edge, u)
+                    let (p, q) = (sides[0], sides[1])
+                    let (ix, iy) = inside(p.0, p.1) ? p : q
+                    let (ox, oy) = ix == p.0 && iy == p.1 ? q : p
+                    if inside(ox, oy) || onWall(plane, edge, u) || meets(ox, oy) { continue }
+                    let n = k; k += 1
+                    if plane == "y" {
+                        items.append(IsoItem(x0: D(u), y0: D(edge) - 0.1, x1: D(u + 1), y1: D(edge) - e / 2, z0: a.z, z1: a.z + 16,
+                                             sprite: { [unowned self] in self.railSprite(room, f, "y", lights, n) }, wx: D(u) * TU, wy: D(edge) * TU, wz: a.z))
+                    } else {
+                        items.append(IsoItem(x0: D(edge) - 0.1, y0: D(u), x1: D(edge) - e / 2, y1: D(u + 1), z0: a.z, z1: a.z + 16,
+                                             sprite: { [unowned self] in self.railSprite(room, f, "x", lights, n) }, wx: D(edge) * TU, wy: D(u) * TU, wz: a.z))
                     }
                 }
             }
@@ -1235,6 +1229,24 @@ public final class IsoRenderer {
         return best.map { ($0.f, $0.flip, $0.x, $0.y) }
     }
 
+    /// The tile edge under a screen point, for building walls: a wall already standing there, or the
+    /// edge of the floor tile pointed at nearest the pointer.
+    public func edgeAt(_ room: IsoRoom, _ fx: Double, _ fy: Double) -> Iso.WallEdge? {
+        if let w = wallAt(room, fx, fy) {
+            return w.flip ? Iso.WallEdge(plane: "x", at: w.x, u: w.y, f: w.f, x: w.x, y: w.y) : Iso.WallEdge(plane: "y", at: w.y, u: w.x, f: w.f, x: w.x, y: w.y)
+        }
+        guard let t = tileAt(room, fx, fy), t.f < room.zones.count, room.zones[t.f].kind != "water" else { return nil }
+        let o = origin(room)
+        let sx = fx - o.x
+        let s2 = (fy - o.y + Iso.floorZ(room, t.f)) * 2
+        let lx = (s2 + sx) / 2 / TU - D(t.x)
+        let ly = (s2 - sx) / 2 / TU - D(t.y)
+        let opts: [(Double, String, Int, Int)] = [(lx, "x", t.x, t.y), (1 - lx, "x", t.x + 1, t.y), (ly, "y", t.y, t.x), (1 - ly, "y", t.y + 1, t.x)]
+        var best = opts[0]
+        for c in opts.dropFirst() where c.0 < best.0 { best = c }   // the nearest, the first of equals
+        return Iso.WallEdge(plane: best.1, at: best.2, u: best.3, f: t.f, x: t.x, y: t.y)
+    }
+
     var mask: (key: String, data: [UInt8], w: Int, h: Int)? = nil
     /// Click-through mask: the diorama's silhouette at 1 fine pixel per pixel (needs a bitmap maker).
     public func solidAt(_ room: IsoRoom, _ fx: Double, _ fy: Double) -> Bool {
@@ -1244,8 +1256,8 @@ public final class IsoRenderer {
         if mask?.key != key {
             let c = maker.make(Int(S.w), Int(S.h))
             let bare = IsoRoom()
-            bare.iso = room.iso; bare.blueprint = room.blueprint; bare.land = room.land; bare.landFirst = room.landFirst
-            bare.zones = room.zones; bare.tiles = room.tiles; bare.flights = room.flights; bare.door = room.door
+            bare.take(room)
+            bare.objects = []
             for it in sceneItems(bare, { _ in IsoMoment(frame: 0, active: false, hour: 12) }) { blit(c, room, it.sprite!(), it.wx, it.wy, it.wz, 1) }
             mask = (key, c.getImageData(0, 0, Int(S.w), Int(S.h)).data, Int(S.w), Int(S.h))
         }

@@ -10,10 +10,20 @@ enum Motion {
     static let glide = Animation.spring(response: 0.4, dampingFraction: 0.86)
     static let fade = Animation.easeInOut(duration: 0.18)
 
-    /// 換一頁、換一整塊內容：新的淡進來同時從小一點點長到原大，舊的淡掉
-    static let swap = AnyTransition.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.975)), removal: .opacity)
+    /// 換一頁、換一整塊內容：新的馬上淡進來同時從小一點點長到原大，舊的很快淡掉、而且點不到（不會點到底下那頁的東西）
+    static let swap = AnyTransition.asymmetric(
+        insertion: AnyTransition.opacity.animation(.easeOut(duration: 0.14))
+            .combined(with: AnyTransition.scale(scale: 0.975).animation(.spring(response: 0.24, dampingFraction: 0.86))),
+        removal: AnyTransition.opacity.animation(.easeOut(duration: 0.1))
+            .combined(with: .modifier(active: NoHits(off: true), identity: NoHits(off: false))))
     /// 一列、一顆加進來或拿掉
     static let pop = AnyTransition.opacity.combined(with: .scale(scale: 0.9))
+}
+
+/// 淡出中的頁：不接滑鼠
+struct NoHits: ViewModifier {
+    var off: Bool
+    func body(content: Content) -> some View { content.allowsHitTesting(!off) }
 }
 
 /// 按下去縮一點、暗一點（系統按鈕的手感）。整列那種寬的縮少一點（to 給 0.985）

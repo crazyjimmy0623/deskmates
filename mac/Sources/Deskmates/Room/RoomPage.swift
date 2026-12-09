@@ -15,14 +15,19 @@ struct BuildState: Decodable, Equatable {
         let fits, on: Bool
     }
     struct House: Decodable, Equatable { let lands: [Land]; let plans: [Plan] }
+    /// 方塊、樓梯或一種地板、牆
+    struct Piece: Decodable, Equatable { let kind, id, name: String; let price: Int; let have, on: Bool }
+    struct Build: Decodable, Equatable { let blocks, floor, wall: [Piece] }
     let editing: Bool
     let mode: String
+    let tab: String?            // 引擎現在在哪一層架子（從房子裡拿起家具、選了方塊時跟著換）
     let tool: Tool?
     let hint: String
     let coins: Int
     let shelves: [Shelf]
     let house: House?
     let note: String?           // 換地、蓋藍圖的結果（金幣不夠、還沒解鎖…）
+    let build: Build?
 }
 
 final class RoomUI: ObservableObject {

@@ -15,6 +15,7 @@ final class CrowdScreen: NSView {
     private var bubbles: [String: CGImage] = [:]
     private var badges: [Bool: CGImage] = [:]
     private var buns: [Bool: CGImage] = [:]
+    private var pull: (m: CGFloat, to: CGPoint)?   // 這一次 update 裡：大家被吸往哪、吸了多少
 
     private final class Part {
         let sprite = CALayer(), badge = CALayer(), bubble = CALayer()
@@ -86,6 +87,10 @@ final class CrowdScreen: NSView {
         }
         let ids = list.map(\.id)
         if ids != order { reorder(ids) }
+        // 島被拉下來：大家往水滴那邊去、變小變淡（Windows 的 suckMates）；太早放手就跟著黑條回來
+        pull = crowd.suck.map { (m: pow(PeelLayer.ease($0.k), 1.4), to: CGPoint(x: $0.x, y: $0.y)) }
+        if let m = pull?.m, m <= 0 { pull = nil }
+        defer { pull = nil }
 
         for c in list {
             guard let p = parts[c.id] else { continue }
@@ -121,13 +126,13 @@ final class CrowdScreen: NSView {
             }
             if let b = badge, let img = badgeImage(b) {
                 let w = CGFloat(img.width) / scale, h = CGFloat(img.height) / scale, at = badgeAt(w, h)
-                put(p.badge, img, CGRect(x: at.x, y: at.y, width: w, height: h))
+                put(p.badge, img, CGRect(x: at.x, y: at.y, width: w, height: h), fade: 2)
             } else {
                 hide(p.badge)
             }
-            if c.knight || c.id == "mate:user", let b = crowd.bubble { bubble(p.bubble, b, f, g) } else { hide(p.bubble) }
+            if pull == nil, c.knight || c.id == "mate:user", let b = crowd.bubble { bubble(p.bubble, b, f, g) } else { hide(p.bubble) }
         }
-        if let say = crowd.talk, let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
+        if pull == nil, let say = crowd.talk, let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
             bubble(talk, say.text, WalkingLayer.frame(c, island: g.seen, bun: bun), g)
         } else {
             hide(talk)
@@ -168,16 +173,25 @@ final class CrowdScreen: NSView {
     private func hide(_ l: CALayer) { if !l.isHidden { l.isHidden = true } }
 
     /// 擺一張圖（r 是面板座標，y 往下；這層 y 往上）。flip＝-1 左右翻
-    private func put(_ l: CALayer, _ img: CGImage?, _ r: CGRect, flip: CGFloat = 1) {
+    /// fade＝被吸走時淡多快（頭上的記號比身體先不見）
+    private func put(_ l: CALayer, _ img: CGImage?, _ r: CGRect, flip: CGFloat = 1, fade: CGFloat = 1.15) {
         guard let img else { return hide(l) }
         if l.isHidden { l.isHidden = false }
         if (l.contents as AnyObject?) !== img { l.contents = img }
         let size = CGSize(width: r.width, height: r.height)
-        let at = CGPoint(x: snap(r.minX) + size.width / 2, y: bounds.height - snap(r.minY) - size.height / 2)
+        var at = CGPoint(x: snap(r.minX) + size.width / 2, y: bounds.height - snap(r.minY) - size.height / 2)
+        var k: CGFloat = 1, alpha: Float = 1
+        if let pull {
+            at.x += (pull.to.x - at.x) * pull.m
+            at.y += (bounds.height - pull.to.y - at.y) * pull.m
+            k = 1 - 0.7 * pull.m
+            alpha = Float(max(0, 1 - pull.m * fade))
+        }
         if l.bounds.size != size { l.bounds = CGRect(origin: .zero, size: size) }
         if l.position != at { l.position = at }
-        let flipped = flip < 0
-        if (l.transform.m11 < 0) != flipped { l.transform = flipped ? CATransform3DMakeScale(-1, 1, 1) : CATransform3DIdentity }
+        let sx = flip < 0 ? -k : k
+        if l.transform.m11 != sx || l.transform.m22 != k { l.transform = sx == 1 && k == 1 ? CATransform3DIdentity : CATransform3DMakeScale(sx, k, 1) }
+        if l.opacity != alpha { l.opacity = alpha }
     }
 
     private func px(_ v: CGFloat) -> CGFloat { (v * 2).rounded() / 2 }        // 對齊螢幕像素，格子邊不糊

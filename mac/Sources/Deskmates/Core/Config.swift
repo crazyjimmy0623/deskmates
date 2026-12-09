@@ -23,6 +23,7 @@ struct Config: Codable, Equatable {
     var islandScreen: String? = nil           // 島放哪個螢幕：沒寫＝有瀏海那台（沒有就主螢幕）、「main」主螢幕、「mouse」跟著滑鼠
     var theme: String? = nil                  // 主題色：amber（預設）、rose、sky、mint、violet、mono，或自己調的 "#rrggbb"
     var name: String? = nil                   // 你的名字（房間裡你頭上那塊牌子）；不寫＝「你」
+    var orbTrigger: String? = nil             // 拖曳模式的圓球怎麼打開卡片：不寫＝滑過去停一下、"click" 點一下
     var clockMate: String? = nil              // 時間旁邊放誰：不寫＝你的角色、居民的 id、"none" 不放（在時間那格按右鍵選）
 
     // 沒寫時的預設

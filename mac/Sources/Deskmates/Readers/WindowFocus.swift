@@ -206,11 +206,31 @@ enum NewTerminal {
 enum PlayerFocus {
     static func run(_ m: NowPlaying) {
         let title = m.title.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "\"", with: "")
+        if webApp(m.app, m.title) { return }
         if !title.isEmpty, tab(m.app, title) { return }
         guard !m.app.isEmpty, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: m.app) else { return }
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: cfg)
+    }
+
+    /// 從瀏覽器安裝的網頁 App（YouTube Music 這種）：歌是瀏覽器在播，但它有自己的 app（bundle id 是「瀏覽器.app.一串」）。
+    /// 視窗標題有這首歌的那個優先；沒有的話，開著的網頁 App 只有一個就是它
+    private static func webApp(_ bundle: String, _ title: String) -> Bool {
+        guard !bundle.isEmpty, !bundle.contains(".app.") else { return false }
+        let shims = NSWorkspace.shared.runningApplications.filter { ($0.bundleIdentifier ?? "").hasPrefix(bundle + ".app.") }
+        guard !shims.isEmpty else { return false }
+        let titled = title.isEmpty ? nil : shims.first { app in
+            let ax = AXUIElementCreateApplication(app.processIdentifier)
+            var v: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &v) == .success, let wins = v as? [AXUIElement] else { return false }
+            return wins.contains { w in
+                var t: CFTypeRef?
+                return AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t) == .success && (t as? String)?.contains(title) == true
+            }
+        }
+        guard let app = titled ?? (shims.count == 1 ? shims[0] : nil) else { return false }
+        return app.activate()
     }
 
     private static func tab(_ bundle: String, _ title: String) -> Bool {

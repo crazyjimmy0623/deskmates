@@ -358,12 +358,16 @@ final class DeskmatesLink: ObservableObject {
         case "pick": let t = extra["type"] as? String ?? ""; step = { $0.pick(t) }
         case "flip": step = { $0.flip() }
         case "erase": step = { $0.erase(on) }
+        case "block": let k = extra["kind"] as? String ?? "block", id = extra["id"] as? String ?? ""; step = { $0.block(k, id) }
+        case "paint": let k = extra["key"] as? String ?? "floor", id = extra["id"] as? String ?? ""; step = { $0.paintStyle(k, id) }
+        case "shelf": let id = extra["id"] as? String ?? "furniture"; step = { $0.shelf(id) }
         case "click":
-            let x = num("x") ?? -1, y = num("y") ?? -1, button = Int(num("button") ?? 0)
-            step = { $0.click(x, y, button: button) }
-        case "hover": let x = num("x") ?? -1, y = num("y") ?? -1; step = { $0.hover(x, y) }
+            let x = num("x") ?? -1, y = num("y") ?? -1, button = Int(num("button") ?? 0), shift = extra["shift"] as? Bool ?? false
+            step = { $0.click(x, y, button: button, shift: shift) }
+        case "hover":
+            let x = num("x") ?? -1, y = num("y") ?? -1, shift = extra["shift"] as? Bool ?? false
+            step = { $0.hover(x, y, shift: shift) }
         case "leave": step = { $0.leave() }
-        case "land": let n = Int(num("n") ?? 0); step = { $0.land(n) }
         case "plan":
             let id = extra["id"] as? String ?? "", pay = num("pay").map { Int($0) }, dry = extra["dry"] as? Bool ?? false
             step = { $0.plan(id, pay: pay, dry: dry) }
@@ -373,9 +377,9 @@ final class DeskmatesLink: ObservableObject {
     }
 
     /// 滑鼠在房子上移動：半透明的家具跟著跑（只留最新的位置）
-    func buildHover(x: CGFloat, y: CGFloat) {
+    func buildHover(x: CGFloat, y: CGFloat, shift: Bool = false) {
         guard build?.editing == true, let d = engine else { return }
-        d.room.hover(Double(x), Double(y)) { [weak self] s in self?.takeBuild(s) }
+        d.room.hover(Double(x), Double(y), shift: shift) { [weak self] s in self?.takeBuild(s) }
     }
 
     func buildLeave() {
@@ -404,7 +408,7 @@ final class DeskmatesLink: ObservableObject {
         engine?.room.letGo()        // 抓到一半關掉：放回地上
         // 馬上當作沒在編輯（引擎晚一點才回話，島上那一格不能以為還在蓋又把視窗開回來）
         if let b = build, b.editing {
-            build = BuildState(editing: false, mode: b.mode, tool: nil, hint: b.hint, coins: b.coins, shelves: b.shelves, house: b.house, note: nil)
+            build = BuildState(editing: false, mode: b.mode, tab: b.tab, tool: nil, hint: b.hint, coins: b.coins, shelves: b.shelves, house: b.house, note: nil, build: b.build)
         }
         buildOp("edit", ["on": false])
         editOff = true

@@ -10,6 +10,9 @@ final class Crowd: ObservableObject {
     weak var screen: CrowdScreen?             // 畫角色的那一層
     var emergeAt: CFTimeInterval = 0          // 島到新螢幕的那一刻：大家從島後面彈出來
     var tuckAt: CFTimeInterval = 0            // 島要換螢幕了：大家先躲回島後面（0＝沒有要換）
+    var suck: Suck?                           // 島正被拉下來：大家被吸往那顆水滴（越拉越靠近、越小、越淡，斷的時候差不多沒了）
+
+    struct Suck: Equatable { var k: CGFloat; var x: CGFloat; var y: CGFloat }     // 拉了多少（0…1）、水滴在哪（面板座標）
 
     struct Talk: Equatable { let id: String; let text: String }
     @Published var battery: Battery?          // 島左邊顯示的電量

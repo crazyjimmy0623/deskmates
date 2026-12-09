@@ -62,11 +62,10 @@ public enum Words {
         "打字機書桌": "Typewriter Desk", "AI 寫文件、居民寫日記都來這裡": "Where AI mates write docs and residents write diaries",
         "暖桌": "Kotatsu", "大家圍著聊天，還有橘子": "Everyone gathers round to chat. There are tangerines",
         "霓虹燈": "Neon Sign", "松樹": "Pine", "岩石": "Rock", "白樺": "Birch", "竹子": "Bamboo", "熱帶灌木": "Tropical Bush", "楓樹": "Maple", "櫻花樹": "Cherry Tree",
-        // Building blocks and land
-        "磚地基": "Brick Foundation", "草地方塊": "Grass Block", "室內地板": "Indoor Floor", "樓梯": "Stairs", "木平台": "Wooden Deck", "閣樓": "Loft", "水池": "Pond",
+        // Building blocks, and pieces that only come with a blueprint
+        "磚地基": "Brick Foundation", "草地方塊": "Grass Block", "室內": "Indoor", "樓梯": "Stairs", "木平台": "Wooden Deck", "閣樓": "Loft", "水池": "Pond",
         "玻璃屋": "Glass House", "旋轉樓梯": "Spiral Stairs",
-        "8×8 空地": "8×8 Plot", "10×10 空地": "10×10 Plot", "大一點的地，現成的藍圖也蓋得下了": "A bigger plot. The ready-made blueprints fit on it",
-        "12×12 空地": "12×12 Plot", "最大的一塊地": "The biggest plot",
+        "工作站": "Workstation", "全息投影": "Hologram", "螢幕牆": "Screen Wall", "管線": "Pipes",
         // Achievements
         "第一個任務": "First Task", "AI 夥伴做完第一件事": "Your AI mate finishes its first job",
         "做完一百件": "A Hundred Done", "AI 一共做完 100 件事": "AI mates finish 100 jobs in total",
@@ -104,18 +103,19 @@ public enum Words {
         "太空衣": "Space Suit", "素面": "Plain", "無": "None", "貓尾巴": "Cat Tail", "披風": "Cape", "背包": "Backpack",
         // Weather, shelves
         "自動": "Auto", "晴天": "Clear", "下雨": "Rain", "下雪": "Snow", "櫻花": "Petals", "落葉": "Leaves",
-        "家具": "Furniture", "燈": "Lights", "牆上": "Walls",
-        "燈都在這裡。點一下放下去（壁燈、串燈、霓虹燈掛到牆上），按 R 轉方向，點放好的可以搬": "All the lights. Click to place one (wall lamps, string lights and neon go on a wall), press R to turn it, click a placed one to move it", "院子": "Yard", "植物": "Plants",
+        "家具": "Furniture", "燈": "Lights", "掛飾": "Wall decor", "戶外": "Outdoor",
+        "燈都在這裡。點一下放下去（壁燈、串燈、霓虹燈掛到牆上），按 R 轉方向，點放好的可以搬": "All the lights. Click to place one (wall lamps, string lights and neon go on a wall), press R to turn it, click a placed one to move it", "植物": "Plants",
         // Building hints
         "點家具放進房間，按 R 或右下的按鈕轉方向。點房間裡的家具可以搬，右鍵刪掉": "Click furniture to place it. Press R or the button at the bottom right to turn it. Click a placed piece to move it, right-click to delete",
         "點一下掛到牆上，按 R 換另一面牆。點牆上的東西可以搬，右鍵拿掉": "Click to hang it on a wall, press R for the other wall. Click a hung piece to move it, right-click to take it down",
-        "院子、街上、海邊用的。點一下放下去，按 R 轉方向，點放好的可以搬": "For yards, streets and beaches. Click to place, press R to turn, click a placed piece to move it",
-        "半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地鋪地": "The see-through block shows where it will go. Click a top to stack, a side to extend, empty ground to lay floor",
-        "樓梯放在高台旁邊的地板上，會自己往高的那邊接上去，落差越大階數越多": "Put stairs on the floor next to a raised level; they connect upward by themselves, with more steps for a bigger drop",
-        "旋轉樓梯放在高處旁邊的地板上，一格就能繞上去，最多五層": "Put spiral stairs on the floor next to a higher level; they climb within one tile, up to five levels",
-        "指到的東西會變紅，點一下就拆掉。疊高的方塊一次拆一層": "What you point at turns red; click to remove it. Stacked blocks come off one level at a time",
-        "選樓層，再點一下換那層的地板": "Pick a level, then click to change its floor",
-        "選樓層，再點一下換那層的牆面": "Pick a level, then click to change its walls",
+        "院子、街上、海邊、水上用的。點一下放下去，按 R 轉方向，點放好的可以搬": "For yards, streets, beaches and the water. Click to place, press R to turn, click a placed piece to move it",
+        "半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地往外鋪地（最大 16×16，超過 64 格每格 8 🪙）": "The see-through block shows where it will go. Click a top to stack, a side to extend, bare ground to lay more land (16×16 at most; past 64 squares each one is 8 🪙)",
+        "發綠光的格子可以放樓梯，點下去會往旁邊比較高的地方爬上去。沒有綠格子？先在地板上疊一塊方塊當高台，樓梯放在它旁邊": "Green tiles can take stairs; click one and they climb to the higher ground beside it. No green tiles? Stack a block on the floor as a ledge and put the stairs next to it",
+        "發綠光的格子可以放旋轉樓梯，一格就能繞上去，最多五層。旁邊要有同高的地板可以走進去": "Green tiles can take spiral stairs; they climb within one tile, up to five levels. They need a floor at the same height beside them to step off onto",
+        "指到的東西會變紅，點一下就拆掉。疊高的方塊一次拆一層；鋪的地先變回草地，再拆草地就挖空": "What you point at turns red; click to remove it. Stacked blocks come off one level at a time; paved ground turns back to grass, and removing grass leaves a hole",
+        "選一種地板，點一格換一格；按住 Shift 點，整層一起換": "Pick a floor; click a tile to change it, or Shift-click to change the whole storey",
+        "選一種牆，點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式。欄杆也在這裡，點邊放、再點一次拆": "Pick a wall, then click the edge of a floor to put one up; click the same wall to take it down, another kind to repaint it. The railing is here too: click an edge to put it up, again to take it down",
+        "欄杆": "Railing",
         "換地、蓋藍圖，或調時間和天氣": "Change the plot, build a blueprint, or set the time and weather",
         "點植物種在草地上，沿外圍種一圈就是背景。點已經種好的可以搬": "Click plants to plant them on the grass; a ring around the edge makes a backdrop. Click a planted one to move it",
         // What characters say on their own

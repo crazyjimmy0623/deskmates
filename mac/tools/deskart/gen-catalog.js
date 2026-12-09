@@ -26,6 +26,15 @@ for (const a of C.ACHIEVEMENTS) {
   out.push(`        Achievement(id: ${q(a.id)}, name: ${q(a.name)}, desc: ${q(a.desc)}, reward: ${a.reward}, count: ${q(a.count)}, ${goal}),`);
 }
 out.push('    ]');
+// nameOf(id): the item's name, else a name for a piece that only comes with a blueprint, else the id.
+// EXTRA_NAMES is not exported: read its object literal out of catalog.js.
+const src = require('fs').readFileSync(path.resolve(process.argv[2] || '..', 'src/shared/catalog.js'), 'utf8');
+const m = src.match(/const EXTRA_NAMES = (\{[^}]*\});/);
+const extra = m ? Function(`return ${m[1]}`)() : {};
+out.push('    public static let extraNames: [String: String] = [');
+for (const [k, v] of Object.entries(extra)) out.push(`        ${q(k)}: ${q(v)},`);
+out.push('    ]');
+out.push('    public static func nameOf(_ id: String) -> String { items.first { $0.id == id }?.name ?? extraNames[id] ?? id }');
 out.push(`    public static let pullCost = ${C.PULL_COST}`);
 out.push(`    public static let duplicateRefund = ${C.DUPLICATE_REFUND}`);
 out.push('}', '');

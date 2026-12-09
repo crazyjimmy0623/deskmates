@@ -36,9 +36,38 @@ extension RoomEngine {
         case "obj":
             guard OBJECTS[key] != nil else { return nil }
             return copy(R.objectSprite(key, false, IsoMoment(frame: 0, active: true, hour: 12, meeting: true, now: now)))
+        case "block" where key == "stairs" || key == "spiral":
+            // Little pixel pictures: a flight of wooden steps, or steps winding round a post.
+            let c = R.maker.make(32, 32)
+            c.imageSmoothingEnabled = false
+            if key == "stairs" {
+                for i in 0..<4 {
+                    let x = D(4 + i * 6), y = D(26 - i * 6), w = D(24 - i * 6)
+                    c.fillStyle = .color("#6e4a2c"); c.fillRect(x, y, w, 6)
+                    c.fillStyle = .color("#b07c4a"); c.fillRect(x, y, w, 2)
+                }
+            } else {
+                c.fillStyle = .color("#5a3c24"); c.fillRect(15, 3, 3, 27)
+                for (i, p) in [(18, 27), (21, 22), (17, 17), (9, 13), (12, 8), (17, 4)].enumerated() {
+                    c.fillStyle = .color("#6e4a2c"); c.fillRect(D(p.0 - 5), D(p.1), 11, 4)
+                    c.fillStyle = .color(i % 2 == 1 ? "#c08a56" : "#b07c4a"); c.fillRect(D(p.0 - 5), D(p.1), 11, 2)
+                }
+            }
+            return c
         case "block":
             guard BLOCKS[key] != nil else { return nil }
             return copy(R.blockSprite(key))
+        case "wall" where key == "rail":
+            // The railing: a row of posts under two rails.
+            let c = R.maker.make(32, 32)
+            c.imageSmoothingEnabled = false
+            c.fillStyle = .color("#6e4a2c")
+            var u = 4
+            while u < 30 { c.fillRect(D(u), 10, 3, 16); u += 6 }
+            c.fillStyle = .color("#c08a56")
+            c.fillRect(2, 9, 28, 3)
+            c.fillRect(2, 17, 28, 2)
+            return c
         case "floor", "wall":
             let c = R.maker.make(32, 32)
             c.imageSmoothingEnabled = false

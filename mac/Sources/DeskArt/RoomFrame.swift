@@ -320,8 +320,8 @@ public final class FastFrame {
         }
         FastFrame.gpuFrames += 1
 
-        // The editor's ghost can be anywhere: draw over the whole picture here, like the CPU way.
-        if e.editing {
+        // The editor's ghost (and the sparks) can be anywhere: draw over the whole picture here, like the CPU way.
+        if e.editing || e.sparking {
             O.px.withUnsafeMutableBufferPointer { $0.baseAddress!.update(from: g.finished, count: w * h * 4) }
             O.setTransform(1, 0, 0, 1, 0, 0)
             e.drawOrbs(O, now, z)

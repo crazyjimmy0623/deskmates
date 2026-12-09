@@ -30,7 +30,7 @@ class Ctx {
     this.canvas = canvas;
     this.t = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
     this.stack = [];
-    this.state = { fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', imageSmoothingEnabled: true, shadowColor: 'rgba(0, 0, 0, 0)', shadowBlur: 0 };
+    this.state = { fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', imageSmoothingEnabled: true, shadowColor: 'rgba(0, 0, 0, 0)', shadowBlur: 0, font: '10px sans-serif', textBaseline: 'alphabetic' };
     this.pixels = null;
   }
   L(s) { lines.push(`#${this.canvas.id} ${s}`); }
@@ -56,6 +56,10 @@ class Ctx {
   closePath() { this.L('closePath'); }
   fill() { this.L('fill'); }
   stroke() { this.L('stroke'); }
+  setLineDash(a) { this.L(`setLineDash ${a.map(num).join(' ')}`); }
+  // Text has no real metrics here: 0.6 of the font's px size per UTF-16 unit (the Swift recorder does the same).
+  measureText(t) { this.L(`measureText ${t}`); const m = /([0-9.]+)px/.exec(this.state.font); return { width: t.length * (m ? Number(m[1]) : 10) * 0.6 }; }
+  fillText(t, x, y) { this.L(`fillText ${t} ${num(x)} ${num(y)}`); }
   createImageData(w, h) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }
   putImageData(img, dx, dy) {
     if (dx === 0 && dy === 0 && img.width === this.canvas.width && img.height === this.canvas.height) this.pixels = img;
@@ -67,7 +71,7 @@ class Ctx {
     return this.createImageData(w, h);
   }
 }
-for (const k of ['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'globalCompositeOperation', 'filter', 'imageSmoothingEnabled', 'shadowColor', 'shadowBlur']) {
+for (const k of ['fillStyle', 'strokeStyle', 'lineWidth', 'globalAlpha', 'globalCompositeOperation', 'filter', 'imageSmoothingEnabled', 'shadowColor', 'shadowBlur', 'font', 'textBaseline']) {
   Object.defineProperty(Ctx.prototype, k, {
     get() { return this.state[k]; },
     set(v) { this.state[k] = v; this.L(`set ${k} ${k === 'fillStyle' || k === 'strokeStyle' ? paintText(v) : String(v)}`); },
@@ -105,6 +109,7 @@ function page() {
   const elements = {};
   const raf = [];
   const timers = new Map();
+  const intervals = new Map();
   let nextTimer = 1;
   const io = []; // what the page sent to Deskmates' main process
   const clock = { now: 0 };
@@ -117,6 +122,9 @@ function page() {
     performance: { now: () => clock.now },
     setTimeout: (fn) => { const id = nextTimer++; timers.set(id, fn); return id; },
     clearTimeout: (id) => { timers.delete(id); },
+    // On the harness's clock: fired as frames move it on (a blueprint going up, editor.js assemble).
+    setInterval: (fn, ms) => { const id = nextTimer++; intervals.set(id, { fn, ms, next: clock.now + ms }); return id; },
+    clearInterval: (id) => { intervals.delete(id); },
     matchMedia: () => stub(),
     addEventListener() {},
     MouseEvent: class { constructor(type, init = {}) { Object.assign(this, init); this.type = type; } preventDefault() {} },
@@ -150,6 +158,11 @@ function page() {
     seed: (s) => { ctx.__seed.v = s; },
     flushFrame: () => { const q = raf.splice(0); for (const fn of q) if (fn.name !== 'tick') fn(performance.now()); },
     flushTimers: () => { const q = [...timers.values()]; timers.clear(); for (const fn of q) fn(); },
+    fireIntervals: () => {
+      for (const [id, iv] of [...intervals]) {
+        while (intervals.has(id) && iv.next <= clock.now) { iv.next += iv.ms; iv.fn(); }
+      }
+    },
   };
 }
 
@@ -270,9 +283,6 @@ const scenes = [
       { coins: 1 },
       { build: { op: 'pick', type: 'plant' } },
       { build: { op: 'click', at: { free: 'plant', nth: 4 } } },
-      { build: { op: 'land', n: 12 } },
-      { build: { op: 'land', n: 10 } },
-      { build: { op: 'land', n: 8 } },
       { build: { op: 'plan', id: 'cabin', dry: true } },
       { coins: 900 },
       { build: { op: 'plan', id: 'cabin', pay: 1 } },
@@ -282,6 +292,101 @@ const scenes = [
       { fit: { w: 900, h: 700 } },
       { run: 1, dt: 0.05, every: 1 },
       { icons: ['obj:desk', 'obj:lamp', 'block:grass', 'block:water', 'floor:wood', 'wall:brick', 'land:8', 'land:12', 'bp:shop', 'bp:lake', 'obj:nope'] },
+    ],
+  },
+  {
+    // Walls one tile edge at a time, ground dug and laid, a blueprint put up on the ground there is.
+    name: 'walls', room: Iso.starterRoom(), limit: { w: 560, h: 420 }, settings: { timeOfDay: 'day', weather: 'clear' },
+    progress: { coins: 120, owned: OWNED.filter((k) => k !== 'land:10').concat(['wall:mint']) }, seed: 5,
+    steps: [
+      { build: { op: 'edit', on: true } },
+      { build: { op: 'shelf', id: 'wall' } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { build: { op: 'paint', key: 'wall', id: 'nope' } },
+      { build: { op: 'paint', key: 'wall', id: 'brick' } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { build: { op: 'click', at: { edge: 9 } } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'paint', key: 'wall', id: 'mint' } },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { build: { op: 'paint', key: 'floor', id: 'wood' } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'block', kind: 'block', id: 'grass' } },
+      { build: { op: 'hover', at: { blockAt: [7, 5, 'right'] } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { blockAt: [7, 5, 'right'] } } },
+      { build: { op: 'click', at: { bare: [10, 3] } } },
+      { build: { op: 'click', at: { bare: [-1, 2] } } },
+      { build: { op: 'erase', on: true } },
+      { build: { op: 'hover', at: { blockAt: [4, 4] } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { blockAt: [4, 4] } } },
+      { build: { op: 'click', at: { blockAt: [11, 3] } } },
+      { build: { op: 'erase', on: false } },
+      { build: { op: 'plan', id: 'shop', dry: true } },
+      { coins: 900 },
+      { build: { op: 'plan', id: 'shop', pay: 'bill' } },
+      { run: 2, dt: 0.05, every: 1 },
+      { build: { op: 'edit', on: false } },
+      { run: 1, dt: 0.05, every: 1 },
+    ],
+  },
+  {
+    // Railings put up by hand, floors painted a tile (or with Shift a storey) at a time, the stairs'
+    // green spots, and the shadow, lines and level of a block held up in the air.
+    name: 'rails', room: Iso.starterRoom(), limit: { w: 560, h: 420 }, settings: { timeOfDay: 'day', weather: 'clear' },
+    progress: { coins: 120, owned: OWNED.concat(['floor:marble']) }, seed: 9,
+    steps: [
+      { build: { op: 'edit', on: true } },
+      { build: { op: 'shelf', id: 'wall' } },
+      { build: { op: 'paint', key: 'wall', id: 'rail' } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { build: { op: 'hover', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { edge: 5 } } },
+      { build: { op: 'click', at: { edge: 3 } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'paint', key: 'floor', id: 'marble' } },
+      { build: { op: 'hover', at: { blockAt: [4, 4, 'top'] } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { blockAt: [4, 4, 'top'] } } },
+      { build: { op: 'click', at: { blockAt: [3, 5, 'top'] } } },
+      { build: { op: 'hover', at: { blockAt: [2, 3, 'top'] }, shift: true } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'paint', key: 'floor', id: 'wood' } },
+      { build: { op: 'click', at: { blockAt: [2, 3, 'top'] }, shift: true } },
+      { build: { op: 'paint', key: 'floor', id: 'marble' } },
+      { build: { op: 'click', at: { blockAt: [2, 3, 'top'] }, shift: true } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'block', kind: 'block', id: 'grass' } },
+      { build: { op: 'hover', at: { blockAt: [4, 4, 'top'] } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'click', at: { blockAt: [4, 4, 'top'] } } },
+      { build: { op: 'hover', at: { blockAt: [4, 4, 'top'] } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'block', kind: 'block', id: 'deck' } },
+      { build: { op: 'hover', at: { blockAt: [4, 4, 'top'] } } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'block', kind: 'stairs', id: 'stairs' } },
+      { build: { op: 'leave' } },
+      { run: 2, dt: 0.05, every: 1 },
+      { build: { op: 'block', kind: 'spiral', id: 'spiral' } },
+      { run: 1, dt: 0.05, every: 1 },
+      { build: { op: 'edit', on: false } },
+      { run: 1, dt: 0.05, every: 1 },
+      { icons: ['wall:rail', 'block:room', 'block:loft'] },
     ],
   },
   {
@@ -364,6 +469,19 @@ for (const sc of scenes) {
             if (t && t.x >= f.x && t.x < f.x + f.w && t.y >= f.y && t.y < f.y + f.d && (found < 0 || !def.flat)) found = i;
           });
           if (found >= 0 && room.objects[found].type === at.obj) return { x: fx, y: fy };
+        } else if (at.edge !== undefined) {
+          const e = I.edgeAt(room, p.x, p.y);
+          if (!e) continue;
+          const k = `${e.plane},${e.at},${e.u},${e.f}`;
+          if (!seen.includes(k)) seen.push(k);
+          if (seen.length - 1 === at.edge && seen.at(-1) === k) return { x: fx, y: fy };
+        } else if (at.bare) {
+          if (I.pickBlock(room, p.x, p.y)) continue;
+          const g = I.pick(room, p.x, p.y, 0);
+          if (g.x === at.bare[0] && g.y === at.bare[1]) return { x: fx, y: fy };
+        } else if (at.blockAt) {
+          const d = I.pickAt(room, p.x, p.y, () => ({ frame: 0, active: false, now: clock.now, hour: 14, meeting: false }));
+          if (d?.block && d.block.x === at.blockAt[0] && d.block.y === at.blockAt[1] && (!at.blockAt[2] || d.block.face === at.blockAt[2])) return { x: fx, y: fy };
         } else if (at.pickAt) {
           const d = I.pickAt(room, p.x, p.y, () => ({ frame: 0, active: false, now: clock.now, hour: 14, meeting: false }));
           if (d && d[at.pickAt]) return { x: fx, y: fy };
@@ -381,6 +499,7 @@ for (const sc of scenes) {
     } else if (st.run) {
       for (let i = 0; i < st.run; i++) {
         clock.now += st.dt * 1000;
+        P.fireIntervals();
         for (const v of S.views.values()) ctx.updateView(v, st.dt, clock.now);
         const show = i % st.every === 0;
         log(`frame ${frame++} ${clock.now}`);
@@ -404,7 +523,7 @@ for (const sc of scenes) {
       const b = st.build;
       if (b.at) Object.assign(b, pointOf(b.at));
       if (b.pay === 'bill') b.pay = ctx.__islandBuild({ op: 'state' }).house.plans.find((q) => q.id === b.id).pay;
-      const op = { op: b.op, on: !!b.on, type: b.type || '', x: b.x || 0, y: b.y || 0, button: b.button === 2 ? 2 : 0, n: b.n || 0, id: b.id || '', pay: Number.isFinite(b.pay) ? b.pay : null, dry: !!b.dry };
+      const op = { op: b.op, on: !!b.on, type: b.type || '', x: b.x || 0, y: b.y || 0, button: b.button === 2 ? 2 : 0, n: b.n || 0, id: b.id || '', pay: Number.isFinite(b.pay) ? b.pay : null, dry: !!b.dry, key: b.key || '', kind: b.kind || '', shift: !!b.shift };
       log(`build ${b.op}`);
       ctx.__islandBuild(op);
     } else if (st.icons) {

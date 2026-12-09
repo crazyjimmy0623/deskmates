@@ -13,7 +13,7 @@ let seed = 12345;
 Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 const progress = {
-  coins: 20, xp: 0, owned: ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.id), achievements: {},
+  coins: 20, xp: 0, owned: [...ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.id), 'block:glass'], achievements: {},
   stats: Object.fromEntries(['turns', 'toolCalls', 'edits', 'reads', 'failures', 'permissions', 'subagents', 'maxHelpers', 'nightTurns',
     'earlyTurns', 'bugs', 'focus', 'chests', 'ufos', 'pulls', 'activeMinutes', 'streak', 'flowSessions', 'checkInBest'].map((k) => [k, 0])),
   checkIn: { last: '', streak: 0 }, days: {},

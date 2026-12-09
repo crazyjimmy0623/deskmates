@@ -84,7 +84,7 @@ const hitAt = (Iso, room, x, y, face) => { const t = topTile(Iso, room, x, y); r
 function buildRoom(Iso, spec, log) {
   let room;
   if (spec.make === 'starter') room = Iso.starterRoom();
-  else if (spec.make === 'blueprint') room = Iso.blueprintRoom(spec.id, spec.n);
+  else if (spec.make === 'blueprint') room = Iso.blueprintRoom(spec.id, spec.over ? buildRoom(Iso, spec.over, []) : spec.n);
   else room = Iso.generateRoom(spec.id);
   (spec.edits || []).forEach((e, i) => {
     const [op, ...a] = e;
@@ -98,6 +98,13 @@ function buildRoom(Iso, spec, log) {
     else if (op === 'removeFlightAt') r = Iso.removeFlightAt(room, a[0], a[1]);
     else if (op === 'place') { r = Iso.canPlace(room, a[0], a[1], a[2], a[3], a[4]); if (r) room.objects.push({ type: a[0], x: a[1], y: a[2], flip: a[3], f: a[4] }); Iso.resetCells(room); }
     else if (op === 'tidy') r = Iso.tidy(room);
+    else if (op === 'wall') r = Iso.toggleWall(room, a[0] ? { plane: a[0], at: a[1], u: a[2], f: a[3] } : null, a[4]);
+    else if (op === 'dig') r = Iso.removeBlock(room, hitAt(Iso, room, room.tiles[0][0], room.tiles[0][1], 'top')); // the first square there is
+    else if (op === 'rail') r = Iso.toggleRail(room, a[0] ? { plane: a[0], at: a[1], u: a[2], f: a[3] } : null);
+    else if (op === 'paintTile') r = Iso.paintTile(room, a[0], a[1], a[2], a[3]);
+    else if (op === 'clearPaint') r = Iso.clearPaint(room, a[0]);
+    else if (op === 'dropRails') delete room.rails;
+    else if (op === 'dropWalls') delete room.walls; // a room from before walls were built by hand
     log.push(`edit ${i} ${op} ${JSON.stringify(r === undefined ? null : r)}`);
   });
   return room;
@@ -110,7 +117,8 @@ function roomData(Iso, room, log) {
   const C = Iso.cells(room);
   const L = Iso.derive(room);
   log.push(`room ${JSON.stringify(room)}`);
-  log.push(`layout ${L.id} ${JSON.stringify(L.areas.map((a) => [a.rects, a.walls]))}`);
+  log.push(`layout ${L.id} ${JSON.stringify(L.areas.map((a) => [a.rects, a.walls, a.rails]))}`);
+  log.push(`autoRails ${JSON.stringify(Iso.autoRails(room))} floors ${room.tiles.map(([x, y, f]) => Iso.tileFloor(room, f, x, y)).join(',')}`);
   const S = Iso.size(room);
   const o = Iso.origin(room);
   log.push(`size ${S.w} ${S.h} origin ${o.x} ${o.y}`);
@@ -118,7 +126,8 @@ function roomData(Iso, room, log) {
   log.push(`links ${JSON.stringify(C.list.map((c) => Iso.neighbours(room, c).map((n) => n.id)))}`);
   log.push(`walk ${[...Iso.walkable(room)].join(',')}`);
   log.push(`spots ${JSON.stringify(Iso.stationSpots(room))}`);
-  log.push(`needs ${JSON.stringify(Iso.needsOf(room))} cost ${Iso.roomCost(room, priceOf)} land ${Iso.landOf(room)}`);
+  log.push(`needs ${JSON.stringify(Iso.needsOf(room))} cost ${Iso.roomCost(room, priceOf)} ${Iso.roomCost(room, priceOf, 100)} land ${Iso.landOf(room)} ${Iso.landCount(room)}`);
+  log.push(`auto ${JSON.stringify(Iso.autoWalls(room))}`);
   const d = Iso.door(room);
   log.push(`door ${d ? d.id : null}`);
   for (let k = 0; k < 24; k++) {
@@ -129,6 +138,8 @@ function roomData(Iso, room, log) {
     const ta = Iso.tileAt(room, fx, fy);
     const tw = Iso.tileAt(room, fx, fy, { water: true });
     const wa = Iso.wallAt(room, fx, fy);
+    const ed = Iso.edgeAt(room, fx, fy);
+    log.push(`edge ${ed ? `${ed.plane} ${ed.at} ${ed.u} ${ed.f} ${ed.x} ${ed.y} ${Iso.wallIndex(room, ed)}` : 'null'}`);
     log.push(`at ${fx} ${fy} pick ${pk.x} ${pk.y} | ${pb ? (pb.stair ? `stair ${pb.stair.id} ${pb.x} ${pb.y} ${pb.z} ${pb.score}` : `${pb.x} ${pb.y} ${pb.f} ${pb.z} ${pb.face} ${pb.score}`) : 'null'}`
       + ` | ${ta ? `${ta.x} ${ta.y} ${ta.f}` : 'null'} | ${tw ? `${tw.x} ${tw.y} ${tw.f}` : 'null'} | ${wa ? `${wa.f} ${wa.flip} ${wa.x} ${wa.y}` : 'null'}`);
   }
@@ -160,6 +171,35 @@ rooms.push({
   edits: [['removeTop', 3, 1], ['spiral', 4, 4], ['stairs', 8, 3, 'top'], ['placeBlock', 'deck', 7, 4, 96], ['place', 'umbrella', 7, 4, false, 6], ['removeFlightAt', 2, 6]],
 });
 rooms.push({ make: 'generate', id: 'nonsense' });
+// Walls built by hand: put up, repainted, taken down, on a floor that goes away; a room from before
+// walls were listed (worked out, then made real by the first wall built).
+rooms.push({
+  make: 'generate', id: 'shop',
+  edits: [['wall', 'x', 0, 2, 1, 'brick'], ['wall', 'x', 0, 2, 1, 'brick'], ['wall', 'y', 3, 4, 0, 'glass'], ['wall', 'y', 3, 4, 0, 'mint'],
+    ['wall', 'x', 5, 5, 0, 'nope'], ['wall', null, 0, 0, 0, 'brick'], ['wall', 'x', 40, 40, 0, 'brick'], ['wall', 'y', 1, 1, 6, 'stone'], ['removeTop', 1, 1]],
+});
+rooms.push({ make: 'generate', id: 'cabin', edits: [['dropWalls'], ['tidy'], ['wall', 'x', 2, 2, 1, 'log']] });
+rooms.push({ make: 'generate', id: 'lake', edits: [['dropWalls']] });
+// Railings by hand and floors painted tile by tile.
+rooms.push({
+  make: 'generate', id: 'shop',
+  edits: [['rail', 'y', 3, 0, 3], ['rail', 'y', 3, 0, 3], ['rail', 'x', 0, 4, 2], ['rail', 'x', 0, 0, 0], ['rail', null, 0, 0, 0],
+    ['paintTile', 2, 2, 2, 'marble'], ['paintTile', 3, 2, 2, 'carpet'], ['paintTile', 3, 2, 2, 'tile'], ['paintTile', 4, 2, 2, 'terra'], ['paintTile', 2, 7, 0, 'wood'],
+    ['paintTile', 2, 2, 2, 'nope'], ['paintTile', 6, 7, 0, 'stone'], ['paintTile', 3, 7, 0, 'plank'], ['paintTile', 0, 0, 2, null],
+    ['clearPaint', 0], ['placeBlock', 'deck', 0, 6, 64], ['removeTop', 2, 2]],
+});
+rooms.push({ make: 'generate', id: 'lake', edits: [['rail', 'x', 0, 0, 0], ['paintTile', 1, 1, 0, 'wood'], ['dropRails'], ['placeBlock', 'deck', 0, 0, 96]] });
+rooms.push({ make: 'starter', edits: [['placeBlock', 'deck', 1, 1, 32], ['placeBlock', 'loft', 4, 4, 64], ['rail', 'y', 1, 1, 1], ['paintTile', 1, 1, 1, 'grass'], ['clearPaint', 1], ['paintTile', 1, 1, 1, 'carpet'], ['paintTile', 1, 1, 1, null]] });
+// Ground dug and laid: holes in the lawn, the last square kept, laid out past 8x8 and behind the
+// corner (everything moves over), and no further than 16 across.
+rooms.push({
+  make: 'starter',
+  edits: [['wall', 'y', 2, 3, 0, 'brick'], ['removeTop', 0, 0], ['removeTop', 3, 3], ['removeTop', 7, 7], ['placeBlock', 'grass', 8, 3, 0], ['placeBlock', 'grass', 9, 3, 0],
+    ['placeBlock', 'grass', -1, 2, 0], ['placeBlock', 'grass', 2, -1, 0], ['placeBlock', 'brick', 3, 0, 0], ['removeTop', 3, 0], ['removeTop', 3, 0],
+    ['placeBlock', 'grass', 16, 4, 0], ['placeBlock', 'grass', 15, 4, 0], ['addTile', 3, 20, 0], ['place', 'desk', 4, 3, false, 0]],
+});
+rooms.push({ make: 'starter', edits: Array.from({ length: 66 }, () => ['dig']) });
+rooms.push({ make: 'blueprint', id: 'cabin', over: { make: 'starter', edits: [['removeTop', 0, 0], ['placeBlock', 'grass', 11, 11, 0], ['placeBlock', 'grass', -2, 4, 0]] } });
 
 const states = [
   { hour: 12, frame: 1, active: true, meeting: true, now: 1700000000000 },

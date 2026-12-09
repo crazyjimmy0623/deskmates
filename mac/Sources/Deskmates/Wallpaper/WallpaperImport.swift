@@ -14,7 +14,7 @@ final class WallpaperImport: ObservableObject {
     static let shared = WallpaperImport()
     @Published private(set) var status: String?     // 正在做什麼；nil＝閒著
     @Published private(set) var error: String?
-    @Published private(set) var steamQR: [[Bool]]?  // Wallpaper Engine 登入用的 QR 碼（WallpaperEngine.swift）；有就蓋掉小圖那排
+    @Published private(set) var engineBusy = false  // Wallpaper Engine 匯入在跑（卡片上出「取消」）
 
     private let work = DispatchQueue(label: "com.crazyjimmy0623.deskmates.import", qos: .userInitiated)
     private var pending = 0   // 還沒做完的影片數（只在主執行緒動）
@@ -65,7 +65,7 @@ final class WallpaperImport: ObservableObject {
 
     func set(_ s: String?) { DispatchQueue.main.async { self.status = s } }
     func fail(_ e: String) { DispatchQueue.main.async { self.error = e } }
-    func setQR(_ q: [[Bool]]?) { DispatchQueue.main.async { self.steamQR = q } }
+    func setEngineBusy(_ b: Bool) { DispatchQueue.main.async { self.engineBusy = b } }
     func clearError() { DispatchQueue.main.async { self.error = nil } }
 
     /// 桌布資料夾裡還沒被用掉的名字（深度圖照檔名配對：同名的 mp4／mov 也要分開）

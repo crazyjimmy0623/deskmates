@@ -332,7 +332,7 @@ final class RoomCamera: ObservableObject {
     var monitor: Any?
 }
 
-/// 零件、土地、藍圖的小圖（引擎畫，一格一像素）
+/// 零件、藍圖的小圖（引擎畫，一格一像素）
 final class RoomThumbs: ObservableObject {
     @Published private(set) var images: [String: NSImage] = [:]
     private var asking: Set<String> = []
@@ -425,6 +425,11 @@ struct EngineRoomView: View {
             if on { follow = nil }
             settle(animated: true)
         }
+        // 引擎換了架子（從房子裡拿起家具、選了方塊）：工具列跟著過去
+        .onChange(of: desk.build?.tab) { _, t in
+            guard let t, let b = desk.build, t != ui.shelf, ui.shelf != "house" else { return }
+            if Self.buildShelves.contains(t) || Self.buildShelves.contains(ui.shelf) || b.tool != nil { ui.shelf = t }
+        }
     }
 
     // ---- 房子 ----
@@ -456,7 +461,7 @@ struct EngineRoomView: View {
                 pointer = p
                 point(at: p)
                 guard editing else { return }
-                if let f = fraction(p), p.y < stage.height { desk.buildHover(x: f.x, y: f.y) } else { desk.buildLeave() }
+                if let f = fraction(p), p.y < stage.height { desk.buildHover(x: f.x, y: f.y, shift: NSEvent.modifierFlags.contains(.shift)) } else { desk.buildLeave() }
             case .ended:
                 pointer = nil
                 if !held { NSCursor.arrow.set() }
@@ -523,7 +528,7 @@ struct EngineRoomView: View {
                 defer { dragFrom = nil; if pointer == nil { NSCursor.arrow.set() } else { point(at: v.location) } }     // 在外面放開：還給箭頭
                 if let id = cam.carrying { cam.carrying = nil; let f = anywhere(v.location); room.drop(id, f.x, f.y); return }
                 guard !panned, editing, v.location.y < stage.height, let f = fraction(v.location) else { return }
-                desk.buildOp("click", ["x": Double(f.x), "y": Double(f.y)])
+                desk.buildOp("click", ["x": Double(f.x), "y": Double(f.y), "shift": NSEvent.modifierFlags.contains(.shift)])
             }
     }
 
@@ -677,23 +682,63 @@ struct EngineRoomView: View {
     private func hint(_ b: BuildState) -> String {
         if let n = b.note, !n.isEmpty { return n }
         if b.mode == "erase" { return L("指到的東西變紅，點一下拆掉，退一半金幣", "What you point at turns red. Click to remove it for half its coins back") }
-        if ui.shelf == "house" { return L("換大一點的地，或點藍圖整間蓋好", "Pick a bigger plot, or click a blueprint to build the whole house") }
+        if ui.shelf == "house" { return L("點藍圖整間蓋好，地不夠的會幫你鋪", "Click a blueprint to build the whole house; any ground it needs is laid too") }
+        if ui.shelf == "terrain" {
+            let on = b.build?.blocks.first { $0.on }
+            if on?.kind == "stairs" { return L("發綠光的格子可以放樓梯；沒有的話，先疊一塊方塊當高台", "Green tiles can take stairs. None? Stack a block first to climb to") }
+            if on?.kind == "spiral" { return L("發綠光的格子可以放旋轉樓梯，一格就繞上去", "Green tiles can take a spiral stair: one tile winds up") }
+            return on != nil ? L("點頂面往上疊，點側面往旁邊接，點空地往外鋪地", "Click a top to stack, a side to extend, bare ground to lay more land") : L("選一種方塊或樓梯，再點房子蓋上去", "Pick a block or stairs, then click the house to build")
+        }
+        if ui.shelf == "floor" || ui.shelf == "wall" {
+            let list = ui.shelf == "floor" ? b.build?.floor : b.build?.wall
+            let on = list?.contains(where: { $0.on }) == true
+            // 牆一面一面蓋在地板的邊上
+            if ui.shelf == "wall" && b.build?.wall.contains(where: { $0.on && $0.id == "rail" }) == true {
+                return L("點地板的邊放欄杆，再點一次拆掉", "Click the edge of a floor to put up a railing; click it again to take it down")
+            }
+            if ui.shelf == "wall" {
+                return on ? L("點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式", "Click the edge of a floor to put up a wall; click the same wall to take it down, another kind to repaint it")
+                    : L("選一種牆或欄杆，再點地板的邊蓋上去", "Pick a wall or the railing, then click the edge of a floor to build it")
+            }
+            if !on { return L("選一種地板，再點房子的地板換上去", "Pick a floor, then click the house to lay it") }
+            return L("點一格換一格；按住 Shift 點，整層一起換", "Click a tile to change it; Shift-click to change the whole storey")
+        }
         return b.tool == nil ? L("選一樣下面的零件，再點房子放下去", "Pick a piece below, then click the house to place it") : L("點房子放下去，點房子裡的東西可以搬", "Click the house to place it. Click something in the house to move it")
     }
 
     // ---- 編輯工具列（從下面滑上來） ----
 
+    /// 蓋房子本身的三層架子：方塊和樓梯、地板、牆
+    static let buildShelves = ["terrain", "floor", "wall"]
+
+    private func shelfName(_ s: BuildState.Shelf) -> String {
+        let en = ["furniture": "Furniture", "lights": "Lights", "hang": "Wall decor", "yard": "Outdoor", "plants": "Plants"]
+        return Lang.en ? en[s.id] ?? s.name : s.name
+    }
+
+    private func goShelf(_ id: String) {
+        ui.shelf = id
+        ui.confirm = nil
+        desk.buildOp("shelf", ["id": id])
+    }
+
     private func editBar(_ b: BuildState) -> some View {
         let shelf = b.shelves.first { $0.id == ui.shelf } ?? b.shelves.first
+        let onPieces = !Self.buildShelves.contains(ui.shelf) && ui.shelf != "house"
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 4) {
                         ForEach(b.shelves, id: \.id) { s in
-                            chip(s.name, on: s.id == shelf?.id && ui.shelf != "house") { ui.shelf = s.id; ui.confirm = nil }
+                            chip(shelfName(s), on: onPieces && s.id == shelf?.id) { goShelf(s.id) }
+                        }
+                        if b.build != nil {
+                            chip(L("方塊", "Blocks"), on: ui.shelf == "terrain") { goShelf("terrain") }
+                            chip(L("地板", "Floors"), on: ui.shelf == "floor") { goShelf("floor") }
+                            chip(L("牆", "Walls"), on: ui.shelf == "wall") { goShelf("wall") }
                         }
                         if b.house != nil {
-                            chip(L("房子", "House"), on: ui.shelf == "house") { ui.shelf = "house"; ui.confirm = nil }
+                            chip(L("房子", "House"), on: ui.shelf == "house") { goShelf("house") }
                         }
                     }
                 }
@@ -716,8 +761,11 @@ struct EngineRoomView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if ui.shelf == "house", let h = b.house {
-                        ForEach(h.lands, id: \.n) { l in landTile(l) }
                         ForEach(h.plans, id: \.id) { p in planTile(p) }
+                    } else if ui.shelf == "terrain", let k = b.build {
+                        ForEach(k.blocks, id: \.id) { p in buildTile(p, b) }
+                    } else if ui.shelf == "floor" || ui.shelf == "wall", let k = b.build {
+                        ForEach(ui.shelf == "floor" ? k.floor : k.wall, id: \.id) { p in styleTile(p, b) }
                     } else {
                         ForEach(shelf?.items ?? [], id: \.type) { i in partTile(i, b) }
                     }
@@ -755,11 +803,26 @@ struct EngineRoomView: View {
         }
     }
 
-    private func landTile(_ l: BuildState.Land) -> some View {
-        tile(on: l.on, dim: !l.have, help: l.have ? L("換成 \(l.n)×\(l.n) 的地", "Switch to a \(l.n)×\(l.n) plot") : L("還沒解鎖，到招募抽抽看", "Not unlocked yet. Try Recruit"), { ui.confirm = nil; desk.buildOp("land", ["n": l.n]) }) {
-            thumb("land:\(l.n)", w: 64, h: 54)
-            Text("\(l.n)×\(l.n)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(l.on ? Color.black.opacity(0.7) : .white.opacity(0.8))
+    // 方塊、樓梯：點了之後點房子蓋上去
+    private func buildTile(_ k: BuildState.Piece, _ b: BuildState) -> some View {
+        let on = k.on && b.mode != "erase"
+        return tile(on: on, dim: !k.have, help: k.have ? k.name : L("還沒解鎖「\(k.name)」，到招募抽抽看", "Not unlocked yet. Try Recruit"), {
+            ui.confirm = nil; desk.buildOp("block", ["kind": k.kind, "id": k.id])
+        }) {
+            thumb("block:\(k.id)", w: 64, h: 54)
+            price(k.price, on: on)
+        }
+    }
+
+    // 地板：點了之後點房子的某一層換上去；牆：點了之後點地板的邊一面一面蓋
+    private func styleTile(_ k: BuildState.Piece, _ b: BuildState) -> some View {
+        let on = k.on && b.mode != "erase"
+        return tile(on: on, dim: !k.have, help: k.have ? k.name : L("還沒解鎖「\(k.name)」，到招募抽抽看", "Not unlocked yet. Try Recruit"), {
+            ui.confirm = nil; desk.buildOp("paint", ["key": k.kind, "id": k.id])
+        }) {
+            thumb("\(k.kind):\(k.id)", w: 64, h: 54)
+            Text(k.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                .foregroundStyle(on ? Color.black.opacity(0.7) : .white.opacity(0.8))
         }
     }
 

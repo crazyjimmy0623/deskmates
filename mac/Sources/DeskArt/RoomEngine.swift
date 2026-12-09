@@ -64,7 +64,7 @@ public final class RoomEngine {
     // ---- What the island hands in ----------------------------------------------------------
     /// Coins in hand.
     public var coins: () -> Int = { 0 }
-    /// Everything unlocked (catalog ids: obj:desk, land:10, ...).
+    /// Everything unlocked (catalog ids: obj:desk, wall:brick, ...; land:10 / land:12 from before still count for free ground).
     public var owned: () -> [String] = { [] }
     /// Pay (or, when negative, get back) coins; false when it could not be paid.
     public var spend: (Int) -> Bool = { _ in true }
@@ -74,12 +74,16 @@ public final class RoomEngine {
     public var priceOf: (String) -> Int = { id in id == "block:spiral" ? 8 : id.hasPrefix("block:") ? 2 : 3 }
     /// A catalog item's name, nil when it is not in the catalog.
     public var itemName: (String) -> String? = { _ in nil }
+    /// What a piece is called, also one that only comes with a blueprint (Catalog.nameOf); nil: itemName, else the id.
+    public var nameOf: ((String) -> String)? = nil
     /// Settings: time of day (clock | day | dusk | night) and weather (auto | clear | rain | ...).
     public var timeOfDay = "clock"
     public var weatherSetting = "auto"
     /// Device pixels per point of the picture.
     public var dpr = 2.0
     public var random: () -> Double = { Double.random(in: 0..<1) }
+    /// Milliseconds, as the page's performance.now (the sparks and a blueprint going up run on it).
+    public var clock: () -> Double = { Date().timeIntervalSince1970 * 1000 }
 
     // ---- State -------------------------------------------------------------------------
     public private(set) var room: IsoRoom
@@ -111,6 +115,23 @@ public final class RoomEngine {
     var eraseKey = ""
     var eraseMove: (Double, Double)? = nil
     var extents: [String: Int] = [:]
+    // Building the house itself (editor.js `build`): the block or stairs in hand and what is under the mouse.
+    var buildTool = "block"            // block | stairs | spiral
+    var buildBlock = "brick"
+    var buildHover: Iso.BlockHit? = nil
+    var buildStairs: (room: IsoRoom?, steps: [IsoCell], err: String?)? = nil
+    var zoneHover: Int? = nil
+    var edgeHover: Iso.WallEdge? = nil    // the tile edge a wall click would build on
+    var tileHover: Iso.TileAt? = nil      // the floor tile a click would repaint (Shift: zoneHover, the whole storey)
+    var shiftKey = false                  // Shift held with the last mouse event
+    var stairSpotsCache: (key: String, list: [(x: Int, y: Int, z: Double)]) = ("", [])
+    var buildHintKey = ""          // the storey a floor / wall click would repaint
+    var paint: [String: String] = [:]  // the style in hand on the floor / wall shelves
+    // Sparks (RoomSparks.swift) and a blueprint going up piece by piece.
+    var bits: [Bit] = []
+    var bitsAt = 0.0
+    var assembling: Assembly? = nil
+    var later: [() -> Void] = []       // the page's setTimeout(…, 0): after the island call is done
 
     final class View {
         let id: String
@@ -150,7 +171,13 @@ public final class RoomEngine {
     /// A saved room (iso 5, or the old iso 4 street corner carried over), nil when there is none.
     public static func load(_ json: String?) -> IsoRoom? {
         guard let json = json, let v = try? JSONV.parse(json) else { return nil }
-        if v["iso"]?.number == 5 { return IsoRoom.from(json: v) }
+        if v["iso"]?.number == 5 {
+            let r = IsoRoom.from(json: v)
+            // A room from before walls were built by hand gets the walls it always had, once.
+            if r.walls == nil { r.walls = Iso.autoWalls(r) }
+            if r.rails == nil { r.rails = Iso.autoRails(r) }
+            return r
+        }
         guard v["iso"]?.number == 4 else { return nil }
         // The street corner before the grid: the shop blueprint, keeping its furniture and materials.
         let out = Iso.generateRoom("shop")
@@ -160,6 +187,8 @@ public final class RoomEngine {
             if let w = f["wall"] { out.zones[i]["wall"] = w }
             if let fl = f["floor"] { out.zones[i]["floor"] = fl }
         }
+        out.walls = Iso.autoWalls(out)
+        out.rails = Iso.autoRails(out)
         return out
     }
 
@@ -169,7 +198,9 @@ public final class RoomEngine {
     /// A room from outside (the save file changed): taken unless it is the same room.
     public func setRoom(json: String?) {
         guard let r = RoomEngine.load(json) else { return }
-        if r.json.stringify() != room.json.stringify() { setRoom(r) }
+        // A house going up shows only part of itself; the saved one is the finished house.
+        if let a = assembling, r.json.stringify() == a.target.json.stringify() { return }
+        if r.json.stringify() != room.json.stringify() { assembling = nil; setRoom(r) }
     }
 
     func setRoom(_ r: IsoRoom, save: Bool = false, relayout: Bool = true) {
@@ -197,11 +228,18 @@ public final class RoomEngine {
         return (zoom, width, height)
     }
 
+    /// The picture changed size (room.js layout redraws the canvas at once then, before the nav is rebuilt).
+    public var onResize: (() -> Void)? = nil
+
     func layout() {
         let S = Iso.size(room)
         let z = D(zoom)
-        width = Int(S.w * z)
-        height = Int(S.h * z)
+        let (w, h) = (Int(S.w * z), Int(S.h * z))
+        if w != width || h != height {
+            width = w
+            height = h
+            onResize?()
+        }
         rebuildNav()
     }
 
@@ -466,6 +504,7 @@ public final class RoomEngine {
 
     /// Moves everyone along to `now` (ms since 1970), by at most a quarter second.
     public func advance(now: Double) {
+        if assembling != nil { stepAssembly(now: now) }
         let dt = min(0.25, (now - (lastAt ?? now)) / 1000)
         for v in views { updateView(v, dt, now) }
         lastAt = now
@@ -473,6 +512,7 @@ public final class RoomEngine {
 
     /// Moves everyone by a fixed step (for the checks: the same steps on both sides).
     public func step(dt: Double, now: Double) {
+        if assembling != nil { stepAssembly(now: now) }
         for v in views { updateView(v, dt, now) }
         lastAt = now
     }
