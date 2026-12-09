@@ -589,7 +589,7 @@
     cursorAt(p);
     if (!editing || onUi(e)) return;
     const f = p.y < g.st.h ? fraction(p) : null;
-    if (f) RoomEditor.op({ op: 'hover', x: f.x, y: f.y });
+    if (f) RoomEditor.op({ op: 'hover', x: f.x, y: f.y, shift: e.shiftKey });
     else RoomEditor.op({ op: 'leave' });
   });
   const letGo = (e) => {
@@ -605,7 +605,7 @@
     }
     const g = G || geom();
     const f = !d.panned && editing && p.y < g.st.h ? fraction(p) : null;
-    if (f) RoomEditor.op({ op: 'click', x: f.x, y: f.y });
+    if (f) RoomEditor.op({ op: 'click', x: f.x, y: f.y, shift: e.shiftKey });
   };
   box.addEventListener('pointerup', letGo);
   box.addEventListener('pointercancel', letGo);
@@ -674,15 +674,16 @@
     if (shelf === 'house') return L('點藍圖整間蓋好，地不夠的會幫你鋪', 'Click a blueprint to build the whole house; any ground it needs is laid too');
     if (shelf === 'terrain') {
       const on = b.build?.blocks.find((x) => x.on);
-      if (on?.kind === 'stairs') return L('點高台旁邊的地板，樓梯會自己往上接', 'Click the floor beside a ledge: the stairs climb up to it');
-      if (on?.kind === 'spiral') return L('點高處旁邊的地板，一格就繞上去', 'Click the floor beside something high: one tile winds up to it');
+      if (on?.kind === 'stairs') return L('發綠光的格子可以放樓梯；沒有的話，先疊一塊方塊當高台', 'Green tiles can take stairs. None? Stack a block first to climb to');
+      if (on?.kind === 'spiral') return L('發綠光的格子可以放旋轉樓梯，一格就繞上去', 'Green tiles can take a spiral stair: one tile winds up');
       return on ? L('點頂面往上疊，點側面往旁邊接，點空地往外鋪地', 'Click a top to stack, a side to extend, bare ground to lay more land') : L('選一種方塊或樓梯，再點房子蓋上去', 'Pick a block or stairs, then click the house to build');
     }
     if (shelf === 'floor' || shelf === 'wall') {
       const on = b.build?.[shelf].some((x) => x.on);
-      if (shelf === 'wall') return on ? L('點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式', 'Click the edge of a floor to put up a wall; click the same wall to take it down, another kind to repaint it') : L('選一種牆，再點地板的邊蓋上去', 'Pick a wall, then click the edge of a floor to build it');
-      if (!on) return L('選一種地板，再點房子的某一層換上去', 'Pick a floor, then click a storey to lay it');
-      return L('發亮的那層會換掉，點一下', 'The glowing storey changes. Click it');
+      if (shelf === 'wall' && b.build?.wall?.some((x) => x.on && x.id === 'rail')) return L('點地板的邊放欄杆，再點一次拆掉', 'Click the edge of a floor to put up a railing; click it again to take it down');
+      if (shelf === 'wall') return on ? L('點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式', 'Click the edge of a floor to put up a wall; click the same wall to take it down, another kind to repaint it') : L('選一種牆或欄杆，再點地板的邊蓋上去', 'Pick a wall or the railing, then click the edge of a floor to build it');
+      if (!on) return L('選一種地板，再點房子的地板換上去', 'Pick a floor, then click the house to lay it');
+      return L('點一格換一格；按住 Shift 點，整層一起換', 'Click a tile to change it; Shift-click to change the whole storey');
     }
     return b.tool ? L('點房子放下去，點房子裡的東西可以搬', 'Click the house to place it. Click something in the house to move it') : L('選一樣下面的零件，再點房子放下去', 'Pick a piece below, then click the house to place it');
   }

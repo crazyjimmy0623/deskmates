@@ -818,8 +818,16 @@ function cleanRoom(r) {
   // before walls were built by hand has none listed and keeps the walls it was drawn with.
   const walls = Array.isArray(r.walls) ? r.walls.slice(0, 2000).filter((w) => Array.isArray(w) && ['x', 'y'].includes(w[0])
     && int(w[1], 0, n) && int(w[2], 0, n - 1) && zone(w[3]) && known(Iso.WALLS, w[4])).map((w) => [w[0], w[1], w[2], w[3], w[4]]) : null;
+  // Railings: on edges of the plot, standing on a known layer. A card from before they were put up
+  // by hand has none listed and keeps the ones it was drawn with.
+  const rails = Array.isArray(r.rails) ? r.rails.slice(0, 2000).filter((w) => Array.isArray(w) && ['x', 'y'].includes(w[0])
+    && int(w[1], 0, n) && int(w[2], 0, n - 1) && zone(w[3])).map((w) => [w[0], w[1], w[2], w[3]]) : null;
+  // Tiles painted on their own: "x,y,f" of a tile that is there, to a known floor.
+  const have = new Set(tiles.map((t) => t.join(',')));
+  const paint = r.paint && typeof r.paint === 'object'
+    ? Object.fromEntries(Object.entries(r.paint).slice(0, 6000).filter(([k, id]) => have.has(k) && known(Iso.FLOORS, id))) : {};
   const room = {
-    iso: 5, blueprint: null, zones, tiles, flights, objects, ...(walls ? { walls } : {}),
+    iso: 5, blueprint: null, zones, tiles, flights, objects, ...(walls ? { walls } : {}), ...(rails ? { rails } : {}), ...(Object.keys(paint).length ? { paint } : {}),
     door: cell(r.door) ? [r.door[0], r.door[1]] : [0, 0],
   };
   // The same checks the editor makes: stairs that lead nowhere and furniture that doesn't fit go.
@@ -1198,6 +1206,13 @@ window.__islandIcon = (id) => {
     const sp = Iso.blockSprite(key);
     size(sp.canvas.width, sp.canvas.height);
     x.drawImage(sp.canvas, 0, 0);
+  } else if (type === 'wall' && key === 'rail') {
+    size(32, 32);
+    x.fillStyle = '#6e4a2c';
+    for (let u = 4; u < 30; u += 6) x.fillRect(u, 10, 3, 16);
+    x.fillStyle = '#c08a56';
+    x.fillRect(2, 9, 28, 3);
+    x.fillRect(2, 17, 28, 2);
   } else if (type === 'floor' || type === 'wall') {
     const f = (type === 'floor' ? Iso.FLOORS : Iso.WALLS)[key];
     size(32, 32);

@@ -1722,8 +1722,29 @@
       && edgeSides(plane, at, u).some(([x, y]) => has(x, y, f)));
   }
 
+  // Railings are put up by hand too, one tile edge at a time: room.rails holds [plane, at, u, f].
+  // Rooms from before that get the railings they always had: every open edge of a layer marked
+  // rails (which edges show is still worked out as it is drawn: not along a wall, nor where a
+  // floor carries on at about the same height).
+  function autoRails(room) {
+    const zones = room.zones || [];
+    const mine = zones.map(() => new Set());
+    for (const [x, y, f] of room.tiles || []) if (zones[f]) mine[f].add(`${x},${y}`);
+    const out = [];
+    zones.forEach((zn, f) => {
+      if (!zn.rails || zn.kind === 'water') return;
+      for (const k of mine[f]) {
+        const [x, y] = k.split(',').map(Number);
+        for (const [dx, dy, plane, atv, u] of [[-1, 0, 'x', x, y], [1, 0, 'x', x + 1, y], [0, -1, 'y', y, x], [0, 1, 'y', y + 1, x]]) {
+          if (!mine[f].has(`${x + dx},${y + dy}`)) out.push([plane, atv, u, f]);
+        }
+      }
+    });
+    return out;
+  }
+
   function derive(room) {
-    const hash = JSON.stringify([room.zones, room.tiles, room.flights, room.door, room.walls]);
+    const hash = JSON.stringify([room.zones, room.tiles, room.flights, room.door, room.walls, room.paint || null, room.rails || null]);
     if (room._derived?.hash === hash) return room._derived;
     const zones = room.zones || [];
     const byZone = zones.map(() => []);
@@ -1740,11 +1761,13 @@
     for (const fl of room.flights || []) for (const [x, y] of fl.cells) stairAt.set(`${x},${y}`, [...(stairAt.get(`${x},${y}`) || []), fl.from, fl.to]);
     const tilesAt = (x, y) => at.get(`${x},${y}`) || [];
     const built = Array.isArray(room.walls) ? room.walls : autoWalls(room);
+    const railed = Array.isArray(room.rails) ? room.rails : autoRails(room);
     const areas = zones.map((zn, f) => {
       const mine = new Set(byZone[f]);
       const edges = built.filter((w) => w[3] === f && zn.kind !== 'water' && edgeSides(w[0], w[1], w[2]).some(([x, y]) => mine.has(`${x},${y}`)))
         .map(([plane, atv, u, , style]) => [plane, atv, u, WALL_H, null, WALLS[style] ? style : zn.wall]);
-      return { ...zn, rects: toRects(mine), walls: runs(edges) };
+      const rails = zn.kind === 'water' ? [] : railed.filter((rl) => rl[3] === f && edgeSides(rl[0], rl[1], rl[2]).some(([x, y]) => mine.has(`${x},${y}`)));
+      return { ...zn, rects: toRects(mine), walls: runs(edges), rails };
     });
     // Facades: the front faces of solid bases, down to whatever floor lies in front. They belong
     // to the zone in front, so wall items there are placed from that zone.
@@ -1790,17 +1813,41 @@
     if (room?.iso === 5) {
       delete room.backdrop; // the old scenery, no longer drawn
       if (!Array.isArray(room.walls)) room.walls = autoWalls(room);
+      if (!Array.isArray(room.rails)) room.rails = autoRails(room);
       return room;
     }
     if (room?.iso !== 4) return null;
     const out = { iso: 5, blueprint: 'shop', ...fromSpec(BLUEPRINTS.shop), objects: room.objects || [] };
     out.zones.forEach((zn, i) => { if (room.floors?.[i]) Object.assign(zn, { wall: room.floors[i].wall, floor: room.floors[i].floor }); });
     out.walls = autoWalls(out);
+    out.rails = autoRails(out);
     return out;
   }
 
   const floorZ = (room, f) => room.zones?.[f]?.z || 0;
   const floorOf = (room, f) => room.zones?.[f] || { wall: 'brick', floor: 'stone' };
+  // Floors can be painted one tile at a time: room.paint maps "x,y,f" to a floor style that
+  // stands in for the storey's own on that tile. A tile with nothing there wears the storey's.
+  const tileFloor = (room, f, x, y) => room.paint?.[`${x},${y},${f}`] || floorOf(room, f).floor;
+  // Paint one tile (id null, or the storey's own style, clears it). Says whether anything changed.
+  function paintTile(room, x, y, f, id) {
+    const zn = room.zones?.[f];
+    if (!zn || zn.kind === 'water') return false;
+    const k = `${x},${y},${f}`;
+    const was = room.paint?.[k] || null;
+    const now = id && id !== zn.floor && FLOORS[id] ? id : null;
+    if (was === now) return false;
+    room.paint = { ...(room.paint || {}) };
+    if (now) room.paint[k] = now; else delete room.paint[k];
+    if (!Object.keys(room.paint).length) delete room.paint;
+    return true;
+  }
+  // A whole storey repainted: the tiles painted on their own there go back to it.
+  function clearPaint(room, f) {
+    if (!room.paint) return;
+    const keep = Object.fromEntries(Object.entries(room.paint).filter(([k]) => Number(k.split(',')[2]) !== f));
+    if (Object.keys(keep).length) room.paint = keep; else delete room.paint;
+  }
 
   // Every place a character can stand: open area tiles and each step of every open flight.
   function cells(room) {
@@ -2091,6 +2138,7 @@
     for (const fl of room.flights) need.add(fl.style === 'spiral' ? 'block:spiral' : 'block:stairs');
     for (const o of room.objects) need.add(`obj:${o.type}`);
     for (const w of room.walls || []) if (w[4]) need.add(`wall:${w[4]}`);
+    for (const id of Object.values(room.paint || {})) need.add(`floor:${id}`);
     return [...need];
   }
   // A blueprint built on a plot: the design, and lawn on the rest of the ground (`ground`, the
@@ -2105,6 +2153,7 @@
       : [...landCols(ground)].map((k) => k.split(',').map(Number));
     for (const [x, y] of cols) if (!used.has(`${x},${y}`)) { used.add(`${x},${y}`); room.tiles.push([x, y, f]); }
     room.walls = autoWalls(room);
+    room.rails = autoRails(room);
     tidy(room);
     return room;
   }
@@ -2201,6 +2250,15 @@
     resetCells(room);
     const has = (x, y, f) => tileIndex(room, x, y, f) >= 0;
     if (Array.isArray(room.walls)) room.walls = liveWalls(room, has);
+    if (Array.isArray(room.rails)) room.rails = room.rails.filter(([plane, at, u, f]) => room.zones?.[f] && room.zones[f].kind !== 'water'
+      && edgeSides(plane, at, u).some(([x, y]) => has(x, y, f)));
+    if (room.paint) {
+      const keep = Object.fromEntries(Object.entries(room.paint).filter(([k, id]) => {
+        const [x, y, f] = k.split(',').map(Number);
+        return FLOORS[id] && room.zones[f] && room.zones[f].kind !== 'water' && has(x, y, f);
+      }));
+      if (Object.keys(keep).length) room.paint = keep; else delete room.paint;
+    }
     room.flights = room.flights.filter((fl) => has(fl.bottom[0], fl.bottom[1], fl.from) && has(fl.top[0], fl.top[1], fl.to)
       && Math.abs(room.zones[fl.to].z - room.zones[fl.from].z) / (fl.style === 'spiral' ? 5 : fl.cells.length + 1) <= STEP_Z + 1);
     resetCells(room);
@@ -2285,6 +2343,8 @@
     if (t.z > 8 * STEP_Z) return '太高了';
     const b = BLOCKS[id];
     if (b?.kind === 'water' && t.z > 0) t = { ...t, z: 0 };
+    // Railings are put up by hand: a new deck or loft comes without, whatever the layer says.
+    if (!Array.isArray(room.rails)) room.rails = autoRails(room);
     return addTile(room, t.x, t.y, zoneFor(room, id, t.z));
   }
 
@@ -2394,12 +2454,8 @@
         P.box(0, 0, -SLAB, TU, TU, SLAB, { t: fl.base, l: '#5a3a2a', r: '#432a1e' }, false);
       } else if (b.base === 'earth') earthFaces(P, 1, 1, 16, true);
       else brickFaces(P, 1, 1, 16, (WALLS[b.wall] || WALLS.brick).base);
+      // Just the block: walls are put up by hand now, so an indoor block comes without them.
       fl.draw(P, 0, 0, 0);
-      if (b.kind === 'room') {
-        const w = WALLS[b.wall] || WALLS.cream;
-        P.left(0, 0, TU, 12, w.glass ? w.base : w.base, 0);
-        P.right(TU, 0, TU, 12, w.glass ? w.base : dk(w.base, 0.1), 0);
-      }
     }, false, 24));
   }
 
@@ -2748,10 +2804,10 @@
   // Ground left to the weather grows a little: moss in the joints of stone, a weed by the edge.
   function groundDetail(P, room, f, r) {
     const [x0, y0, w, d] = r;
-    const { floor } = floorOf(room, f);
-    if (floor !== 'stone' && floor !== 'tile' && floor !== 'plank') return;
     for (let y = y0; y < y0 + d; y++) {
       for (let x = x0; x < x0 + w; x++) {
+        const floor = tileFloor(room, f, x, y);
+        if (floor !== 'stone' && floor !== 'tile' && floor !== 'plank') continue;
         if (!exposed(room, f, x, y)) continue;
         const lx = (x - x0) * TU;
         const ly = (y - y0) * TU;
@@ -2856,7 +2912,7 @@
       }
       else if (a.base === 'earth') earthFaces(P, w, d, SLAB + 6, floor === 'grass', floor === 'sand');
       else P.box(0, 0, -SLAB, w * TU, d * TU, SLAB, { t: fl.base, l: dk(fl.base, 0.3), r: dk(fl.base, 0.45) }, false);
-      for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) fl.draw(P, x, y, 0);
+      for (let y = 0; y < d; y++) for (let x = 0; x < w; x++) (FLOORS[tileFloor(room, f, r[0] + x, r[1] + y)] || fl).draw(P, x, y, 0);
       shadeFloor(P, room, f, r);
       if (a.kind !== 'room' && a.kind !== 'water') groundDetail(P, room, f, r);
       if (wet) weatherFloor(P, room, f, r, wet);
@@ -3039,28 +3095,21 @@
         const box = plane === 'y' ? { x0: from, x1: to, y0: at - 0.3, y1: at - e } : { x0: at - 0.3, x1: at - e, y0: from, y1: to };
         items.push({ ...box, z0: a.z, z1: a.z + h, sprite: () => wallSprite(room, f, wall), wx: (plane === 'y' ? from : at) * TU, wy: (plane === 'y' ? at : from) * TU, wz: a.z });
       }
-      if (a.rails) {
-        // Railing on every open edge: not inside the area, not along a wall, and not where a
-        // neighbouring floor or the top of a flight meets it.
+      if (a.rails.length) {
+        // A railing on each edge it was put on that is still open: not inside the area, not along
+        // a wall, and not where a neighbouring floor or the top of a flight meets it.
         const inside = (x, y) => a.rects.some((r) => x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3]);
         const onWall = (plane, at, u) => a.walls.some((w) => !w[5] && w[0] === plane && w[1] === at && u >= w[2] && u < w[3]);
         const meets = (x, y) => (C.at.get(`${x},${y}`) || []).some((c) => Math.abs(c.z - a.z) <= 20) || L.higher(x, y, a.z);
         let k = 0;
-        for (const r of a.rects) {
-          for (let x = r[0]; x < r[0] + r[2]; x++) {
-            for (const [edge, out] of [[r[1], r[1] - 1], [r[1] + r[3], r[1] + r[3]]]) {
-              if (inside(x, out) || onWall('y', edge, x) || meets(x, out)) continue;
-              const n = k++;
-              items.push({ x0: x, x1: x + 1, y0: edge - 0.1, y1: edge - e / 2, z0: a.z, z1: a.z + 16, sprite: () => railSprite(room, f, 'y', a.lights, n), wx: x * TU, wy: edge * TU, wz: a.z });
-            }
-          }
-          for (let y = r[1]; y < r[1] + r[3]; y++) {
-            for (const [edge, out] of [[r[0], r[0] - 1], [r[0] + r[2], r[0] + r[2]]]) {
-              if (inside(out, y) || onWall('x', edge, y) || meets(out, y)) continue;
-              const n = k++;
-              items.push({ x0: edge - 0.1, x1: edge - e / 2, y0: y, y1: y + 1, z0: a.z, z1: a.z + 16, sprite: () => railSprite(room, f, 'x', a.lights, n), wx: edge * TU, wy: y * TU, wz: a.z });
-            }
-          }
+        for (const [plane, edge, u] of a.rails) {
+          const [p, q] = edgeSides(plane, edge, u);
+          const [ix, iy] = inside(p[0], p[1]) ? p : q;
+          const [ox, oy] = ix === p[0] && iy === p[1] ? q : p;
+          if (inside(ox, oy) || onWall(plane, edge, u) || meets(ox, oy)) continue;
+          const n = k++;
+          if (plane === 'y') items.push({ x0: u, x1: u + 1, y0: edge - 0.1, y1: edge - e / 2, z0: a.z, z1: a.z + 16, sprite: () => railSprite(room, f, 'y', a.lights, n), wx: u * TU, wy: edge * TU, wz: a.z });
+          else items.push({ x0: edge - 0.1, x1: edge - e / 2, y0: u, y1: u + 1, z0: a.z, z1: a.z + 16, sprite: () => railSprite(room, f, 'x', a.lights, n), wx: edge * TU, wy: u * TU, wz: a.z });
         }
       }
     });
@@ -3538,6 +3587,19 @@
     return null;
   }
 
+  const railIndex = (room, e) => (room.rails || []).findIndex((r) => r[0] === e.plane && r[1] === e.at && r[2] === e.u && r[3] === e.f);
+  // A railing on edge e: put up, or taken down if one is there.
+  function toggleRail(room, e) {
+    if (!e) return '指到地板的邊才能放欄杆';
+    if (room.zones[e.f]?.kind === 'water') return '水池邊放不了欄杆';
+    if (!Array.isArray(room.rails)) room.rails = autoRails(room);
+    const i = railIndex(room, e);
+    if (i >= 0) room.rails.splice(i, 1);
+    else room.rails.push([e.plane, e.at, e.u, e.f]);
+    tidy(room);
+    return null;
+  }
+
   function tileAt(room, fx, fy, { water = false } = {}) {
     const o = origin(room);
     const sx = fx - o.x;
@@ -3644,8 +3706,8 @@
     TU, SLAB, STEP_Z, WEATHERS, weatherFor, pickAt, tinted, FLOORS, WALLS, OBJECTS, shelfOf, BLUEPRINTS, migrate, derive,
     edgeAt, wallIndex, toggleWall, autoWalls, LAND_SIZES, LAND_START, LAND_MAX, LAND_FREE, landOf, landCount, landFree, setLand, roomCost, needsOf, blueprintRoom, starterRoom, extentOf, tidy,
     pick, addTile, addFlight, removeFlightAt,
-    BLOCKS, pickBlock, blockTarget, placeBlock, removeBlock, stairPlan, placeStairs, placeSpiral, stairSprite, blockSprite,
+    BLOCKS, pickBlock, blockTarget, placeBlock, removeBlock, stairPlan, spiralPlan, placeStairs, placeSpiral, stairSprite, blockSprite,
     size, bounds, origin, project, floorZ, cells, resetCells, cellAt, neighbours, door, walkable, footprint, canPlace, stationSpots,
-    generateRoom, objectSprite, drawRoom, blit, tileAt, wallAt, solidAt, preview,
+    generateRoom, objectSprite, drawRoom, blit, tileAt, wallAt, solidAt, preview, tileFloor, paintTile, clearPaint, autoRails, toggleRail, railIndex,
   };
 });

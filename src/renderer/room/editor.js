@@ -33,11 +33,11 @@
     hang: '點一下掛到牆上，按 R 換另一面牆。點牆上的東西可以搬，右鍵拿掉',
     yard: '院子、街上、海邊、水上用的。點一下放下去，按 R 轉方向，點放好的可以搬',
     terrain: '半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地往外鋪地（最大 16×16，超過 64 格每格 8 🪙）',
-    stairs: '樓梯放在高台旁邊的地板上，會自己往高的那邊接上去，落差越大階數越多',
-    spiral: '旋轉樓梯放在高處旁邊的地板上，一格就能繞上去，最多五層',
+    stairs: '發綠光的格子可以放樓梯，點下去會往旁邊比較高的地方爬上去。沒有綠格子？先在地板上疊一塊方塊當高台，樓梯放在它旁邊',
+    spiral: '發綠光的格子可以放旋轉樓梯，一格就能繞上去，最多五層。旁邊要有同高的地板可以走進去',
     erase: '指到的東西會變紅，點一下就拆掉。疊高的方塊一次拆一層；鋪的地先變回草地，再拆草地就挖空',
-    floor: '選樓層，再點一下換那層的地板',
-    wall: '選一種牆，點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式',
+    floor: '選一種地板，點一格換一格；按住 Shift 點，整層一起換',
+    wall: '選一種牆，點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式。欄杆也在這裡，點邊放、再點一次拆',
     room: '換地、蓋藍圖，或調時間和天氣',
     plants: '點植物種在草地上，沿外圍種一圈就是背景。點已經種好的可以搬',
   };
@@ -228,6 +228,10 @@
         palette.append(row);
       }
       const set = key === 'floor' ? Iso.FLOORS : Iso.WALLS;
+      if (key === 'wall') {
+        const sw = tileSwatch((x) => { x.fillStyle = '#8a5a3a'; for (let u = 5; u < 32; u += 7) x.fillRect(u, 8, 3, 16); x.fillRect(3, 8, 30, 3); x.fillRect(3, 16, 30, 2); });
+        palette.append(button('欄杆', sw, paint.wall === RAIL, () => { paint.wall = RAIL; refresh(); }));
+      }
       for (const id of owned(key)) {
         const d = set[id];
         if (!d) continue;
@@ -506,12 +510,25 @@
     return true;
   }
   const paint = { floor: null, wall: null }; // the style in hand on the floor / wall shelves
+  const RAIL = 'rail'; // the railing, carried on the wall shelf
   // Walls go up one tile edge at a time: the edge pointed at gets a wall of the style in hand, or
   // loses the one standing there if it is the same.
   function wallDown(e) {
     const p = RoomApp.finePoint(e);
     const id = paint.wall;
     if (!id) { islandNote = '先選一種牆'; hint.textContent = islandNote; return; }
+    if (id === RAIL) {
+      // Railings are free and need no unlocking: put one up, or take it down.
+      const edge = Iso.edgeAt(room(), p.x, p.y);
+      if (!edge) return;
+      const had = Iso.railIndex(room(), edge) >= 0;
+      if (charged((rr) => Iso.toggleRail(rr, edge), { free: true, ok: had ? '拆掉欄杆' : '放了欄杆' })) {
+        const [mx, my] = edge.plane === 'x' ? [edge.at, edge.u + 0.5] : [edge.u + 0.5, edge.at];
+        burst(mx, my, Iso.floorZ(room(), edge.f) + (had ? 4 : 12), ['#8a5a3a', '#c08a56', '#e0b080'], { n: 8, sparkle: had ? 0 : 1, dust: 3 });
+      }
+      islandNote = hint.textContent;
+      return;
+    }
     if (!owns(`wall:${id}`)) { islandNote = locked(`wall:${id}`); hint.textContent = islandNote; return; }
     const edge = Iso.edgeAt(room(), p.x, p.y);
     if (!edge) return;
@@ -531,9 +548,24 @@
     const p = RoomApp.finePoint(e);
     const id = paint[tab];
     if (!id) { islandNote = '先選一樣下面的樣式'; return; }
-    const at = tab === 'wall' ? (Iso.wallAt(room(), p.x, p.y) || Iso.tileAt(room(), p.x, p.y)) : Iso.tileAt(room(), p.x, p.y);
+    const at = Iso.tileAt(room(), p.x, p.y);
     if (!at) return;
-    if (paintZone(tab, at.f, id)) islandNote = `${room().zones[at.f].name || '這層'}換成「${itemName(`${tab}:${id}`)}」了`;
+    const name = itemName(`floor:${id}`);
+    if (e.shiftKey) {
+      // The whole storey: its own style changes and every tile painted on its own there follows.
+      const had = !!room().paint && Object.keys(room().paint).some((k) => Number(k.split(',')[2]) === at.f);
+      Iso.clearPaint(room(), at.f);
+      if (paintZone('floor', at.f, id) || had) {
+        if (had) { save(); wave(zoneTiles(at.f), Iso.floorZ(room(), at.f), [Iso.FLOORS[id]?.base].filter(Boolean), { n: 4, flash: true }); }
+        islandNote = `${room().zones[at.f].name || '這層'}整層換成「${name}」了`;
+      }
+    } else if (Iso.paintTile(room(), at.x, at.y, at.f, id)) {
+      save();
+      const d = Iso.FLOORS[id] || {};
+      burst(at.x + 0.5, at.y + 0.5, Iso.floorZ(room(), at.f), [d.base, d.trim, d.base].filter(Boolean), { n: 8, sparkle: 1, dust: 3 });
+      islandNote = `這格換成「${name}」了`;
+    }
+    hint.textContent = islandNote || hint.textContent;
   }
 
   // ---- Canvas interaction -----------------------------------------------------------
@@ -590,6 +622,26 @@
     if (err) return { err };
     const had = new Set(Iso.cells(r).list.filter((c) => c.kind === 'stair').map((c) => `${c.x},${c.y}`));
     return { room: copy, steps: Iso.cells(copy).list.filter((c) => c.kind === 'stair' && !had.has(`${c.x},${c.y}`)) };
+  }
+  // Every tile stairs of this kind could start from, worked out once per layout: a top no solid
+  // block covers, with something higher beside it to climb to.
+  let spots = { key: '', list: [] };
+  function stairSpots(kind) {
+    const r = room();
+    const lay = Iso.derive(r);
+    const key = `${lay.id}|${kind}`;
+    if (spots.key === key) return spots.list;
+    const busy = new Set(Iso.cells(r).list.filter((c) => c.kind === 'stair').map((c) => `${c.x},${c.y}`));
+    const list = [];
+    for (const [x, y, f] of r.tiles) {
+      const zn = r.zones[f];
+      if (!zn || zn.kind === 'water' || busy.has(`${x},${y}`) || lay.higher(x, y, zn.z)) continue;
+      const hit = { x, y, f, z: zn.z, face: 'top' };
+      const plan = kind === 'spiral' ? Iso.spiralPlan(r, hit) : Iso.stairPlan(r, hit);
+      if (typeof plan !== 'string') list.push({ x, y, z: zn.z });
+    }
+    spots = { key, list };
+    return list;
   }
   const targetOf = (hit) => (hit?.ground ? { x: hit.x, y: hit.y, z: 0 } : Iso.blockTarget(hit));
 
@@ -688,7 +740,7 @@
     if (tab === 'floor') {
       const p = RoomApp.finePoint(e);
       const at = Iso.tileAt(room(), p.x, p.y);
-      hover = at ? { zone: at.f } : null;
+      hover = at ? (e.shiftKey ? { zone: at.f } : { tile: at }) : null;
       canvas.style.cursor = at && paint[tab] ? 'pointer' : '';
       return;
     }
@@ -813,8 +865,13 @@
     }
     if (tab === 'terrain') {
       const h = build.hover;
-      if (!h) return;
       const r = room();
+      if (build.tool === 'stairs' || build.tool === 'spiral') {
+        // Where they can go at all, glowing, so there is no guessing.
+        const glow = 0.22 + 0.1 * Math.sin(Date.now() / 220);
+        for (const sp of stairSpots(build.tool)) diamond(ctx, z, { x: sp.x, y: sp.y, w: 1, d: 1 }, sp.z, `rgba(110,230,130,${glow.toFixed(3)})`);
+      }
+      if (!h) return;
       if (build.tool === 'stairs' || build.tool === 'spiral') {
         // The steps themselves, see-through, or the tile in red with why they can't go there.
         const g = build.stairs;
@@ -834,6 +891,41 @@
       if (!t) return;
       const b = Iso.BLOCKS[build.block];
       const tz = b.kind === 'water' ? 0 : t.z;
+      // Up in the air it is hard to tell which square a block is over: a shadow on whatever lies
+      // below it, lines down from its corners to that shadow, and which layer it lands on.
+      if (tz > 0) {
+        const below = Math.max(0, ...Iso.derive(r).tilesAt(t.x, t.y).map((q) => q.z).filter((q) => q < tz));
+        const bottom = b.thin ? tz - Iso.SLAB : tz - Iso.STEP_Z;
+        const P = (x, y, zz) => { const q = Iso.project(r, x * TU, y * TU, zz); return [q.x * z, q.y * z]; };
+        diamond(ctx, z, { x: t.x, y: t.y, w: 1, d: 1 }, below, 'rgba(20,16,40,0.35)');
+        if (bottom > below + 1) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+          ctx.lineWidth = Math.max(1, z / 2);
+          ctx.setLineDash([3 * z, 3 * z]);
+          ctx.beginPath();
+          for (const [cx, cy] of [[t.x, t.y + 1], [t.x + 1, t.y + 1], [t.x + 1, t.y]]) {
+            const [x0, y0] = P(cx, cy, bottom);
+            const [x1, y1] = P(cx, cy, below);
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+        outline(ctx, z, t.x, t.y, below);
+        const [lx, ly] = P(t.x + 1, t.y, tz);
+        const label = `第 ${Math.round(tz / Iso.STEP_Z)} 層`;
+        ctx.save();
+        ctx.font = `bold ${Math.round(6 * z)}px sans-serif`;
+        const w = ctx.measureText(label).width + 6 * z;
+        ctx.fillStyle = 'rgba(20,16,40,0.8)';
+        ctx.fillRect(lx + 4 * z, ly - 8 * z, w, 10 * z);
+        ctx.fillStyle = '#ffe28a';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, lx + 7 * z, ly - 3 * z);
+        ctx.restore();
+      }
       ctx.save();
       ctx.globalAlpha = 0.6;
       Iso.blit(ctx, r, Iso.blockSprite(build.block), t.x * TU, t.y * TU, tz, z);
@@ -847,12 +939,14 @@
       // The wall a click would put up (in its colours) or take down (red), standing on the edge.
       const e = hover.edge;
       const h0 = Iso.floorZ(r, e.f);
+      const rail = paint.wall === RAIL;
       const i = Iso.wallIndex(r, e);
-      const gone = i >= 0 && r.walls[i][4] === paint.wall;
-      const d = Iso.WALLS[paint.wall] || {};
+      const gone = rail ? Iso.railIndex(r, e) >= 0 : i >= 0 && r.walls[i][4] === paint.wall;
+      const d = rail ? { base: '#c08a56' } : Iso.WALLS[paint.wall] || {};
+      const tall = rail ? 16 : 64;
       const P = (x, y, zz) => { const q = Iso.project(r, x * TU, y * TU, zz); return [q.x * z, q.y * z]; };
       const [a, b] = e.plane === 'x' ? [[e.at, e.u], [e.at, e.u + 1]] : [[e.u, e.at], [e.u + 1, e.at]];
-      const pts = [P(a[0], a[1], h0), P(b[0], b[1], h0), P(b[0], b[1], h0 + 64), P(a[0], a[1], h0 + 64)];
+      const pts = [P(a[0], a[1], h0), P(b[0], b[1], h0), P(b[0], b[1], h0 + tall), P(a[0], a[1], h0 + tall)];
       ctx.save();
       ctx.globalAlpha = paint.wall ? 0.55 : 0.3;
       ctx.fillStyle = gone ? 'rgb(235,60,80)' : d.base || '#ffffff';
@@ -865,6 +959,12 @@
       ctx.lineWidth = Math.max(1, z);
       ctx.stroke();
       ctx.restore();
+      return;
+    }
+    if (hover.tile) {
+      // The tile a click would repaint.
+      const glow = 0.25 + 0.1 * Math.sin(Date.now() / 200);
+      diamond(ctx, z, { x: hover.tile.x, y: hover.tile.y, w: 1, d: 1 }, Iso.floorZ(r, hover.tile.f), `rgba(255,236,150,${glow.toFixed(3)})`);
       return;
     }
     if (hover.zone !== undefined) {
@@ -965,8 +1065,8 @@
     const r = canvas.getBoundingClientRect();
     return { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
   }
-  function islandMouse(type, fx, fy, button = 0) {
-    canvas.dispatchEvent(new MouseEvent(type, { ...islandPoint(fx, fy), button, bubbles: true }));
+  function islandMouse(type, fx, fy, button = 0, shiftKey = false) {
+    canvas.dispatchEvent(new MouseEvent(type, { ...islandPoint(fx, fy), button, shiftKey, bubbles: true }));
   }
   function islandState() {
     const shelves = Object.keys(SHELF_NAMES).map((id) => ({
@@ -984,9 +1084,12 @@
         on: tab === 'terrain' && build.tool === id,
       })),
     ];
-    const styles = (key) => Object.keys(key === 'floor' ? Iso.FLOORS : Iso.WALLS).filter((id) => inCatalog(`${key}:${id}`)).map((id) => ({
-      kind: key, id, name: itemName(`${key}:${id}`), have: owns(`${key}:${id}`), on: tab === key && paint[key] === id,
-    }));
+    const styles = (key) => [
+      ...(key === 'wall' ? [{ kind: 'wall', id: RAIL, name: '欄杆', have: true, on: tab === 'wall' && paint.wall === RAIL }] : []),
+      ...Object.keys(key === 'floor' ? Iso.FLOORS : Iso.WALLS).filter((id) => inCatalog(`${key}:${id}`)).map((id) => ({
+        kind: key, id, name: itemName(`${key}:${id}`), have: owns(`${key}:${id}`), on: tab === key && paint[key] === id,
+      })),
+    ];
     const stairErr = tab === 'terrain' && build.tool !== 'block' && build.stairs?.err ? build.stairs.err : '';
     return {
       editing: !!state.editing, mode, tab, tool: tool ? { type: tool.type, moving: !!tool.moving } : null,
@@ -1157,7 +1260,7 @@
         const key = op.key === 'wall' ? 'wall' : 'floor';
         tab = key;
         hover = null;
-        if (!owns(`${key}:${op.id}`)) { islandNote = locked(`${key}:${op.id}`); break; }
+        if (!(key === 'wall' && op.id === RAIL) && !owns(`${key}:${op.id}`)) { islandNote = locked(`${key}:${op.id}`); break; }
         paint[key] = String(op.id);
         break;
       }
@@ -1178,13 +1281,13 @@
         tool = null;
         mode = op.on ? 'erase' : 'build';
         break;
-      case 'hover': if (state.editing) islandMouse('mousemove', fx, fy); break;
+      case 'hover': if (state.editing) islandMouse('mousemove', fx, fy, 0, !!op.shift); break;
       case 'leave': canvas.dispatchEvent(new MouseEvent('mouseleave')); break;
       case 'click':
         if (!state.editing) break;
-        islandMouse('mousemove', fx, fy);
+        islandMouse('mousemove', fx, fy, 0, !!op.shift);
         if (mode === 'erase') doomed = eraseHit(islandPoint(fx, fy)); // the hover pick waits a frame
-        islandMouse('mousedown', fx, fy, op.button === 2 ? 2 : 0);
+        islandMouse('mousedown', fx, fy, op.button === 2 ? 2 : 0, !!op.shift);
         break;
       default: break;
     }
