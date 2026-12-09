@@ -1,150 +1,150 @@
-# Deskmates（macOS 的島）
+# Deskmates (the macOS island)
 
-<p align="center"><img src="../docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片"></p>
+<p align="center"><img src="../docs/images/open.gif" width="880" alt="Touch the island and it grows into a card"></p>
 
-中文 · [English](README.en.md)
+[繁體中文](README.zh-TW.md) · English
 
-> 這是 Deskmates 的 Mac 版，Windows 版在上一層資料夾。它以前叫 KnightNotch：用過舊版的話，第一次打開會自己把 `~/.knightnotch` 和設定搬過來，「輔助使用」要重新給一次，開機自動開要重跑一次 `tools/login-item.sh`。
+> This is Deskmates for the Mac; the Windows app lives one folder up. It used to be called KnightNotch: if you ran that, the first launch moves `~/.knightnotch` and your settings over by itself, Accessibility has to be allowed once more, and start-at-login needs `tools/login-item.sh` run again.
 
-Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走來走去；滑鼠碰一下，島長成一張寬卡片，放音樂、時間、電量、AI 在做什麼、檔案托盤、桌布、番茄鐘和 Git。
+A little island at the top of your Mac. Pixel characters (or your own) walk along it. Hover and the island grows into a wide card with music, time, battery, what your AI agents are doing, a file tray, wallpapers, a pomodoro timer and your git repos.
 
-有動態島的 Mac 接在系統的島下面；只有瀏海的從瀏海長出來；沒有瀏海的螢幕自己畫一顆黑色的島。
+On a Mac with a Dynamic Island it grows from the system island. On a notch Mac it grows from the notch. On screens without a notch it draws its own black island.
 
-## 有什麼
+## What's inside
 
 | | |
 |---|---|
-| **主頁** | 正在播的歌（點封面跳到播放的 app 或分頁；兩指上下滑調音量、左右滑切歌）、時間、所有裝置的電量、AI 清單 |
-| **AI 狀態** | 每個 Claude Code 一隻小人：走來走去＝做事中、跳＋驚嘆號＝等你（清單寫出它在問什麼）、舉手＝做完。點一下跳到那個終端機。GPT／Gemini 複查在跑也會列出來，別的 AI 用指令回報 |
-| **開新桌面** | AI 卡右上，每個螢幕一顆：開一個新桌面，開 Ghostty 填滿整個畫面（要裝 [Ghostty](https://ghostty.org)） |
-| **托盤** | 檔案拖到島上先放著；新截圖自動進來；右邊記最近複製的文字 |
-| **番茄鐘** | 大圈倒數、選專注／休息幾分、今天做完幾輪；專注時小人安靜；專注做完給夥伴的金幣 |
-| **夥伴** | 你和每個 AI 都是一個像素角色：換裝、自己捏或自己畫一個（可以取名字；不要了在換裝頁指著它按叉叉刪掉）、用金幣招募新角色和家具、看成就 |
-| **房間** | 夥伴住的小房子，開成自己的視窗：角色在裡面走動、做事時頭上冒泡泡；可以把角色抓起來放、點兩下跟著他、按「編輯」擺家具換地。滑鼠不在視窗上時視窗是透明的，只剩房子站在桌面上 |
-| **Git** | 資料夾裡每個 repo：黃＝有改動、橘＝沒推、綠＝乾淨；點一下用 GitHub Desktop 開 |
-| **桌布** | 影片、網頁桌布；輪播；有深度圖的會跟著滑鼠視差、點一下起漣漪 |
-| **Unity** | 編譯中、Play 中；編好、Build 完小人會說 |
+| **Home** | Now playing (click the cover to jump to the player or browser tab; two-finger scroll for volume and skipping), time, battery for all your devices, the AI list |
+| **AI status** | One pixel character per Claude Code session: wandering = working, hopping with `!` = waiting for you (the list shows what it's asking), cheering = done. Click to jump to its terminal. Running GPT / Gemini reviews show up too, and any other agent can report with a command |
+| **New desktop** | One button per display in the AI card: adds a desktop and opens a Ghostty window that fills it (needs [Ghostty](https://ghostty.org)) |
+| **Tray** | Park files by dragging them onto the island; new screenshots land here; recent copied text on the side |
+| **Pomodoro** | Ring countdown, focus / break lengths, today's rounds; characters stay still while you focus; finishing a focus pays coins for Mates |
+| **Mates** | You and every AI agent are pixel characters: change outfits, build or draw your own (you can name it; to delete one, point at it on the outfit page and press the ✕), spend coins to recruit characters and furniture, collect achievements |
+| **Room** | The little house your mates live in, in its own window: they walk around and show what they are doing in bubbles; pick a character up and drop it, double-click to follow one, press Edit to place furniture or change the land. When the pointer is not over the window it turns transparent and only the house stays on your desktop |
+| **Git** | Every repo in your folders: yellow = changes, orange = unpushed, green = clean; click to open in GitHub Desktop |
+| **Wallpaper** | Video and web wallpapers; rotation; depth maps add mouse parallax and click ripples |
+| **Unity** | Compiling / playing; your character tells you when a compile or build finishes |
 
-快捷鍵 `⌃⌥Space` 隨時打開／收起卡片。
+`⌃⌥Space` opens or closes the card from anywhere.
 
-## 裝起來
+## Install
 
-### 下載現成的
+### Download
 
-需要 macOS 14 以上，M 系列和 Intel 的 Mac 都可以。
+Needs macOS 14+; Apple silicon and Intel Macs both work.
 
-1. 到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」，打開。
-2. 這個 app 沒有 Apple 的簽名，第一次打開系統會擋：到「系統設定 → 隱私權與安全性」往下捲，在 Deskmates 那一行按「強制打開」。
-3. 想要開機自動開：「系統設定 → 一般 → 登入項目與延伸功能」按「＋」選 Deskmates。
+1. Get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it, drag `Deskmates.app` into Applications and open it.
+2. The app is not signed by Apple, so macOS blocks the first launch: go to System Settings → Privacy & Security, scroll down, and press "Open Anyway" next to Deskmates.
+3. To start it at login: System Settings → General → Login Items & Extensions → "+" → Deskmates.
 
-權限照下面〈自己編〉最後那一段給。每次換新版，「輔助使用」要重新打開一次（沒有 Apple 簽名的 app，系統把每一版當成不同的 app）。
+Grant the permissions described at the end of "Build it yourself" below. After every update you have to switch Accessibility on again (without an Apple signature, macOS treats each version as a different app).
 
-### 自己編
+### Build it yourself
 
-需要 macOS 14 以上、命令列工具（`xcode-select --install`）。
+Needs macOS 14+ and the Command Line Tools (`xcode-select --install`).
 
 ```bash
-tools/setup-signing.sh   # 只要一次：本機簽名，之後重編權限不會掉
+tools/setup-signing.sh   # once: a local signing identity so permissions survive rebuilds
 ./build.sh
 open build/Deskmates.app
-tools/login-item.sh      # 想要開機自動開（拿掉：tools/login-item.sh remove）
+tools/login-item.sh      # start at login (undo: tools/login-item.sh remove)
 ```
 
-打開時到「系統設定 → 隱私權與安全性 → 輔助使用」打開 Deskmates（讀島的大小、開新桌面、送播放鍵要用）。第一次控制音樂、跳到在播的瀏覽器分頁或 AI 的終端機時，系統會問要不要讓 Deskmates 控制那個 app（自動化），按允許。
+Allow Deskmates in System Settings → Privacy & Security → Accessibility (used to read the island's size, for the new-desktop button and to send media keys). The first time it controls music, jumps to the playing browser tab or to an agent's terminal, macOS asks whether Deskmates may control that app (Automation); allow it.
 
-下面的指令寫 `Deskmates …` 的地方，指的是 `build/Deskmates.app/Contents/MacOS/Deskmates`；想直接打名字就設一個別名：`alias Deskmates="'$PWD/build/Deskmates.app/Contents/MacOS/Deskmates'"`。
+Where the commands below say `Deskmates …` they mean `build/Deskmates.app/Contents/MacOS/Deskmates`; for the short name add an alias: `alias Deskmates="'$PWD/build/Deskmates.app/Contents/MacOS/Deskmates'"`.
 
-有動態島的 Mac：把「系統設定 → 選單列 → 自動隱藏及顯示選單列」設成「永遠」，島和卡片才會完全接成一塊（選單列出現時系統會在島外描一圈灰框，app 擋不掉）。
+On a Dynamic Island Mac, set System Settings → Menu Bar → "Automatically hide and show the menu bar" to **Always** for a seamless island. macOS outlines the island whenever the menu bar is visible, and no app can hide that.
 
-## 第一次打開
+## First launch
 
-島會自己長出**設定卡**：選語言、主題色（六個現成的，或在旁邊的調色盤自己調）、沒有瀏海時島的樣子、打開卡片的快捷鍵、跨電腦同步。
+The island opens a **settings card**: language, accent colour (six ready-made ones, or mix your own on the colour pad next to them), the island style for screens without a notch, the shortcut, and sync between computers.
 
-每個功能的開關在它自己那一格上，亮著＝開：截圖進托盤、剪貼簿紀錄在托盤的標題上，專注時小人安靜在番茄鐘，Claude 狀態在 AI 那一格（打開會自動裝好 Claude Code 的 hook；那一格太窄放不下開關時，在標題上按右鍵）。
+Each feature's switch sits on its own card, lit when on: screenshots to tray and clipboard history on the Tray card's title, quiet while focusing on Pomodoro, and Claude status on the AI card (turning it on installs the Claude Code hook for you; when that card is too narrow to show the switch, right-click its title).
 
-**版面**跟功能分開：卡片是一頁一頁的（上面那排一頁一顆分頁），每一頁放幾個元素——音樂、時鐘、電量、AI、托盤、桌布、番茄鐘、Git、夥伴。頁面只是空盒子，哪個元素放哪一頁隨你排；元素夠寬時畫完整的樣子，跟別人擠一頁時縮成小卡。長按任何一塊（或設定卡的「編輯版面」）進編輯，全部會抖：按左上角的紅叉拿掉；拖著左右排順序（長按完不用放開就能拖）；元素拖到別的分頁上＝搬去那一頁，拖到分頁那排的「＋」＝自己變成新的一頁，拖到下面＝拿掉；分頁拖下來＝整頁併進現在這一頁；還沒放上去的在下面那排，點一下或拖上去。按「完成」結束。有夥伴的那一頁，分頁左邊會接一顆「房間」。
+**Layout** is separate from features: the card is a set of pages (one tab each in the top row), and every page holds a few elements — Music, Clock, Battery, AI, Tray, Wallpaper, Pomodoro, Git, Mates. Pages are just empty boxes, so any element can go on any page; an element draws its full view when it has the width and shrinks to a small card when it shares a page. Long-press anything (or use "Edit layout" in the settings card) and everything wiggles: tap the red ✕ to remove; drag left or right to reorder (you can keep dragging straight after the long press); drag an element onto another tab to move it to that page, onto the "+" in the tab row to give it a page of its own, or down to remove it; drag a tab down to merge that whole page into the current one; items not placed yet sit in the row below — tap or drag them up. Press Done to finish. The page that holds Mates gets a "Room" button attached to its tab.
 
-改了馬上生效。之後從分頁最右邊的齒輪 ⚙ 再進來改。
+Changes apply right away. Reopen it later from the ⚙ at the end of the tabs.
 
-## 自訂
+## Customize
 
-設定卡改的都存在 `~/.deskmates/config.json`，想細調可以直接改（範例：`config.example.json`，改完重開）：
+Everything the settings card changes lives in `~/.deskmates/config.json`. Edit it for finer control (see `config.example.json`; restart after editing):
 
-| 項目 | 預設 | 做什麼 |
+| Key | Default | What it does |
 |---|---|---|
-| `layout` | `[["music","clock","battery","ai"],["tray"],["wallpaper"],["pomodoro"],["git"],["mates"]]` | 版面：一頁一個陣列，裡面是那一頁放的元素、照順序。能放的：`music` `clock` `battery` `ai` `tray` `wallpaper` `pomodoro` `git` `mates`，每個只放一個地方（一頁放不下的不排）。以前的 `pages`／`tabs`／`home` 還讀得懂，改一次版面就換成 `layout` |
-| `gitRoots` | `["~/Documents/GitHub"]` | Git 分頁掃這些資料夾底下一層 |
-| `gitApp` | `"GitHub Desktop"` | 點 repo 用哪個 app 開（沒裝就開 Finder） |
-| `hotkey` | `"ctrl+option+space"` | `ctrl`／`option`／`cmd`／`shift` ＋ 字母、數字、`space`；`""` 關掉 |
-| `screenshotsToTray` | `true` | 新截圖自動進托盤 |
-| `clipboardHistory` | `8` | 記幾段複製的文字（只放記憶體；密碼管理員的不記）；`0` 關掉 |
-| `pomodoroQuiet` | `true` | 專注時小人站著不亂跑 |
-| `rememberTabMinutes` | `3` | 收起來幾分鐘內再打開，停在上次的分頁 |
-| `language` | 跟系統 | `"zh"`、`"en"` |
-| `islandStyle` | `"island"` | 沒有瀏海的螢幕：`"island"` 浮起來的膠囊、`"notch"` 貼著頂端 |
-| `theme` | `"amber"` | 主題色（選到的分頁、按鈕、進度條）：`"amber"` `"rose"` `"sky"` `"mint"` `"violet"` `"mono"`，或自己的顏色 `"#rrggbb"`；設定卡也能點、能調 |
-| `clockMate` | 你的角色 | 時間旁邊放誰：居民的 id，或 `"none"` 不放；在時間那格按右鍵就能選 |
-| `name` | 「你」 | 你的名字（房間裡你頭上那塊牌子），最多 12 個字 |
+| `layout` | `[["music","clock","battery","ai"],["tray"],["wallpaper"],["pomodoro"],["git"],["mates"]]` | The layout: one array per page, listing the elements on that page in order. Available: `music` `clock` `battery` `ai` `tray` `wallpaper` `pomodoro` `git` `mates`, each in one place only (elements that do not fit on a page are left out). The old `pages` / `tabs` / `home` keys are still read and are replaced by `layout` the first time you edit the layout |
+| `gitRoots` | `["~/Documents/GitHub"]` | Folders whose direct subfolders are scanned |
+| `gitApp` | `"GitHub Desktop"` | App that opens a repo (falls back to Finder) |
+| `hotkey` | `"ctrl+option+space"` | `ctrl` / `option` / `cmd` / `shift` + letter, digit or `space`; `""` turns it off |
+| `screenshotsToTray` | `true` | Put new screenshots in the tray |
+| `clipboardHistory` | `8` | Copied texts to keep (memory only; password managers are skipped); `0` turns it off |
+| `pomodoroQuiet` | `true` | Characters stand still while you focus |
+| `rememberTabMinutes` | `3` | Reopen on the last tab within this many minutes |
+| `language` | system | `"en"` or `"zh"` |
+| `islandStyle` | `"island"` | Screens without a notch: `"island"` floating pill, `"notch"` attached to the top edge |
+| `theme` | `"amber"` | Accent colour (selected tab, buttons, progress): `"amber"` `"rose"` `"sky"` `"mint"` `"violet"` `"mono"`, or your own colour as `"#rrggbb"`; also in the settings card |
+| `clockMate` | your character | Who stands next to the clock: a resident's id, or `"none"` for nobody; right-click the clock to choose |
+| `name` | "You" | Your name (the tag over your character in the room), up to 12 characters |
 
-### 換角色
+### Your own character
 
-右鍵卡片 →「換角色」。角色放在 `~/.deskmates/characters/<名字>/`，每個動作一個資料夾的 PNG：`idle` 平常、`walk` 走路、`pet` 被摸、`rest` 晚上 11 點到早上 6 點（後三個可以沒有）。一格像素＝螢幕一點。
+Right-click the card → Character. Characters live in `~/.deskmates/characters/<name>/`, one folder of PNG frames per animation: `idle`, `walk`, `pet` (on hover) and `rest` (11 pm–6 am). Only `idle` is required. One pixel = one screen point.
 
-從 Aseprite 或一長條格子圖匯入（不用裝 Aseprite）。例：一格 16 像素、放大 3 倍：
+Import from Aseprite or a horizontal sprite strip (no Aseprite install needed). For example, 16 px frames scaled 3×:
 
 ```bash
-uv run --with pillow tools/import_frames.py Player_Idle.png idle --frame 16 --scale 3 --character 我的角色
-uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --scale 3 --character 我的角色
+uv run --with pillow tools/import_frames.py Player_Idle.png idle --frame 16 --scale 3 --character Hero
+uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --scale 3 --character Hero
 ```
 
-### 換桌布
+### Wallpapers
 
-在「桌布」分頁按「＋ 加影片」，或把影片直接拖到那一頁，就會放進去、換上，並自動做好深度圖（會跟著滑鼠動；第一次會下載約 50MB 的模型）。檔案都在 `~/.deskmates/wallpaper/`（隱藏資料夾，Finder 按 ⌘⇧. 看得到），點一下就換：
+Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's copied in, switched to, and gets a depth map for mouse parallax automatically (the first time downloads a ~50 MB model). Everything lives in `~/.deskmates/wallpaper/` (hidden; press ⌘⇧. in Finder); click one to switch:
 
-- **影片**：任何 mp4／mov，靜音循環放在桌面圖示下面，被視窗蓋滿時暫停
-- **網頁**：一個資料夾裡有 `index.html`（Wallpaper Engine 的網頁桌布可以直接放），`preview.jpg` 當小圖
-- **會跟滑鼠動**：影片旁邊放一張同名的 `.depth.png`（深度圖，近白遠黑），就有視差、鏡頭慢慢飄、點桌面起漣漪、滑鼠旁一團暖光。用「加影片」放進來的會自動做；自己放的用 `Deskmates depth 影片.mp4` 補做；同名 `.live.json` 可以調強弱
-- **Wallpaper Engine**：Steam 上賣的動態桌布軟體（只有 Windows 版），[創意工坊](https://steamcommunity.com/app/431960/workshop/)有很多別人做的桌布。要自己有買；場景桌布還要 `uv`、`ffmpeg`。在創意工坊打開一張桌布、複製網址，按桌布分頁的「Wallpaper Engine」，就會自動下載、轉好、換上：影片直接放、網頁整包放、場景轉成循環影片。只抓你複製的那一張，不會跟著 Steam 的訂閱清單。第一次會下載 Steam 下載工具（[DepotDownloader](https://github.com/SteamRE/DepotDownloader)，約 30MB），卡片上出現 QR 碼，用手機 Steam App 掃一下登入（密碼不經過這個 app，之後記住不用再掃）；場景第一次還會下載 Wallpaper Engine 的素材（留下約 85MB）。不支援滑鼠互動、聲音反應、時鐘文字；別人做的桌布只給自己用
+- **Video:** any mp4 / mov, muted and looping under your desktop icons, paused when covered
+- **Web:** a folder with an `index.html` (Wallpaper Engine web wallpapers work), `preview.jpg` as the thumbnail
+- **Interactive:** put a `.depth.png` with the same name next to a video (a depth map, near = white) for parallax, a slow camera drift, click ripples and a soft glow around the cursor. Videos added with "Add video" get one automatically; for files you put in yourself run `Deskmates depth video.mp4`; a matching `.live.json` tunes the strength
+- **Wallpaper Engine:** a live-wallpaper app sold on Steam (Windows only) whose [Workshop](https://steamcommunity.com/app/431960/workshop/) holds lots of community wallpapers. Only wallpapers Steam already subscribed to and downloaded on this computer are read (`~/Library/Application Support/Steam` and the libraries it lists); it never logs in to Steam or downloads anything. Copy one's link and press "Wallpaper Engine" in the Wallpaper tab: it converts and switches to it. Videos are copied, web wallpapers copied whole, scenes rendered to a looping video (needs `uv`, `ffmpeg` and the assets of Wallpaper Engine installed on this computer). One you haven't subscribed to opens its page in Steam. Wallpaper Engine itself is Windows-only, so a Mac usually has none of these files; this is mainly for wallpapers placed into a Steam library from elsewhere. Mouse interaction, audio response and clock text aren't supported. Other people's wallpapers are for your own use
 
-  這一項是實驗功能，用不用自己決定：Deskmates 跟 Wallpaper Engine、Valve 沒有關係，也沒有得到他們的認可；repo 裡不附任何 Wallpaper Engine 或創意工坊的素材，下載用的是你自己的 Steam 帳號和你買的那一份。
+  This one is experimental and at your own risk: Deskmates is not affiliated with or endorsed by Wallpaper Engine or Valve. The repo ships no Wallpaper Engine or Workshop assets; only what is already on your own computer is read.
 
-## AI 狀態
+## AI status
 
-**Claude Code**：設定卡「連接 AI」按 Claude Code（或 AI 那一格的「Claude 狀態」）就裝好了（改 `~/.claude/settings.json` 前會備份成 `settings.json.deskmates.bak`）。要 `jq`（macOS 15 以後內建，舊的 `brew install jq`）。
+**Claude Code:** press Claude Code under "Connect AI" in the settings card (or "Claude status" on the AI tile). It backs up `~/.claude/settings.json` to `settings.json.deskmates.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
 
-**Codex、Antigravity**：設定卡「連接 AI」按一下就裝好（改它們的 `hooks.json`，第一次改之前備份成 `hooks.json.deskmates-backup`，別人的 hook 不動）。不用 Python 也不用 jq：hook 跑的是 Deskmates 自己。Codex 第一次會問要不要信任新的 hook，在 `/hooks` 按信任；Antigravity 要重開才生效。
+**Codex, Antigravity:** one click under "Connect AI" in the settings card. It edits their `hooks.json`, backs up the original to `hooks.json.deskmates-backup` the first time, and leaves other hooks alone. No Python or jq needed: the hook runs Deskmates itself. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks`. Antigravity needs a restart.
 
-**其他 AI 或腳本**：用指令回報，會跟 Claude 列在同一張清單、標出是哪個：
+**Other agents or scripts:** report with a command. They appear in the same list, labeled:
 
 ```bash
-Deskmates status codex working "幫忙複查"
+Deskmates status codex working "Reviewing the diff"
 Deskmates status codex done
-Deskmates status codex end      # 從清單拿掉
+Deskmates status codex end      # remove from the list
 ```
 
-## 叫小人說話
+## Make it talk
 
 ```bash
-build/Deskmates.app/Contents/MacOS/Deskmates notify "編譯好了！"
+build/Deskmates.app/Contents/MacOS/Deskmates notify "Build finished!"
 ```
 
-## 除錯
+## Debugging
 
 ```bash
-DESKMATES_PIN=1 build/Deskmates.app/Contents/MacOS/Deskmates        # 卡片一直開著（也可以 tray、git、settings…）
-DESKMATES_NONOTCH=1 build/Deskmates.app/Contents/MacOS/Deskmates    # 假裝沒有瀏海，看自己畫的島
+DESKMATES_PIN=1 build/Deskmates.app/Contents/MacOS/Deskmates        # keep the card open (also tray, git, settings…)
+DESKMATES_NONOTCH=1 build/Deskmates.app/Contents/MacOS/Deskmates    # pretend there's no notch
 ```
 
-裝了開機自動開的話先 `launchctl bootout gui/$(id -u)/com.crazyjimmy0623.deskmates`，看完再 `tools/login-item.sh`。
+If the login item is installed, stop it first with `launchctl bootout gui/$(id -u)/com.crazyjimmy0623.deskmates`, then run `tools/login-item.sh` again.
 
-## 誰做的
+## Who made this
 
-隙陽 Sunscar Games 的吉米做的。我們正在做一款遊戲《怪物食光》，官網：<https://sunscargames.com>
+Made by Jimmy at Sunscar Games. We are working on a game, *Monster Meal Time* (怪物食光): <https://sunscargames.com>
 
-介面的顏色從 [Resurrect 64](https://lospec.com/palette-list/resurrect-64) 調色盤（Kerrie Lake）挑的。
+The interface colours come from the [Resurrect 64](https://lospec.com/palette-list/resurrect-64) palette by Kerrie Lake.
 
-## 授權
+## License
 
 MIT
 
-音樂封面用 [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)（Jonas van den Berg，BSD-3）讀，原始碼和授權在 `tools/mediaremote-adapter/`，app 裡也附了一份授權。
+Album artwork is read with [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg (BSD-3). Its source and license are in `tools/mediaremote-adapter/`, and the license also ships inside the app.

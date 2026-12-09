@@ -16,7 +16,7 @@ You write code, your buddy types. Claude is waiting for your OK, he jumps up and
 
 Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan
 
-[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.en.md) · [繁體中文](README.zh-TW.md)
+[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
 
 <img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
 
@@ -82,7 +82,7 @@ Music, the clock, the tray and the rest of what you use often live in an island 
 
 ## Download
 
-- **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.en.md#install).
+- **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.md#install).
 - **Windows**: get `Deskmates-Setup-<version>.exe` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases) and double-click it. It installs and opens by itself, no admin rights needed. The installer is not signed by Microsoft, so Windows may say "Windows protected your PC": press "More info → Run anyway".
 
 ## What the characters act out
@@ -182,7 +182,7 @@ Characters walk to the matching furniture, climbing stairs if they have to: the 
 
 ## Mac
 
-On the Mac, Deskmates is an island living in the notch (written in Swift, code in `mac/`): characters walk on both sides of the island, it grows into a card when the mouse touches it, and the room, buddies, pomodoro and wallpapers are all in the card. Get a ready-made build from [Releases](https://github.com/crazyjimmy0623/deskmates/releases); for installing, building and settings see [`mac/README.en.md`](mac/README.en.md).
+On the Mac, Deskmates is an island living in the notch (written in Swift, code in `mac/`): characters walk on both sides of the island, it grows into a card when the mouse touches it, and the room, buddies, pomodoro and wallpapers are all in the card. Get a ready-made build from [Releases](https://github.com/crazyjimmy0623/deskmates/releases); for installing, building and settings see [`mac/README.md`](mac/README.md).
 
 It reads and writes the same save format as Windows (`~/Library/Application Support/Deskmates/deskmates.json`), with the same items, characters and rules.
 
@@ -205,7 +205,7 @@ src/main/        main process: actors (character state), progress (coins, achiev
                  focus (pomodoro), activity (foreground app detection: foreground.ps1 on Windows, foreground-mac.js on Mac), server (HTTP), windows (taskbar window), store
 src/shared/      shared by the main process and the views: catalog (items, achievements), sprites (characters), iso (isometric room and furniture)
 src/renderer/    strip (taskbar), room (room and editor), isle (the Windows island), settings, guild (buddy handbook)
-mac/             the macOS island (Swift): the same Deskmates living in the notch; see mac/README.en.md for the guide and how to build
+mac/             the macOS island (Swift): the same Deskmates living in the notch; see mac/README.md for the guide and how to build
 ```
 
 Windows (Electron, `src/`) and the macOS island (Swift, `mac/`) are two codebases for one product, reading and writing the same save format. `src/shared/` is the reference for the item list, character art and game rules; `mac/Sources/DeskCore` and `mac/Sources/DeskArt` are Swift versions written to match it, and the recorder in `mac/tools/deskart/` together with `deskart-check` compares what both sides draw, frame by frame. Change one side and the other has to follow.

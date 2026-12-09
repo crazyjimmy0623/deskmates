@@ -16,7 +16,7 @@
 
 由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作
 
-[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.md) · [English](README.md)
+[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.zh-TW.md) · [English](README.md)
 
 <img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
 
@@ -80,7 +80,7 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 
 ## 下載
 
-- **Mac**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」。第一次打開怎麼過系統那一關、怎麼設定，看 [Mac 版說明](mac/README.md#裝起來)。
+- **Mac**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」。第一次打開怎麼過系統那一關、怎麼設定，看 [Mac 版說明](mac/README.zh-TW.md#裝起來)。
 - **Windows**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-Setup-<版本>.exe`，雙擊就裝好並自動打開，不用管理員權限。這個安裝檔沒有微軟的簽名，Windows 可能跳出「Windows 已保護您的電腦」：按「其他資訊 → 仍要執行」。
 
 ## 角色在演什麼
@@ -180,7 +180,7 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 
 ## Mac
 
-Mac 上的 Deskmates 是住在瀏海裡的島（Swift 寫的，程式在 `mac/`）：角色在島兩邊走，滑鼠碰到島長成卡片，房間、夥伴、番茄鐘、桌布都在卡片裡。現成的在 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載；怎麼裝、怎麼編譯、怎麼設定看 `mac/README.md`。
+Mac 上的 Deskmates 是住在瀏海裡的島（Swift 寫的，程式在 `mac/`）：角色在島兩邊走，滑鼠碰到島長成卡片，房間、夥伴、番茄鐘、桌布都在卡片裡。現成的在 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載；怎麼裝、怎麼編譯、怎麼設定看 `mac/README.zh-TW.md`。
 
 跟 Windows 讀寫同一種存檔（`~/Library/Application Support/Deskmates/deskmates.json`），物品、角色、規則都是同一套。
 
@@ -203,7 +203,7 @@ src/main/        主程式：actors（角色狀態）、progress（金幣/成就
                  focus（番茄鐘）、activity（前景程式偵測，Windows 用 foreground.ps1、Mac 用 foreground-mac.js）、server（HTTP）、windows（工作列視窗）、store
 src/shared/      主程式和畫面共用：catalog（物品/成就）、sprites（角色）、iso（等角房間與家具）
 src/renderer/    strip（工作列）、room（房間 + 編輯器）、isle（Windows 的動態島）、settings、guild（夥伴手冊）
-mac/             macOS 的島（Swift）：住在瀏海裡的同一個 Deskmates，說明和編譯方式看 mac/README.md
+mac/             macOS 的島（Swift）：住在瀏海裡的同一個 Deskmates，說明和編譯方式看 mac/README.zh-TW.md
 ```
 
 Windows（Electron，`src/`）和 macOS 的島（Swift，`mac/`）是同一個產品的兩份程式，讀寫同一種存檔。物品清單、角色圖、遊戲規則以 `src/shared/` 為準，`mac/Sources/DeskCore`、`mac/Sources/DeskArt` 是照它寫的 Swift 版，`mac/tools/deskart/` 的錄製工具加上 `deskart-check` 會一格一格對照兩邊畫出來的一不一樣；改了其中一邊，另一邊要跟著改。
