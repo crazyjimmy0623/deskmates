@@ -39,7 +39,11 @@ cp "$MRA/bin/mediaremote-adapter.pl" "$MRA/LICENSE" "$APP/Contents/Resources/med
 
 cp tools/icon/AppIcon.icns "$APP/Contents/Resources/"   # 筆電小人（tools/icon/make-icon.swift 產）
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+# 版本號跟 Windows 共用一個：寫在 repo 最上層的 package.json
+VERSION=$(sed -n 's/^  "version": *"\([^"]*\)".*/\1/p' ../package.json | head -1)
+[ -n "$VERSION" ] || { echo "讀不到 package.json 的版本號"; exit 1; }
+
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -50,7 +54,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleExecutable</key><string>Deskmates</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1.5</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSAppleEventsUsageDescription</key><string>Deskmates 用它控制音樂播放、跳到正在播的分頁和 AI 所在的終端機視窗。 / Used to control music playback and to jump to the playing tab or an agent's terminal window.</string>

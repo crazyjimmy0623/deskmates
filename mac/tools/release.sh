@@ -2,7 +2,7 @@
 # 包一份給別人下載的：build/release/Deskmates-<版本>-mac.zip
 # M 系列和 Intel 的 Mac 都能跑（一顆通用的執行檔）。沒有 Apple 的簽名，下載的人第一次打開要到
 # 「系統設定 → 隱私權與安全性」按「強制打開」。不動這台正在跑的那一隻。
-# 版本號寫在 build.sh 的 CFBundleShortVersionString
+# 版本號跟 Windows 共用：repo 最上層 package.json 的 "version"
 set -e
 cd "$(dirname "$0")/.."
 

@@ -1,0 +1,98 @@
+# 出新版：改 package.json 的 "version"，commit、推上去，再推一個一樣的 tag：
+#   git tag v0.1.6 && git push origin v0.1.6
+# GitHub 會同時包 Windows 安裝檔和 Mac 的 zip，放進同一個 release，標成 Latest（Windows 自動更新看它）。
+# 已經有這個 release 的話（例如先手動發了一邊），就把檔案補進去、蓋掉同名的。
+# 也可以在 Actions 頁面手動跑（Run workflow）：從 main 包，tag 由 package.json 的版本決定。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::tag $GITHUB_REF_NAME 跟 package.json 的版本 $VERSION 對不上"
+            exit 1
+          fi
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/Deskmates-Setup-*.exe
+            dist/Deskmates-Setup-*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+
+  mac:
+    needs: version
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash mac/tools/release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: mac/build/release/Deskmates-*-mac.zip
+          if-no-files-found: error
+
+  release:
+    needs: [version, windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: 發到 GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          ls -la out
+          TITLE="Deskmates $VERSION（Mac＋Windows）"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+            gh release edit "$TAG" --title "$TITLE" --latest --draft=false
+          else
+            PREV=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+            {
+              echo "## 這一版有什麼"
+              echo
+              git log --no-merges --format='- %s' ${PREV:+$PREV..}HEAD | grep -vE '^- (v?[0-9]+\.[0-9]+\.[0-9]+|.*版本號.*)$' || true
+              echo
+              sed "s/{VERSION}/$VERSION/g" .github/release-install.md
+            } > notes.md
+            gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "$TITLE" --notes-file notes.md --latest
+          fi
