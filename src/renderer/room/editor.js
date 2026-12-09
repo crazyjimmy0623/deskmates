@@ -51,7 +51,9 @@
   const coins = () => state.progress?.coins ?? 0;
   const worth = (r) => Iso.roomCost(r, price, Iso.landFree(state.progress?.owned || []));
   const room = () => state.room;
-  const save = () => RoomApp.setRoom(room(), { save: true, relayout: false });
+  // A blueprint going up piece by piece (assemble): only its finished house is ever saved or built on.
+  let assembling = null;
+  const save = () => { assembling?.finish(); RoomApp.setRoom(room(), { save: true, relayout: false }); };
   const still = { frame: 0, active: false, now: Date.now(), hour: 14, meeting: false };
 
   // ---- Coins ------------------------------------------------------------------------
@@ -760,6 +762,7 @@
 
   canvas.addEventListener('mousedown', (e) => {
     if (!state.editing) return;
+    assembling?.finish();
     if (mode === 'erase') { if (e.button === 0 || e.button === 2) eraseDown(e); return; }
     if (tab === 'terrain') { terrainDown(e); return; }
     if (tab === 'floor' || tab === 'wall') { if (e.button === 0) paintDown(e); return; }
@@ -1023,6 +1026,7 @@
   btnEdit.addEventListener('click', () => RoomApp.drawer.toggle('edit'));
   function setEditing(on) {
     if (state.editing === on) return;
+    assembling?.finish();
     state.editing = on;
     if (!on) cancelMove();
     tool = null;
@@ -1140,7 +1144,6 @@
   // A new house snaps together by itself: the lawn is there, then the blocks go up layer by layer,
   // back to front, then the stairs, then the furniture drops in, each piece with its own sparks.
   // Only the finished house is saved; the steps in between are just shown.
-  let assembling = null;
   function assemble(target, { ms = 1900 } = {}) {
     if (assembling) assembling.finish();
     const zs = target.zones;
