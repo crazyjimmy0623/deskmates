@@ -97,8 +97,15 @@ function rebuildNav() {
 function layout() {
   const S = Iso.size(state.room);
   const z = Z();
-  canvas.width = S.w * z;
-  canvas.height = S.h * z;
+  // Setting a canvas's size wipes it, even to the size it has: dragging the room window's edge asks
+  // for a layout many times a second, and each wipe showed as a blank frame. Only when it changes,
+  // and then drawn again at once rather than at the next frame.
+  if (canvas.width !== S.w * z || canvas.height !== S.h * z) {
+    canvas.width = S.w * z;
+    canvas.height = S.h * z;
+    ctx.imageSmoothingEnabled = false;
+    try { draw(Date.now()); } catch { /* the next frame draws it */ }
+  }
   ctx.imageSmoothingEnabled = false;
   // Our own island's room window (window.js) places and sizes the picture itself, and the window.
   if (state.roomwin) {
@@ -770,7 +777,7 @@ function cleanRoom(r) {
   if (!r || r.iso !== 5 || !Array.isArray(r.zones) || !Array.isArray(r.tiles)) return null;
   const known = (table, k) => typeof k === 'string' && Object.hasOwn(table, k);
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-  const biggest = Math.max(...Iso.LAND_SIZES);
+  const biggest = Iso.LAND_MAX;
   const zones = r.zones.slice(0, 64).map((zn) => {
     const z = zn && typeof zn === 'object' ? zn : {};
     const kind = ['street', 'outdoor', 'room', 'water'].includes(z.kind) ? z.kind : 'outdoor';
@@ -798,9 +805,7 @@ function cleanRoom(r) {
     seen.add(`${t[0]},${t[1]},${t[2]}`);
     tiles.push([t[0], t[1], t[2]]);
   }
-  // The plot it says, but never smaller than what is built on it: a 12x12 house is a 12x12 plot.
-  const n = Math.max(Iso.LAND_SIZES.includes(r.land) ? r.land : 0, Iso.landOf({ tiles }));
-  tiles = tiles.filter(([x, y]) => inPlot(x, y, n));
+  const n = biggest;
   const cell = (c) => Array.isArray(c) && inPlot(c[0], c[1], n);
   const flights = (Array.isArray(r.flights) ? r.flights : []).slice(0, 64).filter((fl) => fl && zone(fl.from) && zone(fl.to)
     && ['open', 'solid', 'spiral'].includes(fl.style) && Array.isArray(fl.cells) && fl.cells.length >= 1 && fl.cells.length <= 12
@@ -809,8 +814,12 @@ function cleanRoom(r) {
   const objects = (Array.isArray(r.objects) ? r.objects : []).slice(0, 400)
     .filter((o) => o && known(Iso.OBJECTS, o.type) && inPlot(o.x, o.y, n) && (o.f === undefined || zone(o.f)))
     .map((o) => ({ type: o.type, x: o.x, y: o.y, flip: o.flip === true, f: o.f || 0 }));
+  // Walls: only on edges of the plot, standing on a known layer, in a known pattern. A card from
+  // before walls were built by hand has none listed and keeps the walls it was drawn with.
+  const walls = Array.isArray(r.walls) ? r.walls.slice(0, 2000).filter((w) => Array.isArray(w) && ['x', 'y'].includes(w[0])
+    && int(w[1], 0, n) && int(w[2], 0, n - 1) && zone(w[3]) && known(Iso.WALLS, w[4])).map((w) => [w[0], w[1], w[2], w[3], w[4]]) : null;
   const room = {
-    iso: 5, blueprint: null, land: n, zones, tiles, flights, objects,
+    iso: 5, blueprint: null, zones, tiles, flights, objects, ...(walls ? { walls } : {}),
     door: cell(r.door) ? [r.door[0], r.door[1]] : [0, 0],
   };
   // The same checks the editor makes: stairs that lead nowhere and furniture that doesn't fit go.
@@ -846,13 +855,13 @@ function goHome() {
 function replaceBill(now, next) {
   const owned = new Set(state.progress?.owned || []);
   const missing = Iso.needsOf(next).filter((k) => Catalog.ITEMS.some((i) => i.id === k) && !owned.has(k));
-  const land = Iso.landOf(next);
-  if (land !== 8 && !owned.has(`land:${land}`)) missing.unshift(`land:${land}`);
-  const total = Iso.roomCost(next, Catalog.priceOf);
-  const back = Math.floor(Iso.roomCost(now, Catalog.priceOf) / 2);
+  // The ground is kept, not taken down: only squares past what you have (and past the free ones) are paid for.
+  const had = Math.max(Iso.landCount(now), Iso.landFree([...owned]));
+  const total = Iso.roomCost(next, Catalog.priceOf, Infinity) + Math.max(0, Iso.landCount(next) - had) * Catalog.priceOf('land');
+  const back = Math.floor(Iso.roomCost(now, Catalog.priceOf, Infinity) / 2);
   return { missing, total, back, pay: total - back, short: total - back > (state.progress?.coins ?? 0) };
 }
-const missingText = (missing, n) => `還缺：${missing.slice(0, n).map((id) => Catalog.ITEMS.find((i) => i.id === id)?.name || id).join('、')}${missing.length > n ? ` 等 ${missing.length} 樣` : ''}`;
+const missingText = (missing, n) => `還缺：${missing.slice(0, n).map((id) => Catalog.nameOf(id)).join('、')}${missing.length > n ? ` 等 ${missing.length} 樣` : ''}`;
 // Pays a replaceBill and puts the room up, saved.
 function putUpRoom(next, bill) {
   if (bill.pay) {
@@ -1169,6 +1178,22 @@ window.__islandIcon = (id) => {
     const sp = Iso.objectSprite(key, false, { frame: 0, active: true, now: Date.now(), hour: 12, meeting: true });
     size(sp.canvas.width, sp.canvas.height);
     x.drawImage(sp.canvas, 0, 0);
+  } else if (type === 'block' && (key === 'stairs' || key === 'spiral')) {
+    // Little pixel pictures: a flight of wooden steps, or steps winding round a post.
+    size(32, 32);
+    if (key === 'stairs') {
+      for (let i = 0; i < 4; i++) {
+        x.fillStyle = '#6e4a2c'; x.fillRect(4 + i * 6, 26 - i * 6, 24 - i * 6, 6);
+        x.fillStyle = '#b07c4a'; x.fillRect(4 + i * 6, 26 - i * 6, 24 - i * 6, 2);
+      }
+    } else {
+      x.fillStyle = '#5a3c24'; x.fillRect(15, 3, 3, 27);
+      const pts = [[18, 27], [21, 22], [17, 17], [9, 13], [12, 8], [17, 4]];
+      pts.forEach(([px, py], i) => {
+        x.fillStyle = '#6e4a2c'; x.fillRect(px - 5, py, 11, 4);
+        x.fillStyle = i % 2 ? '#c08a56' : '#b07c4a'; x.fillRect(px - 5, py, 11, 2);
+      });
+    }
   } else if (type === 'block' && Iso.BLOCKS[key]) {
     const sp = Iso.blockSprite(key);
     size(sp.canvas.width, sp.canvas.height);

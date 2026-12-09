@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../../src/shared/catalog.js"></script>
+<script src="../../src/shared/sprites.js"></script>
+<script src="../../src/shared/iso.js"></script>
+<script>
+// One ready-made house in one weather, with a few people at work in it: window.frame(ms) draws the
+// moment ms after the start and returns it as a PNG data URL (showcase.js strings them into a GIF).
+const q = new URLSearchParams(location.search);
+const id = q.get('room') || 'shop', hour = +(q.get('hour') ?? 12), weather = q.get('weather') || null;
+const z = +(q.get('z') || 2);
+const cast = (q.get('cast') || 'office,commander,cat,scientist').split(',');
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const room = Iso.generateRoom(id);
+const S = Iso.size(room);
+c.width = S.w * z; c.height = S.h * z;
+const TU = Iso.TU, M = Sprites.MINI;
+// Who stands where: one person a spot, a different kind of work each where there is one.
+const spots = [];
+const seen = new Set();
+for (const s of Iso.stationSpots(room)) if (!seen.has(s.type) && Catalog.STATIONS[s.type]) { seen.add(s.type); spots.push(s); }
+const people = cast.slice(0, spots.length).map((skin, i) => ({ skin, spot: spots[(i * 3) % spots.length] }))
+  .filter((p, i, all) => all.findIndex((o) => o.spot === p.spot) === i);
+const START = Date.UTC(2026, 0, 1);
+window.frame = (ms) => {
+  const now = START + ms;
+  const st = { frame: Math.floor(ms / 500) % 2, active: true, now, hour, weather, meeting: true };
+  ctx.clearRect(0, 0, c.width, c.height);
+  const extra = people.map((p, i) => {
+    const s = p.spot, sz = Iso.floorZ(room, s.f || 0), sit = s.sit || [0, 0, 0];
+    return { x0: s.x + 0.15, y0: s.y + 0.15, x1: s.x + 0.85, y1: s.y + 0.85, z0: sz + 0.02, z1: sz + 40, draw: () => {
+      const g = Iso.project(room, (s.x + 0.5) * TU + sit[0], (s.y + 0.5) * TU + sit[1], sz + sit[2]);
+      const pose = Catalog.STATIONS[s.type].pose;
+      const x = Math.round(g.x - (s.facing > 0 ? M.anchor : M.W - M.anchor) * 2) * z;
+      const y = Math.round(g.y - M.feet * 2) * z;
+      ctx.fillStyle = 'rgba(20,10,30,0.28)';
+      ctx.beginPath(); ctx.ellipse(g.x * z, g.y * z, 9 * z, 4 * z, 0, 0, Math.PI * 2); ctx.fill();
+      Sprites.drawMiniAt(ctx, 2 * z, x, y, p.skin, pose, Math.floor((ms + i * 170) / 450) % 2, Sprites.colorsFor(i * 3 + 1), s.facing, {});
+    } };
+  });
+  Iso.drawRoom(ctx, room, z, () => st, extra);
+  return c.toDataURL('image/png');
+};
+document.title = 'ready';
+</script></body></html>

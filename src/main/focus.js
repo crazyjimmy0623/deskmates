@@ -2,8 +2,10 @@
 const { EventEmitter } = require('events');
 
 class Focus extends EventEmitter {
-  constructor(store, actors, progress) {
+  // zh(): whether the bubbles are in Chinese (the settings' language, or the system's).
+  constructor(store, actors, progress, zh = () => true) {
     super();
+    this.L = (zhText, en) => (zh() ? zhText : en);
     this.store = store;
     this.actors = actors;
     this.progress = progress;
@@ -15,13 +17,13 @@ class Focus extends EventEmitter {
   start() {
     const minutes = this.store.settings.pomodoro.focus;
     this.set({ phase: 'focus', endsAt: Date.now() + minutes * 60000, total: minutes * 60000 });
-    this.actors.sayTo('user', `🍅 專注 ${minutes} 分鐘，開始！`, 3000);
+    this.actors.sayTo('user', this.L(`🍅 專注 ${minutes} 分鐘，開始！`, `🍅 Focus for ${minutes} min. Go!`), 3000);
   }
 
   stop() {
     if (!this.state) return;
     this.set(null);
-    this.actors.sayTo('user', '🍅 番茄鐘先停了', 2500);
+    this.actors.sayTo('user', this.L('🍅 番茄鐘先停了', '🍅 Pomodoro stopped'), 2500);
   }
 
   set(state) {
@@ -37,12 +39,12 @@ class Focus extends EventEmitter {
         const coins = this.progress.onFocusDone(this.state.total / 60000);
         const minutes = this.store.settings.pomodoro.break;
         this.set({ phase: 'break', endsAt: now + minutes * 60000, total: minutes * 60000 });
-        this.actors.sayTo('user', `🍅 專注完成！休息一下吧${coins ? `（+${coins} 🪙）` : ''}`, 6000, 'success');
+        this.actors.sayTo('user', this.L(`🍅 專注完成！休息一下吧${coins ? `（+${coins} 🪙）` : ''}`, `🍅 Focus done! Take a break${coins ? ` (+${coins} 🪙)` : ''}`), 6000, 'success');
         // The island opens and says it, as the macOS one does.
         this.emit('announce', { kind: 'focusDone', coins, minutes });
       } else {
         this.set(null);
-        this.actors.sayTo('user', '⏰ 休息完了，回來囉', 6000);
+        this.actors.sayTo('user', this.L('⏰ 休息完了，回來囉', "⏰ Break's over, back to it"), 6000);
         this.emit('announce', { kind: 'breakDone' });
       }
     }
@@ -52,10 +54,10 @@ class Focus extends EventEmitter {
     const { water, stretch } = this.store.settings.reminders;
     if (water > 0 && now - this.lastReminder.water >= water * 60000) {
       this.lastReminder.water = now;
-      this.actors.say(user, '💧 喝口水吧', 10000, 'alert');
+      this.actors.say(user, this.L('💧 喝口水吧', '💧 Have some water'), 10000, 'alert');
     } else if (stretch > 0 && now - this.lastReminder.stretch >= stretch * 60000) {
       this.lastReminder.stretch = now;
-      this.actors.say(user, '🙆 起來伸展一下', 10000, 'alert');
+      this.actors.say(user, this.L('🙆 起來伸展一下', '🙆 Stand up and stretch'), 10000, 'alert');
     }
   }
 }

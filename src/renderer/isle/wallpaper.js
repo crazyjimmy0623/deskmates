@@ -1,7 +1,8 @@
 // The island's 桌布 element (Island.swift `case "wallpaper"`): wide, the CarouselBar over a strip of
 // thumbnails (WallpaperPicker.swift, at k = 1.45); narrow, the small WallpaperCard (HomeCards.swift)
 // with ‹ › and a 輪播 toggle. The wallpapers themselves are src/main/wallpaper.js. Dropping a video on
-// it adds it as a wallpaper.
+// it adds it as a wallpaper. The Wallpaper Engine pill copies in the Workshop item whose link is on
+// the clipboard, as Wallpaper Engine already downloaded it (WallpaperEngine.swift).
 (function () {
   const K = 1.45; // WallpaperPickerView(k: 1.45)
   const INTERVALS = [15, 30, 60, 300, 600, 1800, 3600];
@@ -13,6 +14,7 @@
     chevR: `<path d="M9.5 5.5 16 12l-6.5 6.5" ${S} stroke-width="3"/>`,
     downCircle: `<circle cx="12" cy="12" r="9.2" ${S} stroke-width="1.8"/><path d="M12 7v9M8.2 12.6 12 16.4l3.8-3.8" ${S} stroke-width="1.9"/>`,
     power: `<path d="M12 3.2v8" ${S} stroke-width="2.4"/><path d="M7.4 6.4a7.6 7.6 0 1 0 9.2 0" ${S} stroke-width="2.4"/>`,
+    stack: `<rect x="3.5" y="8.5" width="17" height="11.5" rx="2.2" ${S} stroke-width="1.8"/><path d="M6 5.6h12M8.4 3h7.2" ${S} stroke-width="1.8"/>`,
   };
 
   // One copy of the library for every instance of the element (it is rebuilt with the card).
@@ -86,10 +88,12 @@
       const pill = (text, icon, on, attrs, extra = '') => `<div class="pill${on ? ' on' : ''}${extra}" ${attrs}>${icon ? ic(icon) : ''}<span>${text}</span></div>`;
 
       root.addEventListener('click', (e) => {
-        const t = e.target.closest('[data-step],[data-id],[data-rot],[data-sec],[data-add],[data-we],[data-power]');
+        const t = e.target.closest('[data-step],[data-id],[data-rot],[data-sec],[data-add],[data-we],[data-import],[data-cancel],[data-power]');
         if (!t || !st) return;
         act(() => {
-          if (t.dataset.step) call('wallpaper:step', Number(t.dataset.step));
+          if (t.dataset.cancel) call('wallpaper:import', 'cancel');
+          else if (t.dataset.import) call('wallpaper:import');
+          else if (t.dataset.step) call('wallpaper:step', Number(t.dataset.step));
           else if (t.dataset.id) call('wallpaper:select', t.dataset.id);
           else if (t.dataset.rot) call('wallpaper:carousel', { on: !st.carousel });
           else if (t.dataset.sec) call('wallpaper:carousel', { on: true, seconds: Number(t.dataset.sec) });
@@ -97,6 +101,18 @@
           else if (t.dataset.we) call('wallpaper:engine', !st.engine);
           else if (t.dataset.power) call('wallpaper:enable', !st.enabled);
         });
+      });
+      // Right-click a tile we added: 移除 (it goes to the Recycle Bin). Built-ins and Wallpaper Engine's
+      // own downloads have no menu.
+      tiles.addEventListener('contextmenu', async (e) => {
+        const t = e.target.closest('.tile');
+        e.preventDefault();
+        e.stopPropagation();
+        const it = t && st?.items.find((i) => i.id === t.dataset.id);
+        if (!it || it.engine || !['video', 'web'].includes(it.kind)) return;
+        const items = [{ header: true, label: nameOf(kit, it) }, { id: 'remove', label: L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)') }];
+        const pick = await desk.invoke('isle:menu', { items }).catch(() => null);
+        if (pick === 'remove') { thumbs.delete(it.id); act(() => call('wallpaper:remove', it.id)); }
       });
       // A mouse wheel scrolls the strip sideways (the Mac: two fingers on the trackpad).
       scroller.addEventListener('wheel', (e) => {
@@ -113,12 +129,20 @@
       const drawBar = () => {
         const sec = (t) => (t < 60 ? L(`${t} 秒`, `${t}s`) : t < 3600 ? L(`${t / 60} 分`, `${t / 60}m`) : L('1 小時', '1h'));
         let right;
-        if (st.status) right = `<div class="busy"><i></i>${L('複製中…', 'Copying…')}</div>`;
+        const cancel = st.weBusy ? pill(L('取消', 'Cancel'), null, false, 'data-cancel="1"') : '';
+        if (st.status) right = `<div class="busy" title="${esc(st.status)}"><i></i><span>${esc(st.status)}</span></div>${cancel}`;
+        else if (st.weBusy) right = `<div class="busy"><i></i></div>${cancel}`;
         else {
-          const err = st.error ? `<span class="err" title="${esc(L(`複製不了 ${st.error.name}`, `Couldn't copy ${st.error.name}`))}">${esc(L(`複製不了 ${st.error.name}`, `Couldn't copy ${st.error.name}`))}</span>` : '';
-          // Windows: Wallpaper Engine's own downloads, shown in the strip (no Steam login needed).
-          const we = st.hasEngine ? pill('Wallpaper Engine', 'downCircle', st.engine, `data-we="1" title="${esc(L('顯示 Wallpaper Engine 已經下載的影片和網頁桌布', 'Show the video and web wallpapers Wallpaper Engine has downloaded'))}"`) : '';
-          right = `${err}${we}${pill(L('加影片', 'Add video'), 'plus', false, 'data-add="1"')}`;
+          const text = st.error ? st.error.text || st.error.name || '' : '';
+          const err = text ? `<span class="err" title="${esc(text)}">${esc(text)}</span>` : '';
+          // What Wallpaper Engine already downloaded through Steam (subscribed items, no login), shown
+          // in the strip too: a small toggle, only when there are some.
+          const subs = st.hasEngine ? `<div class="pill sub${st.engine ? ' on' : ''}" data-we="1" title="${esc(L('小圖裡也放 Wallpaper Engine 已經訂閱下載的影片和網頁桌布', 'Also show the video and web wallpapers you subscribed to in Wallpaper Engine'))}">${ic('stack')}</div>` : '';
+          const we = pill('Wallpaper Engine', 'downCircle', false, `data-import="1" title="${esc(L(
+            '匯入你在 Wallpaper Engine 訂閱、已經下載到這台電腦的桌布：複製它在創意工坊的網址，再按這裡，會轉好、換上。還沒訂閱的會在 Steam 打開它的頁面讓你訂閱。Deskmates 跟 Wallpaper Engine 沒有關係；桌布的版權屬於各自的作者，只給你自己用',
+            'Bring in a wallpaper you subscribed to in Wallpaper Engine and that is already on this computer: copy its Workshop link, then press here to convert and switch to it. One you haven\'t subscribed to opens its page in Steam. Deskmates isn\'t affiliated with Wallpaper Engine; wallpapers belong to their creators and are for your own use',
+          ))}"`);
+          right = `${err}${subs}${we}${pill(L('加影片', 'Add video'), 'plus', false, 'data-add="1"')}`;
         }
         const rot = pill(st.carousel ? L('輪播中', 'Rotating') : L('輪播', 'Rotate'), st.carousel ? 'playCircleFill' : 'playCircle', st.carousel, 'data-rot="1"');
         const secs = st.carousel ? INTERVALS.map((t) => pill(sec(t), null, st.carouselSeconds === t, `data-sec="${t}"`)).join('') : '';
@@ -152,7 +176,7 @@
         update() {
           if (!st || seen === rev) return;
           seen = rev;
-          const bk = JSON.stringify([st.enabled, st.carousel, st.carouselSeconds, st.status, st.error, st.engine, st.hasEngine, kit.L(0, 1)]);
+          const bk = JSON.stringify([st.enabled, st.carousel, st.carouselSeconds, st.status, st.error, st.engine, st.hasEngine, st.weBusy, kit.L(0, 1)]);
           if (bk !== barKey) { barKey = bk; drawBar(); }
           const lk = st.items.map((i) => i.id).join('|') + kit.L(0, 1);
           const fresh = lk !== listKey;

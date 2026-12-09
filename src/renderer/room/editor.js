@@ -31,25 +31,25 @@
     furniture: '點家具放進房間，按 R 或右下的按鈕轉方向。點房間裡的家具可以搬，右鍵刪掉',
     lights: '燈都在這裡。點一下放下去（壁燈、串燈、霓虹燈掛到牆上），按 R 轉方向，點放好的可以搬',
     hang: '點一下掛到牆上，按 R 換另一面牆。點牆上的東西可以搬，右鍵拿掉',
-    yard: '院子、街上、海邊用的。點一下放下去，按 R 轉方向，點放好的可以搬',
-    terrain: '半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地鋪地',
+    yard: '院子、街上、海邊、水上用的。點一下放下去，按 R 轉方向，點放好的可以搬',
+    terrain: '半透明的就是會放下去的位置。點頂面往上疊，點側面往旁邊接，點空地往外鋪地（最大 16×16，超過 64 格每格 8 🪙）',
     stairs: '樓梯放在高台旁邊的地板上，會自己往高的那邊接上去，落差越大階數越多',
     spiral: '旋轉樓梯放在高處旁邊的地板上，一格就能繞上去，最多五層',
-    erase: '指到的東西會變紅，點一下就拆掉。疊高的方塊一次拆一層',
+    erase: '指到的東西會變紅，點一下就拆掉。疊高的方塊一次拆一層；鋪的地先變回草地，再拆草地就挖空',
     floor: '選樓層，再點一下換那層的地板',
-    wall: '選樓層，再點一下換那層的牆面',
+    wall: '選一種牆，點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式',
     room: '換地、蓋藍圖，或調時間和天氣',
     plants: '點植物種在草地上，沿外圍種一圈就是背景。點已經種好的可以搬',
   };
 
   // The tabs that are shelves of pieces to put in the room (Iso.shelfOf says which one each is on).
   const SHELVES = new Set(['furniture', 'lights', 'hang', 'yard', 'plants']);
-  const itemName = (id) => Catalog.ITEMS.find((i) => i.id === id)?.name || id;
+  const itemName = (id) => Catalog.nameOf(id);
   const owned = (type) => (state.progress?.owned || []).filter((id) => id.startsWith(`${type}:`)).map((id) => id.split(':')[1]);
   const owns = (id) => (state.progress?.owned || []).includes(id);
   const price = (id) => Catalog.priceOf(id);
   const coins = () => state.progress?.coins ?? 0;
-  const worth = (r) => Iso.roomCost(r, price);
+  const worth = (r) => Iso.roomCost(r, price, Iso.landFree(state.progress?.owned || []));
   const room = () => state.room;
   const save = () => RoomApp.setRoom(room(), { save: true, relayout: false });
   const still = { frame: 0, active: false, now: Date.now(), hour: 14, meeting: false };
@@ -71,6 +71,7 @@
       Object.assign(r, JSON.parse(snapshot));
       RoomApp.setRoom(r, { relayout });
       hint.textContent = why;
+      islandNote = why;
       return false;
     };
     const err = change(r);
@@ -86,6 +87,7 @@
     refresh();
     const note = amount > 0 ? `（花了 ${amount} 🪙）` : amount < 0 ? `（退回 ${-amount} 🪙）` : '';
     if (ok || note) hint.textContent = `${ok}${note}`;
+    if (ok || note) islandNote = `${ok}${note}`;
     return true;
   }
   const locked = (id) => `還沒解鎖「${itemName(id)}」，到招募機抽抽看`;
@@ -219,10 +221,12 @@
       const row = document.createElement('div');
       row.className = 'row';
       if (!room().zones[storey]) storey = 0;
-      room().zones.forEach((zn, i) => {
-        row.append(button(`${zn.kind === 'room' ? '🏠' : zn.kind === 'water' ? '💧' : '🌿'} ${zn.name || `${i + 1}F`}`, null, storey === i, () => { storey = i; refresh(); }));
-      });
-      palette.append(row);
+      if (key === 'floor') {
+        room().zones.forEach((zn, i) => {
+          row.append(button(`${zn.kind === 'room' ? '🏠' : zn.kind === 'water' ? '💧' : '🌿'} ${zn.name || `${i + 1}F`}`, null, storey === i, () => { storey = i; refresh(); }));
+        });
+        palette.append(row);
+      }
       const set = key === 'floor' ? Iso.FLOORS : Iso.WALLS;
       for (const id of owned(key)) {
         const d = set[id];
@@ -230,11 +234,13 @@
         const sw = key === 'floor'
           ? tileSwatch((x) => { x.fillStyle = d.base; x.beginPath(); x.moveTo(17, 4); x.lineTo(33, 12); x.lineTo(17, 20); x.lineTo(1, 12); x.fill(); })
           : tileSwatch((x) => { x.fillStyle = d.base; x.fillRect(4, 2, 26, 22); x.fillStyle = d.trim; x.fillRect(4, 20, 26, 4); });
-        palette.append(button(itemName(`${key}:${id}`), sw, room().zones[storey][key] === id, () => {
-          room().zones[storey][key] = id;
-          save();
-          refresh();
-        }));
+        palette.append(key === 'wall'
+          ? button(itemName(`wall:${id}`), sw, paint.wall === id, () => { paint.wall = id; refresh(); }, { price: price('wallpiece') })
+          : button(itemName(`${key}:${id}`), sw, room().zones[storey][key] === id, () => {
+            room().zones[storey][key] = id;
+            save();
+            refresh();
+          }));
       }
     } else if (tab === 'room') {
       refreshRoomTab();
@@ -289,30 +295,14 @@
   // The plot, the blueprints and (for rooms from before plots) the old painted scenery.
   function refreshRoomTab() {
     const r = room();
-    const land = Iso.landOf(r);
-    const lands = labelledRow('土地');
-    for (const n of Iso.LAND_SIZES) {
-      const have = owns(`land:${n}`) || n === land;
-      const b = button(`${n}×${n}`, landThumb(n), n === land, () => {
-        if (!have) { hint.textContent = locked(`land:${n}`); return; }
-        if (n !== land) charged((rr) => Iso.setLand(rr, n), { ok: `換成 ${n}×${n} 的地了` });
-      });
-      if (!have) b.classList.add('locked');
-      lands.append(b);
-    }
     // Blueprints: built for you, if every piece is unlocked and you pay for all of it (what is
     // there now is taken down and gives half back).
     const plans = labelledRow('藍圖');
     for (const [id, bp] of Object.entries(Iso.BLUEPRINTS)) {
-      const e = Iso.extentOf(Iso.generateRoom(id));
-      const need = Math.max(e.w, e.d);
-      const fits = need <= land;
-      const built = fits ? Iso.blueprintRoom(id, land) : null;
-      const bill = built ? RoomApp.replaceBill(r, built) : null;
-      const missing = bill?.missing || [];
-      const label = fits ? bp.name : `${bp.name}（要 ${need}×${need} 的地）`;
-      const b = button(label, blueprintThumb(id), r.blueprint === id, () => {
-        if (!fits) { hint.textContent = `「${bp.name}」要 ${need}×${need} 以上的地才蓋得下`; return; }
+      const built = Iso.blueprintRoom(id, r);
+      const bill = RoomApp.replaceBill(r, built);
+      const missing = bill.missing;
+      const b = button(bp.name, blueprintThumb(id), r.blueprint === id, () => {
         if (missing.length) { hint.textContent = `${RoomApp.missingText(missing, 6)}，抽到才能蓋`; return; }
         const now = RoomApp.replaceBill(room(), built);
         if (now.short) { hint.textContent = `金幣不夠：要 ${now.pay} 🪙，手上只有 ${coins()} 🪙`; return; }
@@ -320,9 +310,9 @@
         RoomApp.putUpRoom(built, now);
         refresh();
         hint.textContent = `「${bp.name}」蓋好了${now.pay > 0 ? `（花了 ${now.pay} 🪙）` : now.pay < 0 ? `（退回 ${-now.pay} 🪙）` : ''}`;
-      }, { price: fits ? bill.total : null, wide: true });
+      }, { price: bill.total, wide: true });
       b.title = `${bp.desc}${missing.length ? `（還缺 ${missing.length} 樣沒解鎖）` : ''}`;
-      if (!fits || missing.length) b.classList.add('locked');
+      if (missing.length) b.classList.add('locked');
       plans.append(b);
     }
   }
@@ -388,6 +378,164 @@
     return c;
   }
 
+  // ---- Sparks: what was just built puffs out dust, chips and a few twinkles -------------
+
+  // Each bit lives in the room's own space (tiles across, pixels up), so it stays put when the
+  // room is re-laid around a new block. `at`: when it starts (a wave starts some bits later).
+  const bits = [];
+  let bitsAt = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function burst(x, y, z, colors, { n = 14, at = 0, spread = 0.7, sparkle = 3, dust = 5, ring = true } = {}) {
+    const t0 = performance.now() + at;
+    // `ring`: true, or how strong (0..1) for the many small ones of a house going up.
+    if (ring) bits.push({ k: 'ring', t0, life: 420, x, y, z, vx: 0, vy: 0, vz: 0, a: ring === true ? 1 : ring });
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const v = rnd(0.8, 2.6);
+      bits.push({ k: 'chip', t0, life: rnd(550, 950), x: x + rnd(-spread, spread) / 2, y: y + rnd(-spread, spread) / 2, z: z + 3,
+        vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rnd(70, 140), floor: z, c: colors[i % colors.length], s: Math.random() < 0.4 ? 3 : 2 });
+    }
+    for (let i = 0; i < dust; i++) {
+      const a = (i / dust) * Math.PI * 2 + rnd(-0.3, 0.3);
+      bits.push({ k: 'dust', t0, life: rnd(500, 750), x, y, z: z + 1, vx: Math.cos(a) * 1.3, vy: Math.sin(a) * 1.3, vz: 6, c: 'rgba(236,226,206,', s: 3 });
+    }
+    for (let i = 0; i < sparkle; i++) {
+      bits.push({ k: 'star', t0: t0 + rnd(60, 300), life: rnd(600, 1000), x: x + rnd(-0.7, 0.7), y: y + rnd(-0.7, 0.7), z: z + rnd(8, 28),
+        vx: 0, vy: 0, vz: rnd(10, 22), c: Math.random() < 0.5 ? '#fff6c8' : '#ffffff', s: 1 });
+    }
+  }
+  // A whole patch at once: the bits roll across it, front tiles last, like it is going up piece by piece.
+  function wave(tiles, z, colors, { step = 26, from = null, n = 5, flash = false } = {}) {
+    if (!tiles.length) return;
+    const o = from || tiles.reduce((m, t) => (t[0] + t[1] < m[0] + m[1] ? t : m), tiles[0]);
+    for (const [x, y, tz] of tiles) {
+      const d = Math.abs(x - o[0]) + Math.abs(y - o[1]);
+      burst(x + 0.5, y + 0.5, tz ?? z, colors, { n, at: d * step, sparkle: Math.random() < 0.3 ? 1 : 0, dust: 2, spread: 0.9, ring: flash });
+    }
+  }
+  // A few colours out of a sprite, for its chips.
+  function colorsOf(canvas) {
+    const x = canvas.getContext('2d');
+    const px = x.getImageData(0, 0, canvas.width, canvas.height).data;
+    const out = [];
+    for (let i = 0; i < 400 && out.length < 6; i++) {
+      const p = (Math.floor(Math.random() * canvas.width * canvas.height)) * 4;
+      if (px[p + 3] > 200) out.push(`rgb(${px[p]},${px[p + 1]},${px[p + 2]})`);
+    }
+    return out.length ? out : ['#d8c7a8'];
+  }
+  const blockColors = (id) => {
+    const b = Iso.BLOCKS[id] || {};
+    return [Iso.FLOORS[b.floor]?.base, Iso.WALLS[b.wall]?.base, Iso.WALLS[b.wall]?.trim, b.kind === 'water' ? '#6fc3ff' : null].filter(Boolean);
+  };
+  function drawBits(ctx, z) {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - (bitsAt || now)) / 1000);
+    bitsAt = now;
+    if (!bits.length) return;
+    const r = room();
+    for (let i = bits.length - 1; i >= 0; i--) {
+      const b = bits[i];
+      const age = now - b.t0;
+      if (age < 0) continue;
+      if (age > b.life) { bits.splice(i, 1); continue; }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      if (b.k === 'chip') {
+        b.vz -= 420 * dt;
+        if (b.z < b.floor) { b.z = b.floor; b.vz = -b.vz * 0.35; b.vx *= 0.6; b.vy *= 0.6; }
+      } else if (b.k === 'dust') { b.vx *= 0.92; b.vy *= 0.92; }
+      const q = Iso.project(r, b.x * TU, b.y * TU, b.z);
+      const t = age / b.life;
+      const px = Math.round(q.x) * z;
+      const py = Math.round(q.y) * z;
+      if (b.k === 'ring') {
+        // A white flash on the tile, then its outline spreading out and fading.
+        const k = 0.5 + t * 0.9;
+        const pts = [[-k, -k], [k, -k], [k, k], [-k, k]].map(([dx, dy]) => Iso.project(r, (b.x + dx) * TU, (b.y + dy) * TU, b.z));
+        ctx.beginPath();
+        pts.forEach((p, j) => (j ? ctx.lineTo(p.x * z, p.y * z) : ctx.moveTo(p.x * z, p.y * z)));
+        ctx.closePath();
+        if (t < 0.35) { ctx.fillStyle = `rgba(255,255,255,${(0.55 * b.a * (1 - t / 0.35)).toFixed(3)})`; ctx.fill(); }
+        ctx.strokeStyle = `rgba(255,250,220,${(0.9 * b.a * (1 - t)).toFixed(3)})`;
+        ctx.lineWidth = 2 * z;
+        ctx.stroke();
+        continue;
+      }
+      if (b.k === 'dust') {
+        const s = Math.round(b.s + t * 5) * z;
+        ctx.fillStyle = `${b.c}${(0.55 * (1 - t)).toFixed(3)})`;
+        ctx.fillRect(px - s / 2, py - s / 2, s, s);
+      } else if (b.k === 'star') {
+        if (Math.floor(age / 70) % 3 === 2) continue;
+        ctx.globalAlpha = 1 - t * t;
+        ctx.fillStyle = b.c;
+        ctx.fillRect(px, py - 2 * z, z, 5 * z);
+        ctx.fillRect(px - 2 * z, py, 5 * z, z);
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
+        ctx.fillStyle = b.c;
+        ctx.fillRect(px, py, b.s * z, b.s * z);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+  window.RoomSparks = { burst, wave };
+
+  // Floors and walls: a style is painted onto a whole storey (a zone), like in the old editor.
+  const zoneTiles = (f) => room().tiles.filter((t) => t[2] === f);
+  function paintZone(key, f, id) {
+    const zn = room().zones[f];
+    if (!zn || zn[key] === id) return false;
+    zn[key] = id;
+    save();
+    const z = Iso.floorZ(room(), f);
+    const d = (key === 'floor' ? Iso.FLOORS : Iso.WALLS)[id] || {};
+    const cols = [d.base, d.trim, d.base].filter(Boolean);
+    const ts = zoneTiles(f);
+    if (key === 'floor') wave(ts, z, cols, { n: 4, flash: true });
+    else {
+      // The walls stand along the back edges of the storey.
+      const minX = Math.min(...ts.map((t) => t[0]));
+      const minY = Math.min(...ts.map((t) => t[1]));
+      const back = ts.filter((t) => t[0] === minX || t[1] === minY);
+      wave(back.map(([x, y]) => [x, y, z + 28]), z + 28, cols, { n: 6, step: 34 });
+    }
+    return true;
+  }
+  const paint = { floor: null, wall: null }; // the style in hand on the floor / wall shelves
+  // Walls go up one tile edge at a time: the edge pointed at gets a wall of the style in hand, or
+  // loses the one standing there if it is the same.
+  function wallDown(e) {
+    const p = RoomApp.finePoint(e);
+    const id = paint.wall;
+    if (!id) { islandNote = '先選一種牆'; hint.textContent = islandNote; return; }
+    if (!owns(`wall:${id}`)) { islandNote = locked(`wall:${id}`); hint.textContent = islandNote; return; }
+    const edge = Iso.edgeAt(room(), p.x, p.y);
+    if (!edge) return;
+    const i = Iso.wallIndex(room(), edge);
+    const was = i >= 0 ? room().walls[i][4] : null;
+    const ok = was === id ? '拆掉一面牆' : was ? `換成「${itemName(`wall:${id}`)}」` : '';
+    if (charged((rr) => Iso.toggleWall(rr, edge, id), { ok, bill: (b, a) => (a > b ? a - b : -Math.floor((b - a) / 2)) })) {
+      const z = Iso.floorZ(room(), edge.f);
+      const [mx, my] = edge.plane === 'x' ? [edge.at, edge.u + 0.5] : [edge.u + 0.5, edge.at];
+      const d = Iso.WALLS[id] || {};
+      burst(mx, my, z + (was === id ? 8 : 30), [d.base, d.trim, d.cap].filter(Boolean), { n: 12, sparkle: was === id ? 0 : 2, dust: 5 });
+    }
+    islandNote = hint.textContent;
+  }
+  function paintDown(e) {
+    if (tab === 'wall') { wallDown(e); return; }
+    const p = RoomApp.finePoint(e);
+    const id = paint[tab];
+    if (!id) { islandNote = '先選一樣下面的樣式'; return; }
+    const at = tab === 'wall' ? (Iso.wallAt(room(), p.x, p.y) || Iso.tileAt(room(), p.x, p.y)) : Iso.tileAt(room(), p.x, p.y);
+    if (!at) return;
+    if (paintZone(tab, at.f, id)) islandNote = `${room().zones[at.f].name || '這層'}換成「${itemName(`${tab}:${id}`)}」了`;
+  }
+
   // ---- Canvas interaction -----------------------------------------------------------
 
   // Where the tool would go under the mouse.
@@ -448,9 +596,17 @@
   function terrainDown(e) {
     const hit = buildHit(e);
     if (e.button !== 0) return;
-    if (build.tool === 'stairs') terrain((rr) => Iso.placeStairs(rr, hit), '樓梯蓋好了');
-    else if (build.tool === 'spiral') terrain((rr) => Iso.placeSpiral(rr, hit), '旋轉樓梯蓋好了');
-    else terrain((rr) => Iso.placeBlock(rr, build.block, targetOf(hit)), '');
+    if (build.tool === 'stairs' || build.tool === 'spiral') {
+      const steps = stairGhost(hit, build.tool).steps || [];
+      const done = terrain((rr) => (build.tool === 'spiral' ? Iso.placeSpiral(rr, hit) : Iso.placeStairs(rr, hit)), build.tool === 'spiral' ? '旋轉樓梯蓋好了' : '樓梯蓋好了');
+      if (done) steps.forEach((c, i) => burst(c.x + 0.5, c.y + 0.5, c.z, ['#b08a5e', '#8a6844', '#d9c3a0'], { n: 8, at: i * 55, sparkle: 1, dust: 3 }));
+      return;
+    }
+    const t = targetOf(hit);
+    if (terrain((rr) => Iso.placeBlock(rr, build.block, t), '') && t) {
+      const tz = Iso.BLOCKS[build.block]?.kind === 'water' ? 0 : t.z;
+      burst(t.x + 0.5, t.y + 0.5, tz, blockColors(build.block), { n: 16, sparkle: 3, dust: 6 });
+    }
   }
 
   // Erase mode: what a click would take away, and taking it.
@@ -471,6 +627,13 @@
   function eraseDown(e) {
     const d = eraseHit(e);
     if (!d) return;
+    {
+      const r = room();
+      const o = d.object !== undefined ? r.objects[d.object] : null;
+      const at = o ? { x: o.x + 0.5, y: o.y + 0.5, z: Iso.floorZ(r, o.f || 0) } : d.stair ? { x: d.stair.x + 0.5, y: d.stair.y + 0.5, z: d.stair.z } : { x: d.block.x + 0.5, y: d.block.y + 0.5, z: d.block.z };
+      const cols = o && Iso.OBJECTS[o.type] ? colorsOf(Iso.objectSprite(o.type, o.flip, still).canvas) : ['#9a9184', '#bdb3a3', '#7a7266'];
+      setTimeout(() => burst(at.x, at.y, at.z, cols, { n: 12, sparkle: 0, dust: 7 }), 0);
+    }
     if (d.object !== undefined) {
       const name = itemName(`obj:${room().objects[d.object]?.type}`);
       charged((rr) => { rr.objects.splice(d.object, 1); }, { relayout: false, ok: `已刪除：${name}` });
@@ -515,6 +678,20 @@
       build.hintKey = key;
       return;
     }
+    if (tab === 'wall') {
+      const p = RoomApp.finePoint(e);
+      const edge = Iso.edgeAt(room(), p.x, p.y);
+      hover = edge ? { edge } : null;
+      canvas.style.cursor = edge && paint.wall ? 'pointer' : '';
+      return;
+    }
+    if (tab === 'floor') {
+      const p = RoomApp.finePoint(e);
+      const at = Iso.tileAt(room(), p.x, p.y);
+      hover = at ? { zone: at.f } : null;
+      canvas.style.cursor = at && paint[tab] ? 'pointer' : '';
+      return;
+    }
     hover = tool ? target(e) : { pick: objectAt(e) };
   });
   canvas.addEventListener('mouseleave', () => { hover = null; build.hover = null; doomed = null; });
@@ -533,6 +710,7 @@
     if (!state.editing) return;
     if (mode === 'erase') { if (e.button === 0 || e.button === 2) eraseDown(e); return; }
     if (tab === 'terrain') { terrainDown(e); return; }
+    if (tab === 'floor' || tab === 'wall') { if (e.button === 0) paintDown(e); return; }
     const r = room();
     if (e.button === 2) {
       if (tool) {
@@ -551,6 +729,12 @@
       if (t && Iso.canPlace(r, tool.type, t.x, t.y, t.flip, t.f)) {
         const moving = tool.moving;
         const placed = charged((rr) => { rr.objects.push({ type: tool.type, x: t.x, y: t.y, flip: t.flip, f: t.f }); }, { free: moving, relayout: false });
+        if (placed) {
+          const def = Iso.OBJECTS[tool.type];
+          const fp = Iso.footprint({ type: tool.type, x: t.x, y: t.y, flip: t.flip });
+          const h = Iso.floorZ(r, t.f) + (def?.wall ? 26 : 0);
+          burst(fp.x + fp.w / 2, fp.y + fp.d / 2, h, colorsOf(Iso.objectSprite(tool.type, t.flip, still).canvas), { n: moving ? 6 : 12, sparkle: moving ? 1 : 3, dust: def?.wall ? 0 : 5 });
+        }
         if (placed && moving) tool = null;
         refresh();
       }
@@ -621,6 +805,7 @@
 
   // Ghost preview, drawn on top of the room.
   state.onDrawTop = (ctx, z) => {
+    drawBits(ctx, z);
     if (!state.editing) return;
     if (mode === 'erase') {
       drawDoomed(ctx, z);
@@ -658,6 +843,37 @@
     }
     if (!hover) return;
     const r = room();
+    if (hover.edge) {
+      // The wall a click would put up (in its colours) or take down (red), standing on the edge.
+      const e = hover.edge;
+      const h0 = Iso.floorZ(r, e.f);
+      const i = Iso.wallIndex(r, e);
+      const gone = i >= 0 && r.walls[i][4] === paint.wall;
+      const d = Iso.WALLS[paint.wall] || {};
+      const P = (x, y, zz) => { const q = Iso.project(r, x * TU, y * TU, zz); return [q.x * z, q.y * z]; };
+      const [a, b] = e.plane === 'x' ? [[e.at, e.u], [e.at, e.u + 1]] : [[e.u, e.at], [e.u + 1, e.at]];
+      const pts = [P(a[0], a[1], h0), P(b[0], b[1], h0), P(b[0], b[1], h0 + 64), P(a[0], a[1], h0 + 64)];
+      ctx.save();
+      ctx.globalAlpha = paint.wall ? 0.55 : 0.3;
+      ctx.fillStyle = gone ? 'rgb(235,60,80)' : d.base || '#ffffff';
+      ctx.beginPath();
+      pts.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, z);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (hover.zone !== undefined) {
+      // The storey a click would repaint.
+      const h = Iso.floorZ(r, hover.zone);
+      const glow = 0.18 + 0.08 * Math.sin(Date.now() / 200);
+      for (const [x, y] of zoneTiles(hover.zone)) diamond(ctx, z, { x, y, w: 1, d: 1 }, h, `rgba(255,236,150,${glow.toFixed(3)})`);
+      return;
+    }
     if (tool && hover.x !== undefined) {
       const def = Iso.OBJECTS[tool.type];
       const o = { type: tool.type, x: hover.x, y: hover.y, flip: hover.flip };
@@ -744,7 +960,7 @@
 
   // The island app's room page: it shows the room as a picture and builds with its own buttons.
   // Points come as fractions of the room picture (0..1) and become mouse events on the canvas.
-  const SHELF_NAMES = { furniture: '家具', lights: '燈', hang: '牆上', yard: '院子', plants: '植物' };
+  const SHELF_NAMES = { furniture: '家具', lights: '燈', hang: '掛飾', yard: '戶外', plants: '植物' };
   function islandPoint(fx, fy) {
     const r = canvas.getBoundingClientRect();
     return { clientX: r.left + fx * r.width, clientY: r.top + fy * r.height };
@@ -757,12 +973,28 @@
       id, name: SHELF_NAMES[id],
       items: owned('obj').filter((t) => Iso.shelfOf(t) === id).map((t) => ({ type: t, name: itemName(`obj:${t}`), price: price(`obj:${t}`) })),
     }));
+    const inCatalog = (id) => Catalog.ITEMS.some((i) => i.id === id);
+    const blocks = [
+      ...Object.keys(Iso.BLOCKS).filter((id) => inCatalog(`block:${id}`)).map((id) => ({
+        kind: 'block', id, name: itemName(`block:${id}`), price: price(`block:${id}`), have: owns(`block:${id}`),
+        on: tab === 'terrain' && build.tool === 'block' && build.block === id,
+      })),
+      ...['stairs', 'spiral'].map((id) => ({
+        kind: id, id, name: itemName(`block:${id}`), price: price(`block:${id}`), have: owns(`block:${id}`),
+        on: tab === 'terrain' && build.tool === id,
+      })),
+    ];
+    const styles = (key) => Object.keys(key === 'floor' ? Iso.FLOORS : Iso.WALLS).filter((id) => inCatalog(`${key}:${id}`)).map((id) => ({
+      kind: key, id, name: itemName(`${key}:${id}`), have: owns(`${key}:${id}`), on: tab === key && paint[key] === id,
+    }));
+    const stairErr = tab === 'terrain' && build.tool !== 'block' && build.stairs?.err ? build.stairs.err : '';
     return {
-      editing: !!state.editing, mode, tool: tool ? { type: tool.type, moving: !!tool.moving } : null,
-      hint: state.editing ? hint.textContent : '', coins: coins(), shelves, house: islandHouse(), note: islandNote,
+      editing: !!state.editing, mode, tab, tool: tool ? { type: tool.type, moving: !!tool.moving } : null,
+      hint: state.editing ? hint.textContent : '', coins: coins(), shelves, house: islandHouse(), note: islandNote || stairErr,
+      build: { blocks, floor: styles('floor'), wall: styles('wall') },
     };
   }
-  // The island's 房子 shelf: plot sizes and blueprints with what each would cost now.
+  // The island's 房子 shelf: the blueprints, with what each would cost now.
   let islandNote = ''; // what the last land / blueprint press did
   const extents = new Map();
   const needOf = (id) => {
@@ -772,38 +1004,25 @@
   let houseCache = null;
   function islandHouse() {
     const r = room();
-    const land = Iso.landOf(r);
-    const key = `${land}|${r.blueprint || ''}|${coins()}|${(state.progress?.owned || []).length}|${worth(r)}`;
+    const key = `${JSON.stringify(r.tiles.map((t) => t[0] * 99 + t[1]))}|${Iso.extentOf(r).w}x${Iso.extentOf(r).d}|${r.blueprint || ''}|${coins()}|${(state.progress?.owned || []).length}|${worth(r)}`;
     if (houseCache?.key === key) return houseCache.house;
-    const lands = Iso.LAND_SIZES.map((n) => ({ n, on: n === land, have: owns(`land:${n}`) || n === land }));
     const plans = Object.entries(Iso.BLUEPRINTS).map(([id, bp]) => {
-      const need = needOf(id);
-      const built = need <= land ? Iso.blueprintRoom(id, land) : null;
-      const bill = built ? RoomApp.replaceBill(r, built) : null;
+      const built = Iso.blueprintRoom(id, r);
+      const bill = RoomApp.replaceBill(r, built);
       return {
-        id, name: bp.name, desc: bp.desc || '', need, fits: !!built, on: r.blueprint === id,
-        missing: bill ? bill.missing.length : 0, total: bill?.total || 0, pay: bill?.pay || 0, back: bill?.back || 0,
+        id, name: bp.name, desc: bp.desc || '', need: needOf(id), fits: true, on: r.blueprint === id,
+        missing: bill.missing.length, total: bill.total, pay: bill.pay, back: bill.back,
       };
     });
-    houseCache = { key, house: { lands, plans } };
+    houseCache = { key, house: { lands: [], plans } };
     return houseCache.house;
-  }
-  function islandLand(n) {
-    const land = Iso.landOf(room());
-    if (!Iso.LAND_SIZES.includes(n) || n === land) return;
-    if (!owns(`land:${n}`)) { islandNote = locked(`land:${n}`); return; }
-    charged((rr) => Iso.setLand(rr, n), { ok: `換成 ${n}×${n} 的地了` });
-    islandNote = hint.textContent;
   }
   // The island asks first (its own two-tap button), so no confirm box here.
   // `pay`: what the island showed when the user confirmed (the room may have changed since); `dry`: only say why not.
   function islandPlan(id, { pay = null, dry = false } = {}) {
     const bp = Iso.BLUEPRINTS[id];
     if (!bp) return;
-    const land = Iso.landOf(room());
-    const need = needOf(id);
-    if (need > land) { islandNote = `「${bp.name}」要 ${need}×${need} 以上的地才蓋得下`; return; }
-    const built = Iso.blueprintRoom(id, land);
+    const built = Iso.blueprintRoom(id, room());
     const now = RoomApp.replaceBill(room(), built);
     if (now.missing.length) { islandNote = `${RoomApp.missingText(now.missing, 6)}，抽到才能蓋`; return; }
     if (now.short) { islandNote = `金幣不夠：要 ${now.pay} 🪙，手上只有 ${coins()} 🪙`; return; }
@@ -812,7 +1031,77 @@
     cancelMove();
     tool = null;
     RoomApp.putUpRoom(built, now);
+    assemble(built);
     islandNote = `「${bp.name}」蓋好了${now.pay > 0 ? `（花了 ${now.pay} 🪙）` : now.pay < 0 ? `（退回 ${-now.pay} 🪙）` : ''}`;
+  }
+  // A new house snaps together by itself: the lawn is there, then the blocks go up layer by layer,
+  // back to front, then the stairs, then the furniture drops in, each piece with its own sparks.
+  // Only the finished house is saved; the steps in between are just shown.
+  let assembling = null;
+  function assemble(target, { ms = 1900 } = {}) {
+    if (assembling) assembling.finish();
+    const zs = target.zones;
+    const lawn = (f) => { const zn = zs[f]; return zn && zn.z === 0 && zn.base === 'earth' && zn.kind === 'outdoor' && !zn.thin; };
+    const base = target.tiles.filter((t) => lawn(t[2]));
+    const rest = target.tiles.filter((t) => !lawn(t[2])).sort((a, b) => zs[a[2]].z - zs[b[2]].z || (a[0] + a[1]) - (b[0] + b[1]));
+    const fz = (o) => zs[o.f || 0]?.z || 0;
+    const objs = target.objects.slice().sort((a, b) => fz(a) - fz(b) || (a.x + a.y) - (b.x + b.y));
+    const pieces = [...rest.map((t) => ({ t })), ...(target.flights.length ? [{ stairs: true }] : []), ...objs.map((o) => ({ o }))];
+    const hold = Iso.bounds(target);
+    const STEP = 40;
+    const frames = Math.max(1, Math.round(ms / STEP));
+    const per = Math.max(1, Math.ceil(pieces.length / frames));
+    const tiles = base.slice();
+    const objects = [];
+    let flights = [];
+    let i = 0;
+    const show = () => {
+      const part = { ...target, tiles: tiles.slice(), objects: objects.slice(), flights };
+      Object.defineProperty(part, 'hold', { value: hold, enumerable: false });
+      RoomApp.setRoom(part);
+    };
+    const finish = () => {
+      clearInterval(timer);
+      assembling = null;
+      RoomApp.setRoom(target);
+      refresh();
+    };
+    const tick = () => {
+      const now = pieces.slice(i, i + per);
+      i += per;
+      for (const p of now) {
+        if (p.t) tiles.push(p.t);
+        else if (p.stairs) flights = target.flights;
+        else objects.push(p.o);
+      }
+      show();
+      const r = room();
+      for (const p of now) {
+        if (p.t) {
+          const zn = zs[p.t[2]];
+          const cols = [Iso.FLOORS[zn.floor]?.base, Iso.WALLS[zn.wall]?.base, Iso.WALLS[zn.wall]?.trim].filter(Boolean);
+          burst(p.t[0] + 0.5, p.t[1] + 0.5, zn.z, cols.length ? cols : ['#d8c7a8'], { n: 3, sparkle: Math.random() < 0.25 ? 1 : 0, dust: 1, spread: 0.9, ring: 0.45 });
+        } else if (p.stairs) {
+          for (const c of Iso.cells(r).list) if (c.kind === 'stair') burst(c.x + 0.5, c.y + 0.5, c.z, ['#b08a5e', '#8a6844', '#d9c3a0'], { n: 3, sparkle: 0, dust: 1, ring: false });
+        } else if (Iso.OBJECTS[p.o.type]) {
+          const fp = Iso.footprint(p.o);
+          burst(fp.x + fp.w / 2, fp.y + fp.d / 2, Iso.floorZ(r, p.o.f || 0), colorsOf(Iso.objectSprite(p.o.type, p.o.flip, still).canvas), { n: 6, sparkle: 1, dust: 2 });
+        }
+      }
+      if (i >= pieces.length) finish();
+    };
+    const timer = setInterval(tick, STEP);
+    assembling = { finish };
+    show();
+  }
+  RoomApp.assemble = assemble;
+
+  // A new house (or plot): sparks roll over all of it, back to front, as if it went up piece by piece.
+  function sweep(keep = 1) {
+    const r = room();
+    const ts = r.tiles.filter(() => Math.random() < keep).map(([x, y, f]) => [x, y, Iso.floorZ(r, f)]);
+    const cols = [...new Set(r.zones.flatMap((zn) => [Iso.FLOORS[zn.floor]?.base, Iso.WALLS[zn.wall]?.base]).filter(Boolean))];
+    wave(ts, 0, cols.length ? cols : ['#d8c7a8'], { step: 30, n: 3, flash: keep === 1 });
   }
   // Pictures for the 房子 shelf: a plot as a lawn diamond, a blueprint fully built at one fine pixel each.
   window.__islandThumb = (kind, key) => {
@@ -835,7 +1124,6 @@
     const fy = Math.min(1, Math.max(0, Number(op.y) || 0));
     if (op.op !== 'hover' && op.op !== 'leave' && op.op !== 'state') islandNote = '';
     switch (op.op) {
-      case 'land': islandLand(Number(op.n)); break;
       case 'plan': islandPlan(String(op.id || ''), op); break;
       case 'edit': setEditing(!!op.on); break;
       case 'pick':
@@ -846,12 +1134,49 @@
         if (tool) tab = Iso.shelfOf(op.type) || 'furniture';
         break;
       case 'flip': if (tool) tool.flip = !tool.flip; break;
+      case 'block': {
+        // A block, the stairs or the spiral stairs in hand: clicks on the house build with it.
+        if (!state.editing) setEditing(true);
+        mode = 'build';
+        cancelMove();
+        tool = null;
+        tab = 'terrain';
+        const id = String(op.id || '');
+        const kind = op.kind === 'stairs' || op.kind === 'spiral' ? op.kind : 'block';
+        const lockId = kind === 'block' ? `block:${id}` : `block:${kind}`;
+        if (!owns(lockId)) { islandNote = locked(lockId); break; }
+        if (kind === 'block' && Iso.BLOCKS[id]) Object.assign(build, { block: id, tool: 'block' });
+        else build.tool = kind;
+        break;
+      }
+      case 'paint': {
+        if (!state.editing) setEditing(true);
+        mode = 'build';
+        cancelMove();
+        tool = null;
+        const key = op.key === 'wall' ? 'wall' : 'floor';
+        tab = key;
+        hover = null;
+        if (!owns(`${key}:${op.id}`)) { islandNote = locked(`${key}:${op.id}`); break; }
+        paint[key] = String(op.id);
+        break;
+      }
+      case 'shelf': {
+        // The bar moved to another shelf: what was in hand goes back.
+        if (!state.editing) break;
+        cancelMove();
+        tool = null;
+        hover = null;
+        build.hover = null;
+        build.stairs = null;
+        tab = ['terrain', 'floor', 'wall'].includes(op.id) || SHELVES.has(op.id) ? op.id : 'furniture';
+        break;
+      }
       case 'erase':
         if (!state.editing) setEditing(true);
         cancelMove();
         tool = null;
         mode = op.on ? 'erase' : 'build';
-        if (tab === 'terrain' || !SHELVES.has(tab)) tab = 'furniture';
         break;
       case 'hover': if (state.editing) islandMouse('mousemove', fx, fy); break;
       case 'leave': canvas.dispatchEvent(new MouseEvent('mouseleave')); break;

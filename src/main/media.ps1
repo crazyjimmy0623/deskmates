@@ -75,12 +75,41 @@ public static class DeskMedia {
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
 
+  // A window's AppUserModelID (PKEY_AppUserModel_ID): a browser's installed web app has its own
+  // ("Chrome._crx_..."), the same the media session names, though it runs in the browser's processes.
+  [StructLayout(LayoutKind.Sequential)] struct PropKey { public Guid fmt; public uint pid; }
+  [StructLayout(LayoutKind.Sequential)] struct PropVar { public ushort vt, r1, r2, r3; public IntPtr p, p2; }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IPropertyStore {
+    int GetCount(out uint n);
+    int GetAt(uint i, out PropKey k);
+    int GetValue(ref PropKey k, out PropVar v);
+  }
+  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVar v);
+  static string AppId(IntPtr h) {
+    try {
+      var iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+      IPropertyStore store;
+      if (SHGetPropertyStoreForWindow(h, ref iid, out store) != 0 || store == null) return "";
+      var key = new PropKey { fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+      PropVar v;
+      string id = "";
+      if (store.GetValue(ref key, out v) == 0) {
+        if (v.vt == 31 && v.p != IntPtr.Zero) id = Marshal.PtrToStringUni(v.p);
+        PropVariantClear(ref v);
+      }
+      Marshal.ReleaseComObject(store);
+      return id ?? "";
+    } catch { return ""; }
+  }
+
   // A window of one of these processes that has a taskbar button (not a tool window, not a hidden
   // Store-app shell), the one whose title holds the song if there is one (a browser's window showing
   // the playing tab: the Mac goes as far as switching tabs).
-  public static bool Focus(int[] pids, string title) {
+  public static bool Focus(int[] pids, string title, string app) {
     IntPtr best = IntPtr.Zero;
-    bool titled = false;
+    bool titled = false, own = false;
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
       int ex = GetWindowLong(h, -20);
@@ -92,6 +121,9 @@ public static class DeskMedia {
       if (Array.IndexOf(pids, (int)pid) < 0) return true;
       var sb = new StringBuilder(512);
       if (GetWindowText(h, sb, 512) == 0) return true;
+      // The app's own window (an installed web app) first, then one showing the song in its title.
+      if (own) return true;
+      if (app.Contains("_crx_") && string.Equals(AppId(h), app, StringComparison.OrdinalIgnoreCase)) { best = h; own = true; return true; }
       bool t = title.Length > 0 && sb.ToString().IndexOf(title, StringComparison.OrdinalIgnoreCase) >= 0;
       if (best == IntPtr.Zero || (t && !titled)) { best = h; titled = t; }
       return true;
@@ -151,7 +183,9 @@ function Resolve-App([string]$id) {
         if ($a) { $info.logo = Find-Logo $pkg.InstallLocation $a.VisualElements.Square44x44Logo }
       }
     } else {
-      $name = if ($KNOWN.ContainsKey($id)) { $KNOWN[$id] } else { $id -replace '\.exe$', '' }
+      # A web app installed from the browser (YouTube Music as an app): "Chrome._crx_<id>", the browser's.
+      $base = $id -replace '\._crx_.*$', ''
+      $name = if ($KNOWN.ContainsKey($base)) { $KNOWN[$base] } else { $base -replace '\.exe$', '' }
       $p = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
       if ($p) { $info.proc = $p.ProcessName; $info.exe = $p.Path }
     }
@@ -258,7 +292,7 @@ function Send-Command([string]$line) {
       $self = [int]$env:DESKMATES_PID
       $pids = [int[]]@(Get-Process -Name $app.proc -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $self } | ForEach-Object { $_.Id })
       $title = (Await ($s.TryGetMediaPropertiesAsync()) $propsType).Title
-      if ($pids.Count) { [void][DeskMedia]::Focus($pids, [string]$title) }
+      if ($pids.Count) { [void][DeskMedia]::Focus($pids, [string]$title, [string]$s.SourceAppUserModelId) }
       return
     }
     default { return }

@@ -67,13 +67,16 @@ function startServer(port, routes, gets = {}, calls = {}) {
       if (size <= MAX_BODY) chunks.push(c);
     });
     req.on('end', () => {
-      res.writeHead(204).end();
-      if (size > MAX_BODY) return;
-      try {
-        handler(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch {
-        // Malformed payloads are ignored; Deskmates must never get in the way.
+      // The handler runs before the answer goes out: while the sender's connection is still open it can
+      // be told apart in the TCP table (session-window.js), so a click on its row finds its window.
+      if (size <= MAX_BODY) {
+        try {
+          handler(JSON.parse(Buffer.concat(chunks).toString('utf8')), { port: req.socket.remotePort, serverPort: port });
+        } catch {
+          // Malformed payloads are ignored; Deskmates must never get in the way.
+        }
       }
+      res.writeHead(204).end();
     });
   });
   server.on('error', (err) => {

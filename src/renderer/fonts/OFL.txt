@@ -1,3 +1,7 @@
+GenSen Rounded 2 TW (GenSenRounded2TW-R / -M / -B), by ButTaiwan:
+https://github.com/ButTaiwan/gensen-font
+Based on Source Han Sans by Adobe. The license below is the one the font comes with.
+
 Copyright 2014-2019 Adobe (http://www.adobe.com/), with Reserved Font
 Name 'Source'. Source is a trademark of Adobe in the United States
 and/or other countries.

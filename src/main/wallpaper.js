@@ -3,9 +3,13 @@
 // desktop icons (the WorkerW trick, done by wallpaper-host.ps1) and shows the pixel campfire, a
 // looping muted video, or a web wallpaper (a folder with index.html); changing blurs one into the
 // other. The island's 桌布 page picks, rotates and adds them. Off until the user turns it on.
+// A video with <name>.depth.png beside it is a live wallpaper (LiveWallpaper.swift): parallax with the
+// mouse, ripples where the desktop is clicked (renderer/wallpaper/live.js). Videos added here get
+// their depth map made in the background (depth.js); the page's Wallpaper Engine pill copies in a
+// Workshop item Wallpaper Engine already downloaded (steam.js).
 //
 // setup(ctx) -> { stop() }. Channels: see the bottom of setup().
-const { BrowserWindow, dialog, nativeImage, powerMonitor, screen, session } = require('electron');
+const { BrowserWindow, clipboard, dialog, nativeImage, powerMonitor, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -14,6 +18,8 @@ const os = require('os');
 const path = require('path');
 const readline = require('readline');
 const { pathToFileURL } = require('url');
+const { createDepth } = require('./depth');
+const { createSteam, itemID, workshopDirs } = require('./steam');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'wallpaper', 'index.html');
 // Packaged builds unpack the helper next to app.asar (build.asarUnpack).
@@ -25,8 +31,9 @@ const sha = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16
 
 // ---- The Win32 helper: one PowerShell kept alive, one JSON line per command ----------------------
 class Host {
-  constructor(note) {
+  constructor(note, onEvent) {
     this.note = note;
+    this.onEvent = onEvent; // lines it sends by itself: {"ev":"click",...}
     this.child = null;
     this.seq = 0;
     this.waiting = new Map();
@@ -41,6 +48,7 @@ class Host {
     readline.createInterface({ input: child.stdout }).on('line', (line) => {
       let msg;
       try { msg = JSON.parse(line); } catch { return; }
+      if (msg.ev) { try { this.onEvent?.(msg); } catch { /* the listener's problem */ } return; }
       const w = this.waiting.get(msg.id);
       if (!w) return;
       this.waiting.delete(msg.id);
@@ -167,44 +175,28 @@ class FolderServer {
 }
 
 // ---- Wallpaper Engine: what Steam already downloaded (no login) ----------------------------------
-// Video and web items from steamapps/workshop/content/431960 in every Steam library.
-function steamLibraries() {
-  const roots = new Set();
-  try {
-    const out = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { windowsHide: true, encoding: 'utf8', timeout: 5000 });
-    const m = /SteamPath\s+REG_SZ\s+(.+)/.exec(out);
-    if (m) roots.add(path.normalize(m[1].trim()));
-  } catch { /* no Steam */ }
-  for (const p of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles]) if (p) roots.add(path.join(p, 'Steam'));
-  const libs = new Set();
-  for (const r of roots) {
-    try {
-      const vdf = fs.readFileSync(path.join(r, 'steamapps', 'libraryfolders.vdf'), 'utf8');
-      for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) libs.add(path.normalize(m[1].replace(/\\\\/g, '\\')));
-    } catch { /* not this one */ }
-    libs.add(r);
-  }
-  return [...libs].map((l) => path.join(l, 'steamapps', 'workshop', 'content', '431960')).filter((d) => fs.existsSync(d));
-}
-
-function engineItems() {
+// Video and web items from steamapps/workshop/content/431960 in every Steam library (steam.js finds
+// them). Read async, so a rescan never holds up the island (it was ~50 ms right as the drop was pulled).
+const fsp = fs.promises;
+const exists = (p) => fsp.access(p).then(() => true, () => false);
+async function engineItems() {
   const items = [];
   const seen = new Set();
-  for (const dir of steamLibraries()) {
+  for (const dir of await workshopDirs()) {
     let ids = [];
-    try { ids = fs.readdirSync(dir); } catch { continue; }
+    try { ids = await fsp.readdir(dir); } catch { continue; }
     for (const id of ids) {
       if (seen.has(id)) continue;
       const folder = path.join(dir, id);
       let j;
-      try { j = JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8').replace(/^﻿/, '')); } catch { continue; }
+      try { j = JSON.parse((await fsp.readFile(path.join(folder, 'project.json'), 'utf8')).replace(/^﻿/, '')); } catch { continue; }
       const type = String(j.type || '').toLowerCase();
       if ((type !== 'video' && type !== 'web') || typeof j.file !== 'string') continue;
       const file = path.join(folder, j.file);
-      if (!file.startsWith(folder) || !fs.existsSync(file)) continue;
+      if (!file.startsWith(folder) || !(await exists(file))) continue;
       if (type === 'video' && !VIDEO_EXT.has(path.extname(file).toLowerCase())) continue;
       seen.add(id);
-      const preview = typeof j.preview === 'string' && fs.existsSync(path.join(folder, j.preview)) ? path.join(folder, j.preview) : null;
+      const preview = typeof j.preview === 'string' && (await exists(path.join(folder, j.preview))) ? path.join(folder, j.preview) : null;
       items.push({ id: file, name: String(j.title || id).trim().slice(0, 80) || id, kind: type, preview, engine: true });
     }
   }
@@ -232,9 +224,12 @@ function setup(ctx) {
   const L = (zh, en) => (lang() === 'en' ? en : zh);
 
   // ---- Saved state ----
-  const DEFAULTS = { enabled: false, current: 'pixel', carousel: false, carouselSeconds: 600, engine: false, original: null };
+  // live: videos with a depth map answer the mouse (no switch on the island; the Mac's hidden `live`
+  // default).
+  const DEFAULTS = { enabled: false, current: 'pixel', carousel: false, carouselSeconds: 600, engine: false, original: null, live: true };
   let state = { ...DEFAULTS };
   try { state = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* first run */ }
+  delete state.steamUser; // from the versions that logged in to Steam
   state.carouselSeconds = Math.min(Math.max(Number(state.carouselSeconds) || 600, 10), 86400);
   const save = () => {
     try {
@@ -247,8 +242,9 @@ function setup(ctx) {
   // ---- The library (WallpaperLibrary.refresh) ----
   let items = [];
   let hasEngine = false;
-  let status = null; // 'copying' while videos are copied in
-  let error = null; // { code, name }
+  let status = null; // what is being done, as the island shows it ('Copying…', 'Making depth map…')
+  let error = null; // { code, name, text }: one red line on the island
+  let weBusy = false; // a Wallpaper Engine import is running (the island shows Cancel)
   let engineCache = [];
   let engineAt = 0;
   function refresh() {
@@ -273,7 +269,16 @@ function setup(ctx) {
     walk(LIB, 0);
     found.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     // Workshop folders are read at most every half minute (the card asks each time it is built).
-    if (win32 && Date.now() - engineAt > 30000) { engineCache = engineItems(); engineAt = Date.now(); }
+    // The last scan is used now; a new one runs in the background and updates the card when it differs.
+    if (win32 && Date.now() - engineAt > 30000) {
+      engineAt = Date.now();
+      engineItems().then((list) => {
+        if (JSON.stringify(list) === JSON.stringify(engineCache)) return;
+        engineCache = list;
+        refresh();
+        tell();
+      }).catch((e) => note(`wallpaper engine scan: ${e.message}`));
+    }
     const engine = engineCache;
     hasEngine = engine.length > 0;
     // Windows: the first tile is the user's own wallpaper. Ours start off, so it is the one chosen
@@ -281,6 +286,10 @@ function setup(ctx) {
     items = [...(win32 ? [{ id: 'system', name: null, kind: 'system' }] : []), { id: 'pixel', name: null, kind: 'pixel' }, ...found, ...(state.engine ? engine : [])];
   }
   const itemOf = (id) => items.find((i) => i.id === id);
+
+  // <name>.depth.png / <name>.live.json beside a video.
+  const baseOf = (file) => file.slice(0, file.length - path.extname(file).length);
+  const depthOf = (file) => { const f = `${baseOf(file)}.depth.png`; return fs.existsSync(f) ? f : null; };
 
   // What the page needs to show an item.
   const macArt = () => {
@@ -295,18 +304,26 @@ function setup(ctx) {
     if (!item || item.kind === 'pixel') return { key: 'pixel', kind: 'pixel', art: macArt() };
     const spec = { key: item.id, kind: item.kind, preview: item.preview ? pathToFileURL(item.preview).href : null };
     spec.url = item.kind === 'web' ? await folders.url(item.id) : pathToFileURL(item.id).href;
+    const depth = item.kind === 'video' && state.live !== false ? depthOf(item.id) : null;
+    if (depth) {
+      // Named by the map's time too: a new map shows itself (the page only changes on a new key).
+      const m = mtimeOf(depth);
+      spec.depth = `${pathToFileURL(depth).href}?v=${Math.round(m)}`;
+      spec.key = `${item.id}|live|${Math.round(m)}`;
+      try { spec.live = JSON.parse(fs.readFileSync(`${baseOf(item.id)}.live.json`, 'utf8').replace(/^\uFEFF/, '')); } catch { spec.live = {}; }
+    }
     return spec;
   }
 
   const publicState = () => ({
     enabled: state.enabled, current: state.enabled || !win32 ? state.current : 'system', carousel: state.carousel, carouselSeconds: state.carouselSeconds,
-    engine: state.engine, hasEngine, supported: win32, status, error,
+    engine: state.engine, hasEngine, supported: win32, status, error, weBusy,
     items: items.map(({ id, name, kind, engine }) => ({ id, name, kind, engine: !!engine })),
   });
   const tell = () => broadcast('wallpaper', publicState());
 
   // ---- Desktop windows (makeDesktopWindow, one per display) ----
-  const host = new Host(note);
+  const host = new Host(note, (ev) => { if (ev.ev === 'click') onClick(ev); });
   const folders = new FolderServer();
   const wins = new Map(); // display id -> { win, display, hwnd, attached }
   let stopping = false;
@@ -386,7 +403,9 @@ function setup(ctx) {
     const now = await specOf(itemOf(state.current)).catch(() => spec);
     await js(win, `wall.show(${JSON.stringify(now)}, { instant: true })`).catch(() => {});
     rec.loaded = true;
+    liveSpec = now.depth ? now : null;
     if (!win.isDestroyed()) win.showInactive();
+    liveFeed();
   }
 
   function closeAll() {
@@ -395,6 +414,55 @@ function setup(ctx) {
       if (!rec.win.isDestroyed()) rec.win.destroy();
     }
     wins.clear();
+    liveFeed();
+  }
+
+  // ---- The live wallpaper's input: where the cursor is, clicks on the bare desktop ----
+  // The windows sit behind the icons and get no mouse events, so the cursor is read here (30 times a
+  // second, only when it moved, only while a live one shows somewhere uncovered) and clicks come from
+  // wallpaper-host.ps1 (left button down where the window under the cursor is the desktop's own).
+  let liveSpec = null; // the spec on screen when it is a live one
+  let feedTimer = null;
+  let lastPoint = '';
+  let clicksOn = false;
+  const liveRecs = () => [...wins.values()].filter((r) => r.attached && r.loaded && !r.hidden && !r.win.isDestroyed());
+  function liveFeed() {
+    const want = win32 && state.enabled && !stopping && !!liveSpec && liveRecs().length > 0;
+    if (want && !feedTimer) {
+      lastPoint = '';
+      feedTimer = setInterval(feedPointer, 33);
+    } else if (!want && feedTimer) {
+      clearInterval(feedTimer);
+      feedTimer = null;
+    }
+    const clicks = want && (liveSpec?.live?.ripple ?? 1) > 0;
+    if (!host.child) clicksOn = false; // a new helper starts with clicks off
+    if (clicks !== clicksOn) {
+      clicksOn = clicks;
+      if (clicks || host.child) host.call(`clicks ${clicks ? 1 : 0}`).catch(() => {});
+    }
+  }
+  function feedPointer() {
+    const p = screen.getCursorScreenPoint();
+    const key = `${p.x},${p.y}`;
+    if (key === lastPoint) return;
+    lastPoint = key;
+    for (const r of liveRecs()) {
+      const b = r.display.bounds;
+      const x = (p.x - b.x) / b.width;
+      const y = (p.y - b.y) / b.height;
+      const inside = x >= 0 && x < 1 && y >= 0 && y < 1;
+      js(r.win, `wall.pointer(${x.toFixed(4)},${y.toFixed(4)},${inside})`).catch(() => {});
+    }
+  }
+  function onClick(ev) {
+    if (!feedTimer) return;
+    const p = screen.screenToDipPoint({ x: Number(ev.x) || 0, y: Number(ev.y) || 0 });
+    for (const r of liveRecs()) {
+      const b = r.display.bounds;
+      if (p.x < b.x || p.y < b.y || p.x >= b.x + b.width || p.y >= b.y + b.height) continue;
+      js(r.win, `wall.ripple(${((p.x - b.x) / b.width).toFixed(4)},${((p.y - b.y) / b.height).toFixed(4)})`).catch(() => {});
+    }
   }
 
   let building = null;
@@ -458,6 +526,7 @@ function setup(ctx) {
         js(r.win, `wall.covered(${hide})`).catch(() => {});
       }
     });
+    liveFeed();
   }
 
   // ---- Choosing ----
@@ -465,6 +534,8 @@ function setup(ctx) {
     const spec = await specOf(itemOf(state.current));
     // Detached for a moment (system wallpaper change) still counts: the page keeps running.
     for (const rec of wins.values()) if (rec.loaded) js(rec.win, `wall.show(${JSON.stringify(spec)})`).catch(() => {});
+    liveSpec = spec.depth ? spec : null;
+    liveFeed();
     syncSoon();
   }
 
@@ -710,12 +781,60 @@ function setup(ctx) {
     return thumbJobs.get(file);
   }
 
-  // ---- Adding videos (WallpaperImport.choose / add): copied into LIB, then shown ----
+  // ---- Adding videos (WallpaperImport.choose / add): copied into LIB, shown, then a depth map ----
+  // A name not taken in LIB. Depth maps pair by name, so a .mp4 and a .mov of the same name don't mix.
   function freeName(base, ext) {
+    const taken = (b) => [...VIDEO_EXT, '.depth.png', '.live.json'].some((e) => fs.existsSync(path.join(LIB, `${b}${e}`)));
     let name = base;
     let n = 2;
-    while (fs.existsSync(path.join(LIB, `${name}${ext}`))) name = `${base} ${n++}`;
+    while (taken(name)) name = `${base} ${n++}`;
     return path.join(LIB, `${name}${ext}`);
+  }
+
+  // Status for the island: the depth maps and the Wallpaper Engine import each say what they do;
+  // shown is whichever spoke last, and nothing once neither is busy.
+  let depthPending = 0;
+  let depthStatus = null;
+  let weStatus = null;
+  const setStatus = () => {
+    status = weStatus || depthStatus || null;
+    tell();
+  };
+  const fail = (code, name, text) => { error = { code, name: name || '', text }; tell(); };
+
+  // The still a depth map is made from: the median of 9 frames at 518 x 392, decoded by the hidden
+  // copy of the wallpaper page (the same one that draws thumbnails).
+  function stillFor(file) {
+    const job = queue.then(async () => {
+      const win = await workerWin();
+      const r = await js(win, `wall.frames(${JSON.stringify(pathToFileURL(file).href)}, 9, 518, 392)`);
+      return r ? new Uint8Array(r.buffer ? r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) : r) : null;
+    }).finally(() => {
+      clearTimeout(workerIdle);
+      workerIdle = setTimeout(() => { if (worker && !worker.isDestroyed()) worker.destroy(); worker = null; }, 30000);
+    });
+    queue = job.catch(() => null);
+    return job;
+  }
+
+  const depth = createDepth({ dataDir: DATA, note, L });
+  function makeDepth(file) {
+    if (!win32) return;
+    depthPending += 1;
+    depthStatus = L('做深度圖…', 'Making depth map…');
+    setStatus();
+    depth.make(file, { still: stillFor, status: (s) => { depthStatus = s; setStatus(); } }).then(() => {
+      refresh();
+      // Showing this one: show it again, and the parallax is there.
+      if (state.enabled && state.current === file) apply().catch(() => {});
+    }).catch((e) => {
+      note(`wallpaper depth ${path.basename(file)}: ${e.message}`);
+      fail('depth', path.basename(file), L('影片放好了，但深度圖沒做成：', 'Video added, but the depth map failed: ') + e.message);
+    }).finally(() => {
+      depthPending -= 1;
+      if (!depthPending) depthStatus = null;
+      setStatus();
+    });
   }
   async function add(paths) {
     if (!Array.isArray(paths) || !paths.length) {
@@ -730,9 +849,11 @@ function setup(ctx) {
     const videos = paths.filter((p) => typeof p === 'string' && VIDEO_EXT.has(path.extname(p).toLowerCase()));
     if (!videos.length) return publicState();
     error = null;
-    status = 'copying';
-    tell();
+    depthStatus = L('複製中…', 'Copying…');
+    depthPending += 1; // the copying counts as one: the status stays until it is done
+    setStatus();
     let first = null;
+    const added = [];
     for (const src of videos) {
       try {
         fs.mkdirSync(LIB, { recursive: true });
@@ -743,15 +864,93 @@ function setup(ctx) {
           await fs.promises.copyFile(src, dst);
         }
         first ||= dst;
+        added.push(dst);
       } catch (e) {
         note(`wallpaper copy: ${e.message}`);
-        error = { code: 'copy', name: path.basename(src) };
+        error = { code: 'copy', name: path.basename(src), text: L(`複製不了 ${path.basename(src)}`, `Couldn't copy ${path.basename(src)}`) };
       }
     }
-    status = null;
+    depthPending -= 1;
+    if (!depthPending) depthStatus = null;
     refresh();
+    // Then the depth maps, one after another, in the background (a map already newer than its video stays).
+    for (const f of added) {
+      const d = depthOf(f);
+      if (!d || mtimeOf(d) < mtimeOf(f)) makeDepth(f);
+    }
+    setStatus();
     if (first) return select(first);
+    return publicState();
+  }
+
+  // A tile's right-click 移除: one we added (a video, or a web wallpaper's folder) goes to the Recycle
+  // Bin with its depth map. Ours built in and Wallpaper Engine's own downloads are not ours to remove.
+  // If it was the one up, the next one takes its place.
+  async function remove(id) {
+    if (!items.length) refresh();
+    const item = itemOf(id);
+    const inLib = (p) => path.resolve(p).toLowerCase().startsWith(path.resolve(LIB).toLowerCase() + path.sep);
+    if (!item || item.engine || !['video', 'web'].includes(item.kind) || !inLib(item.id)) return publicState();
+    const wasUp = state.current === id;
+    if (wasUp) {
+      const list = items.filter((x) => x.kind !== 'system');
+      const i = list.findIndex((x) => x.id === id);
+      const next = list.filter((x) => x.id !== id)[Math.max(0, i - 1)] || null;
+      state.current = next ? next.id : 'pixel';
+      save();
+      tell();
+      // Off the screen first: a playing video is locked on Windows.
+      if (state.enabled) { await apply(); await new Promise((r) => setTimeout(r, 600)); }
+    }
+    const gone = item.kind === 'web' ? [path.dirname(item.id)] : [item.id, `${baseOf(item.id)}.depth.png`, `${baseOf(item.id)}.live.json`];
+    for (const f of gone) {
+      if (!fs.existsSync(f)) continue;
+      try { await shell.trashItem(f); } catch (e) {
+        note(`wallpaper remove: ${e.message}`);
+        try { await fs.promises.rm(f, { recursive: true, force: true }); } catch (e2) {
+          error = { code: 'remove', name: path.basename(f), text: L(`刪不掉 ${path.basename(f)}（可能正在播放）`, `Couldn't remove ${path.basename(f)} (maybe still playing)`) };
+        }
+      }
+    }
+    refresh();
     tell();
+    restartCarousel();
+    return publicState();
+  }
+
+  // ---- Wallpaper Engine from a Workshop link on the clipboard (WEImport.fromClipboard) ----
+  const steam = createSteam({
+    dataDir: DATA, libDir: LIB, note, L, freeName,
+    status: (s) => { weStatus = s; setStatus(); },
+  });
+  async function importEngine() {
+    if (!win32 || steam.busy()) return publicState();
+    const id = itemID(clipboard.readText());
+    if (!id) {
+      fail('we', '', L('先複製創意工坊的網址（或編號），再按一次', 'Copy a Workshop link (or ID) first, then press again'));
+      return publicState();
+    }
+    error = null;
+    weBusy = true;
+    tell();
+    // Runs on; the island hears about it through the 'wallpaper' broadcasts.
+    steam.run(id).then(async (r) => {
+      weStatus = null;
+      weBusy = false;
+      setStatus();
+      if (r.kind === 'video') await add([r.file]);
+      else {
+        refresh();
+        const it = items.find((i) => i.id === r.file) || items.find((i) => i.id.startsWith(r.dir + path.sep));
+        if (it) await select(it.id);
+        else tell();
+      }
+    }).catch((e) => {
+      weStatus = null;
+      weBusy = false;
+      error = { code: 'we', name: id, text: e.message };
+      setStatus();
+    });
     return publicState();
   }
 
@@ -768,6 +967,12 @@ function setup(ctx) {
   handle('wallpaper:engine', (on) => { state.engine = !!on; save(); refresh(); tell(); return publicState(); });
   handle('wallpaper:add', (paths) => add(paths));
   handle('wallpaper:thumb', (id) => thumb(String(id)));
+  handle('wallpaper:remove', (id) => remove(String(id)));
+  // The Wallpaper Engine pill: a Workshop link from the clipboard; 'cancel' stops the one running.
+  handle('wallpaper:import', (arg) => {
+    if (arg === 'cancel') { steam.cancel(); return publicState(); }
+    return importEngine();
+  });
 
   refresh();
   if (state.enabled && win32) {
@@ -778,6 +983,9 @@ function setup(ctx) {
 
   function stop() {
     stopping = true;
+    steam.cancel();
+    clearInterval(feedTimer);
+    feedTimer = null;
     clearTimeout(rebuildTimer);
     clearTimeout(syncTimer);
     clearInterval(carouselTimer);

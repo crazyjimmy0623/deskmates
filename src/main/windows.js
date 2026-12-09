@@ -1,15 +1,18 @@
 // All Deskmates windows: the taskbar strip, the room and the island. Settings and the guild book open
 // in a drawer, or in the island's card.
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeImage, screen } = require('electron');
+const { Worker } = require('worker_threads');
 const { buildIcon } = require('./icon');
+const { Orb, warmDrag, ORB_WINDOW, ORB_BALL } = require('./orb');
 const path = require('path');
 const { fileURLToPath } = require('url');
 
 const PRELOAD = path.join(__dirname, '..', 'preload.js');
 const page = (...p) => path.join(__dirname, '..', 'renderer', ...p);
 const STRIP_HEIGHT = 380;
-// The island's window: room for the widest card and its tallest page, top centre of the screen.
-const ISLE = { width: 1080, height: 480 };
+// The island's window: the screen's whole width (the mates walk to its edges; the card is as wide
+// as its widest page), tall enough for the tallest page, at the top of the screen.
+const ISLE = { height: 480 };
 const DEBUG = !!process.env.DESKMATES_DEBUG;
 // Our own island's room window (a copy of the Mac's RoomWindow.swift). The page draws the window
 // (glass, traffic lights, edges) inside a see-through margin that leaves room for its shadow; a
@@ -28,6 +31,40 @@ function bezier(x1, y1, x2, y2) {
   };
 }
 const GROW = bezier(0.2, 0.9, 0.3, 1);
+// Moves a window by whole physical pixels, its size left alone. At a fractional scale (150%) a
+// window at an odd spot reports one DIP more than it is, so setBounds with getBounds' size grew the
+// room window a pixel a step while it was dragged, and every resize repainted it: it flickered.
+let nativeMove;
+function windowMover(win) {
+  if (nativeMove === undefined) {
+    try {
+      const koffi = require('koffi');
+      const user32 = koffi.load('user32.dll');
+      const POINT = koffi.struct('DM_POINT', { x: 'int32', y: 'int32' });
+      const RECT = koffi.struct('DM_RECT', { l: 'int32', t: 'int32', r: 'int32', b: 'int32' });
+      const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ DM_POINT* p)');
+      const GetWindowRect = user32.func('bool __stdcall GetWindowRect(intptr_t h, _Out_ DM_RECT* r)');
+      const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t h, intptr_t after, int x, int y, int cx, int cy, uint32 flags)');
+      nativeMove = { POINT, GetCursorPos, GetWindowRect, SetWindowPos };
+    } catch {
+      nativeMove = null;
+    }
+  }
+  if (!nativeMove) return null;
+  const h = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
+  const c0 = {}, r0 = {};
+  if (!nativeMove.GetCursorPos(c0) || !nativeMove.GetWindowRect(h, r0)) return null;
+  let last = { x: r0.l, y: r0.t };
+  // SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+  return () => {
+    const c = {};
+    if (!nativeMove.GetCursorPos(c)) return;
+    const x = r0.l + c.x - c0.x, y = r0.t + c.y - c0.y;
+    if (x === last.x && y === last.y) return;
+    last = { x, y };
+    nativeMove.SetWindowPos(h, 0, x, y, 0, 0, 0x1 | 0x4 | 0x10);
+  };
+}
 const inRect = (p, r) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r.y + r.height;
 
 // Always: never let a dropped file or link replace a page (that looks like the app vanishing),
@@ -67,6 +104,15 @@ function wireDebug(w, name) {
   w.on('show', () => console.log(`[${name}] shown at ${JSON.stringify(w.getBounds())}`));
 }
 const TOP_LEVEL = 'screen-saver';
+// Where the carried drop goes back into the bar (Windows.dockHint): the bar's outline at the top,
+// dashed and faint as the drop nears, lit in the accent once letting go there docks it.
+const DOCK_SLOT = `<!doctype html><style>html,body{margin:0;background:transparent;overflow:hidden}
+.slot{position:absolute;left:50%;top:3.5px;width:338px;height:36px;margin-left:-169px;border-radius:18px;box-sizing:border-box;
+border:1.5px dashed rgba(255,255,255,.6);background:rgba(0,0,0,.3);opacity:0;transform:scale(.9);
+transition:opacity .16s,transform .28s cubic-bezier(.3,1.5,.5,1),background .16s,border-color .16s,box-shadow .16s}
+.slot.on{border-style:solid;border-color:rgba(251,185,84,.95);background:rgba(0,0,0,.6);box-shadow:0 0 18px rgba(251,185,84,.5)}
+</style><div class="slot"></div><script>const s=document.querySelector('.slot');
+function set(p,on){s.style.opacity=on?1:(p*.85).toFixed(3);s.style.transform=on?'scale(1.04)':'scale('+(.9+.08*p).toFixed(3)+')';s.classList.toggle('on',on)}</script>`;
 
 class Windows {
   constructor(store) {
@@ -78,6 +124,87 @@ class Windows {
     // Our own island's room window: open, growing (or zooming), zoomed to the desktop, minimized, closing.
     this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false };
     ipcMain.on('isle:room', () => this.ownIsland && this.toggleIslandRoom());
+    ipcMain.on('orb:gesture', (e, action, at) => {
+      if (!this.orb || e.sender !== this.orb.window.webContents) return;
+      if (action === 'activate') this.toggleOrbCard();
+      else if (action === 'hover') {
+        clearInterval(this.leaveWatch);
+        if (!this.isleHidden && !this.orb.moving && !this.grabOnLoad && this.store.settings.island?.orbTrigger !== 'click') {
+          this.isle?.webContents.send('isle', { orbHover: 'enter' });
+          this.captureGlass(); // ready by the time the card has grown (isle.js wantGlass)
+        }
+      } else if (action === 'leave') this.orbLeave();
+      // The drop pulled off the bar is on the screen: the island stops drawing its stand-in (isle.js peel).
+      else if (action === 'shown') this.isle?.webContents.send('isle', { peelHandoff: true });
+      else if (action === 'move' && !this.orb.moving) {
+        if (this.isleHidden || !this.orb.window.isVisible()) {
+          e.sender.send('isle', { moveEnded: true });
+          return;
+        }
+        clearInterval(this.leaveWatch);
+        this.isle?.webContents.send('isle', { dismiss: 'drag' });
+        this.orb.move(at);
+      } else if (action === 'step') this.orb.step();
+      else if (action === 'drop') {
+        this.orb.step(); // where the pointer was let go
+        if (this.orb.endMove()) this.placeIsle();
+      }
+    });
+    // One island: at the top of the screen it is the bar; pulled down off it, it becomes the drop (the
+    // orb window) under the pointer and goes where it is let go; let go near the top's middle, it is
+    // the bar again (dockIfAtTop).
+    ipcMain.on('isle:undock', (e, at) => {
+      if (e.sender !== this.isle?.webContents || process.platform !== 'win32' || !this.ownIsland || this.orb) return;
+      // at: where the torn-off drop is (isle.js peel), a little behind the pointer; it springs on from there.
+      const cur = screen.getCursorScreenPoint();
+      const p = at && Number.isFinite(at.x) && Number.isFinite(at.y) && Math.hypot(at.x - cur.x, at.y - cur.y) < 200 ? { x: Math.round(at.x), y: Math.round(at.y) } : cur;
+      const d = screen.getDisplayNearestPoint(p), a = d.workArea, n = ORB_BALL.size;
+      this.grabOnLoad = Date.now();
+      this.store.updateSettings({ island: { ...this.store.settings.island, launcher: 'orb', orbPosition: {
+        display: d.id,
+        x: Math.max(0, Math.min(1, (p.x - n / 2 - a.x) / Math.max(1, a.width - n))),
+        y: Math.max(0, Math.min(1, (p.y - n / 2 - a.y) / Math.max(1, a.height - n))),
+      } } }, { quiet: true });
+      this.launcherSwitched();
+    });
+    ipcMain.on('isle:docked', e => {
+      if (e.sender !== this.isle?.webContents) return;
+      const w = this.dockingOrb;
+      this.dockingOrb = null;
+      // Not before it has got there (the bar is asked for while it is still on its way).
+      const kill = () => { if (w && !w.isDestroyed()) w.destroy(); };
+      const wait = (this.dockGlideEnd || 0) - Date.now();
+      if (wait > 0) setTimeout(kill, wait); else kill();
+    });
+    ipcMain.on('isle:undock-drop', e => {
+      if (e.sender !== this.isle?.webContents) return;
+      this.grabOnLoad = 0;
+      if (!this.orb?.moving) return;
+      this.orb.step();
+      if (this.orb.endMove()) this.placeIsle();
+    });
+    ipcMain.on('orb:alert', e => {
+      if (this.orb && e.sender === this.isle?.webContents) this.orb.window.webContents.send('isle', { alert: true });
+    });
+    ipcMain.on('orb:badge', (e, badge) => {
+      if (!this.orb || e.sender !== this.isle?.webContents) return;
+      this.orb.window.webContents.send('isle', { badge });
+      if (badge && 'open' in badge) this.orbCovered(!!badge.open);
+    });
+    ipcMain.on('orb:shape', (e, info) => {
+      if (!this.orb || e.sender !== this.orb.window.webContents) return;
+      this.orb.shape(info);
+      if (info?.bar > 0 && info.bar !== this.orbBar) { this.orbBar = info.bar; this.placeIsle(); }
+    });
+    ipcMain.on('orb:glass', e => {
+      if ((this.orb || process.platform === 'win32') && e.sender === this.isle?.webContents) this.captureGlass();
+    });
+    ipcMain.on('orb:height', (e, height, span) => {
+      if (!this.orb || e.sender !== this.isle?.webContents || !Number.isFinite(height)) return;
+      this.cardSpan = span && Number.isFinite(span.left) && Number.isFinite(span.width) && span.width > 0 ? { left: span.left, width: span.width } : null;
+      this.orbCardHeight = Math.ceil(Math.max(120, Math.min(ISLE.height, height)));
+      this.placeIsle();
+    });
     app.on('before-quit', () => {
       this.quitting = true;
       this.saveRoomFrame();
@@ -95,6 +222,8 @@ class Windows {
         try { f.send(channel, data); } catch { /* frame going away */ }
       }
     }
+    // The ball's music capsule.
+    if (channel === 'media' && this.orb && !this.orb.window.isDestroyed()) this.orb.window.webContents.send('media', data);
   }
 
   // ---- Mode & visibility ----------------------------------------------------
@@ -109,8 +238,362 @@ class Windows {
     return this.island && (process.platform === 'win32' || !!process.env.DESKMATES_ISLE);
   }
 
+  // Bar <-> drop: only what that changes, at once (applyMode's part for the drop). Every window is
+  // told the new settings once the drop is left alone: telling them all (each redoing its looks,
+  // the room its characters) in the middle of the pull held the island and the drop up for a few
+  // frames, the more so after the app had sat untouched.
+  launcherSwitched() {
+    const hadOrb = !!this.orb;
+    this.applyOrb();
+    if (this.isle && hadOrb !== !!this.orb) {
+      this.placeIsle();
+      this.followIsle();
+    } else if (this.orb) this.placeIsle();
+    clearTimeout(this.tellLater);
+    const tell = () => {
+      if (this.orb?.moving || this.orb?.docking || this.dockingOrb) { this.tellLater = setTimeout(tell, 500); return; }
+      this.store.settingsChanged();
+    };
+    this.tellLater = setTimeout(tell, 1200);
+  }
+
+  get orbEnabled() {
+    return process.platform === 'win32' && this.ownIsland && this.store.settings.island?.launcher !== 'edge';
+  }
+
+  // The ball said the pointer left. Windows says so too when another of our windows comes over it
+  // for a moment (reassertTop): then the card would close under a pointer that never moved. So it is
+  // passed on once the pointer really is off the ball.
+  orbLeave() {
+    clearInterval(this.leaveWatch);
+    const off = () => {
+      if (!this.orb || this.orb.window.isDestroyed()) return true;
+      const p = screen.getCursorScreenPoint(), b = this.orb.ball();
+      return Math.hypot(p.x - (b.x + b.width / 2), p.y - (b.y + b.height / 2)) > b.width / 2;
+    };
+    const leave = () => this.isle?.webContents.send('isle', { orbHover: 'leave' });
+    if (off()) return leave();
+    this.leaveWatch = setInterval(() => { if (off()) { clearInterval(this.leaveWatch); leave(); } }, 50);
+  }
+
+  // The card is open over the bar it grew out of. The ball stays the ball under the pointer that
+  // opened it (a click there pins the card, a pull carries it off); once the pointer has moved off, or
+  // was never on it, that spot belongs to the card underneath.
+  orbCovered(on) {
+    const orb = this.orb;
+    if (!orb || orb.window.isDestroyed() || orb.covered === on) return;
+    orb.covered = on;
+    clearInterval(this.coverWatch);
+    if (!on) { orb.window.setIgnoreMouseEvents(false); return; }
+    const pass = () => {
+      if (this.orb !== orb || orb.window.isDestroyed() || !orb.covered) return true;
+      if (orb.moving) return false;
+      const p = screen.getCursorScreenPoint(), b = orb.ball();
+      if (Math.hypot(p.x - (b.x + b.width / 2), p.y - (b.y + b.height / 2)) <= b.width / 2) return false;
+      orb.window.setIgnoreMouseEvents(true);
+      return true;
+    };
+    if (!pass()) this.coverWatch = setInterval(() => { if (pass()) clearInterval(this.coverWatch); }, 50);
+  }
+
+  toggleOrbCard() {
+    if (!this.isle || this.isleHidden) return;
+    this.isle.show();
+    this.isle.focus();
+    this.isle.webContents.send('isle', { orbToggle: true });
+  }
+
+  applyOrb() {
+    if (!this.orbEnabled) {
+      const old = this.orb;
+      this.orb = null;
+      // Docked: the drop, now in the bar's shape, stays a moment while the bar comes in over it.
+      if (old && !old.window.isDestroyed()) {
+        // Gone once the bar is drawn over it (isle.js says so: 'isle:docked'), or soon anyway.
+        if (old.docking) {
+          this.dockingOrb = old.window;
+          setTimeout(() => { if (!old.window.isDestroyed()) old.window.destroy(); }, 450);
+        } else old.window.destroy();
+      }
+      this.warmOrb();
+      return;
+    }
+    if (!this.orb) {
+      // The one loaded ahead (warmOrb), or a new one.
+      const spare = this.spareOrb && !this.spareOrb.isDestroyed() ? this.spareOrb : null;
+      this.spareOrb = null;
+      clearTimeout(this.spareTimer);
+      const w = spare || this.newOrbWindow();
+      w.webContents.setBackgroundThrottling(false);
+      this.orb = new Orb(w, this.store);
+      this.orb.onDrop = (sure) => this.dockIfAtTop(sure);
+      this.orb.dockTest = (x, y) => this.dockZone(x, y);
+      this.orb.onDrag = (x, y, start) => this.dockPull(x, y, start);
+      w.setAlwaysOnTop(true, TOP_LEVEL);
+      const ready = () => {
+        this.labelOrb();
+        if (this.orb?.window === w) { this.orb.side = ''; this.orb.tellSide(); }
+        const grab = this.orb?.window === w && this.grabOnLoad && Date.now() - this.grabOnLoad < 3000;
+        // The spare is loaded as a drop (warmOrb): not pulled off the bar, it spreads into the bar.
+        if (!grab) w.webContents.send('isle', { rest: true });
+        // Pulled off the bar: shown where the pointer is by now (it moved on while this came up), not
+        // where it tore, so it never shows behind and then jumps to it.
+        if (grab) { const c = screen.getCursorScreenPoint(); this.orb.place(c.x - ORB_BALL.size / 2, c.y - ORB_BALL.size / 2); }
+        w.setIgnoreMouseEvents(false);
+        if (!this.isleHidden) w.showInactive();
+        // Pulled off the bar: carried on from here, by its middle, until the button is let go.
+        if (grab && w.isVisible()) {
+          this.grabOnLoad = 0;
+          clearInterval(this.leaveWatch);
+          this.isle?.webContents.send('isle', { dismiss: 'drag' });
+          this.orb.move({ x: ORB_BALL.x + ORB_BALL.size / 2, y: ORB_BALL.y + ORB_BALL.size / 2 }, true);
+          if (this.orb.moving) w.webContents.send('isle', { grabbed: true, pointer: screen.getCursorScreenPoint() });
+        }
+      };
+      w.webContents.on('did-finish-load', ready);
+      w.on('closed', () => { if (this.orb?.window === w) this.orb = null; });
+      if (spare && !w.webContents.isLoading()) ready();
+    } else this.labelOrb();
+    this.orb.restore();
+  }
+
+  newOrbWindow(spare = false) {
+    const w = this.overlayWindow({ ...ORB_WINDOW, movable: true, skipTaskbar: true, focusable: false, minimizable: false });
+    wireSafety(w, 'orb');
+    // Shown from the start, empty and far off the screen: Windows fades a window in when it is first
+    // shown, and that is over before there is anything in it to see (pulled off the bar, the drop
+    // must be there whole at once).
+    if (process.platform === 'win32' && !this.isleHidden) { w.setIgnoreMouseEvents(true); w.setBounds({ x: -30000, y: -30000, width: ORB_WINDOW.width, height: ORB_WINDOW.height }); w.showInactive(); }
+    w.loadFile(page('isle', 'orb.html'), spare ? { query: { spare: '1' } } : undefined);
+    return w;
+  }
+
+  // At the top as the bar, the drop's window is loaded ahead and kept hidden: pulled off the bar, it
+  // is there under the pointer at once, not half a second later while a new one loads.
+  warmOrb() {
+    if (process.platform !== 'win32' || !this.ownIsland || this.orbEnabled) {
+      if (!this.ownIsland && this.spareOrb && !this.spareOrb.isDestroyed()) this.spareOrb.destroy();
+      return;
+    }
+    if (this.spareOrb && !this.spareOrb.isDestroyed()) return;
+    clearTimeout(this.spareTimer);
+    this.spareTimer = setTimeout(() => {
+      if (this.orbEnabled || !this.ownIsland || (this.spareOrb && !this.spareOrb.isDestroyed())) return;
+      const w = this.newOrbWindow(true);
+      this.spareOrb = w;
+      // Shown already, far off the screen and letting every click through: pulled off the bar it only
+      // has to be moved. Showing a window then (Windows fades a new one in) left a gap. (Not
+      // setOpacity: on a see-through window that turns its clear parts solid.)
+      w.setIgnoreMouseEvents(true);
+      w.webContents.once('did-finish-load', () => {
+        if (this.spareOrb !== w || w.isDestroyed()) return;
+        w.setBounds({ x: -30000, y: -30000, ...ORB_WINDOW });
+        w.showInactive();
+        // The rest of what a pull needs, also ahead of it: made in the middle of the first pull, the
+        // slot's window held the main process (and so the drop, which main moves) for a few frames.
+        this.hintWindow();
+        warmDrag();
+      });
+      w.on('closed', () => { if (this.spareOrb === w) this.spareOrb = null; });
+    }, 250);
+  }
+
+  // The orb card's glass: a small snapshot of the screen behind the island window, taken with our own
+  // windows left out of it (content protection, only while it is taken), for the page to blur. Windows'
+  // own backdrop blur fills a window's whole rectangle and can't be rounded off to the card.
+  async captureGlass() {
+    const isle = this.isle;
+    if (this.glassBusy || !isle || isle.isDestroyed()) return;
+    this.glassBusy = true;
+    const shields = [isle, this.orb?.window].filter(w => w && !w.isDestroyed());
+    try {
+      const bounds = isle.getBounds();
+      const d = screen.getDisplayMatching(bounds).bounds;
+      // 40 past the window each way (inside the screen), so the blur's soft edge stays off the card;
+      // and 260 below the window, since a taller page (mates, settings) grows the window after this.
+      // Only under the card (the island says where it spans), not the window's whole width.
+      const span = this.cardSpan;
+      const left = span ? bounds.x + span.left : bounds.x, wide = span ? span.width : bounds.width;
+      const x = Math.max(d.x, left - 40), y = Math.max(d.y, bounds.y - 40);
+      const right = Math.min(d.x + d.width, left + wide + 40), bottom = Math.min(d.y + d.height, bounds.y + bounds.height + 260);
+      const rect = { x, y, width: right - x, height: bottom - y };
+      const phys = screen.dipToScreenRect(null, rect);
+      const outW = Math.max(1, Math.round(rect.width / 3)), outH = Math.max(1, Math.round(rect.height / 3));
+      for (const w of shields) w.setContentProtection(true);
+      let shot;
+      try {
+        await new Promise(r => setTimeout(r, 40)); // the next composed frame leaves our windows out
+        shot = await this.glassGrab({ x: phys.x, y: phys.y, width: phys.width, height: phys.height, outW, outH });
+      } finally {
+        for (const w of shields) if (!w.isDestroyed()) w.setContentProtection(false);
+      }
+      if (isle.isDestroyed()) return;
+      const image = nativeImage.createFromBitmap(Buffer.from(shot.bits.buffer, shot.bits.byteOffset, shot.bits.byteLength), { width: shot.width, height: shot.height });
+      isle.webContents.send('isle', { glass: { image: image.toJPEG(88), ...rect } });
+    } catch (err) {
+      if (DEBUG) console.log('[deskmates] glass', err);
+    } finally {
+      this.glassBusy = false;
+    }
+  }
+
+  // The screen grab runs on a worker thread (glass-worker.js): on this one it held everything up.
+  glassGrab(job) {
+    if (!this.glassWorker) {
+      const w = new Worker(path.join(__dirname, 'glass-worker.js'));
+      this.glassWorker = w;
+      this.glassJobs = new Map();
+      w.on('message', (m) => {
+        const job = this.glassJobs.get(m.id);
+        this.glassJobs.delete(m.id);
+        if (job) m.error ? job.reject(new Error(m.error)) : job.resolve(m);
+      });
+      const fail = (err) => {
+        if (this.glassWorker === w) this.glassWorker = null;
+        for (const j of this.glassJobs.values()) j.reject(err instanceof Error ? err : new Error('glass worker stopped'));
+        this.glassJobs.clear();
+      };
+      w.on('error', fail);
+      w.on('exit', fail);
+      w.unref();
+    }
+    const id = (this.glassId = (this.glassId || 0) + 1);
+    return new Promise((resolve, reject) => {
+      this.glassJobs.set(id, { resolve, reject });
+      this.glassWorker.postMessage({ id, ...job });
+      setTimeout(() => {
+        if (!this.glassJobs.delete(id)) return;
+        reject(new Error('glass timed out'));
+        // Stuck in the grab: a fresh thread next time.
+        const stuck = this.glassWorker;
+        this.glassWorker = null;
+        stuck?.terminate().catch(() => {});
+      }, 1500);
+    });
+  }
+
+  // Let go near the middle of the top of the island's screen: back to the bar.
+  // While the drop is carried: where it would go back into the bar is shown at the top (a slot,
+  // faint as it nears, lit once letting go there docks it), and in that range the drop is drawn to
+  // it. Pulled off the bar it starts inside that range: nothing pulls until it has been out of it.
+  // x, y: where the ball would go (Orb.step); null when the carry ends. Returns where it goes.
+  dockPull(x, y, start) {
+    if (start) this.dockArmed = false;
+    if (x == null) { this.dockHint(0, false); return null; }
+    const n = ORB_BALL.size, cx = x + n / 2, cy = y + n / 2;
+    const d = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(cy) });
+    if (this.store.settings.island?.islandScreen !== 'mouse' && d.id !== screen.getPrimaryDisplay().id) { this.dockHint(0, false); return { x, y }; }
+    const a = d.workArea, top = d.bounds;
+    const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + 3.5 + 18 - n / 2) };
+    const dx = Math.abs(cx - (a.x + a.width / 2)), dy = cy - a.y;
+    const inside = dy <= 70 && dx <= 260;
+    if (!inside) this.dockArmed = true;
+    const near = Math.max(0, Math.min(1, 1 - (dy - 70) / 330)) * Math.max(0, Math.min(1, 1 - (dx - 260) / 420));
+    const active = inside && this.dockArmed;
+    this.dockHint(near, active, d);
+    if (!this.dockArmed) return { x, y };
+    const m = active ? 0.62 : 0.1 * near * near;
+    return { x: Math.round(x + (to.x - x) * m), y: Math.round(y + (to.y - y) * m) };
+  }
+
+  // The slot's window, hidden until a drop comes near the top (dockHint).
+  hintWindow() {
+    if (this.hintWin && !this.hintWin.isDestroyed()) return;
+    const hw = new BrowserWindow({ width: 420, height: 70, show: false, transparent: true, backgroundColor: '#00000000', frame: false,
+      resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true,
+      webPreferences: { sandbox: true, contextIsolation: true } });
+    hw.setIgnoreMouseEvents(true);
+    hw.setAlwaysOnTop(true, TOP_LEVEL);
+    hw.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(DOCK_SLOT)}`);
+    this.hintWin = hw;
+    this.hintKey = '';
+  }
+
+  // The slot at the top: a small see-through window of its own, under the drop, never in the way.
+  dockHint(p, active, d) {
+    const w = this.hintWin;
+    if (p < 0.02 && !active) {
+      if (w && !w.isDestroyed() && this.hintKey) {
+        this.hintKey = '';
+        w.webContents.executeJavaScript('set(0, false)').catch(() => {});
+        clearTimeout(this.hintTimer);
+        this.hintTimer = setTimeout(() => { if (!this.hintKey && !w.isDestroyed()) w.hide(); }, 260);
+      }
+      return;
+    }
+    if (!w || w.isDestroyed()) {
+      this.hintWindow(); // normally there already (warmOrb)
+      return; // shown from the next step, once it has loaded
+    }
+    if (w.webContents.isLoading()) return;
+    const top = d.bounds, b = { x: Math.round(top.x + top.width / 2 - 210), y: top.y, width: 420, height: 70 };
+    const was = w.getBounds();
+    if (was.x !== b.x || was.y !== b.y) w.setBounds(b);
+    clearTimeout(this.hintTimer);
+    if (!w.isVisible()) { w.showInactive(); this.orb?.window.moveTop(); }
+    const key = `${p.toFixed(2)}|${active}`;
+    if (key === this.hintKey) return;
+    this.hintKey = key;
+    w.webContents.executeJavaScript(`set(${p.toFixed(3)}, ${active})`).catch(() => {});
+  }
+
+  // The ball (its top left at x, y) is where letting go puts it back as the bar.
+  dockZone(x, y) {
+    const n = ORB_BALL.size;
+    const d = screen.getDisplayMatching({ x: Math.round(x), y: Math.round(y), width: n, height: n }), a = d.workArea;
+    if (this.store.settings.island?.islandScreen !== 'mouse' && d.id !== screen.getPrimaryDisplay().id) return false;
+    return y + n / 2 - a.y <= 70 && Math.abs(x + n / 2 - (a.x + a.width / 2)) <= 260;
+  }
+
+  // sure: let go there already (orb.js endMove asked dockZone, also for where a throw was headed).
+  dockIfAtTop(sure = false) {
+    if (!this.orb || this.orb.moving || this.orb.window.isDestroyed()) return false;
+    const b = this.orb.ball(), n = ORB_BALL.size;
+    const d = screen.getDisplayMatching(b);
+    if (!sure && !this.dockZone(b.x, b.y)) return false;
+    // Not gone at once and back as the bar a moment later: the drop glides up to where the bar sits,
+    // spreads into its shape (orb.js dock) and the bar takes over from it there.
+    const orb = this.orb, w = orb.window, top = d.bounds;
+    const from = { x: b.x, y: b.y };
+    // isle.js BAR: 2 x 169 wide, 36 high, 3.5 from the top; the orb window holds up to 308 of it.
+    const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + 3.5 + 18 - n / 2) };
+    const dock = () => {
+      this.store.updateSettings({ island: { ...this.store.settings.island, launcher: 'edge' } }, { quiet: true });
+      this.launcherSwitched();
+    };
+    // It only widens a little: the bar spreads out of it as it lands (isle.js, 'docked-now').
+    w.webContents.send('isle', { dock: { w: 58, h: 34 } });
+    orb.docking = true;
+    // Short, and shorter from close by. The bar is asked for part way up: it takes a moment to come,
+    // and is there as the drop arrives, not a beat after it (the drop would sit and wait).
+    const far = Math.hypot(to.x - from.x, to.y - from.y);
+    const t0 = Date.now(), T = Math.max(50, Math.min(100, far * 0.9));
+    this.dockGlideEnd = t0 + T;
+    let asked = false;
+    clearInterval(this.dockTimer);
+    this.dockTimer = setInterval(() => {
+      if (w.isDestroyed()) return clearInterval(this.dockTimer);
+      // Quicker and quicker: drawn up into the top.
+      const t = Math.min(1, (Date.now() - t0) / T), e = t * t;
+      orb.place(Math.round(from.x + (to.x - from.x) * e), Math.round(from.y + (to.y - from.y) * e));
+      if (!asked && t >= 0.35) { asked = true; dock(); }
+      if (t >= 1) clearInterval(this.dockTimer);
+    }, 8);
+    return true;
+  }
+
+  labelOrb() {
+    const lang = this.store.settings.language;
+    const zh = lang === 'zh' || ((!lang || lang === 'system') && app.getPreferredSystemLanguages().some(l => /^zh/i.test(l)));
+    const hover = this.store.settings.island?.orbTrigger !== 'click';
+    const action = hover ? (zh ? '滑入即展開，點一下固定' : 'Hover to open, click to pin') : (zh ? '點一下開關' : 'Click to toggle');
+    this.orb?.window.webContents.send('isle', { orbHover: hover, orbHint: action + (zh ? '。按住拖曳可移動' : '. Drag to move.') });
+  }
+
   applyMode() {
     if (!this.island) this.islandOpen = false;
+    const hadOrb = !!this.orb;
+    this.applyOrb();
     if (this.ownIsland) this.openIsle();
     else this.close('isle');
     if (this.store.settings.mode === 'room' || this.island) {
@@ -125,7 +608,14 @@ class Windows {
     }
     // One taskbar button: the island's, while it is there.
     if (this.room && !this.room.isDestroyed()) this.room.setSkipTaskbar(this.ownIsland);
+    // Our own island's room window is dragged by its title bar (-webkit-app-region: drag), which
+    // Windows only honours on a movable window; the strip and the old room move themselves.
+    if (this.room && !this.room.isDestroyed()) this.room.setMovable(this.ownIsland);
     this.applyTop();
+    if (this.isle && hadOrb !== !!this.orb) {
+      this.placeIsle();
+      this.followIsle();
+    } else if (this.orb) this.placeIsle();
   }
 
   close(name) {
@@ -140,6 +630,8 @@ class Windows {
     const w = new BrowserWindow({
       show: false, transparent: true, backgroundColor: '#00000000', frame: false, resizable: false, movable: false,
       minimizable: true, maximizable: false, fullscreenable: false, hasShadow: false, alwaysOnTop: this.store.settings.alwaysOnTop,
+      // Windows: no taskbar button; it lives in the notification area instead (index.js, the tray icon).
+      skipTaskbar: process.platform === 'win32',
       title: 'Deskmates', icon: buildIcon(32), webPreferences: { preload: PRELOAD, nodeIntegrationInSubFrames: true }, ...opts,
     });
     // Our own island's room window only closes back into the island (Alt+F4 too), like the Mac's.
@@ -248,20 +740,44 @@ class Windows {
 
   refreshVisibility() {
     for (const w of this.overlays) this.applySpaces(w);
-    const hidden = this.fullscreen && this.store.settings.hideInFullscreen;
+    this.updateIsleCover();
     for (const w of this.overlays) {
       if (w === this.room && this.rw.closing) continue; // fading out: it hides itself
       // The island itself is always there; only the room waits to be called.
-      const show = w === this.isle ? !hidden : this.shouldShow();
+      const show = w === this.isle ? !this.isleHidden : this.shouldShow();
       if (show && !w.isVisible()) w.showInactive();
       if (!show && w.isVisible()) w.hide();
     }
+    const ball = this.orb?.window;
+    if (ball && !ball.webContents.isLoading()) {
+      if (this.isleHidden && ball.isVisible()) ball.hide();
+      if (!this.isleHidden && !ball.isVisible()) ball.showInactive();
+    }
   }
 
-  setFullscreen(full) {
-    if (this.fullscreen === full) return;
-    if (DEBUG) console.log(`[deskmates] fullscreen=${full}`);
-    this.fullscreen = full;
+  get isleHidden() {
+    return this.fullscreen && this.store.settings.hideInFullscreen && !this.isleOverride
+      && (this.foregroundDisplay == null || this.foregroundDisplay === this.isleDisplayId);
+  }
+
+  updateIsleCover(force = false) {
+    const w = this.isle;
+    if (!w || w.isDestroyed()) return;
+    // The bar stays full size over maximized windows; it no longer tucks into a small pill.
+    const compact = false;
+    const orbMode = !!this.orbEnabled;
+    if (force || compact !== this.isleCompact || orbMode !== this.sentOrbMode) {
+      this.isleCompact = compact;
+      this.sentOrbMode = orbMode;
+      w.webContents.send('isle', { compact, orbMode });
+    }
+  }
+
+  setForegroundCover(fullscreen, maximized, displayId, bounds) {
+    this.foregroundBounds = bounds;
+    this.maximized = maximized;
+    this.foregroundDisplay = displayId;
+    this.fullscreen = fullscreen;
     this.refreshVisibility();
   }
 
@@ -277,6 +793,7 @@ class Windows {
       w.setAlwaysOnTop(true, TOP_LEVEL);
       w.moveTop();
     }
+    if (this.orb?.window.isVisible()) this.orb.window.moveTop();
   }
 
   // ---- Strip ----------------------------------------------------------------
@@ -346,7 +863,25 @@ class Windows {
   // Drag the room window with the cursor until the renderer reports the mouse is up.
   dragRoom(on) {
     clearInterval(this.dragTimer);
-    if (!this.room || this.room.isDestroyed() || this.island) return;
+    if (!this.room || this.room.isDestroyed() || (this.island && !this.ownIsland)) return;
+    // Our own island's room window, by its title bar (window.js): moved from here every frame rather
+    // than by Windows' own move loop, which holds this whole process while it runs (and a see-through
+    // window that lets clicks through often never got it started).
+    if (this.ownIsland) {
+      if (!on) { this.saveRoomFrame(); return; }
+      if (this.rw.zoomed && !this.rw.growing) this.setRoomZoomed(false);
+      const start = screen.getCursorScreenPoint();
+      const b0 = this.room.getBounds();
+      const follow = windowMover(this.room) || (() => {
+        const p = screen.getCursorScreenPoint();
+        this.room.setPosition(b0.x + p.x - start.x, b0.y + p.y - start.y);
+      });
+      this.dragTimer = setInterval(() => {
+        if (!this.room || this.room.isDestroyed()) return clearInterval(this.dragTimer);
+        follow();
+      }, 8);
+      return;
+    }
     if (!on) {
       const b = this.room.getBounds();
       this.store.updateSettings({ roomPos: { right: b.x + b.width, bottom: b.y + b.height - (this.gap || 0) } });
@@ -414,31 +949,129 @@ class Windows {
 
   // ---- Island ---------------------------------------------------------------
 
-  placeIsle() {
-    if (!this.isle || this.isle.isDestroyed()) return;
+  // Which screen the island is on (settings.island.islandScreen, Settings.swift 島在哪個螢幕): the main
+  // one, or whichever the pointer is on ('mouse').
+  isleDisplay() {
+    if (this.orb) return this.orb.display();
+    if (this.store.settings.island?.islandScreen === 'mouse') return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    return screen.getPrimaryDisplay();
+  }
+
+  placeIsle(display = this.isleDisplay()) {
+    if (!this.isle || this.isle.isDestroyed() || this.isleSwapping) return;
     // The work area: under a taskbar docked at the top, not on it.
-    const { workArea: area } = screen.getPrimaryDisplay();
-    const width = Math.min(ISLE.width, area.width);
-    this.isle.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: Math.min(ISLE.height, area.height) });
+    const area = display.workArea;
+    this.orb?.restore();
+    const moved = this.isleDisplayId !== display.id;
+    this.isleDisplayId = display.id;
+    const want = { x: area.x, y: area.y, width: area.width, height: Math.min(ISLE.height, area.height) };
+    if (this.orb) {
+      const ball = this.orb.ball();
+      const height = Math.min(this.orbCardHeight || ISLE.height, want.height);
+      // In place, like the Mac's island: the card's top edge is the bar's (orb.html: 30 high, 9 down
+      // from the ball's square), or its bottom edge where there is no room below (height: the card and
+      // 20 under it for the spring's overshoot).
+      const below = ball.y + 8;
+      const top = below + height <= area.y + area.height ? below : ball.y + 39 + 20 - height;
+      const cardY = Math.max(area.y, Math.min(top, area.y + area.height - height));
+      // Include the ball in the animation surface so the first frame can start exactly under it.
+      want.y = Math.min(ball.y, cardY);
+      want.height = Math.max(cardY + height, ball.y + ball.height) - want.y;
+      this.orbCenter = ball.x + ball.width / 2 - area.x;
+      this.cardOffset = cardY - want.y;
+      this.orbAnchorY = ball.y + ball.height / 2 - cardY - 1;
+    } else this.orbCenter = null;
+    const b = this.isle.getBounds();
+    if (b.x !== want.x || b.y !== want.y || b.width !== want.width || b.height !== want.height) this.isle.setBounds(want);
+    if (!this.isle.webContents.isLoading() && this.isleReady) {
+      if (this.sentCenter !== this.orbCenter || this.sentAnchorY !== this.orbAnchorY || this.sentOffset !== this.cardOffset || this.sentBar !== this.orbBar) {
+        this.sentBar = this.orbBar;
+        this.sentCenter = this.orbCenter;
+        this.sentAnchorY = this.orbAnchorY;
+        this.sentOffset = this.cardOffset;
+        this.isle.webContents.send('isle', { orbCenter: this.orbCenter, anchorY: this.orbAnchorY, cardOffset: this.cardOffset, orbBar: this.orbBar });
+      }
+      if (moved) this.refreshVisibility();
+      else this.updateIsleCover();
+    }
+  }
+
+  // Following the mouse: the pointer on another screen moves the island there — it shrinks away here
+  // and grows out there (the page plays both halves; IslandSwap.swift).
+  followIsle() {
+    clearInterval(this.isleFollow);
+    this.isleFollow = null;
+    if (this.orb) return;
+    if (this.store.settings.island?.islandScreen !== 'mouse') {
+      if (this.isle && this.isleDisplayId !== screen.getPrimaryDisplay().id) this.placeIsle();
+      return;
+    }
+    const check = () => {
+      if (!this.isle || this.isle.isDestroyed() || this.isleSwapping) return;
+      const d = this.isleDisplay();
+      if (d.id !== this.isleDisplayId) this.swapIsle(d);
+    };
+    this.isleFollow = setInterval(check, 300);
+    check();
+  }
+
+  async swapIsle(display) {
+    const w = this.isle;
+    this.isleSwapping = true;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+      w.webContents.send('isle', { swap: 'out' });
+      await wait(240);
+      if (w.isDestroyed()) return;
+      this.isleSwapping = false;
+      this.placeIsle(display);
+      this.isleSwapping = true;
+      await wait(60); // the page has its new width before it grows
+      if (!w.isDestroyed()) w.webContents.send('isle', { swap: 'in' });
+    } finally {
+      this.isleSwapping = false;
+    }
   }
 
   openIsle() {
     if (this.isle && !this.isle.isDestroyed()) return;
     const w = this.overlayWindow();
     this.isle = w;
+    // Never paused: a see-through window on top that Windows counts as covered (or one hidden and
+    // shown again) stopped drawing, and the card's last frame (its glass, half closed) stayed on the
+    // screen over everything.
+    w.webContents.setBackgroundThrottling(false);
     wireSafety(w, 'isle');
     wireDebug(w, 'isle');
     this.placeIsle();
+    this.followIsle();
     // Clicks pass through everywhere but the island, its card and the mates (the page flips this on hover).
     w.setIgnoreMouseEvents(true, { forward: true });
+    this.isleReady = false;
     w.loadFile(page('isle', 'index.html'));
     // Every load (a reload after a crash too) starts click-through, and hears whether the room is out.
     w.webContents.on('did-finish-load', () => {
       w.setIgnoreMouseEvents(true, { forward: true });
+      this.updateIsleCover(true);
+      w.webContents.send('isle', { orbCenter: this.orbCenter, anchorY: this.orbAnchorY, cardOffset: this.cardOffset });
       w.webContents.send('isle', { roomOpen: !!this.islandOpen });
+      // First run (no save yet): the island opens its settings card by itself once, as on the Mac.
+      if (this.store.firstRun && !this.firstRunShown) {
+        this.firstRunShown = true;
+        setTimeout(() => { if (this.isle === w && !w.isDestroyed()) w.webContents.send('dock:open', { pane: 'settings' }); }, 2000);
+      }
     });
-    w.once('ready-to-show', () => { if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive(); });
-    w.on('closed', () => { if (this.isle === w) this.isle = null; });
+    w.once('ready-to-show', () => { this.isleReady = true; if (!this.isleHidden) w.showInactive(); });
+    w.on('blur', () => {
+      if (!this.isleOverride) return;
+      this.isleOverride = false;
+      this.refreshVisibility();
+    });
+    w.on('closed', () => {
+      if (this.isle !== w) return;
+      this.isle = null;
+      clearInterval(this.isleFollow);
+    });
     if (DEBUG) {
       // DESKMATES_DEBUG_ISLE: scripts to run in the island page (a JSON list), a window dump after each.
       setTimeout(async () => {

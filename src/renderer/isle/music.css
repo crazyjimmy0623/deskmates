@@ -28,9 +28,13 @@
 .mu-prog { display: grid; gap: 2px; flex: none; }
 .mu-bar { height: 14px; display: flex; align-items: center; }
 .mu-track { position: relative; width: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
-.mu-track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px; background: rgba(255, 255, 255, 0.9); transition: width 1s linear; }
+.mu-track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px; background: rgba(255, 255, 255, 0.9); }
 .mu-track i.snap { transition: width 0.3s var(--snap); }
-.mu-track i.still { transition: none; }
+/* Held: a little thicker and brighter, and right under the pointer. */
+.mu-track { transition: height 0.18s var(--snap), background 0.18s; }
+.mu-prog.scrub .mu-track { height: 7px; border-radius: 3.5px; background: rgba(255, 255, 255, 0.26); }
+.mu-prog.scrub .mu-track i { transition: none; background: #fff; }
+.mu-prog.scrub .mu-times { color: rgba(255, 255, 255, 0.85); }
 .mu-times { display: flex; justify-content: space-between; font-size: 10px; font-weight: 500; line-height: 12px; color: var(--dim); }
 
 /* Back 16, play / pause 24, forward 16, each in a box 14 bigger; pressed: 0.82 and a little faint. */

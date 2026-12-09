@@ -192,6 +192,25 @@ final class WallpaperLibrary: ObservableObject {
     }
 
     /// 換上一張（-1）／下一張（+1），到頭繞回來
+    /// 小圖按右鍵「移除」：自己加的影片（連同旁邊的 .depth.png / .live.json）或網頁桌布的資料夾丟到垃圾桶。
+    /// 像素營火不能移除。正在用的那張被移除，就換成前一張。
+    func remove(_ item: WallpaperItem) {
+        guard item.kind != .pixel else { return }
+        let fm = FileManager.default
+        let url = URL(fileURLWithPath: item.id)
+        guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/") else { return }
+        if item.id == current, let i = items.firstIndex(of: item) {
+            let rest = items.filter { $0 != item }
+            if let next = rest.isEmpty ? nil : rest[max(0, i - 1)] { select(next) }
+        }
+        let base = url.deletingPathExtension()
+        let gone = item.kind == .web ? [url.deletingLastPathComponent()]
+            : [url, base.appendingPathExtension("depth.png"), base.appendingPathExtension("live.json")]
+        for f in gone where fm.fileExists(atPath: f.path) { try? fm.trashItem(at: f, resultingItemURL: nil) }
+        thumbs[item.id] = nil
+        refresh()
+    }
+
     func step(_ d: Int) {
         if items.isEmpty { refresh() }
         guard !items.isEmpty else { return }
@@ -249,6 +268,11 @@ struct WallpaperPickerView: View {
                         ForEach(lib.items) { item in
                             Button { lib.select(item) } label: { tile(item) }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    if item.kind != .pixel {
+                                        Button(L("移除（丟到垃圾桶）", "Remove (to the Trash)")) { lib.remove(item) }
+                                    }
+                                }
                                 .id(item.id)
                         }
                     }

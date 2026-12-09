@@ -1,0 +1,260 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../../src/shared/sprites.js"></script>
+<script>
+// Windows: pull the island off the top of the screen as a drop of water, set it down anywhere, point
+// at it and the card grows out of it, toss it back up and it is the island again. Drawn on a canvas,
+// 720 x 405 at ?s=1 (any scale), the same springs as src/main/orb.js and src/renderer/isle/orb.js.
+// window.frame(ms) draws the moment ms in; frames must be asked for in order (orbdemo.js records it).
+const q = new URLSearchParams(location.search);
+const S = Number(q.get('s')) || 1;
+const EN = q.get('lang') === 'en';
+const VW = 720, VH = 405;
+const c = document.getElementById('c');
+c.width = VW * S; c.height = VH * S;
+const ctx = c.getContext('2d');
+const T = (zh, en) => (EN ? en : zh);
+const FONT = '"Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", sans-serif';
+
+// The wallpaper (our game's key art), and a blurred copy for the card's glass.
+const wall = document.createElement('canvas'), blur = document.createElement('canvas');
+wall.width = blur.width = VW * S; wall.height = blur.height = VH * S;
+let ready = false;
+const img = new Image();
+img.onload = () => {
+  const k = Math.max(wall.width / img.width, wall.height / img.height);
+  const w = img.width * k, h = img.height * k;
+  wall.getContext('2d').drawImage(img, (wall.width - w) / 2, (wall.height - h) / 2, w, h);
+  const b = blur.getContext('2d');
+  b.filter = `blur(${16 * S}px) saturate(1.3)`;
+  b.drawImage(wall, -40 * S, -40 * S, wall.width + 80 * S, wall.height + 80 * S);
+  ready = true;
+};
+// Handed in by orbdemo.js, as a data URL (a canvas that drew a file from elsewhere could not be read back).
+window.setWall = (url) => { img.src = url; };
+
+// ---- The script ----------------------------------------------------------------------------------
+const TOP = { x: 360, y: 21 };           // the island at the top
+const SHAPES = { top: [230, 30], ball: [40, 40], bar: [92, 30] };
+const PATH = [ // ms, cursor x, y, button
+  [0, 560, 330, 0], [850, 362, 22, 0], [1000, 362, 22, 1], [1600, 366, 175, 1], [2200, 470, 150, 1],
+  [2850, 560, 250, 1], [2900, 560, 250, 0], [3300, 610, 340, 0], [3900, 610, 340, 0], [4250, 563, 252, 0],
+  [4800, 470, 330, 0], [5600, 490, 318, 0], [6150, 660, 130, 0], [6650, 562, 251, 0], [6800, 562, 251, 1],
+  [7450, 366, 34, 1], [7500, 366, 34, 0], [8300, 540, 300, 0], [10200, 540, 300, 0],
+];
+const HELD = [[1000, 2900], [6800, 7500]];
+const OPEN = [4400, 6200];
+const DOCK = 7500, GLIDE = 240;
+const CAPTIONS = [
+  [0, 2900, T('從頂部把島拉下來', 'Pull the island off the top')],
+  [2900, 4350, T('放哪都行', 'Set it down anywhere')],
+  [4350, 6550, T('滑過去就展開', 'Point at it to open')],
+  [6550, 10200, T('丟回頂部，變回島', 'Toss it back up: an island again')],
+];
+window.TOTAL = 10200;
+
+const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+function cursor(ms) {
+  let i = 0;
+  while (i < PATH.length - 2 && PATH[i + 1][0] <= ms) i++;
+  const [t0, x0, y0, d0] = PATH[i], [t1, x1, y1] = PATH[i + 1];
+  const k = ease((ms - t0) / Math.max(1, t1 - t0));
+  return { x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k, down: !!d0 };
+}
+const held = (ms) => HELD.some(([a, b]) => ms >= a && ms < b);
+
+// ---- The simulation: stepped in 1/240 s, always forward -------------------------------------------
+let sim, simT;
+function reset() {
+  simT = 0;
+  sim = {
+    x: TOP.x, y: TOP.y, vx: 0, vy: 0,                  // the drop's middle, on a spring behind the pointer
+    w: SHAPES.top[0], h: SHAPES.top[1], vw: 0, vh: 0,  // its shape: the island, the ball, the bar
+    d: { x: 0, y: 0, vx: 0, vy: 0 },                   // stretch along the way it moves
+    q: { x: 0, vx: 0 },                                // squash on landing
+    m: { y: 0, vy: 0 },                                // the mate's hop
+    p: 0, vp: 0,                                       // the card: 0 shut, 1 open
+    was: false, from: null,
+  };
+}
+function spring(o, key, target, resp, damp, h) {
+  const k = (2 * Math.PI / resp) ** 2, cc = 4 * Math.PI * damp / resp;
+  o['v' + key] += (-k * (o[key] - target) - cc * o['v' + key]) * h;
+  o[key] += o['v' + key] * h;
+}
+function step(t, h) {
+  const s = sim, cur = cursor(t), hold = held(t);
+  if (hold && !s.was) s.m.vy -= 90; // picked up: the mate hops
+  if (!hold && s.was) { s.q.vx += 2.2; s.m.vy -= 70; if (t >= DOCK) s.from = { x: s.x, y: s.y }; } // let go
+  s.was = hold;
+  // Where it is.
+  if (hold) { spring(s, 'x', cur.x, 0.13, 0.62, h); spring(s, 'y', cur.y, 0.13, 0.62, h); }
+  else if (t >= DOCK && s.from) {
+    const k = 1 - (1 - Math.min(1, (t - DOCK) / GLIDE)) ** 3;
+    s.x = s.from.x + (TOP.x - s.from.x) * k; s.y = s.from.y + (TOP.y - s.from.y) * k; s.vx = s.vy = 0;
+  } else { s.vx *= 0.8; s.vy *= 0.8; }
+  // Its shape.
+  const shape = t < HELD[0][0] ? 'top' : hold ? 'ball' : t >= DOCK + GLIDE + 60 ? 'top' : t >= DOCK ? 'ball' : t >= HELD[0][1] + 150 ? 'bar' : 'ball';
+  const [tw, th] = SHAPES[shape];
+  const resp = shape === 'ball' ? 0.24 : 0.36, damp = shape === 'ball' ? 0.5 : 0.42;
+  spring(s, 'w', tw, resp, damp, h); spring(s, 'h', th, resp, damp, h);
+  // Stretch: held, along the way it goes, the faster the longer; let go, a loose wobble.
+  const v = hold ? [s.vx / 900, s.vy / 900] : [0, 0];
+  const l = Math.hypot(v[0], v[1]), lim = l > 0.34 ? 0.34 / l : 1;
+  const r2 = hold ? 0.2 : 0.42, d2 = hold ? 0.42 : 0.28;
+  spring(s.d, 'x', v[0] * lim, r2, d2, h); spring(s.d, 'y', v[1] * lim, r2, d2, h);
+  spring(s.q, 'x', 0, 0.34, 0.3, h);
+  spring(s.m, 'y', hold ? -3 : 0, 0.38, 0.42, h);
+  // The card: a bounce opening, none closing.
+  const open = t >= OPEN[0] && t < OPEN[1];
+  spring(s, 'p', open ? 1 : 0, 0.42, open ? 0.72 : 1, h);
+}
+function advance(ms) {
+  if (!sim || ms < simT) reset();
+  while (simT < ms) { const h = Math.min(1 / 240 * 1000, ms - simT); step(simT, h / 1000); simT += h; }
+}
+
+// ---- Drawing --------------------------------------------------------------------------------------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
+function drop(ms) {
+  const s = sim;
+  if (s.p > 0.03) return; // the card has grown out of it
+  const mag = Math.min(0.36, Math.hypot(s.d.x, s.d.y)), ang = Math.atan2(s.d.y, s.d.x), qq = Math.max(-0.2, Math.min(0.2, s.q.x));
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(ang); ctx.scale(1 + mag, 1 - mag * 0.65); ctx.rotate(-ang);
+  ctx.scale(1 + qq, 1 - qq);
+  ctx.fillStyle = '#000';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
+  rr(-s.w / 2, -s.h / 2, s.w, s.h, s.h / 2); ctx.fill();
+  ctx.restore();
+  // What it says: the island, the clock left and a song right; the bar, the clock.
+  ctx.fillStyle = '#fff';
+  ctx.textBaseline = 'middle';
+  if (s.w > 200) {
+    const k = Math.min(1, (s.w - 200) / 25);
+    ctx.globalAlpha = k;
+    ctx.font = `600 13px ${FONT}`; ctx.textAlign = 'left';
+    ctx.fillText('21:30', s.x - s.w / 2 + 16, s.y + 1);
+    ctx.fillStyle = '#fbb954';
+    for (let i = 0; i < 4; i++) { const bh = 4 + 8 * Math.abs(Math.sin(ms / 220 + i)); ctx.fillRect(s.x + s.w / 2 - 44 + i * 6, s.y - bh / 2, 3, bh); }
+    ctx.globalAlpha = 1;
+  } else if (s.w > 70 && s.h < 34) {
+    ctx.globalAlpha = Math.min(1, (s.w - 70) / 18);
+    ctx.font = `600 12px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('21:30', s.x, s.y + 1);
+    ctx.globalAlpha = 1;
+  }
+  ctx.textAlign = 'left';
+}
+function mate(ms) {
+  const s = sim;
+  if (s.p > 0.03) return;
+  const u = 2, top = s.w > 200;
+  // At the top, beside the island; carried or set down, standing on it.
+  const x = top ? s.x + s.w / 2 + 14 : s.x - (Sprites.MINI.W * u) / 2;
+  const feet = top ? s.y + s.h / 2 + 2 : s.y - s.h / 2 + 3 + s.m.y;
+  const pose = held(ms) ? 'done' : 'rest';
+  Sprites.drawMiniAt(ctx, u, Math.round(x), Math.round(feet - Sprites.MINI.H * u), 'office', pose, Math.floor(ms / (pose === 'done' ? 200 : 160)) % 8, Sprites.colorsFor(4), top ? -1 : 1, {});
+}
+// The card: from the bar's own shape and black, to glass (src/renderer/isle/orb-motion.js).
+function card(ms) {
+  const s = sim, p = Math.max(0, s.p);
+  if (p < 0.002) return;
+  const W = 440, H = 150;
+  const cx = Math.max(10, Math.min(VW - 10 - W, s.x - W / 2)), cy = s.y - 15;
+  const L = (a, b) => a + (b - a) * p;
+  const x = L(s.x - SHAPES.bar[0] / 2, cx), y = L(s.y - 15, cy), w = L(SHAPES.bar[0], W), h = L(30, H);
+  const r = Math.min(L(15, 28), w / 2, h / 2), glass = Math.min(1, p / 0.5);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+  rr(x, y, w, h, r); ctx.fillStyle = '#000'; ctx.fill();
+  ctx.restore();
+  ctx.save();
+  rr(x, y, w, h, r); ctx.clip();
+  ctx.drawImage(blur, 0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(8,8,12,0.42)'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = `rgba(0,0,0,${1 - glass})`; ctx.fillRect(x, y, w, h);
+  // What is in it: the time, the song, the battery.
+  const a = Math.min(Math.max((p - 0.6) / 0.3, 0), 1);
+  if (a > 0) {
+    const sc = 0.7 + 0.3 * Math.min(p, 1.05);
+    ctx.globalAlpha = a;
+    ctx.translate(s.x, s.y); ctx.scale(sc, sc); ctx.translate(-s.x, -s.y);
+    const tile = (tx, tw) => { rr(cx + tx, cy + 18, tw, 114, 18); ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill(); };
+    tile(16, 130); tile(156, 180); tile(346, 78);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `600 30px ${FONT}`; ctx.fillText('21:30', cx + 34, cy + 80);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = `500 12px ${FONT}`; ctx.fillText(T('12月9日 週三', 'Wed, Dec 9'), cx + 35, cy + 102);
+    // The song: its cover is a corner of the wallpaper, the campfire.
+    ctx.save(); rr(cx + 170, cy + 34, 64, 64, 10); ctx.clip();
+    ctx.drawImage(wall, wall.width * 0.42, wall.height * 0.5, wall.width * 0.16, wall.width * 0.16, cx + 170, cy + 34, 64, 64); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.font = `600 13px ${FONT}`; ctx.fillText(T('營火邊', 'By the Fire'), cx + 246, cy + 54);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = `500 11px ${FONT}`; ctx.fillText(T('怪物食光', 'Monster Meal Time'), cx + 246, cy + 72);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; rr(cx + 246, cy + 86, 76, 4, 2); ctx.fill();
+    ctx.fillStyle = '#fff'; rr(cx + 246, cy + 86, 76 * ((ms / 9000) % 1), 4, 2); ctx.fill();
+    // Play, pause, next.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(cx + 274, cy + 104, 4, 14); ctx.fillRect(cx + 282, cy + 104, 4, 14);
+    ctx.beginPath(); ctx.moveTo(cx + 300, cy + 104); ctx.lineTo(cx + 310, cy + 111); ctx.lineTo(cx + 300, cy + 118); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + 260, cy + 104); ctx.lineTo(cx + 250, cy + 111); ctx.lineTo(cx + 260, cy + 118); ctx.fill();
+    // The battery ring.
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.beginPath(); ctx.arc(cx + 385, cy + 66, 20, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#7ed36b'; ctx.beginPath(); ctx.arc(cx + 385, cy + 66, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.82); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `600 12px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('82%', cx + 385, cy + 112); ctx.textAlign = 'left';
+  }
+  ctx.restore();
+  // The glass's edge: a hairline catching the light.
+  ctx.save();
+  rr(x + 0.5, y + 0.5, w - 1, h - 1, r);
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, `rgba(255,255,255,${0.55 * glass})`); g.addColorStop(0.3, `rgba(255,255,255,${0.06 * glass})`);
+  g.addColorStop(0.7, `rgba(255,255,255,${0.06 * glass})`); g.addColorStop(1, `rgba(255,255,255,${0.3 * glass})`);
+  ctx.strokeStyle = g; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+}
+function pointer(ms) {
+  const cur = cursor(ms);
+  ctx.save();
+  ctx.translate(cur.x, cur.y);
+  if (cur.down) ctx.scale(0.88, 0.88);
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(0, 17); ctx.lineTo(4.5, 13); ctx.lineTo(7.5, 20); ctx.lineTo(10, 19); ctx.lineTo(7, 12); ctx.lineTo(12.5, 12); ctx.closePath();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  ctx.fill(); ctx.shadowColor = 'transparent'; ctx.stroke();
+  ctx.restore();
+}
+function caption(ms) {
+  for (const [a, b, text] of CAPTIONS) {
+    if (ms < a || ms >= b) continue;
+    const k = Math.min(1, (ms - a) / 220, (b - ms) / 220);
+    ctx.globalAlpha = Math.max(0, k);
+    ctx.font = `600 17px ${FONT}`;
+    const tw = ctx.measureText(text).width;
+    rr(VW / 2 - tw / 2 - 18, VH - 50, tw + 36, 34, 17); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+    ctx.fillText(text, VW / 2, VH - 32);
+    ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+  }
+}
+
+window.isReady = () => ready;
+window.frame = (ms) => {
+  advance(ms);
+  ctx.setTransform(S, 0, 0, S, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH);
+  ctx.drawImage(wall, 0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(0, 0, VW, VH);
+  ctx.imageSmoothingEnabled = false;
+  mate(ms);
+  drop(ms);
+  ctx.imageSmoothingEnabled = true;
+  card(ms);
+  caption(ms);
+  pointer(ms);
+  return c.toDataURL('image/png');
+};
+</script></body></html>

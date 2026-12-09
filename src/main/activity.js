@@ -40,8 +40,14 @@ class ActivityMonitor extends EventEmitter {
     this.child = child;
     const born = Date.now();
     readline.createInterface({ input: child.stdout }).on('line', (line) => {
-      const [name, full, alias] = line.trim().split('|');
-      this.foreground = { app: name || '', fullscreen: full === 'True', alias: alias || '' };
+      if (line.startsWith('button|') && line.split('|').length === 2) {
+        this.emit('mouse-button', line.trim() === 'button|True');
+        return;
+      }
+      const [name, full, alias, zoom, x, y, pid, bounds] = line.trim().split('|');
+      this.foreground = { app: name || '', fullscreen: full === 'True', alias: alias || '', maximized: zoom === 'True',
+        monitor: x && y ? { x: Number(x), y: Number(y) } : null, pid: Number(pid),
+        bounds: bounds ? bounds.split(',').map(Number) : null };
       this.emit('foreground', this.foreground);
     });
     child.on('error', (err) => console.error(`[deskmates] foreground helper: ${err.message}`));

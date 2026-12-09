@@ -31,6 +31,8 @@ public enum Words {
         "廚師": "Chef", "義大利麵程式碼專家": "Spaghetti code specialist",
         "太空人": "Astronaut", "在雲端工作": "Works in the cloud",
         "冷酷吉米": "Cool Jimmy", "白盔白身、紅披風，話不多": "White helm, white armor, red cape. Doesn't say much",
+        "米亞": "Mia", "《怪物食光》來的，護目鏡不離身": "From Monster Meal Time, never without her goggles",
+        "邦邦": "Bunbun", "《怪物食光》來的，湯勺拿在手上": "From Monster Meal Time, ladle in hand",
         "你": "You", "AI 夥伴": "AI Mate", "我的角色": "My Character",
         // Accessories
         "派對帽": "Party Hat", "小花": "Flower", "眼鏡": "Glasses", "蝴蝶結": "Bow", "耳機": "Headphones", "墨鏡": "Sunglasses", "光環": "Halo", "VR 眼鏡": "VR Headset",

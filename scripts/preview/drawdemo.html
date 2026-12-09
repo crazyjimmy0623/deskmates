@@ -1,0 +1,141 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="c" width="720" height="405"></canvas>
+<script src="../../src/shared/sprites.js"></script>
+<script>
+// "Draw one, and there it is": a character painted pixel by pixel in the studio, then the same
+// drawing walking beside the island. window.frame(ms) draws the moment ms in (drawdemo.js records it).
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+const W = Sprites.ART.W, H = Sprites.ART.H;
+
+// The drawing, in the order a person would paint it: stroke after stroke.
+const strokes = [];
+const px = new Array(W * H).fill(null);
+// The drawing is the default office worker: render it at one canvas pixel per fine pixel, crop it,
+// stand it at the bottom middle of the grid, then paint it colour by colour from the top down.
+(() => {
+  const RES = 2, mw = Sprites.MINI.W * RES, mh = Sprites.MINI.H * RES;
+  const off = document.createElement('canvas'); off.width = mw; off.height = mh;
+  const o = off.getContext('2d'); o.imageSmoothingEnabled = false;
+  Sprites.drawMiniAt(o, RES, 0, 0, 'office', 'idle', 0, Sprites.colorsFor(1), 1, {});
+  const d = o.getImageData(0, 0, mw, mh).data;
+  let x0 = mw, y0 = mh, x1 = -1, y1 = -1;
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) if (d[(y * mw + x) * 4 + 3] > 128) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const dx = Math.floor((W - (x1 - x0 + 1)) / 2) - x0, dy = H - 1 - y1;
+  const hex = (i) => '#' + [0, 1, 2].map((k) => d[i + k].toString(16).padStart(2, '0')).join('');
+  const byCol = new Map();
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = (y * mw + x) * 4;
+    if (d[i + 3] <= 128) continue;
+    const X = x + dx, Y = y + dy;
+    if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+    const col = hex(i);
+    if (!byCol.has(col)) byCol.set(col, []);
+    byCol.get(col).push([X, Y, col]);
+  }
+  for (const list of byCol.values()) strokes.push(list);
+})();
+const ALL = strokes.flat();
+
+const T_DRAW = 3600, T_HOLD = 700, T_MORPH = 700;
+const ease = (t) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
+
+// The studio: the grid, the palette, a pencil.
+const G = 7, GX = 200, GY = 48;
+function studio(ms) {
+  const n = Math.min(ALL.length, Math.floor((ms / T_DRAW) * ALL.length));
+  px.fill(null);
+  for (let i = 0; i < n; i++) { const [x, y, col] = ALL[i]; px[y * W + x] = col; }
+  ctx.fillStyle = '#1d1b26'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#2a2836'; ctx.beginPath(); ctx.roundRect(GX - 16, GY - 16, W * G + 32, H * G + 32, 14); ctx.fill();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    ctx.fillStyle = px[y * W + x] || ((x + y) % 2 ? '#34323f' : '#3a3846');
+    ctx.fillRect(GX + x * G, GY + y * G, G, G);
+  }
+  // A faint guide for the body, as the studio has.
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(GX + 16 * G, GY); ctx.lineTo(GX + 16 * G, GY + H * G); ctx.stroke();
+  const pal = strokes.filter((l) => l.length >= [...strokes].sort((p, q) => q.length - p.length)[Math.min(7, strokes.length - 1)].length).slice(0, 8).map((l) => l[0][2]);
+  const cur = n ? ALL[Math.min(n, ALL.length) - 1][2] : pal[0];
+  pal.forEach((col, i) => {
+    const x = 70, y = 70 + i * 34;
+    ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(x, y, 26, 26, 7); ctx.fill();
+    if (col === cur) { ctx.strokeStyle = '#fbb954'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(x - 4, y - 4, 34, 34, 9); ctx.stroke(); }
+  });
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '600 15px "Microsoft JhengHei UI", sans-serif';
+  ctx.fillText('✏️ 自己畫一個', GX + W * G + 46, 74);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '13px "Microsoft JhengHei UI", sans-serif';
+  ctx.fillText('只畫正面就好', GX + W * G + 46, 98);
+  ctx.fillText('走路、呼吸會自己動', GX + W * G + 46, 118);
+  // The live preview, already walking.
+  if (n > 40) {
+    Sprites.setDrawing('demo', { base: px.slice() });
+    Sprites.drawMiniAt(ctx, 4, GX + W * G + 70, 150, 'draw:__demo', 'walk', Math.floor(ms / 180), Sprites.colorsFor(1), 1, {});
+  }
+  // Done button, pressed at the end.
+  const press = ms > T_DRAW + 250;
+  ctx.fillStyle = press ? '#e6904e' : '#fbb954'; ctx.beginPath(); ctx.roundRect(GX + W * G + 46, 320, 110, 38, 19); ctx.fill();
+  ctx.fillStyle = '#231a10'; ctx.font = '700 16px "Microsoft JhengHei UI", sans-serif'; ctx.fillText('完成', GX + W * G + 82, 345);
+  // The pencil, on the last pixel painted (or on the button).
+  const last = n && n < ALL.length ? ALL[n - 1] : null;
+  const pt = last ? { x: GX + last[0] * G + G, y: GY + last[1] * G + G } : { x: GX + W * G + 120, y: 345 };
+  ctx.font = '26px "Segoe UI Emoji", sans-serif'; ctx.fillText(last ? '✏️' : '👆', pt.x - 4, pt.y + 4);
+}
+
+// The desktop: a dusk wallpaper, the island at the top, the drawing walking beside it.
+function desktop(ms, k) {
+  const g = ctx.createLinearGradient(0, 0, 0, c.height);
+  g.addColorStop(0, '#1d2550'); g.addColorStop(0.55, '#6b4b8a'); g.addColorStop(1, '#f0a35e');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  for (let i = 0; i < 40; i++) { const x = (i * 137) % c.width, y = (i * 61) % 180 + 50; ctx.fillRect(x, y, 2, 2); }
+  ctx.fillStyle = '#2b1f3a'; ctx.beginPath(); ctx.moveTo(0, 405); ctx.lineTo(0, 330); ctx.lineTo(160, 290); ctx.lineTo(300, 335); ctx.lineTo(470, 280); ctx.lineTo(720, 340); ctx.lineTo(720, 405); ctx.fill();
+  // The island: a black capsule, the clock left, a song right.
+  const iw = 400, ih = 58, ix = (c.width - iw) / 2, iy = 12;
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.roundRect(ix, iy, iw, ih, ih / 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.font = '700 21px "Segoe UI", sans-serif'; ctx.fillText('21:30', ix + 30, iy + 37);
+  ctx.fillStyle = '#fbb954';
+  for (let i = 0; i < 4; i++) { const h = 8 + 12 * Math.abs(Math.sin(ms / 220 + i)); ctx.fillRect(ix + iw - 66 + i * 10, iy + 29 - h / 2, 6, h); }
+  // The drawing: drops in beside the island and walks along it, then hops.
+  const t = ms - (T_DRAW + T_HOLD + T_MORPH);
+  const u = 3;
+  const startX = ix + iw + 170, endX = ix + iw + 12;
+  const walkT = Math.max(0, Math.min(1, t / 1700));
+  const x = startX + (endX - startX) * walkT;
+  const pose = t < 1700 ? 'walk' : 'done';
+  const hop = pose === 'done' ? Math.abs(Math.sin((t - 1700) / 160)) * 8 : 0;
+  const y = iy + ih + 4 - Sprites.MINI.H * u - hop;
+  ctx.globalAlpha = k;
+  Sprites.drawMiniAt(ctx, u, Math.round(x), Math.round(y), 'draw:__demo', pose, Math.floor(ms / 170), Sprites.colorsFor(1), -1, {});
+  // A second buddy already living on the other side.
+  Sprites.drawMiniAt(ctx, u, ix - 54, iy + ih + 4 - Sprites.MINI.H * u, 'robot', 'type', Math.floor(ms / 300), Sprites.colorsFor(4), 1, {});
+  ctx.globalAlpha = 1;
+  if (t > 1900) {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.roundRect(endX - 40, iy + ih + 26, 128, 28, 14); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '600 14px "Microsoft JhengHei UI", sans-serif'; ctx.fillText('剛畫好的我 👋', endX - 28, iy + ih + 45);
+  }
+}
+
+window.TOTAL = T_DRAW + T_HOLD + T_MORPH + 3600;
+window.frame = (ms) => {
+  if (ms < T_DRAW + T_HOLD) studio(ms);
+  else {
+    const k = ease((ms - T_DRAW - T_HOLD) / T_MORPH);
+    desktop(ms, 1);
+    if (k < 1) {
+      // The studio shrinks toward the island and fades.
+      studio(T_DRAW + T_HOLD);
+      const shot = document.createElement('canvas'); shot.width = c.width; shot.height = c.height;
+      shot.getContext('2d').drawImage(c, 0, 0);
+      desktop(ms, k);
+      ctx.globalAlpha = 1 - k;
+      const s = 1 - 0.8 * k;
+      ctx.drawImage(shot, (c.width - c.width * s) / 2 + 180 * k, 20 * (1 - k), c.width * s, c.height * s);
+      ctx.globalAlpha = 1;
+    }
+  }
+  return c.toDataURL('image/png');
+};
+document.title = 'ready';
+</script></body></html>

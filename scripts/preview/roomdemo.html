@@ -1,0 +1,242 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script src="../../src/shared/catalog.js"></script>
+<script src="../../src/shared/sprites.js"></script>
+<script src="../../src/shared/iso.js"></script>
+<script>
+// "Change it as it runs": one room and a small panel beside it. A pointer drags the time, picks the
+// weather and swaps the house, and the room follows at once. window.frame(ms) draws the moment ms in
+// and returns a PNG data URL (roomdemo.js records it). ?s= scales everything (the room at zoom s, so
+// keep it whole); ?lang=en for English.
+const q = new URLSearchParams(location.search);
+const s = Math.max(1, Math.round(+(q.get('s') || 2)));
+const en = q.get('lang') === 'en';
+const L = (zh, e) => (en ? e : zh);
+const VW = 720, VH = 405;
+const c = document.getElementById('c');
+c.width = VW * s; c.height = VH * s;
+const ctx = c.getContext('2d');
+const TU = Iso.TU, M = Sprites.MINI;
+
+// ---- The houses, each with its people at work ----
+const HOUSES = [
+  { id: 'shop', name: L('街角小店', 'Corner shop') },
+  { id: 'cyber', name: L('賽博公寓', 'Cyber flat') },
+  { id: 'lake', name: L('湖畔溫室', 'Greenhouse') },
+  { id: 'beach', name: L('海邊小屋', 'Beach hut') },
+  { id: 'cabin', name: L('森林木屋', 'Forest cabin') },
+];
+const WEATHER = [
+  { id: null, name: L('晴', 'Clear') },
+  { id: 'rain', name: L('雨', 'Rain') },
+  { id: 'snow', name: L('雪', 'Snow') },
+  { id: 'petals', name: L('櫻花', 'Petals') },
+  { id: 'leaves', name: L('落葉', 'Leaves') },
+];
+const CAST = ['office', 'robot', 'cat', 'scientist'];
+const built = {};
+function house(id) {
+  if (built[id]) return built[id];
+  const room = Iso.generateRoom(id);
+  const S = Iso.size(room);
+  const spots = [];
+  const seen = new Set();
+  for (const sp of Iso.stationSpots(room)) if (!seen.has(sp.type) && Catalog.STATIONS[sp.type]) { seen.add(sp.type); spots.push(sp); }
+  const people = CAST.slice(0, spots.length).map((skin, i) => ({ skin, spot: spots[(i * 3) % spots.length] }))
+    .filter((p, i, all) => all.findIndex((o) => o.spot === p.spot) === i);
+  const cv = document.createElement('canvas');
+  cv.width = S.w * s; cv.height = S.h * s;
+  return (built[id] = { room, S, people, cv, cx: cv.getContext('2d') });
+}
+const START = Date.UTC(2026, 0, 1);
+function paintRoom(h, ms, hour, weather) {
+  const { room, people, cv, cx } = h;
+  const z = s;
+  const st = { frame: Math.floor(ms / 500) % 2, active: true, now: START + ms, hour, weather, meeting: true };
+  cx.clearRect(0, 0, cv.width, cv.height);
+  const extra = people.map((p, i) => {
+    const sp = p.spot, sz = Iso.floorZ(room, sp.f || 0), sit = sp.sit || [0, 0, 0];
+    return { x0: sp.x + 0.15, y0: sp.y + 0.15, x1: sp.x + 0.85, y1: sp.y + 0.85, z0: sz + 0.02, z1: sz + 40, draw: () => {
+      const g = Iso.project(room, (sp.x + 0.5) * TU + sit[0], (sp.y + 0.5) * TU + sit[1], sz + sit[2]);
+      const pose = Catalog.STATIONS[sp.type].pose;
+      const x = Math.round(g.x - (sp.facing > 0 ? M.anchor : M.W - M.anchor) * 2) * z;
+      const y = Math.round(g.y - M.feet * 2) * z;
+      cx.fillStyle = 'rgba(20,10,30,0.28)';
+      cx.beginPath(); cx.ellipse(g.x * z, g.y * z, 9 * z, 4 * z, 0, 0, Math.PI * 2); cx.fill();
+      Sprites.drawMiniAt(cx, 2 * z, x, y, p.skin, pose, Math.floor((ms + i * 170) / 450) % 2, Sprites.colorsFor(i * 3 + 1), sp.facing, {});
+    } };
+  });
+  Iso.drawRoom(cx, room, z, () => st, extra);
+  return cv;
+}
+
+// ---- What happens when: the pointer's clicks and drags ----
+// Each step: at t the pointer clicks `at` (a chip) or drags the time from `from` to `to` over `dur`.
+const T = [];
+let t = 1300;
+const click = (kind, i, gap = 1100) => { T.push({ t, kind, i }); t += gap; };
+const drag = (from, to, dur = 1300, gap = 700) => { T.push({ t, kind: 'time', from, to, dur }); t += dur + gap; };
+click('weather', 1);           // snow -> rain
+click('weather', 4);           // leaves
+drag(22, 10);                  // night -> morning
+click('house', 0);             // corner shop
+click('weather', 3);           // petals
+click('house', 1);             // cyber flat
+drag(10, 21, 1100);            // -> evening, the signs come on
+click('weather', 1);           // rain
+click('house', 2);             // greenhouse
+click('weather', 4);           // leaves
+drag(21, 17, 900);
+click('house', 3);             // beach hut
+click('weather', 0, 1300);     // clear
+click('house', 4);             // forest cabin
+click('weather', 2);           // snow
+drag(17, 22, 1000, 900);       // back where it started: the loop closes
+const TOTAL = t;
+window.TOTAL = TOTAL;
+const FADE = 380;
+
+// The state at ms: house (and the one before it, fading), hour, weather.
+function stateAt(ms) {
+  let h = 4, prev = null, changed = -1e9, hour = 22, w = 2;
+  for (const e of T) {
+    if (e.t > ms) break;
+    if (e.kind === 'house') { prev = h; h = e.i; changed = e.t; }
+    else if (e.kind === 'weather') w = e.i;
+    else if (e.kind === 'time') {
+      const k = Math.min(1, (ms - e.t) / e.dur);
+      hour = e.from + (e.to - e.from) * ease(k);
+    }
+  }
+  return { h, prev, fade: Math.min(1, (ms - changed) / FADE), hour, w };
+}
+const ease = (k) => (k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k));
+
+// ---- The panel's layout (in 720x405 units) ----
+const P = { x: 398, y: 34, w: 300, h: 337 };
+const chipRects = { house: [], weather: [] };
+HOUSES.forEach((_, i) => chipRects.house.push({ x: P.x + 18 + (i % 3) * 90, y: P.y + 98 + Math.floor(i / 3) * 40, w: 84, h: 32 }));
+WEATHER.forEach((_, i) => chipRects.weather.push({ x: P.x + 18 + i * 53, y: P.y + 278, w: 48, h: 32 }));
+const slider = { x: P.x + 26, y: P.y + 220, w: 248 };
+const knobX = (hour) => slider.x + (hour / 24) * slider.w;
+const centerOf = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+
+// Where the pointer is at ms: resting on the last thing it touched, gliding to the next one.
+function pointer(ms) {
+  const spot = (e, end) => (e.kind === 'time' ? { x: knobX(end ? e.to : e.from), y: slider.y } : centerOf(chipRects[e.kind][e.i]));
+  let at = { x: 560, y: 390 };
+  let down = false;
+  for (let i = 0; i < T.length; i++) {
+    const e = T[i];
+    const target = spot(e, false);
+    const arrive = e.t - 80, leave = arrive - 520;
+    if (ms < leave) break;
+    if (ms < arrive) { const k = ease((ms - leave) / 520); return { x: at.x + (target.x - at.x) * k, y: at.y + (target.y - at.y) * k, down: false, ring: null }; }
+    if (e.kind === 'time') {
+      if (ms < e.t + e.dur) { const k = ease((ms - e.t) / e.dur); return { x: knobX(e.from + (e.to - e.from) * k), y: slider.y, down: ms >= e.t, ring: null }; }
+      at = spot(e, true);
+    } else {
+      at = target;
+      if (ms < e.t + 300) return { ...at, down: ms >= e.t && ms < e.t + 140, ring: ms >= e.t ? (ms - e.t) / 300 : null };
+    }
+  }
+  return { ...at, down, ring: null };
+}
+
+// ---- Drawing ----
+const SKY = [ // hour: top, bottom
+  [0, '#0b1030', '#1b1d45'], [5, '#141a40', '#3a2f5e'], [7, '#6d8fc9', '#f2b68a'], [9, '#7fb6e6', '#cfe6f4'],
+  [16, '#7aaee0', '#d8e8f0'], [18, '#5a5aa0', '#f39a6b'], [20, '#1d2150', '#5a3a6e'], [24, '#0b1030', '#1b1d45'],
+];
+const mix = (a, b, k) => {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), B = p(b);
+  return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(',')})`;
+};
+function sky(hour) {
+  let i = 0;
+  while (i < SKY.length - 2 && SKY[i + 1][0] <= hour) i++;
+  const [h0, t0, b0] = SKY[i], [h1, t1, b1] = SKY[i + 1];
+  const k = (hour - h0) / (h1 - h0);
+  const g = ctx.createLinearGradient(0, 0, 0, VH);
+  g.addColorStop(0, mix(t0, t1, k)); g.addColorStop(1, mix(b0, b1, k));
+  return g;
+}
+const FONT = '"Microsoft JhengHei UI", "Segoe UI", sans-serif';
+function chip(r, text, on) {
+  ctx.fillStyle = on ? '#fbb954' : 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, r.h / 2); ctx.fill();
+  ctx.fillStyle = on ? '#231a10' : 'rgba(255,255,255,0.78)';
+  ctx.font = `${on ? 700 : 500} ${r.w < 60 ? 13 : 14}px ${FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, r.x + r.w / 2, r.y + r.h / 2 + 1);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+function label(text, x, y) {
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = `600 12px ${FONT}`; ctx.fillText(text, x, y);
+}
+function panel(st, ms) {
+  ctx.fillStyle = 'rgba(12,12,20,0.72)';
+  ctx.beginPath(); ctx.roundRect(P.x, P.y, P.w, P.h, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = `700 19px ${FONT}`;
+  ctx.fillText(L('🏠 我的房間', '🏠 My room'), P.x + 20, P.y + 38);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = `13px ${FONT}`;
+  ctx.fillText(L('房子、時間、天氣，隨時換', 'House, time, weather: any time'), P.x + 20, P.y + 62);
+  label(L('房子', 'House'), P.x + 20, P.y + 90);
+  HOUSES.forEach((hs, i) => chip(chipRects.house[i], hs.name, i === st.h));
+  label(L('時間', 'Time'), P.x + 20, P.y + 196);
+  const hr = Math.floor(st.hour) % 24;
+  ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.font = `700 14px ${FONT}`; ctx.textAlign = 'right';
+  ctx.fillText(`${hr >= 6 && hr < 18 ? '☀️' : '🌙'} ${String(hr).padStart(2, '0')}:${String(Math.floor((st.hour % 1) * 60 / 10) * 10).padStart(2, '0')}`, P.x + P.w - 22, P.y + 196);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.roundRect(slider.x, slider.y - 3, slider.w, 6, 3); ctx.fill();
+  const kx = knobX(st.hour);
+  ctx.fillStyle = '#fbb954'; ctx.beginPath(); ctx.roundRect(slider.x, slider.y - 3, kx - slider.x, 6, 3); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(kx, slider.y, 9, 0, Math.PI * 2); ctx.fill();
+  label(L('天氣', 'Weather'), P.x + 20, P.y + 268);
+  WEATHER.forEach((w, i) => chip(chipRects.weather[i], w.name, i === st.w));
+}
+function cursor(p) {
+  if (p.ring != null && p.ring < 1) {
+    ctx.strokeStyle = `rgba(251,185,84,${1 - p.ring})`; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 8 + p.ring * 18, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(p.x, p.y); ctx.scale(p.down ? 0.88 : 1, p.down ? 0.88 : 1);
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 19); ctx.lineTo(4.6, 14.6); ctx.lineTo(8, 22); ctx.lineTo(11, 20.6); ctx.lineTo(7.6, 13.4); ctx.lineTo(13.6, 13.4); ctx.closePath();
+  ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#111'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.restore();
+}
+
+window.frame = (ms) => {
+  const st = stateAt(ms);
+  const hour = Math.floor(st.hour) % 24;
+  const weather = WEATHER[st.w].id;
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  ctx.fillStyle = sky(st.hour); ctx.fillRect(0, 0, VW, VH);
+  // The room, centred in the left part; a new house fades and settles in over the old one.
+  const place = (h, alpha, grow) => {
+    const cv = paintRoom(h, ms, hour, weather);
+    const w = h.S.w, ht = h.S.h;
+    const x = Math.round(16 + (372 - w) / 2), y = Math.round((VH - ht) / 2 + 4);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha; ctx.imageSmoothingEnabled = false;
+    const k = grow, cx = (x + w / 2) * s, cy = (y + ht) * s;
+    ctx.translate(cx, cy); ctx.scale(k, k); ctx.drawImage(cv, -(w / 2) * s, -ht * s);
+    ctx.restore();
+  };
+  const now = house(HOUSES[st.h].id);
+  if (st.prev != null && st.fade < 1) {
+    const k = ease(st.fade);
+    place(house(HOUSES[st.prev].id), 1 - k, 1);
+    place(now, k, 0.96 + 0.04 * k);
+  } else place(now, 1, 1);
+  ctx.setTransform(s, 0, 0, s, 0, 0);
+  panel(st, ms);
+  cursor(pointer(ms));
+  return c.toDataURL('image/png');
+};
+for (const hs of HOUSES) house(hs.id);
+document.title = 'ready';
+</script></body></html>

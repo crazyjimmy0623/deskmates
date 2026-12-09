@@ -41,6 +41,8 @@ public enum Catalog {
         Item(id: "skin:chef", type: "skin", rarity: "epic", name: "廚師", desc: "義大利麵程式碼專家"),
         Item(id: "skin:astronaut", type: "skin", rarity: "epic", name: "太空人", desc: "在雲端工作"),
         Item(id: "skin:commander", type: "skin", rarity: "legend", name: "冷酷吉米", desc: "白盔白身、紅披風，話不多"),
+        Item(id: "skin:mia", type: "skin", rarity: "legend", name: "米亞", desc: "《怪物食光》來的，護目鏡不離身"),
+        Item(id: "skin:bunbun", type: "skin", rarity: "legend", name: "邦邦", desc: "《怪物食光》來的，湯勺拿在手上"),
         Item(id: "acc:partyhat", type: "accessory", rarity: "common", name: "派對帽", desc: ""),
         Item(id: "acc:flower", type: "accessory", rarity: "common", name: "小花", desc: ""),
         Item(id: "acc:glasses", type: "accessory", rarity: "common", name: "眼鏡", desc: ""),

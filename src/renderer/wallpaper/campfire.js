@@ -347,7 +347,7 @@
     }
   }
 
-  // 邦邦: the little knight, breathing (the island mates' 8-frame rest), unit device pixels a cell.
+  // 邦邦 (Sprites DRAWN.bunbun, from our game), breathing (the island mates' 8-frame rest), unit device pixels a cell.
   function drawBunbun(canvas, unit, now) {
     const w = Sprites.MINI.W * unit;
     const h = Sprites.MINI.H * unit;
@@ -359,7 +359,7 @@
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, w, h);
     const frame = Math.floor(now / 160) % 8;
-    Sprites.drawMiniAt(g, unit, 0, 0, 'knight', 'rest', frame, Sprites.colorsFor('bunbun'), 1, {});
+    Sprites.drawMiniAt(g, unit, 0, 0, 'bunbun', 'rest', frame, Sprites.colorsFor('bunbun'), 1, {});
     return frame;
   }
 

@@ -248,6 +248,7 @@ function setup(ctx) {
         if (err || !st.isFile() || !st.size || Math.max(st.birthtimeMs, st.mtimeMs) < started - 2000) return;
         seen.add(full);
         add([full]);
+        ctx.shotSeen?.(full); // the island's window snip came back (shot.js)
       });
     }, 700));
   }
@@ -291,6 +292,10 @@ function setup(ctx) {
       watchDirs();
     });
   }
+
+  // For the island's screenshot cell (shot.js): into the tray, and where pictures are saved.
+  ctx.trayAdd = add;
+  ctx.shotDir = () => (dirs || []).find((d) => fs.existsSync(d)) || null;
 
   // ---- On and off with the settings ---------------------------------------------------------
 
