@@ -67,9 +67,11 @@ function watcher() {
   }
 
   // { running, compiling, playing, known }: known = the package's server told us (else Play is unknown).
-  return async function read() {
-    let all;
-    try { all = win.processes(); } catch { return last; }
+  // all: the process list already read (session-window.js processesAsync), else it is read here.
+  return async function read(all = null) {
+    if (!all) {
+      try { all = win.processes(); } catch { return last; }
+    }
     const pids = new Set([...all].filter(([, v]) => v.exe === 'unity.exe').map(([pid]) => pid));
     if (!pids.size) {
       seenPid = 0;

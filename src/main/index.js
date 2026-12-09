@@ -182,7 +182,10 @@ function boot() {
       if (!windows.ownIsland || watching) return;
       watching = true;
       try {
-        const seen = agentWatch.read();
+        // Read on a worker thread: here it held the main process, and the drop it moves, every 2 s.
+        let all = null;
+        try { all = await sessionWindow.processesAsync(); } catch { /* read on this thread instead */ }
+        const seen = agentWatch.read(all);
         if (seen) {
           const covered = new Set(actors.list().filter((a) => a.kind === 'ai' && a.state !== 'leaving' && (a.source === 'codex' || a.source === 'agy'))
             .map((a) => (a.source === 'codex' ? 'gpt' : 'gemini')));
@@ -202,7 +205,7 @@ function boot() {
           }
           reviewers = running;
         }
-        const u = await unityStatus();
+        const u = await unityStatus(all);
         const state = { compiling: u.known ? u.compiling : u.running && logCompiling, playing: u.known && u.playing };
         const key = JSON.stringify(state);
         // Now and then again too, for a page that has just (re)loaded.

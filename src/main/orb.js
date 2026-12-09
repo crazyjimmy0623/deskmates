@@ -208,4 +208,4 @@ class Orb {
   }
 }
 
-module.exports = { Orb, ORB_WINDOW: { width: W, height: H }, ORB_BALL: { x: PADX, y: TOP, size: SIZE } };
+module.exports = { Orb, warmDrag: primaryDown, ORB_WINDOW: { width: W, height: H }, ORB_BALL: { x: PADX, y: TOP, size: SIZE } };

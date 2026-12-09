@@ -520,10 +520,10 @@ function renderBook() {
   const book = $('book');
   book.replaceChildren();
   // Furniture on the same three shelves as in the room editor.
-  const shelf = (s) => (i) => i.type === 'furniture' && Iso.shelfOf(i.id.slice(4)) === s;
+  const shelf = (s) => (i) => i.id.startsWith('obj:') && Iso.shelfOf(i.id.slice(4)) === s;
   const of = (type) => (i) => i.type === type;
-  const groups = [[of('skin'), '角色'], [of('accessory'), '配件'], [shelf('furniture'), '家具'], [shelf('lights'), '燈'], [shelf('hang'), '牆上'], [shelf('yard'), '戶外'],
-    [of('plant'), '植物'], [of('block'), '建材'], [of('land'), '土地'], [of('floor'), '地板'], [of('wall'), '牆面']];
+  const groups = [[of('skin'), '角色'], [of('accessory'), '配件'], [shelf('furniture'), '家具'], [shelf('lights'), '燈'], [shelf('hang'), '掛飾'], [shelf('yard'), '戶外'],
+    [shelf('plants'), '植物'], [of('block'), '方塊'], [of('floor'), '地板'], [of('wall'), '牆']];
   for (const [kind, label] of groups) {
     const items = ITEMS.filter(kind);
     const shown = items.filter((i) => bookShow === 'all' || owns(i.id) === (bookShow === 'have'));

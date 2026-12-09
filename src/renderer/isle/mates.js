@@ -32,7 +32,7 @@
     鳥屋: 'Birdhouse', 水井: 'Well', 鞦韆: 'Swing', 雪人: 'Snowman', 噴水池: 'Fountain', 樹籬: 'Hedge', 花圃: 'Flower Bed', 向日葵: 'Sunflower',
     仙人掌: 'Cactus', 南瓜: 'Pumpkin', 衣櫃: 'Wardrobe', 五斗櫃: 'Dresser', 吉他: 'Guitar', 黑膠唱機: 'Record Player', 打字機書桌: 'Typewriter Desk',
     暖桌: 'Kotatsu', 霓虹燈: 'Neon Sign', 松樹: 'Pine', 岩石: 'Rock', 白樺: 'Birch', 竹子: 'Bamboo', 熱帶灌木: 'Tropical Bush', 楓樹: 'Maple', 櫻花樹: 'Cherry Tree',
-    磚地基: 'Brick Foundation', 草地方塊: 'Grass Block', 室內地板: 'Indoor Floor', 樓梯: 'Stairs', 木平台: 'Wooden Deck', 閣樓: 'Loft', 水池: 'Pond',
+    磚地基: 'Brick Foundation', 草地方塊: 'Grass Block', 室內: 'Indoor', 樓梯: 'Stairs', 木平台: 'Wooden Deck', 閣樓: 'Loft', 水池: 'Pond',
     玻璃屋: 'Glass House', 旋轉樓梯: 'Spiral Stairs', '8×8 空地': '8×8 Plot', '10×10 空地': '10×10 Plot', '12×12 空地': '12×12 Plot',
     第一個任務: 'First Task', 'AI 夥伴做完第一件事': 'Your AI mate finishes its first job',
     做完一百件: 'A Hundred Done', 'AI 一共做完 100 件事': 'AI mates finish 100 jobs in total',

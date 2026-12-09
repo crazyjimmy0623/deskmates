@@ -195,17 +195,12 @@
     // Building blocks and stairs
     { id: 'block:brick', type: 'block', rarity: 'starter', name: '磚地基' },
     { id: 'block:grass', type: 'block', rarity: 'starter', name: '草地方塊' },
-    { id: 'block:room', type: 'block', rarity: 'starter', name: '室內地板' },
+    { id: 'block:room', type: 'block', rarity: 'starter', name: '室內' },
     { id: 'block:stairs', type: 'block', rarity: 'starter', name: '樓梯' },
     { id: 'block:deck', type: 'block', rarity: 'common', name: '木平台' },
     { id: 'block:loft', type: 'block', rarity: 'common', name: '閣樓' },
     { id: 'block:water', type: 'block', rarity: 'common', name: '水池' },
-    { id: 'block:glass', type: 'block', rarity: 'rare', name: '玻璃屋' },
     { id: 'block:spiral', type: 'block', rarity: 'rare', name: '旋轉樓梯' },
-    // Land: the size of the plot
-    { id: 'land:8', type: 'land', rarity: 'starter', name: '8×8 空地' },
-    { id: 'land:10', type: 'land', rarity: 'rare', name: '10×10 空地', desc: '大一點的地，現成的藍圖也蓋得下了' },
-    { id: 'land:12', type: 'land', rarity: 'epic', name: '12×12 空地', desc: '最大的一塊地' },
   ];
 
   // What building costs, in coins: blocks and stairs by the piece, furniture and plants by
@@ -213,6 +208,8 @@
   const BUILD_PRICE = { starter: 3, common: 5, rare: 8, epic: 12, legend: 20 };
   const BLOCK_PRICE = { starter: 2, common: 3, rare: 4 };
   function priceOf(id) {
+    if (id === 'land') return 8; // one more square of ground past the free ones
+    if (id === 'wallpiece') return 1; // one tile's length of wall
     if (id === 'block:spiral') return 8;
     const item = ITEMS.find((i) => i.id === id);
     if (!item) return id.startsWith('block:') ? 2 : 3;
@@ -252,5 +249,9 @@
   // The character a secret name brings along (a new resident's name): the little knight answers to his game's name.
   const secretSkin = (name) => (['數字地下城', 'numberdungeon', 'numericdungeon'].includes(String(name || '').toLowerCase().replace(/\s/g, '')) ? 'knight' : null);
 
-  return { STATIONS, RARITY, ITEMS, ACHIEVEMENTS, PULL_COST, DUPLICATE_REFUND, priceOf, secretSkin };
+  // Names for pieces that only come with a blueprint (not from the recruit machine).
+  const EXTRA_NAMES = { 'obj:workstation': '工作站', 'obj:holo': '全息投影', 'obj:screens': '螢幕牆', 'obj:pipes': '管線', 'block:glass': '玻璃屋' };
+  const nameOf = (id) => ITEMS.find((i) => i.id === id)?.name || EXTRA_NAMES[id] || id;
+
+  return { STATIONS, RARITY, ITEMS, ACHIEVEMENTS, PULL_COST, DUPLICATE_REFUND, priceOf, nameOf, secretSkin };
 });

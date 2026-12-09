@@ -671,16 +671,17 @@
   function hint(b) {
     if (b.note) return b.note;
     if (b.mode === 'erase') return L('指到的東西變紅，點一下拆掉，退一半金幣', 'What you point at turns red. Click to remove it for half its coins back');
-    if (shelf === 'house') return L('換大一點的地，或點藍圖整間蓋好', 'Pick a bigger plot, or click a blueprint to build the whole house');
+    if (shelf === 'house') return L('點藍圖整間蓋好，地不夠的會幫你鋪', 'Click a blueprint to build the whole house; any ground it needs is laid too');
     if (shelf === 'terrain') {
       const on = b.build?.blocks.find((x) => x.on);
       if (on?.kind === 'stairs') return L('點高台旁邊的地板，樓梯會自己往上接', 'Click the floor beside a ledge: the stairs climb up to it');
       if (on?.kind === 'spiral') return L('點高處旁邊的地板，一格就繞上去', 'Click the floor beside something high: one tile winds up to it');
-      return on ? L('點頂面往上疊，點側面往旁邊接，點空地鋪地', 'Click a top to stack, a side to extend, bare ground to start') : L('選一種方塊或樓梯，再點房子蓋上去', 'Pick a block or stairs, then click the house to build');
+      return on ? L('點頂面往上疊，點側面往旁邊接，點空地往外鋪地', 'Click a top to stack, a side to extend, bare ground to lay more land') : L('選一種方塊或樓梯，再點房子蓋上去', 'Pick a block or stairs, then click the house to build');
     }
     if (shelf === 'floor' || shelf === 'wall') {
       const on = b.build?.[shelf].some((x) => x.on);
-      if (!on) return shelf === 'floor' ? L('選一種地板，再點房子的某一層換上去', 'Pick a floor, then click a storey to lay it') : L('選一種牆面，再點房子的某一層換上去', 'Pick a wall, then click a storey to paper it');
+      if (shelf === 'wall') return on ? L('點地板的邊立一面牆；點同樣的牆拆掉，點別種牆換樣式', 'Click the edge of a floor to put up a wall; click the same wall to take it down, another kind to repaint it') : L('選一種牆，再點地板的邊蓋上去', 'Pick a wall, then click the edge of a floor to build it');
+      if (!on) return L('選一種地板，再點房子的某一層換上去', 'Pick a floor, then click a storey to lay it');
       return L('發亮的那層會換掉，點一下', 'The glowing storey changes. Click it');
     }
     return b.tool ? L('點房子放下去，點房子裡的東西可以搬', 'Click the house to place it. Click something in the house to move it') : L('選一樣下面的零件，再點房子放下去', 'Pick a piece below, then click the house to place it');
@@ -707,10 +708,10 @@
     render(b);
   }
 
-  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'On walls', yard: 'Yard', plants: 'Plants', terrain: 'Build', floor: 'Floors', wall: 'Walls' };
+  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'Wall decor', yard: 'Outdoor', plants: 'Plants', terrain: 'Blocks', floor: 'Floors', wall: 'Walls' };
   // The shelves that build the house itself: blocks and stairs, floors, walls.
   const BUILD_SHELVES = ['terrain', 'floor', 'wall'];
-  const BUILD_NAMES = { terrain: '蓋', floor: '地板', wall: '牆面' };
+  const BUILD_NAMES = { terrain: '方塊', floor: '地板', wall: '牆' };
   function render(b) {
     const cur = b.shelves.find((s) => s.id === shelf) || b.shelves[0];
     hintEl.textContent = hint(b);

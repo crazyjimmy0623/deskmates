@@ -22,6 +22,9 @@ class Progress extends EventEmitter {
     super();
     this.store = store;
     this.flow = { station: null, minutes: 0, at: 0 };
+    // The glass house block became the glass wall (walls are built by hand): whoever drew it keeps glass.
+    const owned = this.p?.owned;
+    if (Array.isArray(owned) && owned.includes('block:glass') && !owned.includes('wall:glass')) owned.push('wall:glass');
   }
 
   get p() { return this.store.progress; }

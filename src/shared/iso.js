@@ -1451,7 +1451,7 @@
 
   // Which shelf of the editor a piece is kept on: plants, things on the wall, things for outside
   // (the yard, the street, the beach, the water), or furniture for indoors.
-  const YARD = new Set(['streetlamp', 'telescope', 'planter', 'crate', 'barrel', 'signboard', 'watertank', 'antenna', 'bin',
+  const YARD = new Set(['rock', 'streetlamp', 'telescope', 'planter', 'crate', 'barrel', 'signboard', 'watertank', 'antenna', 'bin',
     'umbrella', 'lounger', 'surfboard', 'tiki', 'campfire', 'logpile', 'lantern', 'bench', 'mailbox', 'fence', 'swing',
     'fountain', 'well', 'birdhouse', 'snowman', 'gnome']);
   // Anything that lights up gets its own shelf, wherever it stands or hangs.
@@ -1459,7 +1459,7 @@
   function shelfOf(type) {
     const def = OBJECTS[type];
     if (!def) return null;
-    return LIGHTS.has(type) ? 'lights' : def.plant ? 'plants' : def.wall ? 'hang' : def.onWater || YARD.has(type) ? 'yard' : 'furniture';
+    return LIGHTS.has(type) ? 'lights' : YARD.has(type) ? 'yard' : def.plant || type === 'plant' ? 'plants' : def.wall ? 'hang' : def.onWater ? 'yard' : 'furniture';
   }
 
   // ---- Room model -----------------------------------------------------------------
@@ -1680,8 +1680,50 @@
   }
 
   // Everything drawable and walkable, worked out from zones, tiles and flights.
+  // Walls are built by hand, one tile edge at a time: room.walls holds [plane, at, u, f, style] -
+  // the edge (plane 'x' at x = at for y = u, plane 'y' at y = at for x = u), the floor it stands on
+  // and its pattern. Rooms from before that get the walls they always had, worked out once by the
+  // old rule: back edges of indoor floors, unless the floor carries on, rises behind, or a stair
+  // leads off there.
+  function autoWalls(room) {
+    const zones = room.zones || [];
+    const at = new Map();
+    const mine = zones.map(() => new Set());
+    for (const [x, y, f] of room.tiles || []) {
+      if (!zones[f]) continue;
+      mine[f].add(`${x},${y}`);
+      if (!at.has(`${x},${y}`)) at.set(`${x},${y}`, []);
+      at.get(`${x},${y}`).push({ f, z: zones[f].z });
+    }
+    const stairAt = new Map();
+    for (const fl of room.flights || []) for (const [x, y] of fl.cells) stairAt.set(`${x},${y}`, [...(stairAt.get(`${x},${y}`) || []), fl.from, fl.to]);
+    const out = [];
+    zones.forEach((zn, f) => {
+      if (zn.kind !== 'room') return;
+      for (const k of mine[f]) {
+        const [x, y] = k.split(',').map(Number);
+        for (const [dx, dy, plane, atv, u] of [[-1, 0, 'x', x, y], [0, -1, 'y', y, x]]) {
+          const nk = `${x + dx},${y + dy}`;
+          const nb = at.get(nk) || [];
+          if (mine[f].has(nk) || (stairAt.get(nk) || []).includes(f)) continue;
+          if (nb.some((t) => t.z >= zn.z && !zones[t.f].thin)) continue;
+          if (nb.some((t) => t.z === zn.z && zones[t.f].kind !== 'water')) continue;
+          out.push([plane, atv, u, f, zn.wall || 'cream']);
+        }
+      }
+    });
+    return out;
+  }
+  // The two tiles an edge lies between.
+  const edgeSides = (plane, at, u) => (plane === 'x' ? [[at - 1, u], [at, u]] : [[u, at - 1], [u, at]]);
+  // Walls standing on a floor that is still there.
+  function liveWalls(room, has) {
+    return (room.walls || []).filter(([plane, at, u, f]) => room.zones?.[f] && room.zones[f].kind !== 'water'
+      && edgeSides(plane, at, u).some(([x, y]) => has(x, y, f)));
+  }
+
   function derive(room) {
-    const hash = JSON.stringify([room.zones, room.tiles, room.flights, room.door]);
+    const hash = JSON.stringify([room.zones, room.tiles, room.flights, room.door, room.walls]);
     if (room._derived?.hash === hash) return room._derived;
     const zones = room.zones || [];
     const byZone = zones.map(() => []);
@@ -1697,23 +1739,11 @@
     const stairAt = new Map();
     for (const fl of room.flights || []) for (const [x, y] of fl.cells) stairAt.set(`${x},${y}`, [...(stairAt.get(`${x},${y}`) || []), fl.from, fl.to]);
     const tilesAt = (x, y) => at.get(`${x},${y}`) || [];
+    const built = Array.isArray(room.walls) ? room.walls : autoWalls(room);
     const areas = zones.map((zn, f) => {
       const mine = new Set(byZone[f]);
-      const edges = [];
-      for (const k of mine) {
-        const [x, y] = k.split(',').map(Number);
-        // Back edges of a room get walls, unless the floor carries on (same height), the space
-        // behind is a raised block (its facade is the wall) or a stair leads off there.
-        if (zn.kind === 'room') {
-          for (const [dx, dy, plane, atv, u] of [[-1, 0, 'x', x, y], [0, -1, 'y', y, x]]) {
-            const nb = tilesAt(x + dx, y + dy);
-            if (mine.has(`${x + dx},${y + dy}`) || (stairAt.get(`${x + dx},${y + dy}`) || []).includes(f)) continue;
-            if (nb.some((t) => t.z >= zn.z && !zones[t.f].thin)) continue;
-            if (nb.some((t) => t.z === zn.z && zones[t.f].kind !== 'water')) continue;
-            edges.push([plane, atv, u, WALL_H]);
-          }
-        }
-      }
+      const edges = built.filter((w) => w[3] === f && zn.kind !== 'water' && edgeSides(w[0], w[1], w[2]).some(([x, y]) => mine.has(`${x},${y}`)))
+        .map(([plane, atv, u, , style]) => [plane, atv, u, WALL_H, null, WALLS[style] ? style : zn.wall]);
       return { ...zn, rects: toRects(mine), walls: runs(edges) };
     });
     // Facades: the front faces of solid bases, down to whatever floor lies in front. They belong
@@ -1759,11 +1789,13 @@
   function migrate(room) {
     if (room?.iso === 5) {
       delete room.backdrop; // the old scenery, no longer drawn
+      if (!Array.isArray(room.walls)) room.walls = autoWalls(room);
       return room;
     }
     if (room?.iso !== 4) return null;
     const out = { iso: 5, blueprint: 'shop', ...fromSpec(BLUEPRINTS.shop), objects: room.objects || [] };
     out.zones.forEach((zn, i) => { if (room.floors?.[i]) Object.assign(zn, { wall: room.floors[i].wall, floor: room.floors[i].floor }); });
+    out.walls = autoWalls(out);
     return out;
   }
 
@@ -1950,6 +1982,7 @@
   function generateRoom(id = 'shop') {
     const bp = BLUEPRINTS[id] || BLUEPRINTS.shop;
     const room = { iso: 5, blueprint: BLUEPRINTS[id] ? id : 'shop', ...fromSpec(bp), objects: [] };
+    room.walls = autoWalls(room);
     for (const [f, type, x, y, flip = false] of bp.objects) {
       if (canPlace(room, type, x, y, flip, f)) room.objects.push({ type, x, y, flip, f });
     }
@@ -1958,21 +1991,46 @@
   }
 
   // ---- Land and costs ---------------------------------------------------------------------
-  // Everyone builds on the same kind of plot: a square lawn, 8x8 to start, bigger ones unlocked
-  // from the recruit machine. The lawn itself is free; every block, flight of stairs and piece of
-  // furniture on it has a price (see Catalog.priceOf), and taking something away gives half back.
+  // Everyone starts on an 8x8 lawn. The ground is the player's own to shape: any square of it can be
+  // taken away (a hole), and more laid beside it, one square at a time, up to 16 across. The first
+  // 64 squares are free (more for those who drew a bigger plot back when plots came from the recruit
+  // machine); each one past that costs `priceOf('land')`. Every block, flight of stairs and piece of
+  // furniture on the ground has its own price (see Catalog.priceOf), and taking something away gives
+  // half back.
   const LAND_SIZES = [8, 10, 12];
+  const LAND_START = 8;
+  const LAND_MAX = 16;
+  const LAND_FREE = LAND_START * LAND_START;
   function extentOf(room) {
     let w = 0;
     let d = 0;
     for (const [x, y] of room.tiles) { w = Math.max(w, x + 1); d = Math.max(d, y + 1); }
     return { w, d };
   }
-  // A room's plot: its own, or for rooms built before plots the smallest one it fits on.
+  // How far across the ground reaches, at least the starting plot.
   function landOf(room) {
-    if (room.land) return room.land;
     const e = extentOf(room);
-    return LAND_SIZES.find((n) => n >= Math.max(e.w, e.d)) || Math.max(e.w, e.d, LAND_SIZES[0]);
+    return Math.max(e.w, e.d, LAND_START);
+  }
+  // The squares of ground: every column with something standing in it.
+  const landCols = (room) => new Set(room.tiles.map(([x, y]) => `${x},${y}`));
+  const landCount = (room) => landCols(room).size;
+  // Squares that cost nothing: the starting 64, or the plot drawn from the recruit machine before.
+  const landFree = (owned = []) => (owned.includes('land:12') ? 144 : owned.includes('land:10') ? 100 : LAND_FREE);
+  // Everything moved by (dx, dy): ground, stairs, furniture and the door.
+  function shiftRoom(room, dx, dy) {
+    if (!dx && !dy) return;
+    const mv = ([x, y]) => [x + dx, y + dy];
+    room.tiles = room.tiles.map(([x, y, f]) => [x + dx, y + dy, f]);
+    for (const fl of room.flights) Object.assign(fl, { cells: fl.cells.map(mv), bottom: mv(fl.bottom), top: mv(fl.top) });
+    for (const o of room.objects) { o.x += dx; o.y += dy; }
+    if (Array.isArray(room.walls)) room.walls = room.walls.map(([plane, at, u, ...rest]) => (plane === 'x' ? [plane, at + dx, u + dy, ...rest] : [plane, at + dy, u + dx, ...rest]));
+    room.door = mv(room.door);
+  }
+  // Ground laid behind or left of the plot: everything moves over so the corner stays at 0,0.
+  function settle(room) {
+    if (!room.tiles.length) return;
+    shiftRoom(room, -Math.min(...room.tiles.map((t) => t[0])), -Math.min(...room.tiles.map((t) => t[1])));
   }
   const isLawn = (zn) => zn && zn.z === 0 && zn.base === 'earth' && zn.kind === 'outdoor' && !zn.thin;
   // Lawn on every free column of the plot.
@@ -2005,8 +2063,8 @@
   // What everything built in a room is worth: each tile by its block and height (a solid stack is
   // one block per half storey it stands above the ground, a paved tile one block), each flight by
   // its steps, each object by its price.
-  function roomCost(room, priceOf) {
-    let total = 0;
+  function roomCost(room, priceOf, free = LAND_FREE) {
+    let total = Math.max(0, landCount(room) - free) * priceOf('land');
     for (const [, , f] of room.tiles) {
       const zn = room.zones[f];
       if (!zn || isLawn(zn)) continue;
@@ -2015,6 +2073,7 @@
     }
     for (const fl of room.flights) total += fl.style === 'spiral' ? priceOf('block:spiral') : priceOf('block:stairs') * fl.cells.length;
     for (const o of room.objects) total += priceOf(`obj:${o.type}`);
+    total += (Array.isArray(room.walls) ? room.walls.length : 0) * priceOf('wallpiece');
     return total;
   }
   // Everything a room needs unlocked: its blocks, stairs, furniture, floors and walls.
@@ -2031,20 +2090,28 @@
     }
     for (const fl of room.flights) need.add(fl.style === 'spiral' ? 'block:spiral' : 'block:stairs');
     for (const o of room.objects) need.add(`obj:${o.type}`);
+    for (const w of room.walls || []) if (w[4]) need.add(`wall:${w[4]}`);
     return [...need];
   }
-  // A blueprint built on a plot of n: the design, and lawn on the rest.
-  function blueprintRoom(id, n) {
+  // A blueprint built on a plot: the design, and lawn on the rest of the ground (`ground`, the
+  // squares there now) or on an n x n square.
+  function blueprintRoom(id, ground = LAND_START) {
     const room = generateRoom(id);
-    room.land = n;
-    fillLawn(room, n);
+    delete room.land;
+    const f = zoneFor(room, 'grass', 0);
+    const used = landCols(room);
+    const cols = typeof ground === 'number'
+      ? Array.from({ length: ground * ground }, (_, i) => [i % ground, Math.floor(i / ground)])
+      : [...landCols(ground)].map((k) => k.split(',').map(Number));
+    for (const [x, y] of cols) if (!used.has(`${x},${y}`)) { used.add(`${x},${y}`); room.tiles.push([x, y, f]); }
+    room.walls = autoWalls(room);
     tidy(room);
     return room;
   }
   // A new player's plot: an 8x8 lawn with a desk, a server, books, a counter bell, a sofa and a
   // coffee machine out under a tree, so the team has somewhere to work from the start.
   function starterRoom() {
-    const room = { iso: 5, blueprint: null, land: 8, zones: [], tiles: [], flights: [], door: [7, 7], objects: [] };
+    const room = { iso: 5, blueprint: null, zones: [], tiles: [], flights: [], walls: [], door: [7, 7], objects: [] };
     fillLawn(room, 8);
     room.zones[0].name = '草地';
     resetCells(room);
@@ -2073,12 +2140,15 @@
   function addTile(room, x, y, f) {
     const zn = room.zones[f];
     if (!zn) return '沒有這一層';
-    if (x < 0 || y < 0 || x >= landOf(room) || y >= landOf(room)) return '超出這塊地了（可以到「土地與藍圖」換大一點的地）';
     if (tileIndex(room, x, y, f) >= 0) return null;
+    const xs = [x, ...room.tiles.map((t) => t[0])];
+    const ys = [y, ...room.tiles.map((t) => t[1])];
+    if (Math.max(...xs) - Math.min(...xs) >= LAND_MAX || Math.max(...ys) - Math.min(...ys) >= LAND_MAX) return `地最大 ${LAND_MAX}×${LAND_MAX}，這邊鋪不出去了`;
     const column = room.tiles.filter((t) => t[0] === x && t[1] === y);
     if (column.some((t) => room.zones[t[2]].z > zn.z && !room.zones[t[2]].thin)) return '上面有實心的地基，蓋不進去';
     room.tiles = room.tiles.filter((t) => !(t[0] === x && t[1] === y && (room.zones[t[2]].z === zn.z || (!zn.thin && room.zones[t[2]].z < zn.z))));
     room.tiles.push([x, y, f]);
+    settle(room);
     tidy(room);
     return null;
   }
@@ -2130,6 +2200,7 @@
   function tidy(room) {
     resetCells(room);
     const has = (x, y, f) => tileIndex(room, x, y, f) >= 0;
+    if (Array.isArray(room.walls)) room.walls = liveWalls(room, has);
     room.flights = room.flights.filter((fl) => has(fl.bottom[0], fl.bottom[1], fl.from) && has(fl.top[0], fl.top[1], fl.to)
       && Math.abs(room.zones[fl.to].z - room.zones[fl.from].z) / (fl.style === 'spiral' ? 5 : fl.cells.length + 1) <= STEP_Z + 1);
     resetCells(room);
@@ -2149,9 +2220,8 @@
     brick: { name: '磚地基', kind: 'outdoor', wall: 'brick', floor: 'stone' },
     grass: { name: '草地', kind: 'outdoor', base: 'earth', wall: 'brick', floor: 'grass' },
     deck: { name: '木平台', kind: 'outdoor', thin: true, base: 'stilts', rails: true, wall: 'wood', floor: 'plank' },
-    room: { name: '室內地板', kind: 'room', wall: 'cream', floor: 'wood' },
+    room: { name: '室內', kind: 'room', wall: 'cream', floor: 'wood' },
     loft: { name: '閣樓', kind: 'room', thin: true, rails: true, wall: 'cream', floor: 'wood' },
-    glass: { name: '玻璃屋', kind: 'room', wall: 'glass', floor: 'plank' },
     water: { name: '水池', kind: 'water', wall: 'brick', floor: 'stone', depth: 40 },
   };
 
@@ -2225,10 +2295,12 @@
     const zn = room.zones[hit.f];
     const i = tileIndex(room, hit.x, hit.y, hit.f);
     if (i < 0) return null;
+    if (isLawn(zn) && landCount(room) <= 1) return '至少要留一格地';
     room.tiles.splice(i, 1);
     if (!zn.thin && zn.kind !== 'water' && zn.z > STEP_Z) room.tiles.push([hit.x, hit.y, zoneFor(room, blockOf(zn), zn.z - STEP_Z)]);
-    // Nothing left standing here: the lawn grows back, rather than a hole in the plot.
-    if (!room.tiles.some((t) => t[0] === hit.x && t[1] === hit.y)) room.tiles.push([hit.x, hit.y, zoneFor(room, 'grass', 0)]);
+    // Nothing left standing here: paving or a block goes back to lawn; the lawn itself leaves a hole.
+    if (!isLawn(zn) && !room.tiles.some((t) => t[0] === hit.x && t[1] === hit.y)) room.tiles.push([hit.x, hit.y, zoneFor(room, 'grass', 0)]);
+    settle(room);
     tidy(room);
     return null;
   }
@@ -2806,7 +2878,7 @@
 
   function wallSprite(room, f, wall) {
     const [plane, , from, to, h] = wall;
-    const wallId = floorOf(room, f).wall;
+    const wallId = wall[6] || floorOf(room, f).wall;
     const w = WALLS[wallId] || WALLS.plum;
     const L = (to - from) * TU;
     // Timber framing: a cap along the top and a post at the open end.
@@ -3436,6 +3508,36 @@
 
   // Screen point (fine px) to the topmost area tile under it.
   // `water`: pool and lake tiles count too (nobody stands there, but a boat or a lily pad goes there).
+  // The tile edge under a screen point, for building walls: a wall already standing there, or the
+  // edge of the floor tile pointed at nearest the pointer. { plane, at, u, f, x, y }.
+  function edgeAt(room, fx, fy) {
+    const w = wallAt(room, fx, fy);
+    if (w) return w.flip ? { plane: 'x', at: w.x, u: w.y, f: w.f, x: w.x, y: w.y } : { plane: 'y', at: w.y, u: w.x, f: w.f, x: w.x, y: w.y };
+    const t = tileAt(room, fx, fy);
+    if (!t || room.zones[t.f]?.kind === 'water') return null;
+    const o = origin(room);
+    const sx = fx - o.x;
+    const s2 = (fy - o.y + floorZ(room, t.f)) * 2;
+    const lx = (s2 + sx) / 2 / TU - t.x;
+    const ly = (s2 - sx) / 2 / TU - t.y;
+    const opts = [[lx, 'x', t.x, t.y], [1 - lx, 'x', t.x + 1, t.y], [ly, 'y', t.y, t.x], [1 - ly, 'y', t.y + 1, t.x]];
+    const [, plane, at, u] = opts.sort((a, b) => a[0] - b[0])[0];
+    return { plane, at, u, f: t.f, x: t.x, y: t.y };
+  }
+  const wallIndex = (room, e) => (room.walls || []).findIndex((w) => w[0] === e.plane && w[1] === e.at && w[2] === e.u && w[3] === e.f);
+  // A wall of `style` on edge e: put up, or taken down if that same wall is there, or repainted.
+  function toggleWall(room, e, style) {
+    if (!e) return '指到地板的邊才能蓋牆';
+    if (!WALLS[style]) return '先選一種牆';
+    if (!Array.isArray(room.walls)) room.walls = autoWalls(room);
+    const i = wallIndex(room, e);
+    if (i >= 0 && room.walls[i][4] === style) room.walls.splice(i, 1);
+    else if (i >= 0) room.walls[i] = [e.plane, e.at, e.u, e.f, style];
+    else room.walls.push([e.plane, e.at, e.u, e.f, style]);
+    tidy(room);
+    return null;
+  }
+
   function tileAt(room, fx, fy, { water = false } = {}) {
     const o = origin(room);
     const sx = fx - o.x;
@@ -3540,7 +3642,7 @@
 
   return {
     TU, SLAB, STEP_Z, WEATHERS, weatherFor, pickAt, tinted, FLOORS, WALLS, OBJECTS, shelfOf, BLUEPRINTS, migrate, derive,
-    LAND_SIZES, landOf, setLand, roomCost, needsOf, blueprintRoom, starterRoom, extentOf, tidy,
+    edgeAt, wallIndex, toggleWall, autoWalls, LAND_SIZES, LAND_START, LAND_MAX, LAND_FREE, landOf, landCount, landFree, setLand, roomCost, needsOf, blueprintRoom, starterRoom, extentOf, tidy,
     pick, addTile, addFlight, removeFlightAt,
     BLOCKS, pickBlock, blockTarget, placeBlock, removeBlock, stairPlan, placeStairs, placeSpiral, stairSprite, blockSprite,
     size, bounds, origin, project, floorZ, cells, resetCells, cellAt, neighbours, door, walkable, footprint, canPlace, stationSpots,

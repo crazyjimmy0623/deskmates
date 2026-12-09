@@ -26,32 +26,19 @@ On a Mac with a Dynamic Island it hangs below the system's island; on a Mac with
 
 The screenshots show the Traditional Chinese interface. The Mac app also has English.
 
-## 1. The island
+## 1. Keeps an eye on your AI
 
-Music, the clock, the tray and the rest of what you use often live in an island at the top of the screen. Most of the time it is a small black capsule; touch it and it opens into a card.
-
-- **Music**: cover art and playback keys; click the cover to jump to the playing tab
-- **Clock, battery, pomodoro**
-- **Tray**: screenshots and clipboard history, drag in and out
-- **Wallpapers**: live and video wallpapers
-- **Git**: the state of each of your projects
-- **AI status**: what Claude Code, Codex and Antigravity are doing, and whether they are waiting for you
-- **Theme and sync**: six theme colours; a sync code shares settings and saves across computers
+Every Claude Code, Codex or Antigravity session gets its own buddy beside the island, acting out what it is doing: typing while it codes, jumping up and waving when it needs your OK, and coming out to tell you when it is done.
 
 <p align="center"><img src="docs/images/done.gif" width="720" alt="An AI finishes its task: its character hops out beside the island saying it is done, and the card lists it"><br><b>Tells you when the AI is done</b>　The AI works behind the island; when it finishes it hops out and says so. Open the card to see which project</p>
 
-<p align="center"><img src="docs/images/orb.gif" width="600" alt="Pull the island off the top into a drop, set it down anywhere, toss it back up"><br><b>Take it with you (Windows)</b>　Pull the island off the top of the screen and it becomes a drop you can set down anywhere; point at it to open, toss it back up and it is the island again</p>
+## 2. A little house you build
 
-<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
+Everyone builds their own little house. Change the house, the time and the weather any time, and the light and sky follow. Here are the five ready-made houses. On Windows you can also build your own: blocks, stairs, floors and walls, piece by piece, each one landing with a puff of sparks.
 
-<table>
-<tr>
-<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
-<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
-</tr>
-</table>
+<p align="center"><img src="docs/images/room.gif" width="520" alt="The room opens from the island and house after house snaps together on an empty plot as the time and weather change"><br><b>Piece by piece (Windows)</b>　Pick a blueprint and the house puts itself together, from the ground up to the furniture; drag the time and the lights come on, pick the weather and it snows</p>
 
-## 2. Pixel buddies
+## 3. Pixel buddies
 
 You and every AI are each a little person acting out what you are doing. Using your computer earns coins for drawing characters, accessories and furniture.
 
@@ -70,11 +57,28 @@ No AI needed: turn on "Computer activity" and your person follows the app you ar
 </tr>
 </table>
 
-### The room
+## 4. The island
 
-Everyone builds their own little house. Change the house, the time and the weather any time, and the light and sky follow. Here are the five ready-made houses. On Windows you can also build your own: blocks, stairs, floors and walls, piece by piece, each one landing with a puff of sparks.
+Music, the clock, the tray and the rest of what you use often live in an island at the top of the screen. Most of the time it is a small black capsule; touch it and it opens into a card.
 
-<p align="center"><img src="docs/images/room.gif" width="520" alt="The room opens from the island and house after house snaps together on an empty plot as the time and weather change"><br><b>Piece by piece (Windows)</b>　Pick a blueprint and the house puts itself together, from the ground up to the furniture; drag the time and the lights come on, pick the weather and it snows</p>
+- **Music**: cover art and playback keys; click the cover to jump to the playing tab
+- **Clock, battery, pomodoro**
+- **Tray**: screenshots and clipboard history, drag in and out
+- **Wallpapers**: live and video wallpapers
+- **Git**: the state of each of your projects
+- **AI status**: what Claude Code, Codex and Antigravity are doing, and whether they are waiting for you
+- **Theme and sync**: six theme colours; a sync code shares settings and saves across computers
+
+<p align="center"><img src="docs/images/orb.gif" width="600" alt="Pull the island off the top into a drop, set it down anywhere, toss it back up"><br><b>Take it with you (Windows)</b>　Pull the island off the top of the screen and it becomes a drop you can set down anywhere; point at it to open, toss it back up and it is the island again</p>
+
+<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
+</tr>
+</table>
 
 ## Download
 
@@ -130,12 +134,13 @@ The taskbar and the room each have a button to switch: the taskbar's is in the s
 
 When editing the room there are ready-made houses to pick: corner shop, cyber apartment, lakeside greenhouse, tropical beach hut, cosy forest cabin. If all the parts are unlocked and you have the coins, one press builds it. To do it yourself, build with blocks:
 
-- Click the top of a block to stack upward, click a side to extend sideways. There are bricks, grass, wooden decks, interiors, attics, glasshouses and pools
+- Click the top of a block to stack upward, click a side to extend sideways, click bare ground to lay more land. There are bricks, grass, wooden decks, interiors, attics and pools
+- Walls are yours to put up: pick one under "Walls" and click the edge of a floor; click it again to take it down. The glasshouse is a kind of wall
 - Put stairs on the floor next to a raised platform and they connect by themselves; a spiral staircase needs only one cell
-- Trees, bamboo and rocks are under "Plants"; plant a ring around the outside for a backdrop
+- Trees and bamboo are under "Plants", rocks under "Outdoor"; set a ring around the outside for a backdrop
 - After pressing "Delete", whatever the mouse points at turns red; click to remove it
 
-Walls, foundations, railings and shadows appear on their own. Lighting follows the time of day, and you can choose the weather (rain, snow, cherry blossom, falling leaves).
+Foundations, railings and shadows appear on their own. Lighting follows the time of day, and you can choose the weather (rain, snow, cherry blossom, falling leaves).
 
 Characters walk to the matching furniture, climbing stairs if they have to: the computer for coding, the server for commands, the bookshelf for reading files, the typewriter desk for writing docs, the counter bell when waiting for approval, and the sofa or bed when sleepy. Idle residents chat around the heated table, play guitar or put on a vinyl record.
 
@@ -145,8 +150,8 @@ Characters walk to the matching furniture, climbing stairs if they have to: the 
 <summary><b>Collecting</b></summary>
 
 - **Coins**: you can only save them slowly by using your computer; they can't be bought. You get them when an AI finishes a task, from pomodoros, for keeping the app open (1 every 5 minutes), for staying in one app for 25 minutes, for daily check-in (more for longer streaks), for catching bugs and for opening parcels. You earn them without AI too
-- **Recruit**: 10 🪙 a draw. Characters, accessories, furniture, plants, building materials, floors, walls and bigger plots can all come out. A duplicate refunds 3 🪙; drawing 10 at once guarantees at least one rare
-- **Building**: everyone starts on the same 8×8 patch of grass and has to draw the 10×10 and 12×12 plots. Blocks, stairs, furniture and plants cost coins; removing them refunds half
+- **Recruit**: 10 🪙 a draw. Characters, accessories, furniture, plants, building materials, floors and walls can all come out. A duplicate refunds 3 🪙; drawing 10 at once guarantees at least one rare
+- **Building**: everyone starts on the same 8×8 patch of grass. Dig squares of it away or lay more beside it, up to 16×16; each square past the first 64 costs 8 🪙. Blocks, stairs, furniture and plants cost coins; removing them refunds half
 - **Collection, achievements, weekly record card**: the record card can be saved as an image to show others
 - **Random events**: a bug crawls out when an AI hits an error, a parcel arrives when an AI finally finishes a long job, and a UFO flies past while Claude tidies its memory
 

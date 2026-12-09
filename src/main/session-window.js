@@ -216,4 +216,38 @@ function focusSession(pid) {
   }
 }
 
-module.exports = { sessionPid, focusSession, windowFor, processes, commandLine, available: () => !!load() };
+// processes(), on a worker thread (proc-worker.js), for the reads every few seconds: on the main
+// thread they held it (and the drop it moves) 30-45 ms each time. Rejects if the worker can't run.
+let worker = null;
+const jobs = new Map();
+let jobId = 0;
+function processesAsync() {
+  if (!worker) {
+    const { Worker } = require('worker_threads');
+    const w = new Worker(require('path').join(__dirname, 'proc-worker.js'));
+    worker = w;
+    w.unref();
+    w.on('message', (m) => {
+      const job = jobs.get(m.id);
+      jobs.delete(m.id);
+      if (!job) return;
+      if (m.error) job.reject(new Error(m.error));
+      else job.resolve(new Map(m.list.map(([pid, ppid, exe]) => [pid, { ppid, exe }])));
+    });
+    const fail = (err) => {
+      if (worker !== w) return;
+      worker = null;
+      for (const job of jobs.values()) job.reject(err instanceof Error ? err : new Error('process worker stopped'));
+      jobs.clear();
+    };
+    w.on('error', fail);
+    w.on('exit', fail);
+  }
+  const id = ++jobId;
+  return new Promise((resolve, reject) => {
+    jobs.set(id, { resolve, reject });
+    worker.postMessage(id);
+  });
+}
+
+module.exports = { sessionPid, focusSession, windowFor, processes, processesAsync, commandLine, available: () => !!load() };

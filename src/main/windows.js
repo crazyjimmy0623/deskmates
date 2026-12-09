@@ -3,7 +3,7 @@
 const { app, BrowserWindow, ipcMain, nativeImage, screen } = require('electron');
 const { Worker } = require('worker_threads');
 const { buildIcon } = require('./icon');
-const { Orb, ORB_WINDOW, ORB_BALL } = require('./orb');
+const { Orb, warmDrag, ORB_WINDOW, ORB_BALL } = require('./orb');
 const path = require('path');
 const { fileURLToPath } = require('url');
 
@@ -164,7 +164,8 @@ class Windows {
         display: d.id,
         x: Math.max(0, Math.min(1, (p.x - n / 2 - a.x) / Math.max(1, a.width - n))),
         y: Math.max(0, Math.min(1, (p.y - n / 2 - a.y) / Math.max(1, a.height - n))),
-      } } });
+      } } }, { quiet: true });
+      this.launcherSwitched();
     });
     ipcMain.on('isle:docked', e => {
       if (e.sender !== this.isle?.webContents) return;
@@ -235,6 +236,25 @@ class Windows {
   // comes out by its 房間 button. DESKMATES_ISLE=1 turns it on elsewhere, for working on it.
   get ownIsland() {
     return this.island && (process.platform === 'win32' || !!process.env.DESKMATES_ISLE);
+  }
+
+  // Bar <-> drop: only what that changes, at once (applyMode's part for the drop). Every window is
+  // told the new settings once the drop is left alone: telling them all (each redoing its looks,
+  // the room its characters) in the middle of the pull held the island and the drop up for a few
+  // frames, the more so after the app had sat untouched.
+  launcherSwitched() {
+    const hadOrb = !!this.orb;
+    this.applyOrb();
+    if (this.isle && hadOrb !== !!this.orb) {
+      this.placeIsle();
+      this.followIsle();
+    } else if (this.orb) this.placeIsle();
+    clearTimeout(this.tellLater);
+    const tell = () => {
+      if (this.orb?.moving || this.orb?.docking || this.dockingOrb) { this.tellLater = setTimeout(tell, 500); return; }
+      this.store.settingsChanged();
+    };
+    this.tellLater = setTimeout(tell, 1200);
   }
 
   get orbEnabled() {
@@ -369,6 +389,10 @@ class Windows {
         if (this.spareOrb !== w || w.isDestroyed()) return;
         w.setBounds({ x: -30000, y: -30000, ...ORB_WINDOW });
         w.showInactive();
+        // The rest of what a pull needs, also ahead of it: made in the middle of the first pull, the
+        // slot's window held the main process (and so the drop, which main moves) for a few frames.
+        this.hintWindow();
+        warmDrag();
       });
       w.on('closed', () => { if (this.spareOrb === w) this.spareOrb = null; });
     }, 250);
@@ -472,6 +496,19 @@ class Windows {
     return { x: Math.round(x + (to.x - x) * m), y: Math.round(y + (to.y - y) * m) };
   }
 
+  // The slot's window, hidden until a drop comes near the top (dockHint).
+  hintWindow() {
+    if (this.hintWin && !this.hintWin.isDestroyed()) return;
+    const hw = new BrowserWindow({ width: 420, height: 70, show: false, transparent: true, backgroundColor: '#00000000', frame: false,
+      resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true,
+      webPreferences: { sandbox: true, contextIsolation: true } });
+    hw.setIgnoreMouseEvents(true);
+    hw.setAlwaysOnTop(true, TOP_LEVEL);
+    hw.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(DOCK_SLOT)}`);
+    this.hintWin = hw;
+    this.hintKey = '';
+  }
+
   // The slot at the top: a small see-through window of its own, under the drop, never in the way.
   dockHint(p, active, d) {
     const w = this.hintWin;
@@ -485,14 +522,7 @@ class Windows {
       return;
     }
     if (!w || w.isDestroyed()) {
-      const hw = new BrowserWindow({ width: 420, height: 70, show: false, transparent: true, backgroundColor: '#00000000', frame: false,
-        resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true,
-        webPreferences: { sandbox: true, contextIsolation: true } });
-      hw.setIgnoreMouseEvents(true);
-      hw.setAlwaysOnTop(true, TOP_LEVEL);
-      hw.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(DOCK_SLOT)}`);
-      this.hintWin = hw;
-      this.hintKey = '';
+      this.hintWindow(); // normally there already (warmOrb)
       return; // shown from the next step, once it has loaded
     }
     if (w.webContents.isLoading()) return;
@@ -528,7 +558,8 @@ class Windows {
     // isle.js BAR: 2 x 169 wide, 36 high, 3.5 from the top; the orb window holds up to 308 of it.
     const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + 3.5 + 18 - n / 2) };
     const dock = () => {
-      this.store.updateSettings({ island: { ...this.store.settings.island, launcher: 'edge' } });
+      this.store.updateSettings({ island: { ...this.store.settings.island, launcher: 'edge' } }, { quiet: true });
+      this.launcherSwitched();
     };
     // It only widens a little: the bar spreads out of it as it lands (isle.js, 'docked-now').
     w.webContents.send('isle', { dock: { w: 58, h: 34 } });

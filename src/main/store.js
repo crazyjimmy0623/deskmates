@@ -218,12 +218,17 @@ class Store extends EventEmitter {
   get progress() { return this.data.progress; }
   get room() { return this.data.room; }
 
-  updateSettings(patch) {
+  // quiet: saved, but not told about yet (the caller does what the change needs itself, and tells
+  // everyone later with settingsChanged): telling every window at once is a stall of its own.
+  updateSettings(patch, { quiet = false } = {}) {
     // Against the real defaults: with the current settings as defaults, a key the patch dropped
     // (a deleted app-map row, a forgotten project) would be copied straight back.
     this.data.settings = mergeDefaults(DEFAULTS.settings, { ...this.data.settings, ...patch });
     this.data.settings.mode = fixMode(this.data.settings.mode);
     this.save();
+    if (!quiet) this.emit('settings', this.data.settings);
+  }
+  settingsChanged() {
     this.emit('settings', this.data.settings);
   }
 
