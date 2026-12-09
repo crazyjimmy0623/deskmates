@@ -2407,6 +2407,10 @@
       const def = OBJECTS[o.type];
       if (def) top = Math.max(top, floorZ(room, o.f || 0) + Math.max(def.h, def.top || 0) - ((o.x + o.y) * TU) / 2);
     }
+    // A house going up piece by piece keeps the finished house's frame (`hold`, not saved), so the
+    // picture does not grow and jump while it builds.
+    const h = room.hold;
+    if (h) return { top: Math.max(Math.ceil(top) + 6, h.top), bottom: Math.max(bottom, h.bottom), left: Math.max(left, h.left), right: Math.max(right, h.right) };
     return { top: Math.ceil(top) + 6, bottom, left, right };
   }
   const size = (room) => { const b = bounds(room); return { w: b.left + b.right + 40, h: b.top + b.bottom + 24 }; };
@@ -3539,7 +3543,7 @@
     LAND_SIZES, landOf, setLand, roomCost, needsOf, blueprintRoom, starterRoom, extentOf, tidy,
     pick, addTile, addFlight, removeFlightAt,
     BLOCKS, pickBlock, blockTarget, placeBlock, removeBlock, stairPlan, placeStairs, placeSpiral, stairSprite, blockSprite,
-    size, origin, project, floorZ, cells, resetCells, cellAt, neighbours, door, walkable, footprint, canPlace, stationSpots,
+    size, bounds, origin, project, floorZ, cells, resetCells, cellAt, neighbours, door, walkable, footprint, canPlace, stationSpots,
     generateRoom, objectSprite, drawRoom, blit, tileAt, wallAt, solidAt, preview,
   };
 });

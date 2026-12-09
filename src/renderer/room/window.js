@@ -672,6 +672,17 @@
     if (b.note) return b.note;
     if (b.mode === 'erase') return L('指到的東西變紅，點一下拆掉，退一半金幣', 'What you point at turns red. Click to remove it for half its coins back');
     if (shelf === 'house') return L('換大一點的地，或點藍圖整間蓋好', 'Pick a bigger plot, or click a blueprint to build the whole house');
+    if (shelf === 'terrain') {
+      const on = b.build?.blocks.find((x) => x.on);
+      if (on?.kind === 'stairs') return L('點高台旁邊的地板，樓梯會自己往上接', 'Click the floor beside a ledge: the stairs climb up to it');
+      if (on?.kind === 'spiral') return L('點高處旁邊的地板，一格就繞上去', 'Click the floor beside something high: one tile winds up to it');
+      return on ? L('點頂面往上疊，點側面往旁邊接，點空地鋪地', 'Click a top to stack, a side to extend, bare ground to start') : L('選一種方塊或樓梯，再點房子蓋上去', 'Pick a block or stairs, then click the house to build');
+    }
+    if (shelf === 'floor' || shelf === 'wall') {
+      const on = b.build?.[shelf].some((x) => x.on);
+      if (!on) return shelf === 'floor' ? L('選一種地板，再點房子的某一層換上去', 'Pick a floor, then click a storey to lay it') : L('選一種牆面，再點房子的某一層換上去', 'Pick a wall, then click a storey to paper it');
+      return L('發亮的那層會換掉，點一下', 'The glowing storey changes. Click it');
+    }
     return b.tool ? L('點房子放下去，點房子裡的東西可以搬', 'Click the house to place it. Click something in the house to move it') : L('選一樣下面的零件，再點房子放下去', 'Pick a piece below, then click the house to place it');
   }
 
@@ -688,21 +699,29 @@
       refit();
     }
     if (!editing) return;
+    // The editor moved to another shelf (a piece picked up from the house, a block picked): follow it.
+    if (b.tab && b.tab !== shelf && shelf !== 'house' && (BUILD_SHELVES.includes(b.tab) || BUILD_SHELVES.includes(shelf) || b.tool)) shelf = b.tab;
     const key = JSON.stringify([b, shelf, confirm, lang, accent]);
     if (key === shown) return;
     shown = key;
     render(b);
   }
 
-  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'Walls', yard: 'Yard', plants: 'Plants' };
+  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'On walls', yard: 'Yard', plants: 'Plants', terrain: 'Build', floor: 'Floors', wall: 'Walls' };
+  // The shelves that build the house itself: blocks and stairs, floors, walls.
+  const BUILD_SHELVES = ['terrain', 'floor', 'wall'];
+  const BUILD_NAMES = { terrain: '蓋', floor: '地板', wall: '牆面' };
   function render(b) {
     const cur = b.shelves.find((s) => s.id === shelf) || b.shelves[0];
     hintEl.textContent = hint(b);
     // Shelves, then 房子 (plots and blueprints).
     const chipsAt = chips.scrollLeft;
     chips.replaceChildren();
-    for (const s of b.shelves) chip(lang === 'en' ? SHELF_EN[s.id] || s.name : s.name, s.id === cur?.id && shelf !== 'house', () => { shelf = s.id; confirm = null; changed(); });
-    if (b.house) chip(L('房子', 'House'), shelf === 'house', () => { shelf = 'house'; confirm = null; changed(); });
+    const go = (id) => () => { shelf = id; confirm = null; RoomEditor.op({ op: 'shelf', id }); };
+    const onPieces = !BUILD_SHELVES.includes(shelf) && shelf !== 'house';
+    for (const s of b.shelves) chip(lang === 'en' ? SHELF_EN[s.id] || s.name : s.name, onPieces && s.id === cur?.id, go(s.id));
+    if (b.build) for (const id of BUILD_SHELVES) chip(lang === 'en' ? SHELF_EN[id] : BUILD_NAMES[id], shelf === id, go(id));
+    if (b.house) chip(L('房子', 'House'), shelf === 'house', go('house'));
     chips.scrollLeft = chipsAt;
     coinEl.innerHTML = `${ICON.coin(9)}<span>${b.coins}</span>`;
     btnFlip.hidden = !(b.tool && b.mode !== 'erase');
@@ -716,6 +735,10 @@
     if (shelf === 'house' && b.house) {
       for (const l of b.house.lands) landTile(l);
       for (const p of b.house.plans) planTile(p);
+    } else if (shelf === 'terrain' && b.build) {
+      for (const k of b.build.blocks) buildTile(k, b);
+    } else if ((shelf === 'floor' || shelf === 'wall') && b.build) {
+      for (const k of b.build[shelf]) styleTile(k, b);
     } else {
       for (const i of cur?.items || []) partTile(i, b);
     }
@@ -745,6 +768,24 @@
     const t = tile({ on, help: i.name, click: () => { confirm = null; RoomEditor.op({ op: 'pick', type: i.type }); } });
     t.append(thumb(`obj:${i.type}`, 64, 54));
     price(i.price, on, t);
+  }
+  function buildTile(k, b) {
+    const on = k.on && b.mode !== 'erase';
+    const t = tile({
+      on, dim: !k.have, help: k.have ? k.name : L(`還沒解鎖「${k.name}」，到招募抽抽看`, 'Not unlocked yet. Try Recruit'),
+      click: () => { confirm = null; RoomEditor.op({ op: 'block', kind: k.kind, id: k.id }); },
+    });
+    t.append(thumb(`block:${k.id}`, 64, 54));
+    price(k.price, on, t);
+  }
+  function styleTile(k, b) {
+    const on = k.on && b.mode !== 'erase';
+    const t = tile({
+      on, dim: !k.have, help: k.have ? k.name : L(`還沒解鎖「${k.name}」，到招募抽抽看`, 'Not unlocked yet. Try Recruit'),
+      click: () => { confirm = null; RoomEditor.op({ op: 'paint', key: k.kind, id: k.id }); },
+    });
+    t.append(thumb(`${k.kind}:${k.id}`, 64, 54));
+    el('div', 'rw-n', t).textContent = k.name;
   }
   function landTile(l) {
     const t = tile({

@@ -1169,6 +1169,22 @@ window.__islandIcon = (id) => {
     const sp = Iso.objectSprite(key, false, { frame: 0, active: true, now: Date.now(), hour: 12, meeting: true });
     size(sp.canvas.width, sp.canvas.height);
     x.drawImage(sp.canvas, 0, 0);
+  } else if (type === 'block' && (key === 'stairs' || key === 'spiral')) {
+    // Little pixel pictures: a flight of wooden steps, or steps winding round a post.
+    size(32, 32);
+    if (key === 'stairs') {
+      for (let i = 0; i < 4; i++) {
+        x.fillStyle = '#6e4a2c'; x.fillRect(4 + i * 6, 26 - i * 6, 24 - i * 6, 6);
+        x.fillStyle = '#b07c4a'; x.fillRect(4 + i * 6, 26 - i * 6, 24 - i * 6, 2);
+      }
+    } else {
+      x.fillStyle = '#5a3c24'; x.fillRect(15, 3, 3, 27);
+      const pts = [[18, 27], [21, 22], [17, 17], [9, 13], [12, 8], [17, 4]];
+      pts.forEach(([px, py], i) => {
+        x.fillStyle = '#6e4a2c'; x.fillRect(px - 5, py, 11, 4);
+        x.fillStyle = i % 2 ? '#c08a56' : '#b07c4a'; x.fillRect(px - 5, py, 11, 2);
+      });
+    }
   } else if (type === 'block' && Iso.BLOCKS[key]) {
     const sp = Iso.blockSprite(key);
     size(sp.canvas.width, sp.canvas.height);

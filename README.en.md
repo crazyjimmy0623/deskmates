@@ -70,9 +70,9 @@ No AI needed: turn on "Computer activity" and your person follows the app you ar
 
 ### The room
 
-Everyone builds their own little house. Change the house, the time and the weather any time, and the light and sky follow. Here are the five ready-made houses:
+Everyone builds their own little house. Change the house, the time and the weather any time, and the light and sky follow. Here are the five ready-made houses. On Windows you can also build your own: blocks, stairs, floors and walls, piece by piece, each one landing with a puff of sparks.
 
-<p align="center"><img src="docs/images/room-en.gif" width="720" alt="One room, with its house, time and weather changed as it runs"><br><b>Change it any time</b>　Drag the time and the lights come on, pick the weather and it snows, swap the whole house in one click</p>
+<p align="center"><img src="docs/images/room.gif" width="520" alt="The room opens from the island and house after house snaps together on an empty plot as the time and weather change"><br><b>Piece by piece (Windows)</b>　Pick a blueprint and the house puts itself together, from the ground up to the furniture; drag the time and the lights come on, pick the weather and it snows</p>
 
 ## Download
 
