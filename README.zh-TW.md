@@ -223,8 +223,10 @@ Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的�
 
 ## 授權
 
-程式碼用 MIT，詳見 [LICENSE](LICENSE)。
+程式碼用 MIT，詳見 [LICENSE](LICENSE)。以下不適用 MIT，版權屬於隙陽遊戲股份有限公司，保留一切權利：
 
-《怪物食光》的美術（桌布、角色等）不適用 MIT，版權屬於隙陽遊戲股份有限公司。桌布不在這個 repo 裡；米亞和邦邦的像素圖在 `src/shared/sprites.js` 裡，但角色本身一樣不適用 MIT。
+- **像素美術**：角色、配件、家具、地板、牆和房子的樣子，包括 `src/shared/sprites.js`、`src/shared/iso.js`、`mac/Sources/DeskArt/` 裡用程式畫出來的圖，`docs/images/` 的圖片和 `mac/art/` 的檔案。程式碼可以執行、閱讀、修改，但不能把這些圖樣用在別的 app 裡，也不能拿去賣，請畫你自己的。
+- **名稱和圖示**：「Deskmates」這個名字和 `build/` 裡的圖示。歡迎 fork，但請換一個名字和圖示。
+- **《怪物食光》**：它的美術（桌布、角色等）。桌布不在這個 repo 裡；米亞和邦邦的像素圖在 `src/shared/sprites.js` 裡，但角色本身一樣不適用 MIT。
 
 Wallpaper Engine 是 Wallpaper Engine Team 的商標，Deskmates 跟它沒有任何關係。桌布卡片只讀你自己在 Wallpaper Engine 訂閱、已經下載到電腦上的桌布，不會登入 Steam 或幫你下載；那些桌布的版權屬於各自的作者。Claude、Codex、Gemini、Unity、Spotify 等名稱也都屬於各自的公司，這裡只用來說明支援哪些程式。

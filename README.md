@@ -225,8 +225,10 @@ Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmate
 
 ## License
 
-The code is MIT. See [LICENSE](LICENSE).
+The code is MIT. See [LICENSE](LICENSE). The MIT license does not cover the following, which are copyright Sunscar Games Co., Ltd., all rights reserved:
 
-The art from Monster Meal Time (wallpapers, characters and so on) is not covered by the MIT license and is copyright Sunscar Games Co., Ltd. The wallpapers are not in this repo. The pixel versions of Mia and Bunbun are in `src/shared/sprites.js`, but the characters themselves are not MIT either.
+- **The pixel art**: how the characters, accessories, furniture, floors, walls and houses look. That includes the drawings made by the code in `src/shared/sprites.js`, `src/shared/iso.js` and `mac/Sources/DeskArt/`, the images in `docs/images/` and the files in `mac/art/`. You can run, read and change the code, but you may not use these designs in another app or sell them. Draw your own.
+- **The name and icon**: "Deskmates" and the icon in `build/`. Forks are welcome under another name and icon.
+- **Monster Meal Time**: its art (wallpapers, characters and so on). The wallpapers are not in this repo. The pixel versions of Mia and Bunbun are in `src/shared/sprites.js`, but the characters themselves are not MIT either.
 
 Wallpaper Engine is a trademark of the Wallpaper Engine Team, and Deskmates is not affiliated with it. The wallpaper card only reads wallpapers you subscribed to in Wallpaper Engine and that are already on your computer; it never logs in to Steam or downloads anything for you. Those wallpapers belong to their creators. Claude, Codex, Gemini, Unity, Spotify and other names belong to their owners and are only used to say what works with Deskmates.
