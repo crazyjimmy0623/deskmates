@@ -16,7 +16,7 @@
 
 由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作
 
-[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac 版說明](mac/README.zh-TW.md) · [English](README.md)
+[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac 版說明](mac/README.zh-TW.md) · [English](README.md)
 
 <img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
 

@@ -7,7 +7,7 @@
 **A feature island at the top of your screen, with pixel buddies who work alongside you**
 
 Everything you reach for lives in the island, one touch away.<br>
-You write code, your buddy types. Claude is waiting for your OK, he jumps up and waves at you.
+You write code, your buddy types. When Claude needs your OK, your buddy jumps up and waves at you.
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
@@ -16,7 +16,7 @@ You write code, your buddy types. Claude is waiting for your OK, he jumps up and
 
 Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan
 
-[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
+[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
 
 <img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
 
