@@ -40,7 +40,7 @@ Music, the clock, the tray and the rest of what you use often live in an island 
 
 <p align="center"><img src="docs/images/done.gif" width="720" alt="An AI finishes its task: its character hops out beside the island saying it is done, and the card lists it"><br><b>Tells you when the AI is done</b>　The AI works behind the island; when it finishes it hops out and says so. Open the card to see which project</p>
 
-<p align="center"><img src="docs/images/orb.gif" width="640" alt="Pull the island off the top into a drop, set it down anywhere, toss it back up"><br><b>Take it with you (Windows)</b>　Pull the island off the top of the screen and it becomes a drop you can set down anywhere; point at it to open, toss it back up and it is the island again</p>
+<p align="center"><img src="docs/images/orb.gif" width="600" alt="Pull the island off the top into a drop, set it down anywhere, toss it back up"><br><b>Take it with you (Windows)</b>　Pull the island off the top of the screen and it becomes a drop you can set down anywhere; point at it to open, toss it back up and it is the island again</p>
 
 <p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
 

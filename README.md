@@ -38,7 +38,7 @@
 
 <p align="center"><img src="docs/images/done.gif" width="720" alt="AI 做完事，它的小人從島旁邊跳出來說做完了，卡片上也列著"><br><b>AI 做完了會跟你說</b>　AI 在島後面做事，做完就跑出來跳一下說「做完了」；展開卡片看是哪個專案</p>
 
-<p align="center"><img src="docs/images/orb.gif" width="640" alt="把島從頂部拉下來變成水滴，放哪都行，丟回頂部又變回島"><br><b>拉下來帶著走（Windows）</b>　島可以從頂部拉下來，變成一顆水滴放在螢幕任何地方；滑過去就展開，丟回頂部又變回島</p>
+<p align="center"><img src="docs/images/orb.gif" width="600" alt="把島從頂部拉下來變成水滴，放哪都行，丟回頂部又變回島"><br><b>拉下來帶著走（Windows）</b>　島可以從頂部拉下來，變成一顆水滴放在螢幕任何地方；滑過去就展開，丟回頂部又變回島</p>
 
 <p align="center"><img src="docs/images/switch.gif" width="640" alt="換桌布"><br><b>換桌布</b>　卡片是透明的玻璃，看得到後面的桌布（圖上的桌布是我們的遊戲《怪物食光》）</p>
 
