@@ -5,8 +5,8 @@
 // other. The island's 桌布 page picks, rotates and adds them. Off until the user turns it on.
 // A video with <name>.depth.png beside it is a live wallpaper (LiveWallpaper.swift): parallax with the
 // mouse, ripples where the desktop is clicked (renderer/wallpaper/live.js). Videos added here get
-// their depth map made in the background (depth.js); the page's Wallpaper Engine pill downloads a
-// Workshop item from Steam (steam.js).
+// their depth map made in the background (depth.js); the page's Wallpaper Engine pill copies in a
+// Workshop item Wallpaper Engine already downloaded (steam.js).
 //
 // setup(ctx) -> { stop() }. Channels: see the bottom of setup().
 const { BrowserWindow, clipboard, dialog, nativeImage, powerMonitor, screen, session, shell } = require('electron');
@@ -19,7 +19,7 @@ const path = require('path');
 const readline = require('readline');
 const { pathToFileURL } = require('url');
 const { createDepth } = require('./depth');
-const { createSteam, itemID } = require('./steam');
+const { createSteam, itemID, workshopDirs } = require('./steam');
 
 const PAGE = path.join(__dirname, '..', 'renderer', 'wallpaper', 'index.html');
 // Packaged builds unpack the helper next to app.asar (build.asarUnpack).
@@ -175,44 +175,28 @@ class FolderServer {
 }
 
 // ---- Wallpaper Engine: what Steam already downloaded (no login) ----------------------------------
-// Video and web items from steamapps/workshop/content/431960 in every Steam library.
-function steamLibraries() {
-  const roots = new Set();
-  try {
-    const out = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { windowsHide: true, encoding: 'utf8', timeout: 5000 });
-    const m = /SteamPath\s+REG_SZ\s+(.+)/.exec(out);
-    if (m) roots.add(path.normalize(m[1].trim()));
-  } catch { /* no Steam */ }
-  for (const p of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles]) if (p) roots.add(path.join(p, 'Steam'));
-  const libs = new Set();
-  for (const r of roots) {
-    try {
-      const vdf = fs.readFileSync(path.join(r, 'steamapps', 'libraryfolders.vdf'), 'utf8');
-      for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) libs.add(path.normalize(m[1].replace(/\\\\/g, '\\')));
-    } catch { /* not this one */ }
-    libs.add(r);
-  }
-  return [...libs].map((l) => path.join(l, 'steamapps', 'workshop', 'content', '431960')).filter((d) => fs.existsSync(d));
-}
-
-function engineItems() {
+// Video and web items from steamapps/workshop/content/431960 in every Steam library (steam.js finds
+// them). Read async, so a rescan never holds up the island (it was ~50 ms right as the drop was pulled).
+const fsp = fs.promises;
+const exists = (p) => fsp.access(p).then(() => true, () => false);
+async function engineItems() {
   const items = [];
   const seen = new Set();
-  for (const dir of steamLibraries()) {
+  for (const dir of await workshopDirs()) {
     let ids = [];
-    try { ids = fs.readdirSync(dir); } catch { continue; }
+    try { ids = await fsp.readdir(dir); } catch { continue; }
     for (const id of ids) {
       if (seen.has(id)) continue;
       const folder = path.join(dir, id);
       let j;
-      try { j = JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8').replace(/^﻿/, '')); } catch { continue; }
+      try { j = JSON.parse((await fsp.readFile(path.join(folder, 'project.json'), 'utf8')).replace(/^﻿/, '')); } catch { continue; }
       const type = String(j.type || '').toLowerCase();
       if ((type !== 'video' && type !== 'web') || typeof j.file !== 'string') continue;
       const file = path.join(folder, j.file);
-      if (!file.startsWith(folder) || !fs.existsSync(file)) continue;
+      if (!file.startsWith(folder) || !(await exists(file))) continue;
       if (type === 'video' && !VIDEO_EXT.has(path.extname(file).toLowerCase())) continue;
       seen.add(id);
-      const preview = typeof j.preview === 'string' && fs.existsSync(path.join(folder, j.preview)) ? path.join(folder, j.preview) : null;
+      const preview = typeof j.preview === 'string' && (await exists(path.join(folder, j.preview))) ? path.join(folder, j.preview) : null;
       items.push({ id: file, name: String(j.title || id).trim().slice(0, 80) || id, kind: type, preview, engine: true });
     }
   }
@@ -241,10 +225,11 @@ function setup(ctx) {
 
   // ---- Saved state ----
   // live: videos with a depth map answer the mouse (no switch on the island; the Mac's hidden `live`
-  // default). steamUser: the account DepotDownloader remembered after a QR login.
-  const DEFAULTS = { enabled: false, current: 'pixel', carousel: false, carouselSeconds: 600, engine: false, original: null, live: true, steamUser: null };
+  // default).
+  const DEFAULTS = { enabled: false, current: 'pixel', carousel: false, carouselSeconds: 600, engine: false, original: null, live: true };
   let state = { ...DEFAULTS };
   try { state = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* first run */ }
+  delete state.steamUser; // from the versions that logged in to Steam
   state.carouselSeconds = Math.min(Math.max(Number(state.carouselSeconds) || 600, 10), 86400);
   const save = () => {
     try {
@@ -259,8 +244,7 @@ function setup(ctx) {
   let hasEngine = false;
   let status = null; // what is being done, as the island shows it ('Copying…', 'Making depth map…')
   let error = null; // { code, name, text }: one red line on the island
-  let qr = null; // Steam's login QR code while it waits for the phone: rows of '1'/'0'
-  let weBusy = false; // a Wallpaper Engine download is running (the island shows Cancel)
+  let weBusy = false; // a Wallpaper Engine import is running (the island shows Cancel)
   let engineCache = [];
   let engineAt = 0;
   function refresh() {
@@ -285,7 +269,16 @@ function setup(ctx) {
     walk(LIB, 0);
     found.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
     // Workshop folders are read at most every half minute (the card asks each time it is built).
-    if (win32 && Date.now() - engineAt > 30000) { engineCache = engineItems(); engineAt = Date.now(); }
+    // The last scan is used now; a new one runs in the background and updates the card when it differs.
+    if (win32 && Date.now() - engineAt > 30000) {
+      engineAt = Date.now();
+      engineItems().then((list) => {
+        if (JSON.stringify(list) === JSON.stringify(engineCache)) return;
+        engineCache = list;
+        refresh();
+        tell();
+      }).catch((e) => note(`wallpaper engine scan: ${e.message}`));
+    }
     const engine = engineCache;
     hasEngine = engine.length > 0;
     // Windows: the first tile is the user's own wallpaper. Ours start off, so it is the one chosen
@@ -324,7 +317,7 @@ function setup(ctx) {
 
   const publicState = () => ({
     enabled: state.enabled, current: state.enabled || !win32 ? state.current : 'system', carousel: state.carousel, carouselSeconds: state.carouselSeconds,
-    engine: state.engine, hasEngine, supported: win32, status, error, qr, weBusy,
+    engine: state.engine, hasEngine, supported: win32, status, error, weBusy,
     items: items.map(({ id, name, kind, engine }) => ({ id, name, kind, engine: !!engine })),
   });
   const tell = () => broadcast('wallpaper', publicState());
@@ -929,9 +922,6 @@ function setup(ctx) {
   const steam = createSteam({
     dataDir: DATA, libDir: LIB, note, L, freeName,
     status: (s) => { weStatus = s; setStatus(); },
-    qr: (rows) => { qr = rows; tell(); },
-    getUser: () => state.steamUser || null,
-    setUser: (u) => { state.steamUser = u || null; save(); },
   });
   async function importEngine() {
     if (!win32 || steam.busy()) return publicState();
@@ -958,7 +948,6 @@ function setup(ctx) {
     }).catch((e) => {
       weStatus = null;
       weBusy = false;
-      qr = null;
       error = { code: 'we', name: id, text: e.message };
       setStatus();
     });

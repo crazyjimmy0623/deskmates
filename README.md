@@ -93,7 +93,19 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 | 自己寫的程式 | 任何程式 POST 到 `http://127.0.0.1:47321/api/event` 都能控制一位夥伴 |
 | Codex、Antigravity | 設定裡按「連上」就好，跟 Claude 一樣會走來走去、等你時跳起來。Codex 第一次會問要不要信任新的 hook，在 `/hooks` 按信任 |
 
-隱私：只看你正在用哪個程式、有沒有在動。不記你打了什麼字，也不看視窗裡的內容。東西全部只存在你自己的電腦。
+### 隱私
+
+不記你打了什麼字，也不看視窗裡的內容。下面是 Deskmates 會讀、會連網的全部：
+
+- **電腦活動**：前景是哪個程式、鍵盤滑鼠多久沒動。
+- **AI 夥伴**：Claude Code、Codex、Antigravity 的 hook 把事件送到你電腦上的 `127.0.0.1`，不會出去。為了認出背景跑的 Codex、Gemini 審查，會讀這兩種程式的命令列參數。
+- **剪貼簿紀錄**：開著的話，記最近複製的幾筆，只放在記憶體，關掉 App 就沒了。
+- **畫面**：卡片的毛玻璃要用到後面那塊螢幕畫面，只在記憶體裡模糊後顯示，不存檔。截圖、錄影只在你按下時做，存在你的「圖片」「影片」資料夾。
+- **同步**（開了才有）：存檔用你的同步碼加密後上傳到我們的伺服器 `deskmates-sync.sunscargames.workers.dev`，伺服器解不開。傳的是金幣、房間、角色、名字和遊戲設定；你用哪些程式不會傳。
+- **景深模型**：第一次做影片桌布的景深圖時，從 Hugging Face（連不上時用 hf-mirror.com）下載 Depth Anything V2 Small，大約 50MB。
+- **Wallpaper Engine**：只讀你電腦上已經訂閱下載的桌布，不登入 Steam。
+
+除了同步，其他東西都只存在你自己的電腦。沒有廣告，也不收集使用統計。
 
 ## 細節
 
@@ -214,3 +226,5 @@ Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的�
 程式碼用 MIT，詳見 [LICENSE](LICENSE)。
 
 《怪物食光》的美術（桌布、角色等）不適用 MIT，版權屬於隙陽遊戲股份有限公司。桌布不在這個 repo 裡；米亞和邦邦的像素圖在 `src/shared/sprites.js` 裡，但角色本身一樣不適用 MIT。
+
+Wallpaper Engine 是 Wallpaper Engine Team 的商標，Deskmates 跟它沒有任何關係。桌布卡片只讀你自己在 Wallpaper Engine 訂閱、已經下載到電腦上的桌布，不會登入 Steam 或幫你下載；那些桌布的版權屬於各自的作者。Claude、Codex、Gemini、Unity、Spotify 等名稱也都屬於各自的公司，這裡只用來說明支援哪些程式。

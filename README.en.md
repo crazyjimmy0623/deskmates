@@ -95,7 +95,19 @@ Music, the clock, the tray and the rest of what you use often live in an island 
 | Your own programs | Any program can control a buddy by POSTing to `http://127.0.0.1:47321/api/event` |
 | Codex, Antigravity | Press "Connect" in settings. They walk around and jump up when they need you, just like Claude. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks` |
 
-Privacy: it only looks at which app you are using and whether you are active. It does not record what you type or look inside windows. Everything stays on your own computer.
+### Privacy
+
+Deskmates doesn't record what you type or look inside windows. This is everything it reads and everything it sends over the network:
+
+- **Computer activity**: which app is in front, and how long since the keyboard or mouse moved.
+- **AI buddies**: hooks in Claude Code, Codex and Antigravity send events to `127.0.0.1` on your own computer; nothing leaves it. To spot Codex and Gemini reviews running in the background, it reads those two programs' command lines.
+- **Clipboard history**: when it's on, the last few things you copied, kept in memory only and gone when the app quits.
+- **Screen**: the frosted-glass cards blur the patch of screen behind them, in memory only, never saved. Screenshots and recordings happen only when you press for one, and go to your Pictures and Videos folders.
+- **Sync** (only if you turn it on): your save is encrypted with your sync code and uploaded to our server, `deskmates-sync.sunscargames.workers.dev`, which can't read it. It holds coins, the room, characters, your name and game settings, not which apps you use.
+- **Depth model**: the first time a video wallpaper gets a depth map, Depth Anything V2 Small (about 50 MB) is downloaded from Hugging Face (hf-mirror.com if that can't be reached).
+- **Wallpaper Engine**: only wallpapers you already subscribed to and that are on your computer are read; it never logs in to Steam.
+
+Apart from sync, everything stays on your own computer. No ads, no usage tracking.
 
 ## Details
 
@@ -216,3 +228,5 @@ Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmate
 The code is MIT. See [LICENSE](LICENSE).
 
 The art from Monster Meal Time (wallpapers, characters and so on) is not covered by the MIT license and is copyright Sunscar Games Co., Ltd. The wallpapers are not in this repo. The pixel versions of Mia and Bunbun are in `src/shared/sprites.js`, but the characters themselves are not MIT either.
+
+Wallpaper Engine is a trademark of the Wallpaper Engine Team, and Deskmates is not affiliated with it. The wallpaper card only reads wallpapers you subscribed to in Wallpaper Engine and that are already on your computer; it never logs in to Steam or downloads anything for you. Those wallpapers belong to their creators. Claude, Codex, Gemini, Unity, Spotify and other names belong to their owners and are only used to say what works with Deskmates.
