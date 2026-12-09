@@ -1949,7 +1949,9 @@
     // the top once pulled far enough (peelAt). From the open card it comes off at once.
     if (!open && !peelAt(undock, e.clientX, e.clientY)) return;
     undock.sent = true;
-    if (open) { pinned = false; sticky = false; message = null; setOpen(false); }
+    // From the open card the window is moved at once (orb mode): mates still on it would ride along
+    // for a frame. They go now; the drop has its own.
+    if (open) { pinned = false; sticky = false; message = null; setOpen(false); walkersEl.classList.add('peeling'); }
     // Torn off: the drop starts where it hung (behind the pointer), and springs on to it (main).
     desk.send('isle:undock', peel?.torn ? { x: peel.bx + peel.sx, y: peel.by + peel.sy } : null);
     // The drop is there at once (windows.js warmOrb): its mate with it, not with the next change.
@@ -2045,6 +2047,21 @@
       cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
     }
   }
+  // The mates on the bar are drawn into the drop as it is pulled: toward it, smaller and fainter, and
+  // all but gone by the time it tears (then hidden, before main moves this window off as the card).
+  // Let go too soon, they come back out with the bar.
+  function suckMates(k, tx, ty) {
+    const m = peelEase(k) ** 1.4;
+    for (const v of views.values()) {
+      if (!m) { v.pic.style.transform = ''; v.pic.style.opacity = ''; v.badge.style.opacity = ''; continue; }
+      const r = v.el.getBoundingClientRect();
+      const w = v.pic.offsetWidth, h = v.pic.offsetHeight;
+      const dx = (tx - (r.left + w / 2)) * m, dy = (ty - (r.top + h / 2)) * m;
+      v.pic.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${(1 - 0.7 * m).toFixed(3)})`;
+      v.pic.style.opacity = String(Math.max(0, 1 - m * 1.15).toFixed(3));
+      v.badge.style.opacity = String(Math.max(0, 1 - m * 2).toFixed(3));
+    }
+  }
   function peelFrame(now) {
     if (!peel) return;
     const dpr = devicePixelRatio || 1;
@@ -2073,9 +2090,11 @@
       const k = peel.kBack * Math.max(-0.12, s);
       const f = Math.max(0, s);
       const b = peelBlob();
-      peelShape(Math.max(0, k), peel.x0 + (b.x - peel.x0) * f, peel.y0 + (b.y - peel.y0) * f);
+      const bx = peel.x0 + (b.x - peel.x0) * f, by = peel.y0 + (b.y - peel.y0) * f;
+      peelShape(Math.max(0, k), bx, by);
+      suckMates(t >= 1 ? 0 : Math.max(0, k), bx, by);
       done = t >= 1;
-    } else { const b = peelBlob(); peelShape(peel.k, b.x, b.y); }
+    } else { const b = peelBlob(); peelShape(peel.k, b.x, b.y); suckMates(peel.k, b.x, b.y); }
     peelCx.globalAlpha = 1;
     if (!done) { requestAnimationFrame(peelFrame); return; }
     peelCx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2099,6 +2118,7 @@
     shell.style.visibility = '';
     document.querySelector('.lobes')?.style.removeProperty('visibility');
     walkersEl.classList.remove('peeling');
+    suckMates(0);
   }
   for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, undockUp, true);
   document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));

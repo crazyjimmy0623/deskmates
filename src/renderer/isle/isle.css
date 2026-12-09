@@ -218,7 +218,7 @@ canvas { image-rendering: pixelated; display: block; }
 /* The bar being peeled off the top (isle.js peelFrame). */
 .peel { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 #walkers.away { opacity: 0; }
-/* The bar being peeled off: the mates on it fade rather than vanish when it becomes the drop. */
+/* The bar torn off: the mates on it, drawn into the drop by now (isle.js suckMates), go. */
 #walkers.peeling { visibility: hidden; }
 /* Torn off the top and carried as the drop: nothing of the island shows until its card is opened
    (orb-motion.js sets the shell's visibility inline; this wins). */
@@ -234,6 +234,7 @@ body.peel-gone .shell, body.peel-gone .lobes, body.peel-gone #walkers { visibili
   100% { transform: translateX(-50%) scale(1, 1); opacity: 1; }
 }
 .walker { position: absolute; top: 0; left: 0; will-change: transform; }
+.walker .pic { transform-origin: 50% 50%; }
 .bub {
   position: absolute; z-index: 1; height: 18px; padding: 0 7px; border-radius: 9px; background: #1C1C1C; border: 1px solid rgba(255, 255, 255, 0.5);
   font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
