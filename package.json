@@ -1,7 +1,7 @@
 {
   "name": "deskmates",
   "productName": "Deskmates",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "A Dynamic Island that does more than the built-in one, with pixel buddies who act out what you and your AI agents are doing.",
   "license": "MIT",
