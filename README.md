@@ -14,7 +14,8 @@ You write code, your buddy types. When Claude needs your OK, your buddy jumps up
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![MIT](https://img.shields.io/badge/license-MIT-1f1f24)](LICENSE)
 
-Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan
+Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan<br>
+We're also making **Monster Meal Time**, a game about cooking monsters on a walking crab food cart: [**Wishlist on Steam**](https://store.steampowered.com/app/5542590)
 
 [**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
 
