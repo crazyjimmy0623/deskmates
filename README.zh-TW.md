@@ -229,4 +229,16 @@ Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的�
 - **名稱和圖示**：「Deskmates」這個名字和 `build/` 裡的圖示。歡迎 fork，但請換一個名字和圖示。
 - **《怪物食光》**：它的美術（桌布、角色等）。桌布不在這個 repo 裡；米亞和邦邦的像素圖在 `src/shared/sprites.js` 裡，但角色本身一樣不適用 MIT。
 
+### 粉絲創作
+
+歡迎用 Deskmates 的角色和美術做非商業的創作：實況、影片、截圖、同人圖、教學，還有搭配 Deskmates 使用的 mod。請註明出自 Deskmates（隙陽遊戲）。
+
+不可以：
+
+- 重新散布遊戲的美術檔案，或把美術抽出來打包。
+- 用在商業產品或周邊上，例如販售的商品、付費 app、NFT。
+- 讓人以為你的作品是官方出品。
+
+影片有廣告收入、或在 Patreon 之類的贊助平台發表沒有關係；需要授權的是販售「用這些美術做成的東西」。這份政策只涵蓋 Deskmates 自己的美術。《怪物食光》的米亞和邦邦可以出現在你的 Deskmates 實況和截圖裡，但這份政策不包含以她們為主角的二創。拿不準的話，歡迎來 Discord 問。隙陽遊戲保留隨時調整這份政策的權利。
+
 Wallpaper Engine 是 Wallpaper Engine Team 的商標，Deskmates 跟它沒有任何關係。桌布卡片只讀你自己在 Wallpaper Engine 訂閱、已經下載到電腦上的桌布，不會登入 Steam 或幫你下載；那些桌布的版權屬於各自的作者。Claude、Codex、Gemini、Unity、Spotify 等名稱也都屬於各自的公司，這裡只用來說明支援哪些程式。
