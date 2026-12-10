@@ -233,7 +233,10 @@ body.peel-gone .shell, body.peel-gone .lobes, body.peel-gone #walkers { visibili
   60% { transform: translateX(-50%) scale(1.08, 1); }
   100% { transform: translateX(-50%) scale(1, 1); opacity: 1; }
 }
-.walker { position: absolute; top: 0; left: 0; will-change: transform; }
+.walker { position: absolute; top: 0; left: 0; will-change: transform; transform-origin: 50% 0; }
+/* A mate picked up (or falling back) hangs over the island (isle.js carryStep). */
+#lifted { position: absolute; inset: 0; z-index: 51; pointer-events: none; }
+body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .walker .pic { transform-origin: 50% 50%; }
 .bub {
   position: absolute; z-index: 1; height: 18px; padding: 0 7px; border-radius: 9px; background: #1C1C1C; border: 1px solid rgba(255, 255, 255, 0.5);

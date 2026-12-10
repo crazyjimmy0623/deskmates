@@ -40,7 +40,9 @@ function setup(ctx) {
   };
   const icons = new Map(); // path -> { url, image }
   const looking = new Set();
-  const trayState = () => ({ items: items.map((p) => ({ path: p, name: path.basename(p) || p, icon: icons.get(p)?.url || null })) });
+  // Recording the showreel (--showreel): nothing of this computer's files or clipboard is shown.
+  const SHOWREEL = process.argv.includes('--showreel');
+  const trayState = () => (SHOWREEL ? { items: [] } : { items: items.map((p) => ({ path: p, name: path.basename(p) || p, icon: icons.get(p)?.url || null })) });
   const sendTray = () => broadcast('tray', trayState());
 
   // What Explorer shows at "large icons": a picture's preview, everything else its icon, both at
@@ -133,7 +135,7 @@ function setup(ctx) {
     if (typeof v === 'number' && Number.isFinite(v)) return Math.max(0, Math.floor(v));
     return 8;
   };
-  function clipState() { return { items: clips, limit: limit() }; }
+  function clipState() { return { items: SHOWREEL ? [] : clips, limit: limit() }; } // nothing you copied in the recorded tour
   const sendClips = () => broadcast('clips', clipState());
   const push = (s) => {
     clips = [s, ...clips.filter((c) => c !== s)].slice(0, limit());

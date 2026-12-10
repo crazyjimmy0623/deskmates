@@ -392,6 +392,7 @@
   let bitsAt = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
   function burst(x, y, z, colors, { n = 14, at = 0, spread = 0.7, sparkle = 3, dust = 5, ring = true } = {}) {
+    if (RoomApp.quiet) return; // the recorded tour (showreel.js): no sparks over its cuts
     const t0 = performance.now() + at;
     // `ring`: true, or how strong (0..1) for the many small ones of a house going up.
     if (ring) bits.push({ k: 'ring', t0, life: 420, x, y, z, vx: 0, vy: 0, vz: 0, a: ring === true ? 1 : ring });
@@ -1144,21 +1145,25 @@
   // A new house snaps together by itself: the lawn is there, then the blocks go up layer by layer,
   // back to front, then the stairs, then the furniture drops in, each piece with its own sparks.
   // Only the finished house is saved; the steps in between are just shown.
-  function assemble(target, { ms = 1900 } = {}) {
+  // `startIn`: shown as the bare lawn that long first (the recorded tour opens the window meanwhile).
+  // `have`: pieces of it already standing on the lawn, left where they are.
+  // `ground`: tiles it goes up on instead of its own lawn (the recorded tour's square plot): each stays
+  // until a tile of the house comes down on that square at the same height.
+  function assemble(target, { ms = 1900, startIn = 0, have = [], ground = null } = {}) {
     if (assembling) assembling.finish();
     const zs = target.zones;
     const lawn = (f) => { const zn = zs[f]; return zn && zn.z === 0 && zn.base === 'earth' && zn.kind === 'outdoor' && !zn.thin; };
-    const base = target.tiles.filter((t) => lawn(t[2]));
-    const rest = target.tiles.filter((t) => !lawn(t[2])).sort((a, b) => zs[a[2]].z - zs[b[2]].z || (a[0] + a[1]) - (b[0] + b[1]));
+    const base = ground ? ground.slice() : target.tiles.filter((t) => lawn(t[2]));
+    const rest = target.tiles.filter((t) => (ground ? !base.some((g) => g[0] === t[0] && g[1] === t[1] && g[2] === t[2]) : !lawn(t[2]))).sort((a, b) => zs[a[2]].z - zs[b[2]].z || (a[0] + a[1]) - (b[0] + b[1]));
     const fz = (o) => zs[o.f || 0]?.z || 0;
-    const objs = target.objects.slice().sort((a, b) => fz(a) - fz(b) || (a.x + a.y) - (b.x + b.y));
+    const objs = target.objects.filter((o) => !have.includes(o)).sort((a, b) => fz(a) - fz(b) || (a.x + a.y) - (b.x + b.y));
     const pieces = [...rest.map((t) => ({ t })), ...(target.flights.length ? [{ stairs: true }] : []), ...objs.map((o) => ({ o }))];
     const hold = Iso.bounds(target);
     const STEP = 40;
     const frames = Math.max(1, Math.round(ms / STEP));
     const per = Math.max(1, Math.ceil(pieces.length / frames));
     const tiles = base.slice();
-    const objects = [];
+    const objects = target.objects.filter((o) => have.includes(o));
     let flights = [];
     let i = 0;
     const show = () => {
@@ -1166,7 +1171,9 @@
       Object.defineProperty(part, 'hold', { value: hold, enumerable: false });
       RoomApp.setRoom(part);
     };
+    let timer = null;
     const finish = () => {
+      clearTimeout(timer);
       clearInterval(timer);
       assembling = null;
       RoomApp.setRoom(target);
@@ -1176,6 +1183,14 @@
       const now = pieces.slice(i, i + per);
       i += per;
       for (const p of now) {
+        if (p.t && ground) {
+          // The plot's grass under it goes where the house has something of its own at ground level.
+          const z = zs[p.t[2]].z;
+          for (let k = tiles.length - 1; k >= 0; k--) {
+            const g = tiles[k];
+            if (g[0] === p.t[0] && g[1] === p.t[1] && zs[g[2]].z === z && base.includes(g)) tiles.splice(k, 1);
+          }
+        }
         if (p.t) tiles.push(p.t);
         else if (p.stairs) flights = target.flights;
         else objects.push(p.o);
@@ -1196,11 +1211,23 @@
       }
       if (i >= pieces.length) finish();
     };
-    const timer = setInterval(tick, STEP);
+    const start = () => { timer = setInterval(tick, STEP); };
+    if (startIn > 0) timer = setTimeout(start, startIn); else start();
     assembling = { finish };
     show();
   }
   RoomApp.assemble = assemble;
+  // The recorded tour (showreel.js): one piece dropped into the room as if just placed there, with
+  // its sparks. Only shown, never saved.
+  RoomApp.dropIn = (o) => {
+    const next = { ...room(), objects: [...room().objects, o] };
+    if (room().hold) Object.defineProperty(next, 'hold', { value: room().hold, enumerable: false });
+    RoomApp.setRoom(next);
+    const fp = Iso.footprint(o);
+    if (!fp) return;
+    const art = Iso.OBJECTS[o.type] && Iso.objectSprite(o.type, o.flip, still).canvas;
+    burst(fp.x + fp.w / 2, fp.y + fp.d / 2, Iso.floorZ(next, o.f || 0), art ? colorsOf(art) : ['#d8c7a8'], { n: 12, sparkle: 3, dust: 4 });
+  };
 
   // A new house (or plot): sparks roll over all of it, back to front, as if it went up piece by piece.
   function sweep(keep = 1) {

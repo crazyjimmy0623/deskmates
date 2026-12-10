@@ -245,7 +245,7 @@ function update(v, dt, now) {
     ? { pose: 'rest', frame: Math.floor(now / 300) % 2, station: null }
     : Common.poseFor(a, { moving, dragging: v.dragging, now });
   const prop = !!(station && Catalog.STATIONS[station].prop);
-  const key = `${pose}:${frame}:${v.facing}:${a.skin}:${a.accessory}:${prop}:${Common.sheets.has(a.skin) ? Math.floor(now / 80) : ''}:${looksRev}`;
+  const key = `${pose}:${frame}:${v.facing}:${a.skin}:${a.accessory}:${prop}:${Common.sheets.has(a.skin) ? Math.floor(now / 80) : Sprites.tick(a.skin, now)}:${looksRev}`;
   if (key !== v.drawKey) {
     v.drawKey = key;
     v.ctx.setTransform(1, 0, 0, 1, 0, 0);

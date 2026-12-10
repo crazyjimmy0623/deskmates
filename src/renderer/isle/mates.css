@@ -6,6 +6,8 @@
    a long wardrobe scrolls too rather than running off the card (the Mac's just runs on). */
 .mates.narrow .mt, .mates .mt-body.scroll { overflow-y: auto; scrollbar-width: none; }
 .mates.narrow .mt::-webkit-scrollbar, .mates .mt-body.scroll::-webkit-scrollbar { display: none; }
+/* Narrow, the whole page scrolls, not the body: the body must not scroll too, or the wardrobe's preview sticks to it and scrolls away. */
+.mates.narrow .mt-body.scroll { overflow-y: visible; }
 .mates .mt-body { min-height: 0; flex: 1; }
 .mates.narrow .mt-body { flex: none; }
 .mates .mt-loading { font-size: 13px; color: rgba(255, 255, 255, 0.5); }
@@ -37,7 +39,12 @@
 .mt-ic.none svg.ic { width: 20px; height: 20px; }
 
 /* ---- Wardrobe ---- */
-.mt-ward { display: flex; flex-direction: column; gap: 10px; }
+.mt-ward { display: flex; gap: 14px; align-items: flex-start; }
+.mt-wcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+/* The one being dressed, big, as they look now: a hop when the look or the extra changes. */
+.mt-prev.mt-wprev { flex: none; position: sticky; top: 0; z-index: 1; } /* stays in view while the rows scroll */
+.mt-wprev.hop .mt-ic { animation: mt-hop 0.34s ease-out; }
+@keyframes mt-hop { 0% { transform: scale(0.82); } 55% { transform: translateY(-6px) scale(1.1); } 100% { transform: none; } }
 .mt-people { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .mt-people::-webkit-scrollbar { display: none; }
 .mt-people .mt-tile b { max-width: 64px; overflow: hidden; text-overflow: ellipsis; }

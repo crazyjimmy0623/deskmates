@@ -238,7 +238,7 @@ function animateEquip() {
       const skin = slot.skin === 'auto' ? ['office', 'scientist', 'cat', 'robot'][Math.floor(now / 2500) % 4] : slot.skin;
       const frame = Math.floor(now / 300) % 2;
       // Painted again only when the picture changes, not sixty times a second.
-      const key = `${target}:${skin}:${slot.accessory}:${pose}:${frame}:${Common.sheets.has(skin) ? Math.floor(now / 80) : ''}:${looksRev}`;
+      const key = `${target}:${skin}:${slot.accessory}:${pose}:${frame}:${Common.sheets.has(skin) ? Math.floor(now / 80) : Sprites.tick(skin, now)}:${looksRev}`;
       if (key !== drawn) {
         drawn = key;
         ctx.setTransform(1, 0, 0, 1, 0, 0);

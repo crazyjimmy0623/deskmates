@@ -295,7 +295,9 @@
   }
 
   function buildBody(skinId, pose, step, col, opts, ox, oy) {
-    if (DRAWN[skinId]) return drawnBody(DRAWN[skinId], pose, step, col, ox, oy);
+    // Drawn as a whole picture: the extra is fitted to its head.
+    if (GAME[skinId]) return withAccessory(gameBody(skinId, pose, step, col, ox, oy), opts.accessory, col);
+    if (DRAWN[skinId]) return withAccessory(drawnBody(DRAWN[skinId], pose, step, col, ox, oy), opts.accessory, col);
     const sk = SKINS[skinId] || SKINS.commander;
     const c = sk.c;
     const groups = [];
@@ -440,37 +442,76 @@
     poseProps(g, pose, frame, col, B);
 
     // --- Accessory on top of everything.
-    const A = H;
-    switch (opts.accessory) {
-      case 'partyhat':
-        g([[13, -9 + A, 2, 2, col.main], [12, -7 + A, 4, 3, col.main], [11, -4 + A, 6, 3, col.main], [10, -1 + A, 8, 2, col.main]], [[11, -3 + A, 6, 1, '#ffffff'], [12, -6 + A, 4, 1, '#ffffff'], [13, -11 + A, 2, 2, '#ffe066']]);
-        break;
-      case 'flower':
-        g([[21, 0 + A, 5, 5, '#ff8fb1']], [[22, 1 + A, 3, 3, '#ffe066'], [21, 0 + A, 1, 1, HL2]], []);
-        g([[19, 3 + A, 3, 2, '#5aa85a']]);
-        break;
-      case 'glasses':
-        g([], glassesAt(A, PAL.line, true));
-        break;
-      case 'sunglasses':
-        g([], [[5, 11 + A, 7, 4, '#1c1c26'], [19, 11 + A, 7, 4, '#1c1c26'], [12, 12 + A, 7, 1, '#1c1c26'], [2, 12 + A, 3, 1, '#1c1c26'], [6, 12 + A, 2, 1, '#6a6a7a'], [20, 12 + A, 1, 1, '#6a6a7a']]);
-        break;
-      case 'headphones':
-        g([[4, -2 + A, 18, 2, '#3a3a46']], [[6, -2 + A, 14, 1, HL]]);
-        g([[1, 6 + A, 5, 8, col.main]], [[1, 6 + A, 1, 8, col.dark], [4, 8 + A, 1, 4, HL2]]);
-        break;
-      case 'halo':
-        g([], [[8, -6 + A, 12, 1, glow('#ffe066')], [6, -5 + A, 2, 1, glow('#ffe066')], [20, -5 + A, 2, 1, glow('#ffe066')], [8, -4 + A, 12, 1, glow('#ffe066')]]);
-        break;
-      case 'bow':
-        g([[17, -2 + A, 4, 4, '#ff6fa8'], [23, -2 + A, 4, 4, '#ff6fa8'], [21, -1 + A, 2, 2, '#e0508a']], [[18, -1 + A, 1, 1, HL2]]);
-        break;
-      case 'vr':
-        g([[1, 11 + A, 6, 3, '#3a3d4c']]);
-        g([[4, 9 + A, 23, 7, '#2b2d3a']], [[5, 11 + A, 21, 3, glow('#36f9ff')], [4, 9 + A, 23, 1, HL], [25, 10 + A, 1, 1, glow('#ff3ea5')]]);
-        break;
-    }
+    for (const part of accessoryParts(opts.accessory, col)) g(part.rects.map(([x, y, ...r]) => [x, y + H, ...r]), part.details.map(([x, y, ...r]) => [x, y + H, ...r]));
     return groups;
+  }
+
+  // An extra, drawn for the stock head (top of the hair at y 0, the bean eyes on row 12, the middle
+  // at x 14): rects and details, each part saying what it hangs on (the top of the head, the eyes, or
+  // the back of the head at eye height).
+  function accessoryParts(acc, col) {
+    const part = (at, rects, details = []) => ({ at, rects, details });
+    switch (acc) {
+      case 'partyhat':
+        return [part('top', [[13, -9, 2, 2, col.main], [12, -7, 4, 3, col.main], [11, -4, 6, 3, col.main], [10, -1, 8, 2, col.main]], [[11, -3, 6, 1, '#ffffff'], [12, -6, 4, 1, '#ffffff'], [13, -11, 2, 2, '#ffe066']])];
+      case 'flower':
+        return [part('top', [[21, 0, 5, 5, '#ff8fb1']], [[22, 1, 3, 3, '#ffe066'], [21, 0, 1, 1, HL2]]), part('top', [[19, 3, 3, 2, '#5aa85a']])];
+      case 'glasses':
+        return [part('eyes', [], glassesAt(0, PAL.line, true))];
+      case 'sunglasses':
+        return [part('eyes', [], [[5, 11, 7, 4, '#1c1c26'], [19, 11, 7, 4, '#1c1c26'], [12, 12, 7, 1, '#1c1c26'], [2, 12, 3, 1, '#1c1c26'], [6, 12, 2, 1, '#6a6a7a'], [20, 12, 1, 1, '#6a6a7a']])];
+      case 'headphones':
+        return [part('top', [[4, -2, 18, 2, '#3a3a46']], [[6, -2, 14, 1, HL]]), part('back', [[1, 6, 5, 8, col.main]], [[1, 6, 1, 8, col.dark], [4, 8, 1, 4, HL2]])];
+      case 'halo':
+        return [part('top', [], [[8, -6, 12, 1, glow('#ffe066')], [6, -5, 2, 1, glow('#ffe066')], [20, -5, 2, 1, glow('#ffe066')], [8, -4, 12, 1, glow('#ffe066')]])];
+      case 'bow':
+        return [part('top', [[17, -2, 4, 4, '#ff6fa8'], [23, -2, 4, 4, '#ff6fa8'], [21, -1, 2, 2, '#e0508a']], [[18, -1, 1, 1, HL2]])];
+      case 'vr':
+        return [part('back', [[1, 11, 6, 3, '#3a3d4c']]), part('eyes', [[4, 9, 23, 7, '#2b2d3a']], [[5, 11, 21, 3, glow('#36f9ff')], [4, 9, 23, 1, HL], [25, 10, 1, 1, glow('#ff3ea5')]])];
+      default:
+        return [];
+    }
+  }
+
+  // An extra on a character drawn as a whole picture (one drawn by hand, the knight, a game's): its
+  // head found in the picture as it stands in this frame (the top row, the middle of the rows under
+  // it, where it narrows into the body), and the extra moved there.
+  function withAccessory(groups, acc, col) {
+    const parts = accessoryParts(acc, col);
+    if (!parts.length || !groups[0]) return groups;
+    const rows = new Map();
+    for (const [x, y, w] of [...groups[0].rects, ...groups[0].details]) {
+      const r = rows.get(y);
+      if (r) { r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x + w); } else rows.set(y, [x, x + w]);
+    }
+    if (!rows.size) return groups;
+    const top = Math.min(...rows.keys());
+    const span = (y) => rows.get(y) || null;
+    let mid = 0;
+    let n = 0;
+    for (let y = top; y < top + 4; y++) { const r = span(y); if (r) { mid += (r[0] + r[1]) / 2; n++; } }
+    mid = n ? mid / n : 14;
+    // The head ends where the rows narrow by a quarter (a neck), or after 18 rows.
+    let widest = 0;
+    let headH = 18;
+    for (let y = top; y < top + 26; y++) {
+      const r = span(y);
+      if (!r) continue;
+      const w = r[1] - r[0];
+      if (y - top >= 8 && w < widest * 0.75) { headH = y - top; break; }
+      widest = Math.max(widest, w);
+    }
+    const eyes = top + Math.round(headH * 0.68);
+    const left = (span(eyes) || [mid - 12])[0];
+    const dx = Math.round(mid) - 14;
+    const move = (at) => (at === 'top' ? [dx, top + 1] : at === 'eyes' ? [dx, eyes - 12] : [left - 2, eyes - 12]);
+    const out = [...groups];
+    for (const p of parts) {
+      const [mx, my] = move(p.at);
+      const t = ([x, y, ...r]) => [x + mx, y + my, ...r];
+      out.push({ rects: p.rects.map(t), details: p.details.map(t) });
+    }
+    return out;
   }
 
   // Round frames around the bean eyes at (8, 12) and (22, 12).
@@ -913,6 +954,78 @@
     return out;
   }
 
+  // ---- Characters from our game -----------------------------------------------
+  // Mia and Bunbun from Monster Meal Time, every frame as the game draws them (game-art.js, made by
+  // scripts/game-art.py from the game's Aseprite files). They play by the clock, like the game does,
+  // not by the steps the rest step through; the pages that keep a drawn picture redraw them as often
+  // as Sprites.tick says.
+  const GAME = (typeof module === 'object' && module.exports ? require('./game-art') : (typeof self !== 'undefined' && self.GameArt)) || {};
+  const GAME_POSE = { walk: 'walk', done: 'happy', dance: 'happy', sleep: 'sleep' };
+  const GAME_CACHE = new Map();
+  function gameAnim(skinId, pose) {
+    const g = GAME[skinId];
+    return g.anims[GAME_POSE[pose]] || g.anims.idle;
+  }
+  function gameFrame(anim, now) {
+    const total = anim.ms.reduce((s, v) => s + v, 0) || 1;
+    let t = now % total;
+    for (let i = 0; i < anim.ms.length; i++) {
+      if (t < anim.ms[i]) return i;
+      t -= anim.ms[i];
+    }
+    return 0;
+  }
+  function gameBody(skinId, pose, step, col, ox, oy) {
+    const g = GAME[skinId];
+    const anim = gameAnim(skinId, pose);
+    const i = gameFrame(anim, Date.now());
+    const key = `${skinId}:${GAME_POSE[pose] || 'idle'}:${i}:${ox}:${oy}`;
+    let details = GAME_CACHE.get(key);
+    if (!details) {
+      details = [];
+      const x0 = ox + BOX.W / 2 + anim.x;
+      const y0 = oy + BOX.H + anim.y;
+      let n = 0;
+      let run = null;
+      const flush = () => { if (run) details.push([x0 + run.x, y0 + run.y, run.w, 1, run.c]); run = null; };
+      for (const [, count, k] of anim.px[i].matchAll(/(\d*)(\D)/g)) {
+        const c = k === '.' ? null : g.pal[GAME_KEYS.indexOf(k)];
+        for (let j = 0; j < (Number(count) || 1); j++, n++) {
+          const x = n % anim.w;
+          const y = Math.floor(n / anim.w);
+          if (x === 0) flush();
+          if (run && run.c === c) { run.w++; continue; }
+          flush();
+          if (c) run = { x, y, w: 1, c };
+        }
+      }
+      flush();
+      if (GAME_CACHE.size > 400) GAME_CACHE.clear();
+      GAME_CACHE.set(key, details);
+    }
+    const out = [{ rects: [], details }];
+    const t = ([x, y, w, h, c]) => [ox + x, oy + y, w, h, c];
+    if (!GAME_POSE[pose]) poseProps((rects, more = []) => out.push({ rects: rects.map(t), details: more.map(t) }), pose, step % 2, col, 0);
+    return out;
+  }
+  // The same keys as scripts/game-art.py: anything but digits, '.', quotes and backslash.
+  const GAME_KEYS = [];
+  for (let c = 0x21; c < 0x250; c++) {
+    if (c >= 0x7f && c < 0xa1) continue;
+    const ch = String.fromCharCode(c);
+    if (!/[0-9."\\]/.test(ch)) GAME_KEYS.push(ch);
+  }
+  // Which frame a game character is on now ('' for everyone else): part of a page's redraw key.
+  const tick = (skinId, now = Date.now()) => (GAME[skinId] ? Math.floor(now / 100) : '');
+  // How far (logical pixels, each side) a game character reaches past the room-size box.
+  function spill(skinId) {
+    const g = GAME[skinId];
+    if (!g) return 0;
+    let most = 0;
+    for (const a of Object.values(g.anims)) most = Math.max(most, -(BOX.W / 2 + a.x) - (MINI.W * RES - BOX.W) / 2, BOX.W / 2 + a.x + a.w - BOX.W - (MINI.W * RES - BOX.W) / 2);
+    return Math.max(0, Math.ceil(most / RES));
+  }
+
   // Registers drawn characters (and friends' dress-up characters) as skins 'draw:<id>'.
   function useDrawings(list = []) {
     for (const k of Object.keys(DRAWN)) if (k.startsWith('draw:') && !k.startsWith('draw:__')) delete DRAWN[k];
@@ -1075,5 +1188,6 @@
     parseSheet, drawCustomAt, colorsFor,
     PARTS, PART_FROM, SWATCHES, skinFor, useCustoms, randomRecipe,
     ART, ART_POSES, encodeArt, decodeArt, useDrawings, setDrawing,
+    tick, spill,
   };
 });

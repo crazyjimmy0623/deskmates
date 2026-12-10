@@ -873,6 +873,7 @@
     if (!s) return;
     const l = s.language || 'system';
     lang = l === 'system' ? sysLang : l;
+    window.Common?.setLang?.(lang);
     accent = THEMES[s.island?.theme] || THEMES.amber;
     html.style.setProperty('--rw-accent', accent);
     btnEdit.querySelector('span').textContent = L('編輯', 'Edit');

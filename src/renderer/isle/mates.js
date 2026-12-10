@@ -226,6 +226,11 @@
     if (type === 'skin') art = character(rest, {});
     else if (type === 'acc' || type === 'accessory') art = character('office', { accessory: rest });
     else if (type === 'mix' || type === 'draw' || type === 'custom') art = character(id, { prop: false });
+    // A person as they look now: their look with their extra on ('look:<skin>|<extra>').
+    else if (type === 'look') {
+      const [skin, acc] = rest.split('|');
+      art = character(skin || 'office', skin.includes(':') ? { prop: false, accessory: acc || undefined } : { accessory: acc || undefined });
+    }
     else if (window.Iso) {
       // Big furniture is drawn at half (PixelIcon's fit): it has to sit in the 64 x 56 box.
       let src = null;
@@ -434,7 +439,12 @@
       const byOwned = (a, b) => (b.owned ? 1 : 0) - (a.owned ? 1 : 0);
       const skins = m.items.filter((i) => i.type === 'skin').sort(byOwned);
       const accs = m.items.filter((i) => i.type === 'accessory').sort(byOwned);
-      return '<div class="mt-ward">'
+      // The one being dressed, big on the left, as they look now; a little hop when that changes.
+      const look = `look:${p.skin || 'office'}|${p.accessory || ''}`;
+      const hop = ui.look && ui.look !== look && ui.lookWho === p.target;
+      ui.look = look;
+      ui.lookWho = p.target;
+      return `<div class="mt-ward"><div class="mt-prev mt-wprev${hop ? ' hop' : ''}"><i class="mt-ic big" data-ic="${esc(look)}" data-s="2"></i></div><div class="mt-wcol">`
         // Who: you, AI Mate (what every AI mate wears by default), each project's AI mates, residents. Scrolls sideways when full.
         + `<div class="mt-people">${m.people.map((x) => tile(x.target === p.target, `data-who="${esc(x.target)}" title="${esc(whoHelp(x))}"`,
           `${pic(skinID(x.skin))}<b>${x.target.startsWith('project:') ? '📁 ' : ''}${esc(x.name)}</b>`)).join('')}</div>`
@@ -445,7 +455,7 @@
               : `<div class="mt-x" data-ask="${esc(h.id)}">${ic('xmark')}</div>`) + '</div>').join(''))
         + row(L('配件', 'Extra'), tile(p.accessory == null, 'data-acc=""', `<i class="mt-ic none">${ic('mt-nosign')}</i>`)
           + accs.map((i) => tile(p.accessory === i.id.slice(4), `data-acc="${esc(i.id.slice(4))}"`, pic(i.id), !i.owned)).join(''))
-        + '</div>';
+        + '</div></div>';
     }
 
     // ---- Create: parts (preview left, rows right) or drawing (board left, tools right) ----
@@ -703,7 +713,7 @@
         : page === 'studio' ? (ui.drawMode ? draw(m) : parts(m))
           : page === 'gacha' ? gacha(m) : trophies(m);
       fillIcons(body);
-      prev = body.querySelector('.mt-prev');
+      prev = body.querySelector('.mt-studio .mt-prev');
       if (prev) drawPreview();
       board = body.querySelector('.mt-board');
       tools = body.querySelector('.mt-tools');

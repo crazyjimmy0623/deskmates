@@ -136,7 +136,11 @@ function setup(ctx) {
   let loaded = false;
   let reading = false;
   let last = 0;
-  const snapshot = () => ({ repos, loaded });
+  // Recording the showreel (--showreel): made-up repos, not the ones on this computer.
+  const SHOWREEL = process.argv.includes('--showreel') && [
+    ['deskmates', 'main', 3, 1], ['pixel-editor', 'main', 0, 0], ['monster-meal-time', 'dev', 12, 0], ['website', 'main', 1, 2],
+  ].map(([name, branch, changed, ahead]) => ({ id: `C:\Projects\${name}`, name, branch, changed, ahead, behind: 0, dirty: changed > 0 || ahead > 0 }));
+  const snapshot = () => (SHOWREEL ? { repos: SHOWREEL, loaded: true } : { repos, loaded });
 
   // force = the card just showed the Git page (or its refresh button); otherwise once a minute.
   function refresh(force = false) {

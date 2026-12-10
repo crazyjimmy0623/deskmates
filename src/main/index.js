@@ -116,7 +116,7 @@ function boot() {
   // Codex and Antigravity hooks (agent-hooks.js): POST /agent/<agent>/<Event> with the hook's own JSON.
   // Their payloads are shaped like Claude Code's, so they go through the same summary.
   const AGENT_NAMES = { codex: 'Codex', agy: 'Antigravity' };
-  const dispatchAgent = (agent, event, p, meta) => {
+  const dispatchAgent = (agent, event, p, meta, demo = false) => {
     if (!p || typeof p !== 'object') return;
     if (agent === 'agy' && event === 'Stop' && !p.fullyIdle) return; // a step ended, not the whole turn
     const roots = Array.isArray(p.workspacePaths) ? p.workspacePaths : [];
@@ -130,7 +130,7 @@ function boot() {
     if (!ev) return;
     if (!ev.cwd) ev.project = AGENT_NAMES[agent];
     if (debug) console.log('[deskmates] hook', agent, ev.event, ev.project, ev.tool || '');
-    actors.claude(ev, agent);
+    actors.claude(demo ? { ...ev, demo: true } : ev, agent);
     notePid(`${agent}:${ev.session}`, meta);
   };
   const agentRoutes = Object.fromEntries(Object.entries(agentHooks.AGENTS).flatMap(([agent, { events }]) =>
@@ -141,7 +141,7 @@ function boot() {
   };
 
   // ---- Model → windows ------------------------------------------------------
-  actors.on('change', (list) => windows.broadcast('actors', list));
+  actors.on('change', (list) => windows.broadcast('actors', windows.showreelFilter ? windows.showreelFilter(list) : list));
   // Coins, XP and stats for real work only; a demo session just plays it out.
   const real = (fn) => (a, ...rest) => { if (!a?.demo) fn(a, ...rest); };
   actors.on('tool', real((a, ev) => progress.onTool(a, ev)));
@@ -812,6 +812,9 @@ function boot() {
   screen.on('display-removed', () => windows.placeStrip());
 
   if (process.argv.includes('--demo')) setTimeout(() => ctx.runDemo(), 1500);
+  if (process.argv.includes('--showreel') && process.platform === 'win32') {
+    require('./showreel').runShowreel({ windows, store, actors, progress, focus, note, dispatch: (p) => dispatchClaude(p, { demo: true }), agent: (name, event, p) => dispatchAgent(name, event, p, null, true) });
+  }
   for (const arg of process.argv) {
     const m = /^--open=(settings|guild)$/.exec(arg);
     if (m) m[1] === 'settings' ? windows.openSettings() : windows.openGuild();

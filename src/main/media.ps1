@@ -204,7 +204,14 @@ function Write-Line($obj) {
 }
 
 # The session to show: the system's current one, unless it is paused and another one plays.
+# Recording the showreel (showreel.ps1 sets DESKMATES_MEDIA_APP): only the player whose id holds that,
+# whatever else on this computer has a session (a paused video in a browser would be picked instead).
+$only = $env:DESKMATES_MEDIA_APP
 function Get-Session {
+  if ($only) {
+    foreach ($s in $mgr.GetSessions()) { if ($s.SourceAppUserModelId -like "*$only*") { return $s } }
+    return $null
+  }
   $cur = $mgr.GetCurrentSession()
   $playing = 4 # GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
   if ($cur -and [int]$cur.GetPlaybackInfo().PlaybackStatus -eq $playing) { return $cur }

@@ -2523,9 +2523,13 @@
     for (const [f, a] of L.areas.entries()) {
       const walls = a.walls.filter((w) => !w[5]);
       const tall = walls.length ? Math.max(...walls.map((w) => w[4])) + 3 : a.rails ? 16 : 4;
+      // How far below the ground this area is drawn (as slabSprite draws it): a tank of water goes
+      // down its whole depth and a bed of sand under it, bare earth a little deeper than a plate.
+      const under = a.kind === 'water' ? Math.max(SLAB, (a.depth || 40) + SLAB - a.z)
+        : a.base === 'earth' && !a.thin && !(a.z > 0) ? SLAB + 6 : SLAB;
       for (const [x, y, w, d] of a.rects) {
         top = Math.max(top, a.z + tall - ((x + y) * TU) / 2);
-        bottom = Math.max(bottom, ((x + w + y + d) * TU) / 2 + SLAB);
+        bottom = Math.max(bottom, ((x + w + y + d) * TU) / 2 + under);
         left = Math.max(left, (y + d - x) * TU);
         right = Math.max(right, (x + w - y) * TU);
       }

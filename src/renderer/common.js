@@ -37,18 +37,21 @@
 
   const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 
+  // The bubbles' words follow the language the page was given (setLang); Chinese until then.
+  let en = false;
+  const setLang = (l) => { en = l === 'en'; };
   function bubbleFor(actor, now) {
     if (actor.say && actor.say.until > now) return { text: actor.say.text, cls: actor.say.cls || '' };
     if (actor.focus) {
       const left = Math.max(0, actor.focus.endsAt - now);
-      return actor.focus.phase === 'focus' ? { text: `🍅 ${mmss(left)}`, cls: 'focus' } : { text: `☕ 休息 ${mmss(left)}`, cls: 'success' };
+      return actor.focus.phase === 'focus' ? { text: `🍅 ${mmss(left)}`, cls: 'focus' } : { text: `☕ ${en ? 'Break' : '休息'} ${mmss(left)}`, cls: 'success' };
     }
     if (actor.kind === 'user' || actor.kind === 'resident') return null;
     switch (actor.state) {
-      case 'think': return { text: `💭 思考中${'.'.repeat(1 + (Math.floor(now / 400) % 3))}`, cls: '' };
+      case 'think': return { text: `💭 ${en ? 'Thinking' : '思考中'}${'.'.repeat(1 + (Math.floor(now / 400) % 3))}`, cls: '' };
       case 'work': return { text: `${actor.icon || '🛠️'} ${actor.label}`.trim(), cls: '' };
-      case 'wait': return { text: `❗ 等你批准${actor.label ? `：${actor.label}` : ''}`, cls: 'alert' };
-      case 'done': return { text: '✨ 完成！', cls: 'success' };
+      case 'wait': return { text: `❗ ${en ? 'Needs your OK' : '等你批准'}${actor.label ? `${en ? ': ' : '：'}${actor.label}` : ''}`, cls: 'alert' };
+      case 'done': return { text: en ? '✨ Done!' : '✨ 完成！', cls: 'success' };
       default: return null;
     }
   }
@@ -127,5 +130,5 @@
     coinsEl.title = `${p.coins} 金幣`;
   }
 
-  window.Common = { colorOf, drawMiniAt, STATE_LABEL, poseFor, bubbleFor, infoRows, loadSheets, drawActorAt, mmss, sheets, onDprChange, showPurse };
+  window.Common = { setLang, colorOf, drawMiniAt, STATE_LABEL, poseFor, bubbleFor, infoRows, loadSheets, drawActorAt, mmss, sheets, onDprChange, showPurse };
 })();

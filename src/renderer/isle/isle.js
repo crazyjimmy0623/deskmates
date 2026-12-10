@@ -285,8 +285,11 @@
     const dpr = window.devicePixelRatio || 1;
     const u = unit(k);
     const o = whole();
-    const w = Sprites.MINI.W * u;
+    // Bunbun's tail and arms reach past the box: the canvas grows on both sides and stays centred.
+    const spill = Sprites.spill(actor.skin) * u;
+    const w = Sprites.MINI.W * u + 2 * spill;
     const h = Sprites.MINI.H * u;
+    canvas.style.marginLeft = spill ? `${-spill / dpr}px` : '';
     if (canvas.width !== w + 2 * o || canvas.height !== h + 2 * o) {
       canvas.width = w + 2 * o;
       canvas.height = h + 2 * o;
@@ -298,7 +301,7 @@
     tmp.height = h;
     const t = tmp.getContext('2d');
     t.imageSmoothingEnabled = false;
-    Common.drawMiniAt(t, u, 0, 0, actor, pose, frame, facing, now);
+    Common.drawMiniAt(t, u, spill, 0, actor, pose, frame, facing, now);
     sil.width = w;
     sil.height = h;
     const s = sil.getContext('2d');
@@ -426,7 +429,7 @@
 
   // One step; false once a leaver is back inside the island.
   function stepMate(v, dt, inner, outer, w, slot, sleeping, look) {
-    if (v.id === dragId) { v.mode = 'startle'; v.goal = null; return true; } // held up: lifted, wobbling (x from the pointer)
+    if (v.id === dragId || v.air) { v.mode = 'held'; v.goal = null; return true; } // held up, or falling back (carryStep moves them)
     if (v.leaving) return !walkTo(v, 0, dt, 1.5);
     if (v.startle > 0) {
       v.startle -= dt;
@@ -515,6 +518,9 @@
   // One AI talks at a time: a new line for 3.5 s, otherwise the one waiting for you. Lines over 26
   // characters are cut.
   const talk = { id: null, text: '', until: 0, lines: new Map() };
+  // A mate picked up says something of its own for a moment (swung, thrown, landed): over its usual bubble.
+  let quip = null;
+  const quipFor = (v, zh, en, ms) => { quip = { id: v.id, text: kit.L(zh, en), until: Date.now() + ms }; };
   function updateTalk(now) {
     let fresh = null;
     let waiting = null;
@@ -549,8 +555,8 @@
     const quiet = (settings?.island?.pomodoroQuiet ?? true) && user()?.focus?.phase === 'focus';
     let slot = 0;
     for (const v of [...views.values()]) {
-      if (v.id === dragId && pointerAt) v.x = Math.min(Math.max(pointerAt.x - mid(), -outer), outer);
-      v.x = Math.min(Math.max(v.x, -outer), outer); // a narrower screen pulls everyone back in
+      carryStep(v, dt, size, outer);
+      if (!v.dy) v.x = Math.min(Math.max(v.x, -outer), outer); // a narrower screen pulls everyone back in
       const waiting = v.state === 'waiting' && !v.leaving;
       const hush = quiet && v.state === 'working' && !v.leaving;
       if (!stepMate(v, dt, inner, outer, w, waiting ? slot : 0, v.asleep || hush, look)) {
@@ -565,21 +571,89 @@
     placeBubbles(size);
   }
 
+  // Picked up, a mate hangs from the pointer by the head the way the drop follows it: a little behind,
+  // swinging on the way (the faster the hand, the further out), and let go, it flies on with the hand's
+  // speed, falls back onto the island's edge, bounces once and lands. Over the island while up.
+  const GRAVITY = 2600; // px/s²
+  const SPRING = 75; // 1/s²: back up to the edge in about 0.4 s
+  const DAMP = 12; // 1/s: a little past the edge, not a bounce off the screen
+  const HOLD = 7; // the pointer holds them this far down the head
+  const restTop = (size) => FEET - size.h + size.rim;
+  function carryStep(v, dt, size, outer) {
+    const held = v.id === dragId && pointerAt;
+    if (!held && !v.air && !v.dy && !v.ang && !v.angV) return;
+    const px = v.x, pdy = v.dy || 0;
+    const left = -(mid() - size.w / 2), right = window.innerWidth - mid() - size.w / 2;
+    const low = window.innerHeight - size.h - restTop(size) - 4;
+    if (held) {
+      const k = 1 - Math.exp(-dt * 24); // close behind the hand
+      v.x += (Math.min(Math.max(pointerAt.x - mid(), left), right) - v.x) * k;
+      v.dy = pdy + (Math.min(Math.max(pointerAt.y - HOLD - restTop(size), -size.h * 0.5), low) - pdy) * k;
+      // The hand's speed, smoothed: what a throw takes with it.
+      const s = 1 - Math.exp(-dt * 18);
+      v.vx = (v.vx || 0) + ((v.x - px) / dt - (v.vx || 0)) * s;
+      v.vy = (v.vy || 0) + ((v.dy - pdy) / dt - (v.vy || 0)) * s;
+    } else if (v.air) {
+      // Let go under the edge they stand on, they spring back up to it as if on a band, a little past it
+      // and back; let go above it (it is the screen's top: hardly ever), they drop back onto it.
+      const ay = v.dy > 0 ? -SPRING * v.dy - DAMP * v.vy : GRAVITY - DAMP * v.vy * 0.3;
+      v.vy += ay * dt;
+      v.vx *= Math.exp(-2.4 * dt);
+      v.x += v.vx * dt;
+      v.dy += v.vy * dt;
+      if (v.x > outer) { v.x = outer; v.vx = -Math.abs(v.vx) * 0.5; } else if (v.x < -outer) { v.x = -outer; v.vx = Math.abs(v.vx) * 0.5; }
+      const over = -size.h * 0.3; // not far off the top of the screen
+      if (v.dy < over) { v.dy = over; v.vy = Math.max(v.vy, 0); }
+      if (Math.abs(v.dy) < 1.5 && Math.abs(v.vy) < 70) {
+        v.dy = 0;
+        v.air = false;
+        v.vx = 0;
+        v.vy = 0;
+        v.startle = 0.45; // a little jolt on landing, then off they go
+        v.mode = 'idle';
+        v.timer = rand(1, 2);
+        v.dir = v.x < 0 ? 1 : -1;
+        if (v.thrown) quipFor(v, '再一次！', 'Again!', 1600);
+        v.thrown = false;
+      }
+    }
+    // Swung hard while held: they say so (not again for a while).
+    if (held && Math.abs(v.vx || 0) > 1100 && Date.now() - (v.whoaAt || 0) > 2500) {
+      v.whoaAt = Date.now();
+      quipFor(v, '哇啊啊！', 'Whoa!', 1100);
+    }
+    // The swing: a pendulum hung from the head, pushed by the hand going sideways, settling in about
+    // a second once it stops (on the ground it stands straight again).
+    const goal = held ? Math.min(40, Math.max(-40, (v.vx || 0) * 0.045)) : v.air ? Math.min(25, Math.max(-25, (v.vx || 0) * 0.02)) : 0;
+    v.ang = v.ang || 0;
+    v.angV = (v.angV || 0) + ((goal - v.ang) * 150 - v.angV * (v.air || held ? 7 : 14)) * dt;
+    v.ang += v.angV * dt;
+    if (!held && !v.air && Math.abs(v.ang) < 0.3 && Math.abs(v.angV) < 2) { v.ang = 0; v.angV = 0; }
+    if (!held && !v.air) v.dy = 0;
+    const up = held || v.air;
+    if (up !== !!v.up) { v.up = up; (up ? liftEl : walkersEl).append(v.el); }
+  }
+  const liftEl = document.createElement('div');
+  liftEl.id = 'lifted';
+  document.body.append(liftEl);
+  const airborne = () => [...views.values()].some((v) => v.air || v.ang);
+
   function drawWalker(v, size, now) {
     const a = v.actor;
-    const seen = shownAt(v, size.w);
+    const seen = shownAt(v, size.w) || !!v.up;
     v.el.classList.toggle('hidden', !seen);
     if (!seen) return;
-    // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose).
+    // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose); hanging while up.
     const state = v.asleep ? 'sleep' : v.mode === 'cheer' || v.mode === 'hop' ? 'done' : 'idle';
-    const { pose, frame } = Common.poseFor({ ...a, state }, { moving: v.mode === 'walk' && !v.asleep, dragging: false, now, atStation: false });
-    const key = [a.skin, a.accessory, a.hue, pose, frame, v.dir, window.devicePixelRatio, rev].join('|');
+    const { pose, frame } = Common.poseFor({ ...a, state }, { moving: v.mode === 'walk' && !v.asleep, dragging: !!v.up, now, atStation: false });
+    const key = [a.skin, a.accessory, a.hue, pose, frame, v.dir, window.devicePixelRatio, rev, Sprites.tick(a.skin, now)].join('|');
     if (key !== v.key) {
       v.key = key;
       drawMate(v.pic, a, pose, frame, v.dir, 1, now);
     }
-    const top = FEET - size.h + size.rim + (v.mode === 'startle' ? -5 : 0);
-    const at = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${top}px)`;
+    const top = restTop(size) + (v.dy || 0) + (v.mode === 'startle' ? -5 : 0);
+    const turn = v.ang ? ` rotate(${v.ang.toFixed(1)}deg)` : '';
+    const at = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${Math.round(top)}px)${turn}`;
     if (at !== v.at) { v.at = at; v.el.style.transform = at; stirred = true; }
     // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
     // screen here, so the mark sits at the top edge on the shoulder away from the island.
@@ -602,11 +676,13 @@
   function placeBubbles(size) {
     const now = Date.now();
     const me = [...views.values()].find((v) => v.actor.kind === 'user');
-    const mine = me && (window.IsleShot?.line() || (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text));
-    const lines = [[me, mine], [views.get(talk.id), talk.text]];
+    const q = quip && quip.until > now ? quip : null;
+    const qv = q && views.get(q.id);
+    const mine = me && (qv === me ? q.text : window.IsleShot?.line() || (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text));
+    const lines = [[me, mine], qv && qv !== me ? [qv, q.text] : [views.get(talk.id), talk.text]];
     lines.forEach(([v, text], i) => {
       const b = bubbles[i];
-      const on = !!(v && text && shownAt(v, size.w));
+      const on = !!(v && text && (shownAt(v, size.w) || v.up));
       b.classList.toggle('hidden', !on);
       if (!on) return;
       if (b.textContent !== text) b.textContent = text;
@@ -616,7 +692,7 @@
       let left = v.x < 0;
       if (left && fx - 4 - bw < 4) left = false;
       else if (!left && fx + size.w + 4 + bw > window.innerWidth - 4) left = true;
-      const top = FEET - size.h + size.rim;
+      const top = FEET - size.h + size.rim + (v.dy || 0);
       b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
       b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
       b.style.right = left ? `${Math.round(window.innerWidth - fx + 4)}px` : '';
@@ -684,7 +760,7 @@
             // Fits the height and leaves the time its room, in whole steps so it stays crisp.
             const k = Math.max(1, Math.min(4, Math.floor(((176 - 32) * 0.95) / (Sprites.MINI.H * 2)), Math.floor((compact ? 64 : 130) / (Sprites.MINI.W * 2))));
             const { pose, frame } = Common.poseFor(me, { moving: false, dragging: false, now, atStation: false });
-            const kk = [me.skin, me.accessory, me.hue, pose, frame, k, window.devicePixelRatio, rev].join('|');
+            const kk = [me.skin, me.accessory, me.hue, pose, frame, k, window.devicePixelRatio, rev, Sprites.tick(me.skin, now)].join('|');
             if (kk !== key) {
               key = kk;
               drawMate(pic, me, pose, frame, 1, k, now);
@@ -842,7 +918,9 @@
           list.innerHTML = rows.map(({ a, kind }) => {
             const [words, color] = LABEL[kind];
             const label = L(...words);
-            const agent = a.agent ? `<span class="agent">${esc(a.agent)}</span>` : '';
+            // Whose it is, when it isn't Claude's: Codex, Antigravity.
+            const who = a.agent || { codex: 'Codex', agy: 'Antigravity' }[a.source];
+            const agent = who ? `<span class="agent">${esc(who)}</span>` : '';
             const tip = kind === 'waiting' && a.label ? `<div class="note">${esc(a.label)}</div>` : '';
             const go = FOCUSABLE.has(a.source) ? ` data-focus="${esc(a.id)}" title="${esc(L('跳到它的視窗', 'Go to its window'))}"` : '';
             return `<div class="row${go ? ' go' : ''}"${go}><div class="line"><em>${ICON[kind]}</em>${agent}<b>${esc(a.name || 'AI')}</b><span class="sp"></span>`
@@ -987,6 +1065,7 @@
   const chip = (icon, title, on, tip, attrs) => `<div class="fchip${on ? ' on' : ''}" title="${esc(tip)}" ${attrs}>${ic(icon)}${title ? `<span>${esc(title)}</span>` : ''}</div>`;
   let agentsOn = { codex: false, agy: false }; // Codex / Antigravity hooks (agent-hooks.js)
   let agentNote = '';
+  let agentsReal = null; // the switches as they are, while the showreel draws them lit
   async function flipAgent(agent) {
     const on = !agentsOn[agent];
     const st = await desk.invoke('agents:set', agent, on).catch((err) => ({ error: String(err) }));
@@ -1542,7 +1621,7 @@
     user,
     page: () => page,
     isOpen: () => open,
-    go: (id) => go(id),
+    go: (id, arg) => go(id, arg),
     refresh: () => setTimeout(build, 0),
     // The card opens on this element's page and stays while the mouse is on it (dropping files).
     show: (id) => { if (PAGES.some((p) => p.id === id)) go(id); setOpen(true); },
@@ -1751,6 +1830,51 @@
     const t = e.target.closest('[data-p]');
     if (t) go(t.dataset.p);
   });
+
+  // The recorded tour (showreel.js, main --showreel): the card opened as a menu would, and its pages.
+  // Points in the page: where a real mouse would go (main adds the window's place on screen).
+  window.IsleShowreel = {
+    pages: () => pagesNow().map((p) => ({ id: p.id, els: p.els })),
+    isOpen: () => open,
+    go: (id, arg) => go(id, arg),
+    // A mate (the first whose id has `has` in it) out beside the island on one side, standing a while.
+    stand: (has, side) => {
+      const v = [...views.values()].find((x) => x.id.includes(has));
+      if (!v) return false;
+      v.x = side * (HALF + mateSize().w / 2 + 30);
+      v.dir = -side;
+      v.mode = 'idle';
+      v.goal = null;
+      v.timer = 6;
+      return true;
+    },
+    // A mate out at x (from the island's middle), walking that way for `secs`.
+    walk: (has, x, dir, secs) => {
+      const v = [...views.values()].find((y) => y.id.includes(has));
+      if (!v) return false;
+      Object.assign(v, { x, dir, mode: 'walk', goal: null, timer: secs, startle: 0, air: false, dy: 0 });
+      return true;
+    },
+    // Where a mate's picture is (to pick it up by the head), or null while it is hidden.
+    mate: (has) => {
+      const v = [...views.values()].find((y) => y.id.includes(has));
+      if (!v || v.el.classList.contains('hidden')) return null;
+      const r = v.pic.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top, w: r.width, h: r.height };
+    },
+    // The AI element's switches drawn lit (only drawn so: nothing is installed); null: as they really are.
+    agents: (on) => {
+      if (on) { agentsReal ||= { hookOn, agentsOn }; hookOn = true; agentsOn = { codex: true, agy: true }; } else if (agentsReal) { ({ hookOn, agentsOn } = agentsReal); agentsReal = null; }
+      for (const p of parts) p.reset?.();
+    },
+    lobe: () => ({ x: mid() + ISLAND.w / 2 + LOBE / 2, y: ISLAND.top + ISLAND.h / 2 }),
+    // On the island but not on a mate standing there (a press on one picks the mate up instead).
+    island: () => {
+      const y = ISLAND.top + ISLAND.h / 2;
+      const x = [0, -50, 50, -80, 80, -25, 25].map((dx) => mid() + dx).find((v) => !onMate(v, y)) ?? mid();
+      return { x, y };
+    },
+  };
 
   // ---- Opening and closing (IslandController.poll) ----------------------------------
 
@@ -2134,11 +2258,23 @@
     if (!v) return;
     e.preventDefault();
     dragId = v.id;
+    v.air = false; // caught on the way down: back in the hand
+    v.startle = 0;
     pointerAt = { x: e.clientX, y: e.clientY };
     walkersEl.setPointerCapture(e.pointerId);
   });
   const letGo = () => {
     if (!dragId) return;
+    // Off with the hand's speed (not faster than a hand goes), to fall back onto the edge.
+    const v = views.get(dragId);
+    if (v) {
+      v.air = true;
+      v.vx = Math.max(-2200, Math.min(2200, v.vx || 0));
+      v.vy = Math.max(-2200, Math.min(2200, v.vy || 0));
+      // Thrown (not just put down): off they go with a shout, and say so again once down.
+      v.thrown = Math.hypot(v.vx, v.vy) > 700;
+      if (v.thrown) quipFor(v, '咻～！', 'Wheee!', 900);
+    }
     dragId = null;
     const p = pointerAt;
     if (p) pointer(p.x, p.y);
@@ -2209,7 +2345,7 @@
     else requestAnimationFrame(frame);
     stirred = false;
     stepWalkers(dt, now);
-    if (open || dragId || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
+    if (open || dragId || airborne() || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
     calm = now - busyAt > 400;
     if (open) for (const p of parts) if (p.page === page) p.update(now);
     // Music starting or stopping changes what the home page holds.
@@ -2275,7 +2411,7 @@
     const a = ai.find((x) => x.state === 'wait') || ai.find((x) => x.state === 'work') || live.find((x) => x.kind === 'user') || live[0];
     const state = !a ? '' : a.state === 'wait' ? 'wait' : a.state === 'done' ? 'done' : a.state === 'sleep' ? 'sleep' : 'idle';
     const pf = a && Common.poseFor({ ...a, state }, { moving: false, dragging: false, now, atStation: false });
-    const key = a ? [a.id, a.skin, a.accessory, a.hue, pf.pose, pf.frame, window.devicePixelRatio, rev, Math.floor(now / 30000)].join('|') : '';
+    const key = a ? [a.id, a.skin, a.accessory, a.hue, pf.pose, pf.frame, window.devicePixelRatio, rev, Math.floor(now / 30000), Sprites.tick(a.skin, now)].join('|') : '';
     if (key === orbMateKey) return;
     orbMateKey = key;
     orbMateAt = now;
@@ -2301,6 +2437,7 @@
   desk.on('settings', (s) => {
     const relang = s.language !== settings?.language;
     settings = s;
+    Common.setLang(lang());
     updateEdgeGuide();
     useLooks(s);
     applyLook();
