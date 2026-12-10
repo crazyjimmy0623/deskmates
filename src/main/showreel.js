@@ -105,6 +105,8 @@ const B = 60 / 118.7;
 const SONG_AT = 0.186 + 112 * B;
 // What the x1 pulls give in the video (the real machine is random): better and better, Mia last.
 const ROLLS = ['skin:cat', 'skin:robot', 'skin:droid', 'skin:bunbun', 'skin:mia'];
+// The ten-pull: a row of ten, Mia (a legend) the best of them, so she is the one shown big after.
+const TEN = ['skin:cat', 'obj:arcade', 'acc:vr', 'skin:robot', 'floor:magic', 'skin:chef', 'obj:piano', 'skin:astronaut', 'wall:glass', 'skin:mia'];
 // The wardrobe: the knight tries these on, the sunglasses last (he keeps them on for the rest: what is
 // worn on top of the head is cut off by the top of the screen out by the island).
 const EXTRAS = ['partyhat', 'halo', 'headphones', 'sunglasses'];
@@ -142,6 +144,7 @@ const HOUSES = [
 async function runShowreel({ windows, store, actors, progress, dispatch, agent, note }) {
   // --showreel-part=draw: only the drawing and the room after it (to take that again).
   // --showreel-part=room: only the building, the lawn to the last house.
+  // --showreel-part=roomopen: only the room coming out of the card.
   const part = (process.argv.find((x) => x.startsWith('--showreel-part=')) || '').split('=')[1] || '';
   const isle = () => windows.isle;
   for (let i = 0; i < 100 && !(isle() && windows.isleReady && windows.room); i++) await wait(200);
@@ -175,11 +178,11 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   };
   // The pulls of the video: nothing is paid.
   let rolled = 0;
-  progress.pull = () => {
-    const id = ROLLS[Math.min(rolled++, ROLLS.length - 1)];
-    lend(id);
+  progress.pull = (n) => {
+    const ids = n === 10 ? TEN : [ROLLS[Math.min(rolled++, ROLLS.length - 1)]];
+    ids.forEach(lend);
     store.touchProgress();
-    return { results: [{ id, duplicate: false }] };
+    return { results: ids.map((id) => ({ id, duplicate: false })) };
   };
 
   const m = mouse(note);
@@ -266,6 +269,26 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     mark('room out');
     for (let i = 0; i < 40 && windows.rw.growing; i++) await wait(20);
     await wait(500);
+    if (!windows.rw.zoomed) windows.roomWin('zoom');
+    mark('room zoom');
+    if (!windows.rw.zoomed) note('showreel: room not zoomed');
+  };
+  const roomByHand = async () => {
+    await bare(true);
+    await openCard();
+    await wait(400);
+    const b = await centre('[data-room]');
+    if (!b) throw new Error('no room button');
+    await m.to(b, 560);
+    await wait(260);
+    mark('room press');
+    await press();
+    for (let i = 0; i < 50 && !windows.rw.open; i++) await wait(20);
+    if (!windows.rw.open) { note('showreel: the press did not open the room'); windows.toggleIslandRoom(true); }
+    mark('room out');
+    for (let i = 0; i < 40 && windows.rw.growing; i++) await wait(20);
+    await m.to(away, 420);
+    await wait(700);
     if (!windows.rw.zoomed) windows.roomWin('zoom');
     mark('room zoom');
     if (!windows.rw.zoomed) note('showreel: room not zoomed');
@@ -485,21 +508,35 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       mark(`walk in the ${WORN}`);
       await wait(3500);
 
-      // The island's elements arranged other ways: the card open on each arrangement in turn (the edit
-      // cuts from one to the next on the beat, each once it has settled).
+      // The island's elements arranged other ways, in one shot: the card open on the first arrangement;
+      // then every two beats, by the clock, the elements glide into the next one by themselves. The
+      // layout is put back after.
       pages = await page('IsleShowreel.pages()');
       const pageOf = (els) => pages.find((p) => JSON.stringify(p.els) === JSON.stringify(els));
-      for (let i = 0; i < ARRANGEMENTS.length; i++) {
-        const pg = pageOf(ARRANGEMENTS[i]);
-        if (!pg) { note(`showreel: no page ${ARRANGEMENTS[i].join('+')}`); continue; }
-        await page(`IsleShowreel.go(${JSON.stringify(pg.id)})`);
-        if (i === 0) await openCard();
-        await wait(250);
-        await reopen();
+      const first = pageOf(ARRANGEMENTS[0]);
+      if (!first) throw new Error(`no page ${ARRANGEMENTS[0].join('+')}`);
+      const kept = await page('IsleShowreel.layout()');
+      await page(`IsleShowreel.go(${JSON.stringify(first.id)})`);
+      await openCard();
+      await wait(250);
+      await reopen();
+      // Held open, and the pointer out of the picture: nobody's hand in it, the elements move by themselves.
+      await page('IsleShowreel.hold(true)');
+      await m.to(away, 380);
+      await wait(900);
+      mark(`arrangement ${ARRANGEMENTS[0].join('+')}`);
+      const beat1 = Date.now() + B * 1000;
+      await wait(Math.max(0, beat1 - Date.now()));
+      mark('sliding');
+      for (let i = 1; i < ARRANGEMENTS.length; i++) {
+        await wait(Math.max(0, beat1 + (2 * i - 1) * B * 1000 - Date.now()));
+        page(`IsleShowreel.morph(${JSON.stringify(ARRANGEMENTS[i])})`).catch(() => {});
         mark(`arrangement ${ARRANGEMENTS[i].join('+')}`);
-        await m.to({ x: display.x + display.width / 2 + 40 + (i % 2) * 30, y: display.y + 150 }, 300);
-        await wait(1300);
       }
+      await wait(2 * B * 1000 + 300);
+      await page(`IsleShowreel.setLayout(${JSON.stringify(kept)})`);
+      mark('sliding done');
+      await page('IsleShowreel.hold(false)');
       await shut();
 
       // 3. AI partners: the AI page with Claude Code and Codex lit; a session of each starts.
@@ -580,8 +617,11 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
         return drops.length;
       })()`);
       if (n !== DROPS.length) note(`showreel: only ${n} pieces to drop`);
-      await m.to(away, 380);
-      await roomOut();
+      // Opened by hand: the card opened, its Room button pressed, the room out small a while (the edit cuts
+      // from that to the building, zoomed).
+      await roomByHand();
+      // --showreel-part=roomopen: only that (to see the room come out of the card).
+      if (part === 'roomopen') { await wait(1500); mark('end'); return; }
       await wait(1600);
       mark('lawn');
       // A piece's spot on the screen: the room's own projection, then the canvas, then the window.
@@ -595,11 +635,14 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
         const b = windows.room.getBounds();
         return r && { x: b.x + r.x, y: b.y + r.y };
       };
-      // A beat apart, by the clock (not one after the other: each wait would add its own lateness).
-      const beat0 = Date.now() + 600;
+      // A beat apart, by the clock: every spot found first (asking the room takes time), then each move
+      // made inside its beat so the piece goes down right on it.
+      const spots = [];
+      for (let i = 0; i < n; i++) spots.push(await spot(i));
+      if (spots[0]) await m.to(spots[0], 300);
+      const beat0 = Date.now() + 500;
       for (let i = 0; i < n; i++) {
-        const p = await spot(i);
-        if (p) await m.to(p, 260);
+        if (i && spots[i]) await m.to(spots[i], Math.min(260, Math.max(60, beat0 + i * B * 1000 - Date.now() - 60)));
         await wait(Math.max(0, beat0 + i * B * 1000 - Date.now()));
         windows.askRoom(`RoomApp.dropIn(window.__reelDrops[${i}])`);
         mark(`drop ${i + 1}`);
@@ -739,27 +782,22 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await roomIn();
 
     if (!part) {
-      // Last, the machine: x1 pressed five times, each new face held; Mia, a legend, last.
+      // Last, the machine: x10 pressed once; the row of ten turns over, and Mia, a legend, the best of
+      // them, comes up big.
       await go('mates', 'gacha');
       await wait(300);
       await openCard();
       await reopen();
-      await waitFor('[data-pull="1"]');
+      await waitFor('[data-pull="10"]');
       await wait(600);
       mark('machine');
-      const pull1 = await centre('[data-pull="1"]');
-      if (!pull1) throw new Error('no recruit button');
-      await m.to(pull1, 380);
-      await wait(150);
-      for (let i = 0; i < ROLLS.length; i++) {
-        // The face before lies over the button (a click there only puts it away): the press is still
-        // made, and the button pushed from the page.
-        press();
-        if (i) page(`document.querySelector('[data-pull="1"]')?.click()`).catch(() => {});
-        await wait(380);
-        mark(`pull ${i} shown`);
-        await wait(i === ROLLS.length - 1 ? 3000 : 1350);
-      }
+      const pull10 = await centre('[data-pull="10"]');
+      if (!pull10) throw new Error('no recruit x10 button');
+      await m.to(pull10, 380);
+      await wait(250);
+      await press();
+      mark('pull 10');
+      await wait(5200);
     }
     mark('end');
     await page(`document.querySelector('.mt-fx')?.remove()`);
@@ -774,6 +812,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await bare(false).catch(() => {});
     await windows.askRoom('RoomApp.quiet = false; window.__reelKeep && RoomApp.setRoom(window.__reelKeep)').catch(() => {});
     await page('IsleShowreel.agents(null)').catch(() => {});
+    await page('IsleShowreel.hold(false)').catch(() => {});
     claude({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' });
     codex('SessionEnd', { reason: 'exit' });
     // Back as it was: your look, the drawing and who wore it, the language and name, the light and

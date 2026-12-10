@@ -28,6 +28,8 @@
   opacity: 0; transition: opacity 0.3s ease-in-out;
 }
 .rw.chrome .rw-sheet, .rw.editing .rw-sheet { opacity: 1; transition-duration: 0.16s; }
+/* Coming out of the island's card: the glass is there the whole way, the card growing into the window. */
+.rw.emerge .rw-sheet { opacity: 1; transition: none; background: rgba(18, 18, 22, 0.86); }
 
 /* The title bar: 28 high, drags the window; the traffic lights in it. */
 .rw-bar { position: absolute; left: 0; right: 0; top: 0; height: 28px; }

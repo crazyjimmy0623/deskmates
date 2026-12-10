@@ -1239,6 +1239,7 @@
 
   const SHELF = { gap: 10, h: 34 };
   let editing = false;
+  let reelHold = false; // the recorded tour keeps the card open while it edits
   let note = ''; // the shelf's reminder (no room there)
   let hint = ''; // while dragging: what letting go would do
   let drag = null; // { kind: 'e' | 't' | 's', name, el, x0, y0, moved }
@@ -1309,6 +1310,64 @@
     shell.classList.remove('editing');
     layout();
     drawEdit();
+  }
+
+  // The recorded tour: this page's elements become `items`, gliding there. Each that stays slides and
+  // stretches from where it was to its new place and width (taken out of the row meanwhile, so none
+  // pushes another); one that goes fades away first, then one that comes rises into its place.
+  function morph(items, ms = 640) {
+    const cur = curPage();
+    if (!cur) return false;
+    const pageEl = () => bodyEl.querySelector('.page.on');
+    const OUT = Math.round(ms * 0.32);
+    const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
+    const p0 = pageEl().getBoundingClientRect();
+    const was = new Map();
+    pageEl().querySelectorAll(':scope > [data-e]').forEach((el) => was.set(el.dataset.e, { el, r: el.getBoundingClientRect() }));
+    const box = document.querySelector('.content');
+    const at = box.getBoundingClientRect();
+    for (const [e, w] of was) {
+      if (items.includes(e)) continue;
+      const g = w.el.cloneNode(true);
+      // A copy of a canvas is blank: what it shows is drawn into the copy.
+      const src = w.el.querySelectorAll('canvas');
+      g.querySelectorAll('canvas').forEach((c, i) => { try { c.getContext('2d').drawImage(src[i], 0, 0); } catch { /* left blank */ } });
+      Object.assign(g.style, {
+        position: 'absolute', left: `${w.r.left - at.left}px`, top: `${w.r.top - at.top}px`, width: `${w.r.width}px`,
+        height: `${w.r.height}px`, margin: '0', pointerEvents: 'none', zIndex: '4',
+        transition: `scale ${OUT}ms ease-in, opacity ${OUT}ms ease-in`,
+      });
+      box.append(g);
+      requestAnimationFrame(() => requestAnimationFrame(() => { g.style.scale = '0.94'; g.style.opacity = '0'; }));
+      setTimeout(() => g.remove(), OUT + 100);
+    }
+    saveLayout(pagesModel.map((p) => (p.id === cur.id ? { ...p, items: [...items] } : p)));
+    const pg = pageEl();
+    const p1 = pg.getBoundingClientRect();
+    const els = [...pg.querySelectorAll(':scope > [data-e]')];
+    const to = els.map((el) => ({ el, r: el.getBoundingClientRect(), width: el.style.width }));
+    for (const { el, r } of to) {
+      const w = was.get(el.dataset.e);
+      const from = w ? w.r : r;
+      Object.assign(el.style, {
+        transition: 'none', position: 'absolute', margin: '0', top: `${r.top - p1.top}px`,
+        left: `${from.left - (w ? p0.left : p1.left)}px`, width: `${from.width}px`,
+      });
+      if (!w) { el.style.opacity = '0'; el.style.translate = '0 24px'; }
+    }
+    void pg.offsetWidth;
+    for (const { el, r } of to) {
+      const late = was.has(el.dataset.e) ? 0 : OUT;
+      el.style.transition = `left ${ms}ms ${EASE}, width ${ms}ms ${EASE}, translate ${ms - late}ms ${EASE} ${late}ms, opacity ${Math.round(ms * 0.45)}ms ease-out ${late}ms`;
+      el.style.left = `${r.left - p1.left}px`;
+      el.style.width = `${r.width}px`;
+      el.style.opacity = '';
+      el.style.translate = '';
+    }
+    setTimeout(() => {
+      for (const { el, width } of to) Object.assign(el.style, { transition: '', position: '', margin: '', top: '', left: '', width });
+    }, ms + 80);
+    return true;
   }
 
   // Where the hand is: on a tab, on empty space in the tab row (a new page), on this page's row, below it.
@@ -1826,7 +1885,11 @@
   }
 
   tabsEl.addEventListener('click', (e) => {
-    if (e.target.closest('[data-room]')) return desk.send('isle:room');
+    // The room grows out of this card: where it is on the screen goes with the ask.
+    if (e.target.closest('[data-room]')) {
+      const r = document.getElementById('shell').getBoundingClientRect();
+      return desk.send('isle:room', { x: window.screenX + r.left, y: window.screenY + r.top, width: r.width, height: r.height });
+    }
     const t = e.target.closest('[data-p]');
     if (t) go(t.dataset.p);
   });
@@ -1837,6 +1900,14 @@
     pages: () => pagesNow().map((p) => ({ id: p.id, els: p.els })),
     isOpen: () => open,
     go: (id, arg) => go(id, arg),
+    // The layout editor on (everything wiggles) or off, and this page's elements rearranged in it; the
+    // pages' elements as they are, and put back.
+    edit: (on) => { if (on) startEdit(); else endEdit(); return editing; },
+    // The card held open with no pointer near it (the elements move by themselves), or let go.
+    hold: (on) => { reelHold = !!on; return reelHold; },
+    morph: (items, ms) => morph(items, ms),
+    layout: () => pagesModel.map((p) => ({ id: p.id, items: [...p.items] })),
+    setLayout: (pages) => { saveLayout(pages); return true; },
     // A mate (the first whose id has `has` in it) out beside the island on one side, standing a while.
     stand: (has, side) => {
       const v = [...views.values()].find((x) => x.id.includes(has));
@@ -2040,7 +2111,7 @@
       const nearCard = Math.abs(x - mid()) <= half() + 120 && y <= cardOffset + cardTop() + cardH() + 120;
       if (inside && orbPreview && orbLeaveAt) orbLeaveAt = now + 400;
       const previewHeld = orbPreview && (!orbLeaveAt || now < orbLeaveAt);
-      const held = previewHeld || (message && message.until > now) || (sticky && !entered) || pinned || (editing && (nearCard || !!drag));
+      const held = previewHeld || (message && message.until > now) || (sticky && !entered) || pinned || reelHold || (editing && (nearCard || !!drag));
       if (!inside && !held) setOpen(false);
       setIgnore(!(open && inside));
     } else {

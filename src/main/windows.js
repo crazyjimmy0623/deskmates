@@ -123,7 +123,12 @@ class Windows {
     this.fullscreen = false;
     // Our own island's room window: open, growing (or zooming), zoomed to the desktop, minimized, closing.
     this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false };
-    ipcMain.on('isle:room', () => this.ownIsland && this.toggleIslandRoom());
+    ipcMain.on('isle:room', (e, from) => {
+      if (!this.ownIsland) return;
+      const ok = from && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(from[k])) && from.width > 40 && from.height > 20;
+      this.rw.from = ok ? { x: from.x, y: from.y, width: from.width, height: from.height, at: Date.now() } : null;
+      this.toggleIslandRoom();
+    });
     ipcMain.on('orb:gesture', (e, action, at) => {
       if (!this.orb || e.sender !== this.orb.window.webContents) return;
       if (action === 'activate') this.toggleOrbCard();
@@ -1168,16 +1173,23 @@ class Windows {
     rw.minimized = false;
     rw.zoomed = false;
     this.islandOpen = true;
-    // On the island's screen (the one the mouse is on: it just clicked the island's button), out from
-    // under the island: a small piece under it first, then up to the last size and place.
-    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    // On the island's screen (the one the mouse is on: it just clicked the island's button), out of that
+    // button: a small piece there first, then down to the last size and place. (Opened some other way,
+    // with the mouse nowhere near the island: out from under the island.)
+    const cur = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cur);
     const a = display.workArea;
     const end = this.savedRoomFrame() || this.defaultRoomFrame(a);
-    const start = { x: a.x + a.width / 2 - 180, y: a.y + 44, width: 360, height: 130 };
+    // Asked from the island's card (just now): the room starts as that card, over it, and grows from it.
+    const card = rw.from && Date.now() - rw.from.at < 1000 ? rw.from : null;
+    rw.from = null;
+    const byButton = !card && cur.y < a.y + 160 && Math.abs(cur.x - (a.x + a.width / 2)) < 700;
+    const start = card || (byButton ? { x: cur.x - 110, y: cur.y - 20, width: 220, height: 80 } : { x: a.x + a.width / 2 - 180, y: a.y + 44, width: 360, height: 130 });
     this.setRoomFrame(start);
-    this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: false, show: true, fade: 'in' });
+    // Out of the card it is there at once (its glass is the card growing); otherwise it fades in.
+    this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: false, show: true, fade: card ? 'now' : 'in', emerge: !!card });
     if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive();
-    this.animateRoom(start, end, 320);
+    this.animateRoom(start, end, card ? 560 : byButton ? 460 : 320);
     this.startRoomBeat();
     this.broadcast('isle', { roomOpen: true });
   }
@@ -1261,7 +1273,8 @@ class Windows {
       if (t < 1) return;
       clearInterval(rw.anim);
       rw.growing = false;
-      this.tellRoom({ growing: false });
+      rw.grownAt = Date.now();
+      this.tellRoom({ growing: false, emerge: false });
     }, 1000 / 60);
   }
 
@@ -1346,7 +1359,10 @@ class Windows {
       this.setRoomFrame({ x, y, width: w, height: h });
     } else {
       if (Math.abs(f.width - w) <= 1 && Math.abs(f.height - h) <= 1) return now;
-      this.setRoomFrame({ x: Math.round(f.x + f.width / 2 - w / 2), y: Math.round(f.y + f.height / 2 - h / 2), width: w, height: h });
+      const to = { x: Math.round(f.x + f.width / 2 - w / 2), y: Math.round(f.y + f.height / 2 - h / 2), width: w, height: h };
+      // Just out (or back from the whole desktop): it settles round the picture smoothly, not in a jump.
+      if (Date.now() - (rw.grownAt || 0) < 1500) { this.animateRoom(f, to, 260); return { w, h }; }
+      this.setRoomFrame(to);
     }
     const g = this.roomFrame();
     return { w: g.width, h: g.height };

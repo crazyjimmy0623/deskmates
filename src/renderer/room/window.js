@@ -115,6 +115,8 @@
       hover(!!m.inside);
       if (!m.inside && !pressing && !resizing) RoomApp.setIgnore(true);
     }
+    // Out of the island's card: its glass shows the whole way, the card turning into the window.
+    if ('emerge' in m) root.classList.toggle('emerge', !!m.emerge);
     if (m.fade) fade(m.fade);
   }
 
@@ -151,6 +153,7 @@
 
   // Opening fades in along the grow curve (0.32 s); closing and minimizing fade out in 0.16 s.
   function fade(kind) {
+    if (kind === 'now') { html.style.transition = 'none'; html.style.opacity = '1'; return; }
     if (kind === 'in') {
       if (html.style.opacity !== '0') { html.style.transition = 'none'; html.style.opacity = '0'; }
       void html.offsetWidth;
