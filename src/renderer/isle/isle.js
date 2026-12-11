@@ -1547,6 +1547,7 @@
   let drag = null; // { kind: 'e' | 't' | 's', name, el, x0, y0, moved }
   let press = null; // a long-press in progress
   let swallow = null; // the click catcher for the release of that long-press
+  let draggedAt = 0; // when the last drag was let go
   const editLayer = document.createElement('div');
   editLayer.className = 'editlayer';
   const shelf = document.createElement('div');
@@ -1557,12 +1558,29 @@
   const fits = (items) => need(items.filter(available)) <= bodyW();
   const curPage = () => pagesModel.find((p) => p.id === page);
   const offShelf = () => Object.keys(INFO).filter((e) => available(e) && !pagesModel.some((p) => p.items.includes(e)));
-  function saveLayout(pages) {
-    pagesModel = pages.filter((p) => p.items.length);
-    if (!pagesModel.some((p) => p.id === page)) page = pagesNow()[0]?.id || page;
-    setIsland({ layout: pagesModel.map((p) => p.items) });
-    build();
-    drawEdit();
+  // The pages become `pages`, seen happening when the card is open (relay). go: the page to show after
+  // it. still: at once, nothing moving. The rest: what relay takes.
+  function saveLayout(pages, { go: to = null, still = false, ...how } = {}) {
+    const next = pages.filter((p) => p.items.length);
+    const set = () => {
+      pagesModel = next;
+      // Already built from this: the settings coming back with it do not build the card again (that would
+      // cut short what is moving on it).
+      layoutKey = JSON.stringify(pagesModel.map((p) => p.items));
+      if (to != null && pagesModel.some((p) => p.id === to)) page = to;
+      if (!pagesModel.some((p) => p.id === page)) page = pagesNow()[0]?.id || page;
+      setIsland({ layout: pagesModel.map((p) => p.items) });
+      build();
+      drawEdit();
+    };
+    if (still || !open || !document.startViewTransition) {
+      how.drop?.();
+      set();
+      return;
+    }
+    // What is shown now and will still be shown: on the page shown after it.
+    const shown = (next.find((p) => p.id === to) || next.find((p) => p.id === page) || next[0])?.items || [];
+    relay(set, { ...how, stay: [...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => el.dataset.e).filter((e) => shown.includes(e)) });
   }
   const without = (e, pages) => pages.map((p) => ({ ...p, items: p.items.filter((x) => x !== e) }));
   // PageOps.put / split / merge / remove.
@@ -1614,88 +1632,255 @@
     drawEdit();
   }
 
-  // The recorded tour: this page's elements become `items`, every block seen moving, none switched at
-  // once. Each that stays slides and stretches from where it was to its new place and width (taken out
-  // of the row meanwhile, so none pushes another). One that goes flies up into its page's tab in the
-  // row above (the page it is on too, else this one), shrinking into it: element to page. One that
-  // comes flies out of its page's tab and grows into its place: page to element. 2 beats apart in the
-  // tour (about 1 s), so all of it in 0.88 s.
-  function morph(items, ms = 880) {
-    const cur = curPage();
-    if (!cur) return false;
+  // A change of what the card holds, seen happening, nothing switched at once: an element dropped in
+  // another place, taken off, put back, moved to another page, music starting (a view transition:
+  // what has the same name before and after glides from where and how big it was to where and how big
+  // it is, the old look fading into the new one). Named: the card, every tab and what is in it, every
+  // element of the page and, in the ones that stay, each thing in them (the clock's mate, its time
+  // and its date, the pomodoro's ring and its button...), so an element laying itself out again for
+  // its new width is seen doing it. The plate of one that stays is drawn as a plain box getting wider
+  // or narrower (a picture of it stretched would bend its corners and fade through a darker moment).
+  // One that goes flies into where it went, shrinking into it: the tab of the page it is on now, else
+  // its chip on the shelf under the card. One that comes flies out of where it was and grows into its
+  // place: that page's tab, its chip on the shelf, the hand that dropped it. What was in the hand
+  // starts from where the hand let go of it. One change still under way when the next starts is
+  // finished at once.
+  // What is named in an element that has more than one layout (the same thing has the same name in
+  // each); in the others, what is directly in it.
+  const MOVE_IN = {
+    clock: ['canvas', '.time', '.date', '.msg', '.countdown'],
+    pomodoro: ['.pring', '.go', '.quiet.corner', '.quiet:not(.corner)', '.opt', '.today'],
+  };
+  // Text named by itself is as wide as what it says, not as its row (else the picture of it is
+  // squeezed to the new row's width and the letters do not stay on each other).
+  const MOVE_HUG = '.time, .date';
+  const MOVE_MS = 460;
+  let moving = null;
+  // While a change is on its way the tabs, the pages and the shelf are not drawn again by anything
+  // else: what is named would be thrown away for new ones with no name, and jump. (From the names
+  // given to the picture taken of them, a frame; then from the change made to the end of it.)
+  let relayWait = false;
+  // apply: makes the change. stay: the elements shown now that will still be shown after it (what is
+  // in them is named). drop: puts down what the hand held, just before the change. from: element ->
+  // the rect it comes out of (a chip in the hand). top: the element that was in the hand, over the rest.
+  function relay(apply, { stay = [], ms = MOVE_MS, drop = null, from = null, top = null } = {}) {
+    if (moving) {
+      const m = moving;
+      m.vt.skipTransition();
+      m.done();
+    }
     const pageEl = () => bodyEl.querySelector('.page.on');
     const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
     const GO = Math.round(ms * 0.62), COME = Math.round(ms * 0.68), LATE = ms - COME;
-    // The tab an element goes into or comes out of.
-    const tabOf = (e) => {
-      const other = pagesModel.find((p) => p.id !== cur.id && p.items.includes(e));
-      return tabsEl.querySelector(`.tab[data-p="${other ? other.id : cur.id}"]`)?.getBoundingClientRect();
+    const ident = (s) => String(s).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const tabRect = (id) => tabsEl.querySelector(`.tab[data-p="${id}"]`)?.getBoundingClientRect() || null;
+    const chipRect = (e) => (editing ? shelf.querySelector(`.chip-off[data-s="${e}"]`)?.getBoundingClientRect() : null) || null;
+    const named = [];
+    const hugged = [];
+    const unname = () => {
+      for (const el of named) el.style.viewTransitionName = '';
+      for (const el of hugged) el.style.justifySelf = '';
+      named.length = 0;
+      hugged.length = 0;
     };
-    // From rect r to fit in tab t (top left to top left, as wide as it): the translate and scale.
-    const into = (r, t) => {
-      if (!t) return { x: 0, y: -24, k: 0.6 };
-      const k = Math.max(0.08, Math.min(1, t.width / r.width));
-      return { x: t.left + t.width / 2 - (r.left + (r.width * k) / 2), y: t.top + t.height / 2 - (r.top + (r.height * k) / 2), k };
-    };
-    const p0 = pageEl().getBoundingClientRect();
-    const was = new Map();
-    pageEl().querySelectorAll(':scope > [data-e]').forEach((el) => was.set(el.dataset.e, { el, r: el.getBoundingClientRect() }));
-    const box = document.querySelector('.content');
-    const at = box.getBoundingClientRect();
-    for (const [e, w] of was) {
-      if (items.includes(e)) continue;
-      const g = w.el.cloneNode(true);
-      // A copy of a canvas is blank: what it shows is drawn into the copy.
-      const src = w.el.querySelectorAll('canvas');
-      g.querySelectorAll('canvas').forEach((c, i) => { try { c.getContext('2d').drawImage(src[i], 0, 0); } catch { /* left blank */ } });
-      const to = into(w.r, tabOf(e));
-      Object.assign(g.style, {
-        position: 'absolute', left: `${w.r.left - at.left}px`, top: `${w.r.top - at.top}px`, width: `${w.r.width}px`,
-        height: `${w.r.height}px`, margin: '0', pointerEvents: 'none', zIndex: '6', transformOrigin: '0 0',
-        transition: `translate ${GO}ms ${EASE}, scale ${GO}ms ${EASE}, opacity ${Math.round(GO * 0.4)}ms ease-in ${Math.round(GO * 0.6)}ms`,
-      });
-      box.append(g);
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        g.style.translate = `${to.x.toFixed(1)}px ${to.y.toFixed(1)}px`;
-        g.style.scale = to.k.toFixed(3);
-        g.style.opacity = '0';
-      }));
-      setTimeout(() => g.remove(), GO + 100);
-    }
-    // Where each comes out of: the tabs as they are now (before the layout changes them).
-    const from = new Map(items.filter((e) => !was.has(e)).map((e) => [e, tabOf(e)]));
-    saveLayout(pagesModel.map((p) => (p.id === cur.id ? { ...p, items: [...items] } : p)));
-    const pg = pageEl();
-    const p1 = pg.getBoundingClientRect();
-    const els = [...pg.querySelectorAll(':scope > [data-e]')];
-    const to = els.map((el) => ({ el, r: el.getBoundingClientRect(), width: el.style.width }));
-    for (const { el, r } of to) {
-      const w = was.get(el.dataset.e);
-      const f = w ? w.r : r;
-      Object.assign(el.style, {
-        transition: 'none', position: 'absolute', margin: '0', top: `${r.top - p1.top}px`,
-        left: `${f.left - (w ? p0.left : p1.left)}px`, width: `${f.width}px`,
-      });
-      if (!w) {
-        const o = into(r, from.get(el.dataset.e));
-        Object.assign(el.style, { transformOrigin: '0 0', translate: `${o.x.toFixed(1)}px ${o.y.toFixed(1)}px`, scale: o.k.toFixed(3), opacity: '0', zIndex: '5' });
+    // Names what is on the card now. `inside(e)`: whether the things in element e are named too.
+    const mark = (inside) => {
+      const names = new Set();
+      const put = (el, n) => {
+        if (names.has(n)) return;
+        names.add(n);
+        el.style.viewTransitionName = n;
+        named.push(el);
+      };
+      put(shell, 'isle-shell');
+      for (const t of tabsEl.querySelectorAll('.tab')) {
+        const id = ident(t.dataset.p || (t.dataset.room ? 'room' : 'plus'));
+        put(t, `tab-${id}`);
+        const pg = !t.dataset.room && PAGES.find((p) => p.id === t.dataset.p);
+        const icons = pg ? tabIcons(pg) : [];
+        [...t.children].forEach((c, i) => put(c, `tabi-${id}-${ident(i < icons.length ? icons[i] : c.className || i)}`));
       }
-    }
-    void pg.offsetWidth;
-    for (const { el, r } of to) {
-      const come = !was.has(el.dataset.e);
-      el.style.transition = come
-        ? `translate ${COME}ms ${EASE} ${LATE}ms, scale ${COME}ms ${EASE} ${LATE}ms, opacity ${Math.round(COME * 0.35)}ms ease-out ${LATE}ms`
-        : `left ${ms}ms ${EASE}, width ${ms}ms ${EASE}`;
-      el.style.left = `${r.left - p1.left}px`;
-      el.style.width = `${r.width}px`;
-      el.style.opacity = '';
-      el.style.translate = '';
-      el.style.scale = '';
-    }
-    setTimeout(() => {
-      for (const { el, width } of to) Object.assign(el.style, { transition: '', position: '', margin: '', top: '', left: '', width, transformOrigin: '', zIndex: '' });
-    }, ms + 80);
+      // The shelf under the card: a chip making room for another slides over, not fades from one place to the other.
+      if (editing) for (const c of shelf.children) put(c, c.dataset.s ? `chip-${ident(c.dataset.s)}` : `shelf-${ident(c.classList[0] || c.tagName)}`);
+      const map = new Map();
+      pageEl()?.querySelectorAll(':scope > [data-e]').forEach((el) => map.set(el.dataset.e, { el, r: el.getBoundingClientRect(), k: el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1 }));
+      for (const [e, w] of map) {
+        const id = ident(e);
+        put(w.el, `el-${id}`);
+        if (!inside(e)) continue;
+        // All it shows is named: its plate can be drawn as a box.
+        w.box = !!MOVE_IN[e] || [...w.el.childNodes].every((n) => n.nodeType === 1 || !n.textContent.trim());
+        if (MOVE_IN[e]) {
+          MOVE_IN[e].forEach((sel, i) => w.el.querySelectorAll(sel).forEach((c, j) => {
+            if (c.matches(MOVE_HUG)) { c.style.justifySelf = 'start'; hugged.push(c); }
+            put(c, `el-${id}-p${i}${j ? `-${j}` : ''}`);
+          }));
+          continue;
+        }
+        const seen = {};
+        for (const c of w.el.children) {
+          const k = ident(c.classList[0] || c.tagName.toLowerCase());
+          seen[k] = (seen[k] || 0) + 1;
+          put(c, `el-${id}-${k}${seen[k] > 1 ? seen[k] : ''}`);
+        }
+      }
+      return { map, names };
+    };
+    // Nothing wiggles on the way, and the crosses wait.
+    shell.classList.add('moving');
+    relayWait = true;
+    const wasPage = page;
+    const wasPages = pagesModel;
+    const before = mark((e) => stay.includes(e));
+    // The tabs and the shelf's chips as they are now (before the change takes them away).
+    const wasTabs = new Map([...tabsEl.querySelectorAll('.tab[data-p]')].map((t) => [t.dataset.p, t.getBoundingClientRect()]));
+    const wasChips = new Map(editing ? [...shelf.querySelectorAll('.chip-off')].map((c) => [c.dataset.s, c.getBoundingClientRect()]) : []);
+    const style = document.createElement('style');
+    const anims = [];
+    const goes = new Map(); // element -> { r: the rect it flies into, tab: the page whose tab that is }
+    const comes = new Map(); // element -> the same, for what it flies out of
+    let after = null;
+    let stilled = [];
+    const change = () => {
+      drop?.();
+      keepParts = new Map(parts.filter((p) => p.page === wasPage && p.el?.dataset.e && stay.includes(p.el.dataset.e)).map((p) => [p.el.dataset.e, p]));
+      try { apply(); } finally {
+        for (const p of keepParts.values()) p.destroy?.();
+        keepParts = null;
+      }
+    };
+    const vt = document.startViewTransition(() => {
+      unname();
+      // (Ended before its change was made, by the next one: made all the same, and nothing else.)
+      const waited = relayWait;
+      relayWait = false;
+      if (me.over) { change(); relayWait = waited; return; }
+      // The card takes its new width at once: the transition is what shows it getting there.
+      shell.classList.add('snap');
+      change();
+      tabsKey = '';
+      drawTabs();
+      stilled = [...bodyEl.querySelectorAll('.page')];
+      for (const p of stilled) p.style.transition = 'none';
+      // What the new ones show (the time, the button) is there before they are named, not a frame later.
+      const now = Date.now();
+      for (const p of parts) if (p.page === page) p.update(now);
+      after = mark((e) => before.map.has(e));
+      relayWait = true;
+      const here = String(page);
+      for (const e of before.map.keys()) {
+        if (after.map.has(e)) continue;
+        const to = pagesModel.find((p) => String(p.id) !== here && p.items.includes(e));
+        const tab = to && tabRect(to.id) ? String(to.id) : null;
+        const chip = tab == null ? chipRect(e) : null;
+        goes.set(e, tab != null ? { r: tabRect(tab), tab } : chip ? { r: chip } : { r: tabRect(here), tab: here });
+      }
+      for (const e of after.map.keys()) {
+        if (before.map.has(e)) continue;
+        const was = wasPages.find((p) => String(p.id) !== String(wasPage) && p.items.includes(e));
+        const tab = was && wasTabs.has(String(was.id)) ? String(was.id) : null;
+        const chip = from?.get(e) || (tab == null ? wasChips.get(e) : null);
+        comes.set(e, chip ? { r: chip } : tab != null ? { r: wasTabs.get(tab), tab } : { r: wasTabs.get(here) || null, tab: here });
+      }
+      const css = [
+        // A click on the way lands on what is under it (the next cross), not on the pictures.
+        '::view-transition { pointer-events: none; }',
+        `::view-transition-group(*) { animation-duration: ${ms}ms; animation-timing-function: ${EASE}; }`,
+        // The old and the new picture of a thing are both exactly as big as it is on the way (not as
+        // tall as their own shape makes them: one made wider would hang out under the card).
+        `::view-transition-old(*), ::view-transition-new(*) { animation-duration: ${ms}ms; animation-timing-function: ease-in-out; height: 100%; object-fit: fill; }`,
+        // The shelf's line of words (whole, or cut short where the chips leave it less room): its
+        // letters keep their size, and the old saying is gone before the new one comes (one over the
+        // other would be the same words twice, a little apart).
+        '::view-transition-old(shelf-shelf-tip), ::view-transition-new(shelf-shelf-tip) { object-fit: none; object-position: 0 50%; }',
+        `::view-transition-old(shelf-shelf-tip) { animation-duration: ${Math.round(ms * 0.3)}ms; }`,
+        `::view-transition-new(shelf-shelf-tip) { animation-duration: ${Math.round(ms * 0.4)}ms; animation-delay: ${Math.round(ms * 0.6)}ms; animation-fill-mode: both; }`,
+        // Everything else (the mates by the island, the desktop) is as it is, live.
+        '::view-transition-old(root) { display: none; }',
+        '::view-transition-new(root) { animation: none; opacity: 1; mix-blend-mode: normal; }',
+      ];
+      for (const e of goes.keys()) css.push(`::view-transition-group(el-${ident(e)}) { transform-origin: 0 0; z-index: 3; }`, `::view-transition-old(el-${ident(e)}) { animation: none; opacity: 1; }`);
+      for (const e of comes.keys()) css.push(`::view-transition-group(el-${ident(e)}) { transform-origin: 0 0; z-index: 2; }`, `::view-transition-new(el-${ident(e)}) { animation: none; opacity: 1; }`);
+      // The plate of one that stays: a box, the same all the way.
+      for (const [e, w] of after.map) {
+        const was = before.map.get(e);
+        if (!was?.box || !w.box) continue;
+        const cs = getComputedStyle(w.el);
+        css.push(`::view-transition-group(el-${ident(e)}) { background: ${cs.backgroundColor}; border-radius: ${cs.borderRadius}; box-shadow: ${cs.boxShadow}; }`,
+          `::view-transition-image-pair(el-${ident(e)}) { display: none; }`);
+      }
+      // What was in the hand, over the rest.
+      if (top != null && after.map.has(top)) for (const n of after.names) if (n === `el-${ident(top)}` || n.startsWith(`el-${ident(top)}-`)) css.push(`::view-transition-group(${n}) { z-index: 4; }`);
+      // In an element that stays: what it no longer has goes early, what it has new comes late.
+      for (const n of before.names) if (!after.names.has(n) && /^(el-.+-|tabi-|chip-)/.test(n)) css.push(`::view-transition-old(${n}) { animation-duration: ${Math.round(ms * 0.35)}ms; }`);
+      for (const n of after.names) if (!before.names.has(n) && /^(el-.+-|tabi-|chip-)/.test(n)) css.push(`::view-transition-new(${n}) { animation-duration: ${Math.round(ms * 0.45)}ms; animation-delay: ${Math.round(ms * 0.55)}ms; animation-fill-mode: both; }`);
+      style.textContent = css.join('\n');
+      document.head.append(style);
+    });
+    const root = document.documentElement;
+    const run = (name, frames, opts) => anims.push(root.animate(frames, { pseudoElement: name, ...opts }));
+    // The tab an element went into or came out of gives a little hop.
+    const hop = (id, delay) => {
+      if (id == null) return;
+      for (const n of after.names) {
+        if (n !== `tab-${ident(id)}` && !n.startsWith(`tabi-${ident(id)}-`)) continue;
+        run(`::view-transition-image-pair(${n})`, [{ scale: 1 }, { scale: 1.24, offset: 0.35 }, { scale: 1 }], { duration: Math.min(400, Math.round(ms * 0.6)), delay, easing: 'cubic-bezier(0.3, 1.6, 0.5, 1)' });
+      }
+    };
+    // From rect r to fit in t (middle on middle, as wide as it): where its top left is, how small.
+    // Nowhere to fit: a little smaller, in place.
+    const into = (r, t) => {
+      if (!t || !t.width) return { x: r.left + r.width * 0.1, y: r.top + r.height * 0.1, k: 0.8 };
+      const k = Math.max(0.08, Math.min(1, t.width / r.width));
+      return { x: t.left + t.width / 2 - (r.width * k) / 2, y: t.top + t.height / 2 - (r.height * k) / 2, k };
+    };
+    const at = (x, y, k) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(3)})`;
+    vt.ready.then(() => {
+      if (me.over) return;
+      for (const [e, t] of goes) {
+        const { r, k } = before.map.get(e);
+        const to = into(r, t.r);
+        run(`::view-transition-group(el-${ident(e)})`, [{ transform: at(r.left, r.top, k), opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: at(to.x, to.y, to.k), opacity: 0 }],
+          { duration: GO, easing: EASE, fill: 'both' });
+        hop(t.tab, Math.round(GO * 0.8));
+      }
+      for (const [e, t] of comes) {
+        const w = after.map.get(e);
+        const start = into(w.r, t.r);
+        run(`::view-transition-group(el-${ident(e)})`, [{ transform: at(start.x, start.y, start.k), opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: at(w.r.left, w.r.top, 1), opacity: 1 }],
+          { duration: COME, delay: LATE, easing: EASE, fill: 'both' });
+        hop(t.tab, Math.max(0, LATE - 120));
+      }
+    }).catch(() => {});
+    // Over: nothing of it is left on the card (an animation left on a name would hold the next thing
+    // of that name where this one ended).
+    const me = {
+      vt,
+      over: false,
+      done() {
+        if (me.over) return;
+        me.over = true;
+        for (const a of anims) a.cancel();
+        style.remove();
+        unname();
+        shell.classList.remove('snap', 'moving');
+        for (const p of stilled) p.style.transition = '';
+        if (moving !== me) return;
+        // What waited for it.
+        moving = null;
+        relayWait = false;
+        drawTabs();
+        if (editing) drawEdit();
+      },
+    };
+    moving = me;
+    vt.finished.catch(() => {}).then(() => me.done());
+  }
+  // The recorded tour: this page's elements become `items` (2 beats apart, about 1 s: each change in 0.88 s).
+  function morph(items, ms = 880) {
+    const cur = curPage();
+    if (!cur) return false;
+    saveLayout(pagesModel.map((p) => (p.id === cur.id ? { ...p, items: [...items] } : p)), { ms });
     return true;
   }
 
@@ -1733,40 +1918,41 @@
     return '';
   }
 
+  // What letting go here does: the pages after it (and the page to show), or nothing.
   function dropAt(x, y) {
     const s = spot(x, y);
     const cur = curPage();
     const all = pagesModel;
     const lastOne = pagesNow().length === 1 && cur?.items.length === 1;
     if (drag.kind === 't') {
-      if (s.kind !== 'page' || !cur || cur.id === drag.name) return;
-      if (!fits([...cur.items, ...itemsOf(drag.name)])) { note = L('這一頁放不下那麼多，先拿掉一個', 'This page has no room for all of it. Remove something first'); return; }
+      if (s.kind !== 'page' || !cur || cur.id === drag.name) return null;
+      if (!fits([...cur.items, ...itemsOf(drag.name)])) { note = L('這一頁放不下那麼多，先拿掉一個', 'This page has no room for all of it. Remove something first'); return null; }
       note = '';
-      saveLayout(merge(drag.name, cur.id, slotAt(x), all));
-      return;
+      return { next: merge(drag.name, cur.id, slotAt(x), all) };
     }
     const e = drag.name;
     if (s.kind === 'tab' && s.id !== cur?.id) {
-      if (!fits([...itemsOf(s.id), e])) { note = L('那一頁放不下了，先拿掉一個', 'No room on that page. Remove something first'); return; }
+      if (!fits([...itemsOf(s.id), e])) { note = L('那一頁放不下了，先拿掉一個', 'No room on that page. Remove something first'); return null; }
       note = '';
-      const follow = drag.kind === 'e' && cur?.items.length === 1;
-      saveLayout(put(e, s.id, null, all));
-      if (follow) go(s.id);
+      // Its page's last one: that page goes with it, the one it went to is shown.
+      return { next: put(e, s.id, null, all), go: drag.kind === 'e' && cur?.items.length === 1 ? s.id : null };
     } else if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) {
       note = '';
-      saveLayout(split(e, all));
+      return { next: split(e, all) };
     } else if (s.kind === 'below' && drag.kind === 'e' && !lastOne) {
       note = '';
-      saveLayout(without(e, all));
+      return { next: without(e, all) };
     } else if (s.kind === 'page' && cur) {
-      if (drag.kind === 's' && !fits([...cur.items, e])) { note = L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page'); return; }
+      if (drag.kind === 's' && !fits([...cur.items, e])) { note = L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page'); return null; }
       note = '';
-      saveLayout(put(e, cur.id, slotAt(x), all));
+      return { next: put(e, cur.id, slotAt(x), all) };
     }
+    return null;
   }
 
   // The crosses, the wiggle phases, the shelf.
   function drawEdit() {
+    if (relayWait) return;
     editLayer.innerHTML = '';
     shelf.classList.toggle('hidden', !editing);
     if (!editing) return;
@@ -1797,7 +1983,16 @@
     const off = offShelf();
     const tip = hint || note || L('拖到上面那排：搬去別頁，或自己變成新的一頁', 'Drag onto the top row to move it to another page, or to make a new page');
     shelf.style.top = `${bodyTop() + bodyH() + SHELF.gap}px`;
-    shelf.innerHTML = `${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
+    // The same chips: only the words change (a chip in the hand, or gliding back, is not put away).
+    const chipsKey = `${off.join()}|${L('', 'en')}`;
+    const tipEl = shelf.querySelector('.shelf-tip');
+    if (tipEl && shelf.dataset.chips === chipsKey) {
+      tipEl.textContent = tip;
+      tipEl.classList.toggle('warn', !!(hint || note));
+      return;
+    }
+    shelf.dataset.chips = chipsKey;
+    shelf.innerHTML =`${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
       + off.map((e) => `<div class="chip-off" data-s="${e}">${ic('plusFill', 'color:var(--green)')}${ic(INFO[e][0])}<span>${L(INFO[e][1], INFO[e][2])}</span></div>`).join('')
       + `<span class="shelf-tip${hint || note ? ' warn' : ''}">${esc(tip)}</span><div class="sdone" data-end="1">${L('完成', 'Done')}</div>`;
   }
@@ -1876,29 +2071,13 @@
   function unslide(d) {
     d.row?.els.forEach((el) => { el.style.translate = ''; setTimeout(() => { el.style.transition = ''; }, 240); });
   }
-  // After the release the element is rebuilt in its new place: start it where the hand left it and
-  // let it settle (the spring in LayoutUI.drop).
-  function settle(sel, from) {
-    const el = document.querySelector(sel);
-    if (!el || !from) return;
-    const r = el.getBoundingClientRect();
-    const dx = from.left - r.left, dy = from.top - r.top;
-    if (Math.hypot(dx, dy) < 1) return;
-    el.style.transition = 'none';
-    el.style.translate = `${dx}px ${dy}px`;
-    el.getBoundingClientRect();
-    el.style.transition = 'translate 0.28s cubic-bezier(.25,1.25,.4,1)';
-    el.style.translate = '';
-    setTimeout(() => { el.style.transition = ''; }, 320);
-  }
-
   document.addEventListener('pointermove', (e) => {
-    if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 6) { clearTimeout(press.timer); press = null; }
+    if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 10) { clearTimeout(press.timer); press = null; }
     if (!drag) return;
     const dx = e.clientX - drag.x0;
     const dy = e.clientY - drag.y0;
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
-    if (!drag.moved) { drag.row = liveRow(drag); shell.classList.add('reordering'); }
+    if (!drag.moved) { drag.row = liveRow(drag); shell.classList.add('reordering'); drag.el.style.transition = ''; }
     drag.moved = true;
     drag.el.classList.add('dragging');
     drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
@@ -1915,43 +2094,87 @@
     }
     if (!drag) return;
     const d = drag;
-    const from = d.moved ? d.el.getBoundingClientRect() : null;
-    d.el.classList.remove('dragging');
-    d.el.style.transform = '';
-    shell.classList.remove('reordering');
-    unslide(d);
+    // The click that comes with letting go of a dragged tab does not turn to its page (and so does not
+    // draw the tabs again under what is gliding back).
+    if (d.moved) draggedAt = performance.now();
+    // Whatever goes wrong below, the hand is empty after this.
+    try { release(d, e); } finally {
+      if (drag === d) drag = null;
+      hint = '';
+      shell.classList.remove('reordering');
+      drawEdit();
+    }
+  });
+  function release(d, e) {
+    const letGo = () => {
+      d.el.classList.remove('dragging');
+      d.el.style.transition = '';
+      d.el.style.transform = '';
+      shell.classList.remove('reordering');
+    };
+    // Let go where nothing changes: it glides back into its place (and the others back into theirs),
+    // not there at once.
+    const back = () => {
+      shell.classList.remove('reordering');
+      unslide(d);
+      const el = d.el;
+      if (!d.moved || !el.isConnected || !el.style.transform) { letGo(); return; }
+      el.style.transition = 'transform 0.3s cubic-bezier(.2,.8,.3,1)';
+      el.style.transform = 'translate(0px, 0px) scale(1)';
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        // Picked up again meanwhile: that drag has it now.
+        if (drag?.el === el) return;
+        letGo();
+      };
+      el.addEventListener('transitionend', end, { once: true });
+      setTimeout(end, 360);
+    };
+    let res = null; // the pages after this release (and the page to show), when it changes them
     if (d.moved && d.target != null && d.row) {
       // Let go on its own row: it takes the place the others made for it.
       if (d.target !== d.row.i) {
         note = '';
-        if (d.kind === 'e') saveLayout(put(d.name, curPage().id, d.target, pagesModel));
+        if (d.kind === 'e') res = { next: put(d.name, curPage().id, d.target, pagesModel) };
         else {
           // The pages that have a tab, in their new order; the others stay where they are.
           const shown = pagesNow().map((p) => String(p.id));
           const order = shown.filter((id) => id !== d.name);
           order.splice(d.target, 0, d.name);
-          let n = 0;
-          saveLayout(pagesModel.map((p) => (shown.includes(String(p.id)) ? pagesModel.find((q) => String(q.id) === order[n++]) : p)));
+          const queue = order.map((id) => pagesModel.find((q) => String(q.id) === id));
+          res = { next: pagesModel.map((p) => (shown.includes(String(p.id)) ? queue.shift() : p)) };
         }
-        d.row.els.forEach((el) => { el.style.transition = ''; });
-        settle(d.kind === 'e' ? `.page.on > [data-e="${d.name}"]` : `.tabs .tab[data-p="${d.name}"]`, from);
       }
-    } else if (d.moved) dropAt(e.clientX, e.clientY);
+    } else if (d.moved) res = dropAt(e.clientX, e.clientY);
     else if (d.kind === 't') go(d.name);
     else if (d.kind === 's') {
       // A tap on a shelf chip: onto this page, or a page of its own when there's no room.
       const cur = curPage();
-      if (cur && fits([...cur.items, d.name])) { note = ''; saveLayout(put(d.name, cur.id, null, pagesModel)); } else {
+      if (cur && fits([...cur.items, d.name])) { note = ''; res = { next: put(d.name, cur.id, null, pagesModel) }; } else {
         note = L('這一頁放不下，放到新的一頁了', 'No room on this page, so it got a new page');
         const next = split(d.name, pagesModel);
-        saveLayout(next);
-        go(next[next.length - 1].id);
+        res = { next, go: next[next.length - 1].id };
       }
     }
-    drag = null;
-    hint = '';
-    drawEdit();
-  });
+    if (res) {
+      // A chip comes out of where the hand let go of it (drawn again meanwhile: from under the hand).
+      let chip = d.kind === 's' && d.el.isConnected ? d.el.getBoundingClientRect() : null;
+      if (d.kind === 's' && !chip?.width) chip = new DOMRect(e.clientX - 40, e.clientY - 13, 80, 26);
+      // What the hand held and what made room for it are let go when the change is made, so that it
+      // is seen going from where it was let go.
+      saveLayout(res.next, {
+        go: res.go,
+        top: d.kind === 'e' ? d.name : null,
+        from: chip ? new Map([[d.name, chip]]) : null,
+        drop: () => {
+          letGo();
+          d.row?.els.forEach((el) => { el.style.transition = ''; el.style.translate = ''; });
+        },
+      });
+    } else back();
+  }
 
   // Recording a shortcut: the next key with at least one of Ctrl / Alt / Win becomes it.
   window.addEventListener('keydown', (e) => {
@@ -2047,12 +2270,13 @@
   }
 
   let builtHalf = 0; // the card's half width the pages were last built for
+  let keepParts = null; // relay: the shown page's elements that stay, by name, to be kept by build()
   let building = false;
   let sentOrbHeight = 0;
   function layout() {
     fitNow = computeFit();
     // A new width (the settings card, editing, another screen): lay the pages out again for it.
-    if (!building && Math.abs(fitNow.half - builtHalf) > 0.5 && parts.length) { build(); return; }
+    if (!building && !relayWait && Math.abs(fitNow.half - builtHalf) > 0.5 && parts.length) { build(); return; }
     const s = document.documentElement.style;
     s.setProperty('--card-w', `${half() * 2}px`);
     s.setProperty('--h', `${cardH()}px`);
@@ -2077,12 +2301,16 @@
     }
   }
 
+  const musicSlots = () => PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
   function build() {
     building = true;
     bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
-    for (const p of parts) p.destroy?.();
+    const kept = keepParts || new Map();
+    for (const p of parts) if (![...kept.values()].includes(p)) p.destroy?.();
     parts = [];
     PAGES.splice(0, PAGES.length, ...pagesNow());
+    // Built for the music as it is now (playing or not): frame() has nothing to build again for it.
+    if (slotKey) slotKey = musicSlots();
     // Settings and mates live outside the configurable pages and survive a width/layout rebuild.
     if (page !== 'settings' && (page !== 'mates' || !matesOn()) && !PAGES.some((p) => p.id === page) && !FRAME[page]) {
       page = PAGES[0]?.id || 'settings';
@@ -2100,7 +2328,16 @@
       pg.className = 'page made';
       pg.dataset.id = p.id;
       for (const e of els) {
-        const part = MAKE[e] ? MAKE[e](w[e]) : ext(e).make(w[e], kit);
+        let part = MAKE[e] ? MAKE[e](w[e]) : ext(e).make(w[e], kit);
+        // One that stays on this page while its layout changes (relay) is kept as it is, at
+        // its new width, when it would be built the same way (the same kind of plate): what it shows,
+        // a song's cover or a picture drawn, does not start over. Laid out another way for its new
+        // width (the small clock, the pomodoro with its choices): the new one.
+        const old = p.id === page && kept.get(e);
+        if (old) {
+          kept.delete(e);
+          if (old.el.className === part.el.className) { part.destroy?.(); old.el.style.cssText = part.el.style.cssText; part = old; } else old.destroy?.();
+        }
         part.el.dataset.e = e;
         pg.append(part.el);
         parts.push({ page: p.id, ...part });
@@ -2172,6 +2409,7 @@
   }
   let tabsKey = '';
   function drawTabs() {
+    if (relayWait) return;
     const k = [page, roomOpen, tabsW(), editing, ...PAGES.map((p) => p.id + tabTitle(p))].join('|');
     if (k === tabsKey) return;
     tabsKey = k;
@@ -2215,6 +2453,7 @@
   }
 
   tabsEl.addEventListener('click', (e) => {
+    if (performance.now() - draggedAt < 400) return;
     // The room grows out of this button: where it is on the screen goes with the ask.
     const roomBtn = e.target.closest('[data-room]');
     if (roomBtn) {
@@ -2238,7 +2477,7 @@
     hold: (on) => { reelHold = !!on; return reelHold; },
     morph: (items, ms) => morph(items, ms),
     layout: () => pagesModel.map((p) => ({ id: p.id, items: [...p.items] })),
-    setLayout: (pages) => { saveLayout(pages); return true; },
+    setLayout: (pages) => { saveLayout(pages, { still: true }); return true; },
     // A mate (the first whose id has `has` in it) out beside the island on one side, standing a while.
     stand: (has, side) => {
       const v = [...views.values()].find((x) => x.id.includes(has));
@@ -2778,9 +3017,12 @@
     calm = now - busyAt > 400;
     if (open) for (const p of parts) if (p.page === page) p.update(now);
     // Music starting or stopping changes what the home page holds.
-    const slots = PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
+    const slots = musicSlots();
     if (slots !== slotKey) {
-      if (slotKey) build();
+      if (slotKey) {
+        if (open && document.startViewTransition && bodyEl.querySelector('.page.on > [data-e]')) relay(build, { stay: [...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => el.dataset.e) });
+        else build();
+      }
       slotKey = slots;
     }
     drawTabs();

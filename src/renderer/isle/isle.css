@@ -313,6 +313,9 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .editing .page.on > [data-e] * { pointer-events: none; }
 .editing .tabs .tab[data-p]:not([data-p="mates"]):not([data-p="settings"]) { animation: wiggle-t 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
 .reordering .editlayer { opacity: 0; }
+/* A change on its way (relay): nothing wiggles, the crosses wait. */
+.moving .editlayer { opacity: 0; }
+.moving .page.on > [data-e], .moving .tabs .tab { animation: none !important; }
 .editing .dragging {animation: none !important; z-index: 5; transition: none; opacity: 0.95; }
 .tab.plusslot { background: none; border: 1px dashed rgba(255, 255, 255, 0.35); color: rgba(255, 255, 255, 0.7); }
 .editlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }

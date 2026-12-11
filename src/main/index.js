@@ -106,7 +106,11 @@ function boot() {
     a.pidTries = (a.pidTries || 0) + 1;
     a.pid = sessionWindow.sessionPid(meta.port, meta.serverPort) || 0;
   };
+  // Recording the showreel: only its own made-up sessions; the AI tools really at work on this computer
+  // say nothing in the video.
+  const REEL = process.argv.includes('--showreel');
   const dispatchClaude = (payload, { demo = false, meta = null } = {}) => {
+    if (REEL && !demo) return;
     const ev = summarize(payload);
     if (debug) console.log('[deskmates] hook', ev?.event, ev?.project, ev?.tool || '');
     if (!ev) return;
@@ -117,7 +121,7 @@ function boot() {
   // Their payloads are shaped like Claude Code's, so they go through the same summary.
   const AGENT_NAMES = { codex: 'Codex', agy: 'Antigravity' };
   const dispatchAgent = (agent, event, p, meta, demo = false) => {
-    if (!p || typeof p !== 'object') return;
+    if (!p || typeof p !== 'object' || (REEL && !demo)) return;
     if (agent === 'agy' && event === 'Stop' && !p.fullyIdle) return; // a step ended, not the whole turn
     const roots = Array.isArray(p.workspacePaths) ? p.workspacePaths : [];
     const name = { PreInvocation: 'UserPromptSubmit' }[event] || event; // agy: a turn starts

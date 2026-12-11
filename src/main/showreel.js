@@ -124,8 +124,10 @@ const YOU = 'office';
 // worn on top of the head is cut off by the top of the screen out by the island).
 const EXTRAS = ['partyhat', 'halo', 'headphones', 'sunglasses'];
 const WORN = EXTRAS[EXTRAS.length - 1];
-// The island's elements in other arrangements, one after another on the card (after the wardrobe).
-const ARRANGEMENTS = [['clock', 'music', 'pomodoro'], ['clock', 'tray'], ['music', 'shot'], ['pomodoro', 'clock', 'shot']];
+// The island's elements arranged other ways on one page, one change at a time (after the wardrobe): the
+// pomodoro comes out of its tab and the others make room; the clock and the music trade places; the clock
+// goes into its tab; the screenshots come out of theirs, in front.
+const ARRANGEMENTS = [['clock', 'music'], ['clock', 'music', 'pomodoro'], ['music', 'clock', 'pomodoro'], ['music', 'pomodoro'], ['shot', 'music', 'pomodoro']];
 const LOOKS = EXTRAS.map((a) => `[data-acc="${a}"]`);
 // The AI partners' looks until the drawing: Claude's mate a scientist, Codex's a ninja.
 const LENT = [...EXTRAS.map((a) => `acc:${a}`), `skin:${YOU}`, 'skin:scientist', 'skin:ninja'];
@@ -167,6 +169,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   // --showreel-part=draw: only the drawing and the room after it (to take that again).
   // --showreel-part=room: only the building, the lawn to the last house.
   // --showreel-part=roomopen: only the room coming out of the card.
+  // --showreel-part=arrange: only the elements arranging themselves on the card, twice.
   const part = (process.argv.find((x) => x.startsWith('--showreel-part=')) || '').split('=')[1] || '';
   const isle = () => windows.isle;
   for (let i = 0; i < 100 && !(isle() && windows.isleReady && windows.room); i++) await wait(200);
@@ -191,8 +194,9 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   // English for the video, you as the stock character with nothing on, the AI partners in their looks,
   // nobody living in the room, no project of this computer anywhere. The wallpaper is left as it is.
   store.updateSettings({ language: 'en', userName: 'You', timeOfDay: 'day', weather: 'clear', characters: { ...store.settings.characters, user: { skin: YOU, accessory: null }, ai: { skin: 'scientist', accessory: null }, projects: { 'pixel-shop': { skin: 'ninja', accessory: null } }, residents: [] } });
-  // The pages: the clock, the music and screenshots; the other arrangements; the AI partners; the mates.
-  store.updateSettings({ island: { ...store.settings.island, layout: [['clock', 'music', 'shot'], ...ARRANGEMENTS, ['ai'], ['mates']] } });
+  // The pages: the clock, the music and screenshots; the page the elements are arranged on; the pomodoro
+  // and the tray (where the pomodoro comes from); the AI partners; the mates.
+  store.updateSettings({ island: { ...store.settings.island, layout: [['clock', 'music', 'shot'], ARRANGEMENTS[0], ['pomodoro', 'tray'], ['ai'], ['mates']] } });
   // The lines built into the app, which are only in Chinese, are left unsaid.
   actors.say = function say(a, text, ms, cls) {
     if (/[\u3400-\u9fff]/.test(String(text))) return;
@@ -346,6 +350,41 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     if (windows.rw.zoomed) windows.roomWin('zoom');
     windows.toggleIslandRoom(false);
     await wait(900);
+  };
+
+  // The island's elements arranged other ways, in one shot (see ARRANGEMENTS).
+  const arrange = async () => {
+    // The island's elements arranged other ways, in one shot: the card open on the first arrangement;
+    // then every two beats, by the clock, the elements glide into the next one by themselves. The
+    // layout is put back after.
+    pages = await page('IsleShowreel.pages()');
+    const pageOf = (els) => pages.find((p) => JSON.stringify(p.els) === JSON.stringify(els));
+    const first = pageOf(ARRANGEMENTS[0]);
+    if (!first) throw new Error(`no page ${ARRANGEMENTS[0].join('+')}`);
+    const kept = await page('IsleShowreel.layout()');
+    await page(`IsleShowreel.go(${JSON.stringify(first.id)})`);
+    await openCard();
+    await wait(250);
+    await reopen();
+    // Held open, and the pointer out of the picture: nobody's hand in it, the elements move by themselves.
+    await page('IsleShowreel.hold(true)');
+    await m.to(away, 380);
+    await wait(900);
+    mark(`arrangement ${ARRANGEMENTS[0].join('+')}`);
+    const beat1 = Date.now() + B * 1000;
+    await wait(Math.max(0, beat1 - Date.now()));
+    mark('sliding');
+    for (let i = 1; i < ARRANGEMENTS.length; i++) {
+      await wait(Math.max(0, beat1 + (2 * i - 1) * B * 1000 - Date.now()));
+      page(`IsleShowreel.morph(${JSON.stringify(ARRANGEMENTS[i])})`).catch(() => {});
+      mark(`arrangement ${ARRANGEMENTS[i].join('+')}`);
+    }
+    await wait(2 * B * 1000 + 300);
+    mark('sliding done');
+    await page('IsleShowreel.hold(false)');
+    await shut();
+    // Put back once the card is shut (not seen jumping back).
+    await page(`IsleShowreel.setLayout(${JSON.stringify(kept)})`);
   };
 
   try {
@@ -581,36 +620,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       mark(`walk in the ${WORN}`);
       await wait(3500);
 
-      // The island's elements arranged other ways, in one shot: the card open on the first arrangement;
-      // then every two beats, by the clock, the elements glide into the next one by themselves. The
-      // layout is put back after.
-      pages = await page('IsleShowreel.pages()');
-      const pageOf = (els) => pages.find((p) => JSON.stringify(p.els) === JSON.stringify(els));
-      const first = pageOf(ARRANGEMENTS[0]);
-      if (!first) throw new Error(`no page ${ARRANGEMENTS[0].join('+')}`);
-      const kept = await page('IsleShowreel.layout()');
-      await page(`IsleShowreel.go(${JSON.stringify(first.id)})`);
-      await openCard();
-      await wait(250);
-      await reopen();
-      // Held open, and the pointer out of the picture: nobody's hand in it, the elements move by themselves.
-      await page('IsleShowreel.hold(true)');
-      await m.to(away, 380);
-      await wait(900);
-      mark(`arrangement ${ARRANGEMENTS[0].join('+')}`);
-      const beat1 = Date.now() + B * 1000;
-      await wait(Math.max(0, beat1 - Date.now()));
-      mark('sliding');
-      for (let i = 1; i < ARRANGEMENTS.length; i++) {
-        await wait(Math.max(0, beat1 + (2 * i - 1) * B * 1000 - Date.now()));
-        page(`IsleShowreel.morph(${JSON.stringify(ARRANGEMENTS[i])})`).catch(() => {});
-        mark(`arrangement ${ARRANGEMENTS[i].join('+')}`);
-      }
-      await wait(2 * B * 1000 + 300);
-      await page(`IsleShowreel.setLayout(${JSON.stringify(kept)})`);
-      mark('sliding done');
-      await page('IsleShowreel.hold(false)');
-      await shut();
+      await arrange();
 
       // The AI partners' sessions start out of the picture (their page is not in the video): their mates
       // are needed later, to wear what is drawn.
@@ -642,6 +652,16 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       codex('Stop', {});
       await wait(1500);
       mark('part ' + part);
+      // --showreel-part=arrange: only the elements arranging themselves, twice (to see it).
+      if (part === 'arrange') {
+        // The song playing (showreel.ps1 opened it): the music takes its place only while something plays.
+        for (let i = 0; i < 50; i++) { if (/deskmates/i.test((await page(`desk.invoke('media:get')`).catch(() => null))?.title || '')) break; await wait(200); }
+        await page(`desk.invoke('media:cmd', 'play')`).catch(() => {});
+        await wait(1200);
+        for (let i = 0; i < 2; i++) await arrange();
+        mark('end');
+        return;
+      }
     }
 
     if (part !== 'draw') {
