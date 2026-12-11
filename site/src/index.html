@@ -6,6 +6,16 @@
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
 <link rel="canonical" href="{{canonical}}">
+<script>
+// A first visit to the English page from a Chinese browser goes to the Chinese page, before anything
+// is drawn. A language picked by hand (app.js keeps it) is never overridden.
+(function () {
+  try {
+    if (document.documentElement.lang !== 'en' || localStorage.getItem('deskmates-lang')) return;
+    if (/^zh\b/i.test(navigator.language || '')) location.replace('{{otherUrl}}' + location.search + location.hash);
+  } catch (e) { /* no storage: stay here */ }
+})();
+</script>
 <link rel="alternate" hreflang="en" href="{{urlEn}}">
 <link rel="alternate" hreflang="zh-Hant" href="{{urlZh}}">
 <link rel="alternate" hreflang="x-default" href="{{urlEn}}">
@@ -40,10 +50,9 @@
       <a class="tab sel" href="#get">{{navDownload}}</a>
       <a class="tab" href="#house">{{navHouse}}</a>
       <a class="tab" href="#features">{{navFeatures}}</a>
+      <a class="tab" href="#links">{{navLinks}}</a>
       <a class="tab" href="#studio">{{navStudio}}</a>
-      <a class="tab" href="{{repo}}">GitHub</a>
-      <a class="tab" href="{{discord}}">Discord</a>
-      <a class="tab" href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a>
+      <a class="tab lang" href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a>
     </div>
   </nav>
   <canvas class="mate" id="mateRight" width="64" height="56" aria-hidden="true"></canvas>
@@ -239,7 +248,17 @@
           <p class="fine">{{getMacNote}} <a href="{{macGuide}}">{{getMacGuide}}</a></p>
         </div>
       </div>
-      <p class="also">{{getAlso}} <a href="{{itch}}">itch.io</a> <a href="{{repo}}">{{getSource}}</a> <a href="{{discord}}">{{getDiscord}}</a></p>
+    </div>
+  </section>
+
+  <section class="row" id="links">
+    <h2>{{linksH}}</h2>
+    <div class="body">
+      <ul class="links">
+        <li><a href="{{repo}}"><b>GitHub</b><span>{{link_repo}}</span></a></li>
+        <li><a href="{{discord}}"><b>Discord</b><span>{{link_discord}}</span></a></li>
+        <li><a href="{{itch}}"><b>itch.io</b><span>{{link_itch}}</span></a></li>
+      </ul>
     </div>
   </section>
 

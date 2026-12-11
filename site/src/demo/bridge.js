@@ -34,6 +34,16 @@
   };
   addEventListener('pagehide', () => offs.forEach((off) => off()));
 
+  // In the app the wheel over the room zooms it: the room is a window of its own. In a frame on a page
+  // the wheel belongs to the page, so the room only gets it with Ctrl or ⌘ held (a touchpad pinch
+  // arrives that way too) or over the building bar. The room's own buttons still zoom.
+  if (window.parent !== window) {
+    addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey || e.target.closest?.('.rw-edit')) return;
+      e.stopImmediatePropagation();
+    }, { capture: true, passive: true });
+  }
+
   // The room page as the island's room window (windows.js tells it so): its own glass, the Edit
   // button, the building bar. The frame is the window; the mouse over it is the mouse inside.
   const tell = (m) => (mine.island || []).forEach((cb) => cb({ win: m }));

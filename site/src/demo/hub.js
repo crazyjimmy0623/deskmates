@@ -163,7 +163,9 @@
       send: (channel, argsText) => { signals[channel]?.(...JSON.parse(argsText || '[]')); },
       listen: (channel, cb) => on(channel, (text) => cb(JSON.parse(text))),
       // "You are in this program now" (the real app asks the system), or away from the keyboard.
-      use: (app) => { actors.setIdle(0); actors.setForeground(app); },
+      // No program: a name the app map doesn't know, so your buddy is simply about (an empty name
+      // is one of the map's "ignore" entries, which would leave them doing what they were).
+      use: (app) => { actors.setIdle(0); actors.setForeground(app || (lang === 'zh' ? '桌面' : 'Desktop')); },
       away: () => actors.setIdle((store.settings.idleMinutes || 5) * 60 + 1),
       // Start over: the save goes, and nothing that was about to be written comes back.
       reset: () => {

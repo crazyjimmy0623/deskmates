@@ -10,6 +10,11 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const picked = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
 
+  // A language picked by hand is kept, so the first-visit redirect (index.html) leaves it alone.
+  for (const a of document.querySelectorAll('a[hreflang][lang]')) {
+    a.addEventListener('click', () => { try { localStorage.setItem('deskmates-lang', a.lang.startsWith('zh') ? 'zh' : 'en'); } catch { /* not kept */ } });
+  }
+
   // ---- Island: the clock, and opening on a tap ------------------------------------------
   const clock = $('clock');
   const tickClock = () => {
@@ -235,7 +240,17 @@
     document.head.append(el);
   });
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => values[k] ?? m);
-  const tellRoom = () => hub?.call('settings:set', { timeOfDay: picked('tod'), weather: picked('weather') });
+  const pick = (name, value) => {
+    const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
+    if (el) el.checked = true;
+    return !!el;
+  };
+  // The room has its own switches for these (the House shelf): what it holds shows here too.
+  const mirror = (s) => {
+    pick('tod', s.timeOfDay in TOD ? s.timeOfDay : 'clock');
+    pick('weather', s.weather);
+    changed();
+  };
 
   async function startPlay() {
     if (playing || startBtn.disabled) return;
@@ -248,8 +263,7 @@
         hub = window.__deskHub.start(zh ? 'zh' : 'en');
         hub.listen('progress', (p) => { $('coins').textContent = p.coins; });
         $('coins').textContent = hub.progress.snapshot().coins;
-        const tod = hub.store.settings.timeOfDay;
-        document.querySelector(`input[name="tod"][value="${tod in TOD ? tod : 'clock'}"]`).checked = true;
+        hub.listen('settings', mirror);
         frame.src = new URL(`app/renderer/room/index.html?lang=${hub.lang}`, HERE);
       }
     } catch {
@@ -262,8 +276,10 @@
     playing = true;
     frame.hidden = false;
     deskEl.classList.add('playing');
-    tellRoom();
-    changed();
+    // The save's own time and weather; a new save (weather: auto) takes the weather showing here.
+    const s = hub.store.settings;
+    if (['clear', 'rain', 'snow', 'petals', 'leaves'].includes(s.weather)) mirror(s);
+    else hub.call('settings:set', { weather: picked('weather') });
     document.querySelector('.house').scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
   }
   startBtn.addEventListener('click', startPlay);
@@ -402,7 +418,12 @@
     requestAnimationFrame(loop);
   }
 
-  $('controls').addEventListener('input', () => { changed(); if (playing) tellRoom(); });
+  $('controls').addEventListener('input', (e) => {
+    changed();
+    if (!playing) return;
+    if (e.target.name === 'tod') hub.call('settings:set', { timeOfDay: e.target.value });
+    if (e.target.name === 'weather') hub.call('settings:set', { weather: e.target.value });
+  });
   let resizeTimer = 0;
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitRoom, 120); });
 

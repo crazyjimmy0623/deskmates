@@ -1,7 +1,7 @@
 # Deskmates 官網
 
 正式網址（還沒上線）：https://deskmates.sunscargames.com（Cloudflare Pages，專案名 `deskmates`）。
-英文版在 `/`，中文版在 `/zh/`，兩頁用 hreflang 互相標成中英文版。
+英文版在 `/`，中文版在 `/zh/`，兩頁用 hreflang 互相標成中英文版。第一次進 `/` 而瀏覽器語言是中文的人會被帶到 `/zh/`；自己點過語言連結之後就記住，不再自動帶（記在 localStorage 的 `deskmates-lang`）。
 
 頁面頂端的房子和夥伴是遊戲自己的程式畫的（`src/shared/` 的 `catalog.js`、`sprites.js`、`iso.js`，打包時複製進 `dist/app/shared/`），所以遊戲改了房子或角色，重新打包官網就會跟著變。米亞和邦邦（`game-art.js`）是《怪物食光》的美術，不放進官網。
 
