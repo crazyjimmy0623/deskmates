@@ -99,9 +99,9 @@
   };
   const PAGES = [['wardrobe', '換裝', 'Wardrobe'], ['studio', '創角', 'Create'], ['gacha', '招募', 'Recruit'], ['trophies', '成就', 'Trophies']];
 
-  // ---- Drawing board (Drawing.swift): 32 x 44, the same picture as the guild book's drawing board ----
-  const DW = 32;
-  const DH = 44;
+  // ---- Drawing board (Drawing.swift): 48 x 44 (Sprites.ART), the same picture as the guild book's drawing board ----
+  const DW = Sprites.ART.W;
+  const DH = Sprites.ART.H;
   const DCOLORS = [
     '#f6cfa6', '#e8b48a', '#c98e64', '#8d5a3c', '#ffffff', '#f4f4f6', '#c9ced8',
     '#8a91a3', '#4a4f5e', '#2a2b33', '#e2564a', '#b8323a', '#ff8fb1', '#f5a3a3',
@@ -296,17 +296,17 @@
     }
   }
 
-  // A character as the 32 x 44 drawing to start from: a drawn one comes back as it was, with its id;
-  // anyone else is drawn standing still and the drawing box cut out over the body at (13, 10).
+  // A character as the 48 x 44 drawing to start from: a drawn one comes back as it was, with its id;
+  // anyone else is drawn standing still and the drawing box cut out over the body (Sprites.ART.X, Y).
   function artOf(skin, settings) {
     const dr = skin.startsWith('draw:') && (settings.characters?.drawings || []).find((x) => `draw:${x.id}` === skin);
-    if (dr?.art?.base) return { px: Array.isArray(dr.art.base) ? dr.art.base.slice() : Sprites.decodeArt(dr.art.base), id: dr.id };
+    if (dr?.art?.base) return { px: Array.isArray(dr.art.base) ? Sprites.fitArt(dr.art.base.slice()) : Sprites.decodeArt(dr.art.base), id: dr.id };
     const c = document.createElement('canvas');
     c.width = Sprites.W * Sprites.RES;
     c.height = Sprites.H * Sprites.RES;
     const x = c.getContext('2d');
     Common.drawActorAt(x, Sprites.RES, 0, 0, { hue: 210, skin }, 'rest', 0, 1, { prop: false }, Date.now());
-    const px = x.getImageData(13, 10, DW, DH).data;
+    const px = x.getImageData(Sprites.ART.X, Sprites.ART.Y, DW, DH).data;
     const hex = (i) => `#${[px[i], px[i + 1], px[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
     return { px: Array.from({ length: DW * DH }, (_, i) => (px[i * 4 + 3] > 128 ? hex(i * 4) : null)), id: null };
   }
@@ -410,7 +410,8 @@
 
     const person = (m) => m.people.find((p) => p.target === ui.target) || m.people[0];
     const skinID = (skin) => (skin.includes(':') ? skin : `skin:${skin || 'office'}`);
-    const pic = (id, s = 1) => `<i class="mt-ic" data-ic="${esc(id)}"${s !== 1 ? ` data-s="${s}"` : ''}></i>`;
+    // At twice the size its box is twice as big too (else the picture hangs out over what is under it).
+    const pic = (id, s = 1) => `<i class="mt-ic${s === 2 ? ' big' : ''}" data-ic="${esc(id)}"${s !== 1 ? ` data-s="${s}"` : ''}></i>`;
     const cap = (title, on, act, icon = null) => `<div class="mt-cap${on ? ' on' : ''}" ${act}>${icon ? ic(icon) : ''}${esc(title)}</div>`;
     const tile = (on, act, inner, locked = false) => `<div class="mt-tile${on ? ' on' : ''}${locked ? ' locked' : ''}" ${act}>${inner}</div>`;
     const row = (label, inner) => `<div class="mt-row"><label>${esc(label)}</label><div class="mt-grid">${inner}</div></div>`;

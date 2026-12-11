@@ -895,12 +895,30 @@
   // see-through, a letter picks a palette colour and a number repeats the next pixel.
   // One picture is enough: the game finds the legs and makes it walk, breathe, nod, sit and jump.
   // Anyone who wants to can also draw a step, a working pose, a sleeping pose and a happy one.
-  const ART = { W: 32, H: 44 };
+  // The board is 48 wide (our game's characters are up to 42). The board used to be 32 wide, and a
+  // picture that keeps to the middle 32 columns is still stored that way (no `w`), so drawings made
+  // before, and apps that still have the narrow board, read it as before; one drawn wider says w: 48.
+  // X, Y: where the board sits on a character's frame (fine px), centred on the body, feet on its
+  // bottom row: where any character is cut out to start a drawing from.
+  const ART_NARROW = 32;
+  const ART = { W: 48, H: 44, X: 13 - (48 - ART_NARROW) / 2, Y: 10 };
+  const ART_SIDE = (ART.W - ART_NARROW) / 2;
+  // A picture of either width as a whole board's worth (a narrow one in the middle).
+  function fitArt(px) {
+    if (!Array.isArray(px) || px.length !== ART_NARROW * ART.H) return px;
+    const out = new Array(ART.W * ART.H).fill(null);
+    px.forEach((c, i) => { if (c) out[Math.floor(i / ART_NARROW) * ART.W + ART_SIDE + (i % ART_NARROW)] = c; });
+    return out;
+  }
   const ART_POSES = ['base', 'walk', 'work', 'sleep', 'happy'];
   const ART_KEYS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const DRAWN = {};
 
-  function encodeArt(px) {
+  function encodeArt(pic) {
+    const full = fitArt(pic);
+    // Nothing outside the middle 32 columns: stored narrow, as it always was.
+    const narrow = full.every((c, i) => !c || (i % ART.W >= ART_SIDE && i % ART.W < ART_SIDE + ART_NARROW));
+    const px = narrow ? full.filter((c, i) => i % ART.W >= ART_SIDE && i % ART.W < ART_SIDE + ART_NARROW) : full;
     const pal = [];
     const key = (c) => {
       if (!c) return '.';
@@ -919,16 +937,20 @@
       out += (n > 1 ? n : '') + k;
       i += n;
     }
-    return { pal, px: out };
+    return narrow ? { pal, px: out } : { pal, px: out, w: ART.W };
   }
 
   function decodeArt(a) {
     const px = new Array(ART.W * ART.H).fill(null);
     if (!a || typeof a.px !== 'string') return px;
+    // A narrow one (no w) goes in the middle.
+    const w = a.w === ART.W ? ART.W : ART_NARROW;
+    const side = (ART.W - w) / 2;
+    const n = w * ART.H;
     let i = 0;
-    for (const [, n, k] of a.px.matchAll(/(\d*)([.a-zA-Z])/g)) {
+    for (const [, r, k] of a.px.matchAll(/(\d*)([.a-zA-Z])/g)) {
       const c = k === '.' ? null : a.pal?.[ART_KEYS.indexOf(k)] || null;
-      for (let j = 0; j < (Number(n) || 1) && i < px.length; j++) px[i++] = c;
+      for (let j = 0; j < (Number(r) || 1) && i < n; j++, i++) if (c) px[Math.floor(i / w) * ART.W + side + (i % w)] = c;
     }
     return px;
   }
@@ -975,7 +997,7 @@
   // { base, walk?, work?, sleep?, happy? } of encoded (or already decoded) pictures.
   function makeDrawn(art) {
     const d = { cache: new Map() };
-    for (const k of ART_POSES) if (art?.[k]) d[k] = Array.isArray(art[k]) ? art[k] : decodeArt(art[k]);
+    for (const k of ART_POSES) if (art?.[k]) d[k] = Array.isArray(art[k]) ? fitArt(art[k]) : decodeArt(art[k]);
     d.base ||= new Array(ART.W * ART.H).fill(null);
     d.legs = findLegs(d.base);
     return d;
@@ -1217,7 +1239,7 @@
 
   // The little knight of Number Dungeon, as his author drew him for this (see
   // mac/art/knight.aseprite): a white helm with rounded corners and an off-centre black T. One string
-  // per row, ART.W cells wide; the same rows as Sprites.knightArt() on the macOS side.
+  // per row, 32 cells wide (the middle of the board); the same rows as Sprites.knightArt() on the macOS side.
   function knightArt() {
     const ROWS = [
       '................................',
@@ -1266,11 +1288,11 @@
       '.......bbbbbb......bbbbbb.......',
     ];
     const C = { a: '#ffffff', b: '#fffeff', c: '#000000' };
-    const px = new Array(ART.W * ART.H).fill(null);
-    ROWS.slice(0, ART.H).forEach((row, y) => [...row].slice(0, ART.W).forEach((ch, x) => {
-      if (C[ch]) px[y * ART.W + x] = C[ch];
+    const px = new Array(ART_NARROW * ART.H).fill(null);
+    ROWS.slice(0, ART.H).forEach((row, y) => [...row].slice(0, ART_NARROW).forEach((ch, x) => {
+      if (C[ch]) px[y * ART_NARROW + x] = C[ch];
     }));
-    return px;
+    return fitArt(px);
   }
   DRAWN.knight = makeDrawn({ base: knightArt() });
   // From our game Monster Meal Time (怪物食光): 米亞, blonde with her goggles up and a red neckerchief,
@@ -1284,7 +1306,7 @@
     drawMiniAt, drawCharacterAt, drawFx, drawFxAt, paint,
     parseSheet, drawCustomAt, colorsFor,
     PARTS, PART_FROM, SWATCHES, skinFor, useCustoms, randomRecipe,
-    ART, ART_POSES, encodeArt, decodeArt, useDrawings, setDrawing,
+    ART, ART_NARROW, ART_POSES, encodeArt, decodeArt, fitArt, useDrawings, setDrawing,
     tick, spill,
   };
 });

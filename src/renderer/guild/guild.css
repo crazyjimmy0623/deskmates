@@ -236,7 +236,7 @@ canvas.share {
 .chip:hover { background: #fff; color: var(--text); }
 .paint-poses-card { width: auto; }
 .paint-poses { display: flex; gap: 6px; }
-.paint-poses .pose { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 5px; width: 76px; border-radius: var(--r); border: 2px solid var(--ink); background: var(--paper-2); color: var(--text); font: inherit; font-size: 11px; box-shadow: var(--bevel); cursor: pointer; }
+.paint-poses .pose { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 5px; width: 104px; border-radius: var(--r); border: 2px solid var(--ink); background: var(--paper-2); color: var(--text); font: inherit; font-size: 11px; box-shadow: var(--bevel); cursor: pointer; }
 .paint-poses .pose:hover { background: var(--paper-3); }
 .paint-poses .pose.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 -3px 0 var(--accent); }
 .paint-poses .pose canvas { image-rendering: pixelated; }

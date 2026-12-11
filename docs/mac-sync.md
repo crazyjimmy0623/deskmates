@@ -24,6 +24,9 @@ Windows 先做好、Mac 還沒跟上的行為，寫成兩邊都要一樣的規�
 | 13 | 夥伴開關（只用工具列） | `isle.js` `matesOn`、`windows.js` `toggleIslandRoom`、`index.js` progress toast | `Core/Config.swift` `matesOn`、`Card/Settings.swift` | 已做 |
 | 14 | 小人畫在島前面 | `isle.js` `drawWalker`、`isle.css` `#walkers` | `Island/Crowd/CrowdScreen.swift` `inside`、`Island/IslandView.swift` | 已做 |
 | 15 | 卡片上的東西換位置時看得到過程 | `isle.js` `relay`、`saveLayout` | `Card/Layout.swift`、`Card/CardBody+Editing.swift` | 未做 |
+| 16 | 畫布拓寬成 48 × 44 | `sprites.js` `ART`、`encodeArt`、`decodeArt`、`fitArt`；`mates.js` 畫板；`guild/pixels.js` 角色卡 | `DeskArt/Sprites.swift`、`DeskCore/Cast.swift`、`Mates/Drawing.swift` | 未做 |
+| 17 | 抽到好東西的特寫：圖不壓到名字 | `mates.js` `pic`（放大兩倍時框也放大） | `Mates/Mates.swift` 的慶祝畫面 | 未查 |
+| 18 | 版面編輯：放開沒改變時滑回原位、分頁換順序 | `isle.js` `release`、`back` | `Card/CardBody+Editing.swift` | 未查 |
 
 Mac 已經有、Windows 這次只是跟上的（不用再做）：房間泡泡一個字一個字彈出（`BubbleLine`）、小人進出房間淡入淡出、視窗貼合房子、換一級大小時平順縮放。
 
@@ -384,6 +387,40 @@ f    = min((可用寬 - 8) * 螢幕倍率 / 房子細像素寬, (可用高 - 下
 - 上一次還沒跑完又改了一次：上一次直接到底，接著跑新的。
 
 Windows 的做法是 View Transitions（`document.startViewTransition`）；Mac 用 SwiftUI 的 `matchedGeometryEffect` 或自己算位置都可以，看起來一樣就好。
+
+## 16. 畫布拓寬成 48 × 44（Mac：未做）
+
+我們遊戲的角色最寬到 42 格（Barto 33、Aman 34、Bunbun 37–42），原本 32 寬的畫布放不下，所以兩邊的畫布都改成寬 48、高 44（高度不變）。
+
+存檔格式（兩邊要完全一樣，跨電腦同步和角色卡都靠它）：
+
+- 一張圖還是 `{ pal, px }`，`px` 是一列一列的行程編碼。
+- 只畫在中間 32 欄以內的圖，照舊存成 32 寬，不加欄位。舊的畫作、舊版 App 都照常讀。
+- 有畫到兩邊外側 8 欄的圖，存成 48 寬，多一個 `w: 48`。
+- 讀的時候：有 `w: 48` 就是 48 寬；沒有就是 32 寬，放在 48 寬畫布的正中間（左邊空 8 欄）。
+- 主程式存檔時要保留 `w`（Windows 是 `src/main/index.js` 的 `saveDrawing`）。
+
+**現在 Mac 還是舊格式：Windows 存了畫到外側的角色，同步到 Mac 會讀錯（整張圖錯位），要先做這一節。** 只畫在中間的角色兩邊都正常。
+
+其他要跟著改的：
+
+- 從現有角色開始畫（「用現在的樣子」）：從角色 64 × 56 的格子裡裁的位置從 (13, 10) 改成 (5, 10)，裁 48 × 44。
+- 畫作在角色格子裡的位置：中心不變（Windows `drawnBody` 的 `x0 = ox + 14 - W/2`），所以 48 寬時從格子第 8 欄畫到第 55 欄。
+- 島上的畫板：一格 6 px，288 × 264；夥伴頁最窄從 520 改成 600，右邊的工具才放得下。
+- 公會手冊的畫板一樣是 48 寬；姿勢小圖的按鈕從 76 寬改成 104 寬。
+- 內建的騎士、米亞、邦邦還是 32 寬的資料，讀進來放中間。
+- 好友角色卡：全部姿勢都在中間 32 欄內的，照舊畫原本的卡（680 × 620，條碼第一個位元組 1），舊版 App 讀得懂。畫到外側的出新的卡：780 × 620，大圖一格 6 px、四個小圖一格 4 px（位置 (330, 64)、(540, 64)、(330, 296)、(540, 296)），色票從 x = 752 開始，條碼第一個位元組是 2。讀卡時用圖的長寬比分辨是哪一種。
+
+## 17. 抽到好東西的特寫：圖不壓到名字（Mac：未查）
+
+Windows 的毛病：特寫裡的角色用兩倍大畫，外框卻還是一倍的大小，圖往下溢出 28 px 壓到名字。改成兩倍大時外框也是兩倍（128 × 112）。Mac 要看一下有沒有一樣的問題。
+
+## 18. 版面編輯：放開沒改變時滑回原位（Mac：未查）
+
+- 拖著區塊、分頁、或下面那排的小卡，放開的地方不會改變版面時，它在 0.3 秒內滑回原位（`cubic-bezier(.2,.8,.3,1)`），旁邊讓位的也一起滑回來，不是瞬間跳回。
+- 拖分頁放開後不會順便切到那一頁。
+- 長按時手移動 10 px 以內都還算長按（原本 6 px，手稍微抖就失敗）。
+- Windows 原本分頁拖了換不了位置，是放開時排序的程式出錯；Mac 照樣試一次分頁換順序。
 
 ## 驗收
 

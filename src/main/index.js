@@ -439,18 +439,19 @@ function boot() {
       op: String(p?.op || ''), on: !!p?.on, type: String(p?.type || ''), x: Number(p?.x) || 0, y: Number(p?.y) || 0, button: p?.button === 2 ? 2 : 0,
       n: Number(p?.n) || 0, id: String(p?.id || ''), pay: Number.isFinite(p?.pay) ? p.pay : null, dry: !!p?.dry,
     })})`)),
-    // The island's drawing board: a character as 32x44 pixels to start from, and saving one (then wearing it).
+    // The island's drawing board: a character as 48x44 pixels to start from, and saving one (then wearing it).
     '/api/island/art': async (p) => {
       const skin = String(p?.skin || '');
       const d = skin.startsWith('draw:') && (store.settings.characters.drawings || []).find((x) => `draw:${x.id}` === skin);
       if (d?.art?.base) return json({ id: d.id, name: d.name, px: Sprites.decodeArt(d.art.base) });
       const px = skin ? await windows.askRoom(`window.__islandArt(${JSON.stringify(skin)})`) : null;
-      return json({ id: null, name: '', px: Array.isArray(px) ? px : new Array(Sprites.ART.W * Sprites.ART.H).fill(null) });
+      return json({ id: null, name: '', px: Array.isArray(px) ? Sprites.fitArt(px) : new Array(Sprites.ART.W * Sprites.ART.H).fill(null) });
     },
     '/api/island/draw': (p) => {
+      // 48 x 44, or 32 x 44 (the board as it was: put in the middle).
       const n = Sprites.ART.W * Sprites.ART.H;
-      if (!Array.isArray(p?.px) || p.px.length !== n) return json({ error: '圖的大小不對' });
-      const px = p.px.map((c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null));
+      if (!Array.isArray(p?.px) || (p.px.length !== n && p.px.length !== Sprites.ART_NARROW * Sprites.ART.H)) return json({ error: '圖的大小不對' });
+      const px = Sprites.fitArt(p.px).map((c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null));
       if (!px.some(Boolean)) return json({ error: '先畫點東西吧' });
       const id = typeof p.id === 'string' ? p.id : undefined;
       // Only the front is drawn on the island: poses drawn in the guild book stay as they were.
@@ -642,7 +643,7 @@ function boot() {
     for (const k of ['base', 'walk', 'work', 'sleep', 'happy']) {
       const a = art?.[k];
       if (a && typeof a.px === 'string' && a.px.length <= 6000 && /^[0-9.a-zA-Z]*$/.test(a.px)
-        && Array.isArray(a.pal) && a.pal.length <= 52 && a.pal.every((c) => /^#[0-9a-f]{6}$/i.test(c))) cleanArt[k] = { pal: a.pal, px: a.px };
+        && Array.isArray(a.pal) && a.pal.length <= 52 && a.pal.every((c) => /^#[0-9a-f]{6}$/i.test(c))) cleanArt[k] = { pal: a.pal, px: a.px, ...(a.w === Sprites.ART.W ? { w: a.w } : {}) };
     }
     if (cleanArt.base) entry.art = cleanArt;
     else if (recipe) entry.recipe = cleanRecipe(recipe);

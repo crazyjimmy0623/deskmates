@@ -126,9 +126,9 @@
   const pagesNow = () => pagesModel.map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) })).filter((p) => p.els.length);
   const homeId = () => pagesNow()[0]?.id;
   // Element.min, Element.grow, Element.spare.
-  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 520, clock: 240, tray: 240, shot: 250, ai: 250, wallpaper: 250 };
+  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 600, clock: 240, tray: 240, shot: 250, ai: 250, wallpaper: 250 };
   // Element.pref: how wide each would like to be; a page's natural width is these side by side.
-  const PREF = { music: 300, battery: 180, pomodoro: 190, git: 340, mates: 520, clock: 240, tray: 320, shot: 260, ai: 280, wallpaper: 300 };
+  const PREF = { music: 300, battery: 180, pomodoro: 190, git: 340, mates: 600, clock: 240, tray: 320, shot: 260, ai: 280, wallpaper: 300 };
   const natural = (els) => els.reduce((s, e) => s + (PREF[e] || MIN[e] || 250), 0) + CARD.gap * Math.max(0, els.length - 1);
   const GROW = ['mates', 'git', 'ai', 'tray'];
   const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];

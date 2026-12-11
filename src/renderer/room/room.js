@@ -1437,7 +1437,7 @@ window.__islandIcon = (id) => {
   } else return null;
   return c.toDataURL('image/png').split(',')[1];
 };
-// Any character as a 32x44 drawing (standing still), for the island's drawing board to start from.
+// Any character as a 48x44 drawing (standing still), for the island's drawing board to start from.
 // The drawing box sits over the body box like the guild book's: centred on it, feet on its bottom row.
 window.__islandArt = (skin) => {
   const { W: AW, H: AH } = Sprites.ART;
@@ -1446,7 +1446,7 @@ window.__islandArt = (skin) => {
   c.height = Sprites.H * Sprites.RES;
   const x = c.getContext('2d');
   Sprites.drawCharacterAt(x, Sprites.RES, 0, 0, skin, 'rest', 0, Sprites.colorsFor(210), 1, { prop: false });
-  const d = x.getImageData(13, 10, AW, AH).data;
+  const d = x.getImageData(Sprites.ART.X, Sprites.ART.Y, AW, AH).data;
   const hex = (i) => `#${[d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
   return Array.from({ length: AW * AH }, (_, i) => (d[i * 4 + 3] > 128 ? hex(i * 4) : null));
 };

@@ -80,8 +80,8 @@
 .mt-sw { position: relative; width: 16px; height: 16px; border-radius: 50%; flex: none; }
 .mt-sw.on::after, .mt-pc.on i::after { content: ""; position: absolute; inset: -4px; border: 2px solid #fff; border-radius: 50%; }
 
-/* Drawing: the board (6 px a cell), tools on the right down to the board's foot. */
-.mt-board { width: 192px; height: 264px; border-radius: 6px; flex: none; touch-action: none; }
+/* Drawing: the board (6 px a cell, 48 x 44), tools on the right down to the board's foot. */
+.mt-board { width: 288px; height: 264px; border-radius: 6px; flex: none; touch-action: none; }
 .mt-dright { display: flex; flex-direction: column; gap: 10px; height: 264px; min-width: 0; }
 .mt-tools { display: flex; flex-direction: column; gap: 9px; flex: 1; min-height: 0; }
 .mt-pill {

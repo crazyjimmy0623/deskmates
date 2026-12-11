@@ -73,9 +73,16 @@ while ($true) {
 }
 
 // Who gets drawn when no other art is given (see the cast in runShowreel): Mochi, the left half of a
-// 32 x 44 picture (mirrored into the right), one letter a colour, from row 11 down.
-const ART_W = 32;
+// 32 x 44 picture (mirrored into the right) in the middle of the 48 x 44 board, one letter a colour,
+// from row 11 down.
+const ART_W = 48;
 const ART_H = 44;
+const ART_SIDE = (ART_W - 32) / 2;
+// A list of 32 x 44 (the board as it was) in the middle of a 48 x 44 one; a 48 x 44 one as it is.
+const fitArt = (list) => (list.length === 32 * ART_H ? Array.from({ length: ART_W * ART_H }, (_, i) => {
+  const x = (i % ART_W) - ART_SIDE;
+  return x >= 0 && x < 32 ? list[Math.floor(i / ART_W) * 32 + x] ?? null : null;
+}) : list);
 const ART_TOP = 11;
 const ART = [
   '.........KK.....', '........KYYK....', '........KYYK....', '........KYYK....', '......KKKKKKKKKK',
@@ -90,7 +97,7 @@ const INK = { K: '#2a2b33', O: '#d97757', C: '#f6cfa6', D: '#8d5a3c', Y: '#f0b54
 const mochi = () => {
   const px = new Array(ART_W * ART_H).fill(null);
   ART.forEach((row, i) => [...row].forEach((ch, x) => {
-    if (INK[ch]) { px[(ART_TOP + i) * ART_W + x] = INK[ch]; px[(ART_TOP + i) * ART_W + ART_W - 1 - x] = INK[ch]; }
+    if (INK[ch]) { px[(ART_TOP + i) * ART_W + ART_SIDE + x] = INK[ch]; px[(ART_TOP + i) * ART_W + ART_W - 1 - ART_SIDE - x] = INK[ch]; }
   }));
   return px;
 };
@@ -836,13 +843,15 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     // head, its coat; top to bottom in thirds when no parts are given): each starts with a few strokes
     // by hand, then the part is all there. The others in one go. Each named and saved ("Drawn!"). Then
     // they are worn by Claude's mate, Codex's mate and you, and walk the lawn together.
-    // Who: with DESKMATES_REEL_ART (a file of { cast: [{ name, px, parts? }] }, 32 x 44 colours each
+    // Who: with DESKMATES_REEL_ART (a file of { cast: [{ name, px, parts? }] }, 48 x 44 colours each (or 32 x 44)
     // and which part each pixel is, kept out of this repository), those; without it, Mochi alone.
     let cast = [{ name: 'Mochi', px: mochi() }];
     try {
       const file = process.env.DESKMATES_REEL_ART;
       if (file) {
-        const given = JSON.parse(fs.readFileSync(file, 'utf8')).cast.filter((w) => w?.name && Array.isArray(w.px) && w.px.length === ART_W * ART_H);
+        const given = JSON.parse(fs.readFileSync(file, 'utf8')).cast
+          .filter((w) => w?.name && Array.isArray(w.px) && (w.px.length === ART_W * ART_H || w.px.length === 32 * ART_H))
+          .map((w) => ({ ...w, px: fitArt(w.px), ...(Array.isArray(w.parts) && w.parts.length === w.px.length ? { parts: fitArt(w.parts) } : {}) }));
         if (given.length) cast = given.slice(0, 3);
       }
     } catch (e) { note(`showreel: no art to draw from (${e?.message || e}), Mochi it is`); }

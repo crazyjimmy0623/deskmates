@@ -25,7 +25,7 @@
     const x = c.getContext('2d');
     Sprites.drawCharacterAt(x, Sprites.RES, 0, 0, skin, pose, frame, Sprites.colorsFor(210), 1, { prop: false });
     // The drawing box sits over the body box: centred on it, feet on its bottom row.
-    const d = x.getImageData(13, 10, AW, AH).data;
+    const d = x.getImageData(Sprites.ART.X, Sprites.ART.Y, AW, AH).data;
     const px = blank();
     for (let i = 0; i < px.length; i++) if (d[i * 4 + 3] > 128) px[i] = hex(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
     return px;
@@ -179,18 +179,23 @@
   // A card is a picture that works anywhere a picture goes. Saved as a file it carries the exact
   // character inside the PNG; pasted into a chat app (which may shrink or re-compress it) the game
   // can still read the big pixels, the colour column and the little barcode of the name.
+  // Two layouts. 1: the board as it was, 32 wide (every card made before, and any character that
+  // keeps to the middle 32 columns: old apps still read it). 2: 48 wide, smaller cells, a wider card.
   const CARD = { W: 680, H: 620 };
+  const LAYOUTS = {
+    1: { W: 680, cols: 32, big: { x: 24, y: 64, cell: 8 }, small: [[300, 64], [470, 64], [300, 296], [470, 296]], cell: 5, palX: 642 },
+    2: { W: 780, cols: 48, big: { x: 24, y: 64, cell: 6 }, small: [[330, 64], [540, 64], [330, 296], [540, 296]], cell: 4, palX: 752 },
+  };
+  const SIDE = (AW - 32) / 2;
+  const narrowPx = (px) => !px || px.every((c, i) => !c || (i % AW >= SIDE && i % AW < SIDE + 32));
   const MARKS = ['#e2564a', '#f0b54d', '#7cc47f', '#5aa7ff'];
   // The see-through colour behind the pixels: whichever of these is furthest from the character's
   // own colours. It is painted beside the markers so the reader knows it.
   const KEYS = ['#cfe8dc', '#d6e2f5', '#f5d6e6', '#ece6c4', '#c4eef0', '#e2d6f5', '#9fd8b4', '#f2c6b0'];
   const KEY_AT = [72, 20];
   const CREAM = '#fff4e2';
-  const BIG = { x: 24, y: 64, cell: 8 };
-  const SMALL = [[300, 64], [470, 64], [300, 296], [470, 296]]; // walk, work, sleep, happy at 5px cells
-  const SMALL_CELL = 5;
-  const SMALL_POSES = ['walk', 'work', 'sleep', 'happy'];
-  const PAL_AT = (i) => [642 + (i % 2) * 14, 64 + Math.floor(i / 2) * 13];
+  const SMALL_POSES = ['walk', 'work', 'sleep', 'happy']; // the small grids: walk, work, sleep, happy
+  const PAL_AT = (i, lay = LAYOUTS[1]) => [lay.palX + (i % 2) * 14, 64 + Math.floor(i / 2) * 13];
   const BAR = { x: 32, y: 536, cell: 8, cols: 72, rows: 5 };
   const POSE_ICONS = { walk: '🚶', work: '💻', sleep: '😴', happy: '🎉' };
 
@@ -254,29 +259,33 @@
       if (!near && pal.length < 52) pal.push(out);
       fixed.set(c, out);
     }
-    const { c, x } = cardFrame(CARD.W, CARD.H, KEY, name, 'Deskmates 角色卡');
+    const v = Sprites.ART_POSES.every((k) => narrowPx(poses[k])) ? 1 : 2;
+    const lay = LAYOUTS[v];
+    const cols = lay.cols;
+    const from = (AW - cols) / 2; // the board's first column on this card
+    const { c, x } = cardFrame(lay.W, CARD.H, KEY, name, 'Deskmates 角色卡');
     const grid = (px, gx, gy, cell) => {
       x.fillStyle = KEY;
-      x.fillRect(gx, gy, AW * cell, AH * cell);
+      x.fillRect(gx, gy, cols * cell, AH * cell);
       if (!px) return;
       for (let i = 0; i < px.length; i++) {
         if (!px[i]) continue;
         x.fillStyle = fixed.get(px[i]);
-        x.fillRect(gx + (i % AW) * cell, gy + Math.floor(i / AW) * cell, cell, cell);
+        x.fillRect(gx + ((i % AW) - from) * cell, gy + Math.floor(i / AW) * cell, cell, cell);
       }
     };
-    grid(poses.base, BIG.x, BIG.y, BIG.cell);
-    SMALL.forEach(([sx, sy], i) => {
-      grid(poses[SMALL_POSES[i]], sx, sy, SMALL_CELL);
+    grid(poses.base, lay.big.x, lay.big.y, lay.big.cell);
+    lay.small.forEach(([sx, sy], i) => {
+      grid(poses[SMALL_POSES[i]], sx, sy, lay.cell);
       x.font = font(13, 600);
       x.fillStyle = 'rgba(58,42,32,0.55)';
-      if (!poses[SMALL_POSES[i]]) x.fillText(`${POSE_ICONS[SMALL_POSES[i]]} 自動`, sx + 50, sy + 115);
+      if (!poses[SMALL_POSES[i]]) x.fillText(`${POSE_ICONS[SMALL_POSES[i]]} 自動`, sx + (cols * lay.cell) / 2 - 30, sy + (AH * lay.cell) / 2 + 5);
     });
-    pal.forEach((p, i) => { const [px, py] = PAL_AT(i); x.fillStyle = p; x.fillRect(px, py, 12, 12); });
+    pal.forEach((p, i) => { const [px, py] = PAL_AT(i, lay); x.fillStyle = p; x.fillRect(px, py, 12, 12); });
     // The barcode: version, colour count, which poses, the name.
     const nameBytes = [...new TextEncoder().encode(name)].slice(0, 36);
     const mask = SMALL_POSES.reduce((m, k, i) => m | (poses[k] ? 1 << i : 0), 0);
-    const bytes = [1, pal.length, mask, nameBytes.length, ...nameBytes];
+    const bytes = [v, pal.length, mask, nameBytes.length, ...nameBytes];
     bytes.push(bytes.reduce((s, b) => (s + b) & 255, 0));
     x.fillStyle = '#3a2a20';
     bytes.forEach((b, i) => {
@@ -356,10 +365,12 @@
   function readCardImage(img) {
     const nw = img.naturalWidth || img.width;
     const nh = img.naturalHeight || img.height;
-    if (Math.abs(nw / nh - CARD.W / CARD.H) > 0.04 || nw < CARD.W / 3) return null;
-    const read = pixelsOf(img, CARD.W * 2);
+    // Which layout, by its shape.
+    const lay = Object.values(LAYOUTS).find((l) => Math.abs(nw / nh - l.W / CARD.H) <= 0.04);
+    if (!lay || nw < lay.W / 3) return null;
+    const read = pixelsOf(img, lay.W * 2);
     const { w, h, d } = read;
-    const s = w / CARD.W;
+    const s = w / lay.W;
     const sample = sampler(read, s);
     if (!MARKS.every((m, i) => dist(sample(26 + i * 12, 26, 3), rgb(m)) < 70)) return null;
     const bytes = [];
@@ -373,13 +384,13 @@
       bytes.push(b);
     }
     const [version, count, mask, nameLen] = bytes;
-    if (version !== 1 || count > 52 || nameLen > 36) return null;
+    if (LAYOUTS[version] !== lay || count > 52 || nameLen > 36) return null;
     const head = bytes.slice(0, 4 + nameLen);
     if (head.reduce((t, b) => (t + b) & 255, 0) !== bytes[4 + nameLen]) return null;
     let name = '';
     try { name = new TextDecoder().decode(new Uint8Array(bytes.slice(4, 4 + nameLen))); } catch { /* keep blank */ }
     const pal = [];
-    for (let i = 0; i < count; i++) { const [px, py] = PAL_AT(i); pal.push(sample(px + 6, py + 6, 3)); }
+    for (let i = 0; i < count; i++) { const [px, py] = PAL_AT(i, lay); pal.push(sample(px + 6, py + 6, 3)); }
     const keyRgb = sample(KEY_AT[0] + 6, KEY_AT[1] + 6, 3);
     // Chat apps keep brightness sharper than colour, so trust brightness more when snapping.
     const ycc = ([r, g, b]) => [0.299 * r + 0.587 * g + 0.114 * b, -0.169 * r - 0.331 * g + 0.5 * b, 0.5 * r - 0.419 * g - 0.081 * b];
@@ -390,13 +401,19 @@
       for (const q of pal) { const dd = near(p, q); if (dd < bd) { bd = dd; best = q; } }
       return best ? hex(...best) : null;
     };
+    // A 32-wide card's grid goes in the middle of the board.
+    const from = (AW - lay.cols) / 2;
     const readGrid = (gx, gy, cell) => {
       const px = blank();
-      for (let i = 0; i < px.length; i++) px[i] = snap(sample(gx + (i % AW) * cell + cell / 2, gy + Math.floor(i / AW) * cell + cell / 2, cell >= 8 ? 2 : 1.5));
+      for (let i = 0; i < lay.cols * AH; i++) {
+        const cx = i % lay.cols;
+        const cy = Math.floor(i / lay.cols);
+        px[cy * AW + from + cx] = snap(sample(gx + cx * cell + cell / 2, gy + cy * cell + cell / 2, cell >= 6 ? 2 : 1.5));
+      }
       return px;
     };
-    const poses = { base: readGrid(BIG.x, BIG.y, BIG.cell) };
-    SMALL_POSES.forEach((k, i) => { if (mask & (1 << i)) poses[k] = readGrid(SMALL[i][0], SMALL[i][1], SMALL_CELL); });
+    const poses = { base: readGrid(lay.big.x, lay.big.y, lay.big.cell) };
+    SMALL_POSES.forEach((k, i) => { if (mask & (1 << i)) poses[k] = readGrid(lay.small[i][0], lay.small[i][1], lay.cell); });
     return { name, poses };
   }
 

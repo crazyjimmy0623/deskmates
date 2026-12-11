@@ -453,6 +453,8 @@ function renderFriends() {
     const c = lastCard.canvas;
     c.style.height = '100%';
     c.style.width = 'auto';
+    // A wide character's card is wider (Pixels: layout 2).
+    holder.style.aspectRatio = `${c.width} / ${c.height}`;
     holder.append(c);
   }
   // Friends who came over on a card.
