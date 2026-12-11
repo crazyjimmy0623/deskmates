@@ -13,7 +13,9 @@
   --card-w: 1076px; --h: 245px; --body: 176px; --tabs-w: 403px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; background: transparent; overflow: hidden; }
+/* clip, not hidden: a mate drawn past the window's edge (flying, knocked over) must not make the page
+   scrollable, or bringing a tile into view (scrollIntoView) scrolls the whole island up. */
+html, body { height: 100%; background: transparent; overflow: clip; }
 body {
   font-family: "Round", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
   color: #fff; user-select: none; -webkit-font-smoothing: antialiased; cursor: default;
@@ -214,10 +216,12 @@ canvas { image-rendering: pixelated; display: block; }
 .pomo.small .pring span { font-size: 24px; }
 
 /* ---- Mates beside the island ---- */
-#walkers { position: absolute; inset: 0; z-index: 49; transition: opacity 0.12s; }
+#walkers { position: absolute; inset: 0; z-index: 49; overflow: clip; transition: opacity 0.12s; }
 /* The bar being peeled off the top (isle.js peelFrame). */
 .peel { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 #walkers.away { opacity: 0; }
+/* The room out: everyone is in it (isle.js roomOpen); they fade away from the island meanwhile. */
+#walkers.in-room { opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
 /* The bar torn off: the mates on it, drawn into the drop by now (isle.js suckMates), go. */
 #walkers.peeling { visibility: hidden; }
 /* Torn off the top and carried as the drop: nothing of the island shows until its card is opened
@@ -235,13 +239,22 @@ body.peel-gone .shell, body.peel-gone .lobes, body.peel-gone #walkers { visibili
 }
 .walker { position: absolute; top: 0; left: 0; will-change: transform; transform-origin: 50% 0; }
 /* A mate picked up (or falling back) hangs over the island (isle.js carryStep). */
-#lifted { position: absolute; inset: 0; z-index: 51; pointer-events: none; }
+#lifted { position: absolute; inset: 0; z-index: 51; overflow: clip; pointer-events: none; }
 body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .walker .pic { transform-origin: 50% 50%; }
 .bub {
-  position: absolute; z-index: 1; height: 18px; padding: 0 7px; border-radius: 9px; background: #1C1C1C; border: 1px solid rgba(255, 255, 255, 0.5);
-  font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+  /* The room window's bubble (window.css .roomwin #overlay .bubble): a white capsule, dark words, a soft
+     shadow; beside the head here (above it is off the screen). */
+  position: absolute; z-index: 1; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: rgba(0, 0, 0, 0.85);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); font: 500 11px/14px "Round", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+  white-space: nowrap;
 }
+/* Letter by letter, as in the room (Common.setBubble): the frame as wide as the words (or on its way
+   there: what sticks out at the sides cut off), each letter its own box. Never cut top or bottom (a
+   tall letter, or one popping a little too big). */
+.bub > i { display: block; font-style: normal; overflow-x: clip; overflow-y: visible; }
+.bub > i > b { display: inline-block; font-weight: inherit; white-space: nowrap; vertical-align: top; }
+.bub > i > b > span { display: inline-block; white-space: pre; }
 .badge { position: absolute; left: 0; top: 0; }
 
 /* ---- Settings (Settings.swift): two columns, the right one 330 wide ---- */

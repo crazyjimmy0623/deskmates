@@ -80,7 +80,9 @@ html, body {
   transition: background-color 0.3s ease-in-out;
 }
 /* The frame (as wide as the words, or on its way there), the words on one line, each letter its own box. */
-#overlay .bubble > i { display: block; font-style: normal; }
+/* (Cut at the sides as the frame changes width, never at the top or bottom: tall letters, popping ones.) */
+#overlay .bubble { overflow: visible; }
+#overlay .bubble > i { display: block; font-style: normal; overflow-x: clip; overflow-y: visible; }
 #overlay .bubble > i > b { display: inline-block; font-weight: inherit; white-space: nowrap; vertical-align: top; }
 #overlay .bubble > i > b > span { display: inline-block; white-space: pre; }
 

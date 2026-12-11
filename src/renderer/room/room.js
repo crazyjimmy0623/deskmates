@@ -62,8 +62,23 @@ function maxZoom() {
   const lim = state.islandLimit;
   const fitH = Math.floor(((lim ? lim.h : window.screen.availHeight || 800) - TOOLBAR_H - (lim ? 0 : 12)) * DPR / S.h);
   const fitW = Math.floor(((lim ? lim.w : (window.screen.availWidth || 1280) * 0.6)) * DPR / S.w);
+  // Our own island's room window: the whole step that holds its half step (fitStep).
+  if (state.roomwin && lim) return Math.ceil(fitStep());
   return clamp(Math.min(fitH, fitW), 1, 4);
 }
+// Our own island's room window sizes the room in half steps (1, 1.5, 2 ... 4 screen pixels a fine
+// pixel), so a screen that only holds two or three whole steps still has sizes in between. A half
+// step is drawn at the whole step above and shown smaller (window.js geom).
+function fitStep() {
+  const lim = state.islandLimit;
+  if (!state.roomwin || !lim) return Z();
+  const S = Iso.size(state.room);
+  const f = Math.min(((lim.h - TOOLBAR_H) * DPR) / S.h, (lim.w * DPR) / S.w);
+  // (state.stepCap: no bigger than this, whatever the window holds; the showreel's.)
+  return Math.min(state.stepCap || 4, halfStep(f));
+}
+// The step for `f` screen pixels a fine pixel of space: halves, from 1 to 4.
+const halfStep = (f) => clamp(Math.floor(f * 2) / 2, 1, 4);
 // In the island's card the room is as big as the card holds (the card sets the size, not the zoom buttons).
 const Z = () => (state.islandLimit ? maxZoom() : clamp(Math.round(state.zoom) || 2, 1, maxZoom()));
 const spotKey = (s) => s.cell;
@@ -94,18 +109,23 @@ function rebuildNav() {
   }
 }
 
-function layout() {
+// The picture at the size the zoom now says (the room window calls this alone when only the space
+// for it changed: an edge dragged). Setting a canvas's size wipes it, even to the size it has, and
+// each wipe showed as a blank frame: only when it changes, and then drawn again at once rather than
+// at the next frame.
+function fitCanvas() {
   const S = Iso.size(state.room);
   const z = Z();
-  // Setting a canvas's size wipes it, even to the size it has: dragging the room window's edge asks
-  // for a layout many times a second, and each wipe showed as a blank frame. Only when it changes,
-  // and then drawn again at once rather than at the next frame.
-  if (canvas.width !== S.w * z || canvas.height !== S.h * z) {
-    canvas.width = S.w * z;
-    canvas.height = S.h * z;
-    ctx.imageSmoothingEnabled = false;
-    try { draw(Date.now()); } catch { /* the next frame draws it */ }
-  }
+  if (canvas.width === S.w * z && canvas.height === S.h * z) return false;
+  canvas.width = S.w * z;
+  canvas.height = S.h * z;
+  ctx.imageSmoothingEnabled = false;
+  try { draw(Date.now()); } catch { /* the next frame draws it */ }
+  return true;
+}
+
+function layout() {
+  fitCanvas();
   ctx.imageSmoothingEnabled = false;
   // Our own island's room window (window.js) places and sizes the picture itself, and the window.
   if (state.roomwin) {
@@ -347,114 +367,8 @@ function updateViews(dt, now) {
 // line keeps the letters it shares with the old one and pops only the rest, the frame stretching to the
 // new width (and colour); closing, the letters shrink away from the last one back, the frame narrows
 // and the whole thing fades. Times in ms.
-const BUBBLE = { charTime: 250, stagger: 25, popTime: 200, lead: 60, sizeTime: 300, outTime: 300, charOut: 120 };
-const graphemes = (text) => (typeof Intl !== 'undefined' && Intl.Segmenter
-  ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment) : Array.from(text));
-// From `from` times its size quickly up to `peak`, then slowly back to 1 (the game's EaseOutElasticScale).
-function bounce(t, from, peak) {
-  const k = clamp(t, 0, 1);
-  if (k < 0.4) return from + (peak - from) * (1 - (1 - k / 0.4) ** 3);
-  return peak + (1 - peak) * (1 - (1 - (k - 0.4) / 0.6) ** 2);
-}
-// Many letters come closer together: a whole line is out within half a second.
-const bubbleStep = (n) => (n > 1 ? Math.min(BUBBLE.stagger, 500 / n) : 0);
-// How wide the frame leaves room for the words right now: there fast, a touch too far, and back.
-function bubbleWide(l, now) {
-  const u = clamp((now - l.sized) / BUBBLE.sizeTime, 0, 1) - 1;
-  return Math.max(0, l.widthFrom + (l.width - l.widthFrom) * (1 + 2.2 * u * u * u + 1.2 * u * u));
-}
-function bubbleSpans(v, l, from, now) {
-  const step = bubbleStep(l.chars.length - from);
-  while (l.words.children.length > from) l.words.lastChild.remove();
-  l.born.length = from;
-  for (let i = from; i < l.chars.length; i++) {
-    const s = document.createElement('span');
-    s.textContent = l.chars[i];
-    l.words.append(s);
-    l.born.push(now + (l.fresh ? BUBBLE.lead : 0) + (i - from) * step);
-  }
-  l.fresh = false;
-  l.width = l.words.offsetWidth;
-}
-// b: { text, cls } to say, or null. Called every frame; true while the bubble is on screen.
-function setBubble(v, b, cls, now) {
-  let l = v.line;
-  if (b && (!l || l.gone !== null)) {
-    // A new one: from a small round to the whole line.
-    v.bubble.textContent = '';
-    const frame = document.createElement('i');
-    const words = document.createElement('b');
-    frame.append(words);
-    v.bubble.append(frame);
-    l = v.line = { text: b.text, chars: graphemes(b.text), born: [], frame, words, width: 0, widthFrom: 0, sized: now, shown: now, gone: null, still: false, fresh: true };
-    v.bubble.className = cls;
-    bubbleSpans(v, l, 0, now);
-  } else if (b && l.text !== b.text) {
-    // Another line: the letters it starts with stay put, the rest pop (a dot more pops only the dot).
-    const next = graphemes(b.text);
-    let same = 0;
-    while (same < Math.min(l.chars.length, next.length) && l.chars[same] === next[same]) same += 1;
-    l.widthFrom = l.still ? l.width : bubbleWide(l, now);
-    l.sized = now;
-    l.text = b.text;
-    l.chars = next;
-    l.still = false;
-    bubbleSpans(v, l, same, now);
-  } else if (!b && l && l.gone === null) {
-    l.gone = now;
-    l.widthFrom = l.still ? l.width : bubbleWide(l, now);
-    l.width = 0;
-    l.sized = now;
-    l.still = false;
-  }
-  if (!l) return false;
-  if (b && v.bubble.className !== cls) v.bubble.className = cls; // the colour changes over 0.3 s (room.css)
-  if (l.still) return true;
-  if (l.gone !== null && now - l.gone >= BUBBLE.outTime) {
-    v.line = null;
-    v.bubble.textContent = '';
-    return false;
-  }
-  const n = l.chars.length;
-  const settled = l.gone === null && now >= Math.max(l.shown + BUBBLE.popTime, (l.born[n - 1] || 0) + BUBBLE.charTime, l.sized + BUBBLE.sizeTime);
-  if (settled) {
-    for (const s of l.words.children) { s.style.scale = ''; s.style.opacity = ''; }
-    l.frame.style.width = '';
-    v.bubble.style.scale = '';
-    v.bubble.style.opacity = '';
-    l.still = true;
-    return true;
-  }
-  // Closing, the last letter goes first, all of them gone before the frame has closed.
-  const outStep = n > 1 ? Math.min(BUBBLE.stagger, ((BUBBLE.outTime - BUBBLE.charOut) * 0.6) / (n - 1)) : 0;
-  for (let i = 0; i < n; i++) {
-    const t = (now - l.born[i]) / BUBBLE.charTime;
-    let s = bounce(t, 0.5, 1.3);
-    let a = clamp(t * 3, 0, 1);
-    if (l.gone !== null) {
-      const o = clamp((now - (l.gone + (n - 1 - i) * outStep)) / BUBBLE.charOut, 0, 1);
-      s *= 1 - 0.5 * o * o;
-      a *= 1 - o;
-    }
-    const el = l.words.children[i];
-    el.style.scale = s.toFixed(3);
-    el.style.opacity = a.toFixed(3);
-  }
-  // The frame: the words keep to the left while it changes width, what sticks out is cut off by it.
-  l.frame.style.width = `${bubbleWide(l, now).toFixed(1)}px`;
-  const t = (now - l.shown) / BUBBLE.popTime;
-  let s = bounce(t, 0.6, 1.1);
-  let a = clamp(t * 3, 0, 1);
-  if (l.gone !== null) {
-    // Still there while the frame narrows; over the second half it shrinks a little and fades.
-    const o = clamp(((now - l.gone) / BUBBLE.outTime - 0.45) / 0.55, 0, 1);
-    s *= 1 - 0.25 * o * o;
-    a *= 1 - o * o;
-  }
-  v.bubble.style.scale = s.toFixed(3);
-  v.bubble.style.opacity = a.toFixed(3);
-  return true;
-}
+// (Common.setBubble: shared with the island's bubbles.)
+const setBubble = (v, b, cls, now) => Common.setBubble(v, b, cls, now);
 
 // Where a character's feet are, in fine pixels on the room canvas.
 function feetOf(v) {
@@ -479,14 +393,9 @@ function updateView(v, dt, now) {
   if (v.knock && !v.dragging && !(v.drop > 0)) {
     const k = v.knock, side = k.side;
     if (!k.until) k.until = now + 1500;
-    if (now < k.until) {
-      k.v += side * (160 + 1500 * Math.sin((Math.abs(k.a) * Math.PI) / 180)) * dt;
-      k.a += k.v * dt;
-      if (Math.abs(k.a) >= 90) { k.a = side * 90; k.v = Math.abs(k.v) > 60 ? -k.v * 0.28 : 0; }
-    } else {
-      k.a -= side * Math.min(Math.abs(k.a), 260 * dt);
-      if (!k.a) { v.knock = null; v.decideAt = now + 300; }
-    }
+    const down = now < k.until;
+    ({ a: k.a, w: k.v } = Common.topple(k.a, k.v, side, dt, down));
+    if (!down && !k.a) { v.knock = null; v.decideAt = now + 300; }
     if (v.knock) v.decideAt = Math.max(v.decideAt || 0, now + 400);
   }
   if (v.slide && !v.dragging && !(v.drop > 0)) slideStep(v, dt, now);
@@ -550,7 +459,7 @@ function slideStep(v, dt, now) {
     const hitX = !open(nx, v.y), hitY = !open(v.x, ny);
     if (hitX || !hitY) { s.a = -s.a * 0.45; nx = v.x; }
     if (hitY || !hitX) { s.b = -s.b * 0.45; ny = v.y; }
-    if (sp > 3 && now - (v.bumpAt || 0) > 800) { v.bumpAt = now; say(v, '咚！'); }
+    if (sp > 3 && now - (v.bumpAt || 0) > 800) { v.bumpAt = now; say(v, Common.L('咚！', 'Bonk!')); }
   }
   const c = open(nx, ny);
   if (c) { v.x = nx; v.y = ny; v.cell = c.id; v.z = c.z; }
@@ -571,7 +480,7 @@ function slideStep(v, dt, now) {
     if (rel > 2.5 && !o.knock) {
       const side = Math.sign(screenX(nx1, ny1)) || 1;
       o.knock = { side, a: 0, v: side * 150, until: 0 };
-      say(o, '哎呀！');
+      say(o, Common.L('哎呀！', 'Ow!'));
     }
   }
 }
@@ -640,10 +549,32 @@ function drawView(v, now) {
     Common.drawMiniAt(ctx, u, x + off, y + 2 * z, a, 'command', (Math.floor(now / 240) + i) % 2, side > 0 ? -1 : 1, now);
   }
   // Carried or falling fast: afterimages in their colour behind them (drawTrail).
-  trailOf(v, x, y, pose, frame, now);
-  drawTrail(v, u, now, shown);
+  // Carried: hung from the head under the pointer, swinging like a pendulum (Common.swing) as the hand
+  // goes and stops; let go, it settles upright in a moment. Turned in whole pixels, never the picture.
+  let sway = 0;
+  if (v.dragging || v.sw) {
+    const dt = v.swT ? (now - v.swT) / 1000 : 1 / 60;
+    v.swT = now;
+    sway = Common.swing((v.sw = v.sw || {}), f.x, dt, !!v.dragging);
+    // Shaken about, they say so (not again for a moment); swung right round, that too.
+    if (v.dragging && now - (v.swSaid || 0) > 1600) {
+      const round = Math.abs(v.sw.a) > 2.6, hard = Math.abs(v.sw.w) > 7;
+      if (round || hard) {
+        v.swSaid = now;
+        const lines = round ? Common.L(['轉圈圈～！', '世界在轉…', '哇——！'], ['Wheeee!', 'The world is spinning…', 'Whoaaa!'])
+          : Common.L(['哇啊啊！', '不要搖啦！', '好暈～', '慢一點！'], ['Whoa!', 'Stop shaking me!', 'So dizzy~', 'Slow down!']);
+        say(v, lines[Math.floor(Math.random() * lines.length)]);
+      }
+    }
+    if (!v.dragging && Math.abs(v.sw.a) < 0.02 && Math.abs(v.sw.w) < 0.1) { v.sw = null; v.swT = 0; sway = 0; }
+  }
   const fall = v.knock?.a || 0;
-  if (fall) Common.drawMiniTilted(ctx, u, x, y, a, pose, frame, v.facing, now, fall, 14 + Math.sign(fall) * 7, M.H * 2);
+  // Turned: knocked over about a foot, or swinging from the head; the afterimages turned as they were.
+  const tilt = fall ? { deg: fall, px: 14 + Math.sign(fall) * 7, py: M.H * 2 } : Math.abs(sway) >= 3 ? { deg: sway, px: 14, py: 10 } : null;
+  // Carried or falling fast (or swinging fast under a still hand): afterimages in their colour behind them.
+  trailOf(v, x, y, pose, frame, now, tilt);
+  drawTrail(v, u, now, shown);
+  if (tilt) Common.drawMiniTilted(ctx, u, x, y, a, pose, frame, v.facing, now, tilt.deg, tilt.px, tilt.py);
   else Common.drawMiniAt(ctx, u, x, y, a, pose, frame, v.facing, now);
   ctx.globalAlpha = 1;
   if (fighting) {
@@ -1165,7 +1096,11 @@ function grab(v) {
   v.dragging = true;
   v.path = [];
   v.drop = 0; v.vy = 0; v.fall0 = 0; // caught mid-fall: they hang right at the pointer
-  v.knock = null; v.hand = []; v.slide = null; v.flung = null;
+  v.knock = null; v.hand = []; v.slide = null; v.flung = null; v.sw = null; v.swT = 0;
+  // Picked up: a word as they go up (then shaking them gets more: drawView).
+  v.swSaid = Date.now();
+  const up = Common.L(['咦？', '要去哪？', '哇，好高！', '放我下來～'], ['Huh?', 'Where to?', 'So high!', 'Put me down~']);
+  say(v, up[Math.floor(Math.random() * up.length)]);
   releaseSpot(v);
   closeCard(v);
 }
@@ -1180,13 +1115,14 @@ function carry(v, x, y) {
 
 // Afterimages: where they were drawn (device pixels) every 30 ms while carried or falling and moving,
 // each fading out over a quarter of a second, flat in their colour, under them.
-const TRAIL_MS = 260;
-function trailOf(v, x, y, pose, frame, now) {
+const TRAIL_MS = Common.TRAIL.ms;
+function trailOf(v, x, y, pose, frame, now, tilt = null) {
   const tr = (v.trail = v.trail || []);
   const last = tr[tr.length - 1];
-  if ((onTop(v) || v.slide) && (!last || (now - last.t >= 30 && Math.hypot(x - last.x, y - last.y) > 3 * Z()))) {
-    tr.push({ x, y, t: now, pose, frame, facing: v.facing });
-    if (tr.length > 12) tr.shift();
+  const turning = tilt && last && Math.abs(tilt.deg - (last.tilt?.deg || 0)) > 8;
+  if ((onTop(v) || v.slide || v.knock) && (!last || (now - last.t >= Common.TRAIL.every && (Math.hypot(x - last.x, y - last.y) > 3 * Z() || turning)))) {
+    tr.push({ x, y, t: now, pose, frame, facing: v.facing, tilt });
+    if (tr.length > Common.TRAIL.keep) tr.shift();
   }
   while (tr.length && now - tr[0].t > TRAIL_MS) tr.shift();
 }
@@ -1198,7 +1134,8 @@ function drawTrail(v, u, now, shown) {
     const k = 1 - (now - s.t) / TRAIL_MS;
     if (k <= 0) continue;
     ctx.globalAlpha = 0.5 * k * k * shown;
-    Common.drawMiniTinted(ctx, u, s.x, s.y, v.actor, s.pose, s.frame, s.facing, now, tint);
+    const t = s.tilt;
+    Common.drawMiniTinted(ctx, u, s.x, s.y, v.actor, s.pose, s.frame, s.facing, now, tint, t?.deg || 0, t?.px || 0, t?.py || 0);
   }
   ctx.globalAlpha = shown;
 }
@@ -1269,7 +1206,8 @@ function dropAt(v, x, y) {
   const fl = fresh ? floorSpeed(vx * 0.2, vy * 0.2) : { a: 0, b: 0 };
   const fs = Math.hypot(fl.a, fl.b), cap = Math.min(1, 7 / (fs || 1));
   v.flung = fs > 1 ? { a: fl.a * cap, b: fl.b * cap } : null;
-  const said = ['唉唷！', '咚！', '頭好暈…'][Math.floor(Math.random() * 3)];
+  const down = Common.L(['唉唷！', '咚！', '頭好暈…'], ['Oof!', 'Bonk!', 'So dizzy…']);
+  const said = down[Math.floor(Math.random() * down.length)];
   if (state.roomwin) { v.shout = said; v.shoutUntil = Date.now() + 1600; } else floatAt(v, said, 'float-text');
 }
 
@@ -1400,7 +1338,7 @@ desk.on('assets', (assets) => {
 Common.onDprChange((dpr) => { DPR = dpr; layout(); });
 
 window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, tileAt, finePoint, Z, clone, rebuildNav, toolbar, editorEl, drawer,
-  canvas, viewport, setIgnore, grab, carry, dropAt, setBubble, dpr: () => DPR };
+  canvas, viewport, setIgnore, grab, carry, dropAt, setBubble, fitCanvas, step: fitStep, halfStep, dpr: () => DPR };
 
 desk.invoke('init').then((init) => {
   state.settings = init.settings;

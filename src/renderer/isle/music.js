@@ -99,6 +99,20 @@
     }
   }
 
+  // Music, or a video? Only music gets the notes and "HIT IT!". A player that says video is one, and so
+  // is a video player whatever it says. A browser says music for everything: there it counts as music
+  // with an album to its name, or when it is no longer than ten minutes (a four-minute clip that isn't
+  // a song still passes: nothing tells the two apart). Anything else is a music player.
+  const VIDEO_APPS = /\b(vlc|mpv|mpc-hc|mpc-be|potplayer|kmplayer|kodi)\b|zunevideo|netflix|disney|amazonvideo|primevideo|bilibili/i;
+  const BROWSERS = /\b(chrome|chromium|msedge|edge|firefox|brave|opera|vivaldi|arc|browser)\b/i;
+  function isMusic(m) {
+    if (!m) return false;
+    const app = `${m.app || ''} ${m.name || ''}`;
+    if (m.type === 2 || m.type === 3 || VIDEO_APPS.test(app)) return false;
+    if (BROWSERS.test(app)) return !!m.album || (m.duration > 0 && m.duration <= 600);
+    return true;
+  }
+
   // Play pressed: the button kicks, a ring opens round it and notes fly out of it; and the island's
   // people hear it (isle.js: you pop out and say so).
   const NOTE_COLORS = ['#ffffff', 'var(--accent)', '#ff8fc7', '#7fd8ff', '#ffe066'];
@@ -151,7 +165,7 @@
         parts.art.addEventListener('click', () => k.live(openPlayer));
         el.querySelectorAll('.mu-go').forEach((g) => g.addEventListener('click', () => k.live(openPlayer)));
         el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => k.live(() => {
-          if (b.dataset.c === 'toggle' && media && !media.playing) kick(b);
+          if (b.dataset.c === 'toggle' && media && !media.playing && isMusic(media)) kick(b);
           send(b.dataset.c);
         })));
         // Click or drag on the bar (14 high, easy to hit): while held, the bar grows a little and follows

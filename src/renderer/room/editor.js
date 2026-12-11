@@ -1231,7 +1231,8 @@
 
   // The recorded tour: a building put down by the mouse (only shown, never saved): the room as given,
   // and sparks where it went, even while the tour keeps the rest quiet. `at`: { type, x, y, f } for a
-  // thing (its own colours), or { zone } for a part of the house (they roll over its floor).
+  // thing (its own colours), or { zone, cells? } for blocks of a part of the house (they roll over
+  // those tiles of its floor; all of it without `cells`).
   RoomApp.reelPut = (next, at = {}) => {
     RoomApp.setRoom(next);
     const quiet = RoomApp.quiet;
@@ -1239,7 +1240,7 @@
     try {
       if (Number.isInteger(at.zone)) {
         const zn = next.zones[at.zone];
-        const ts = next.tiles.filter((t) => t[2] === at.zone).map(([x, y, f]) => [x, y, Iso.floorZ(next, f)]);
+        const ts = next.tiles.filter((t) => t[2] === at.zone && (!at.cells || at.cells.some(([x, y]) => t[0] === x && t[1] === y))).map(([x, y, f]) => [x, y, Iso.floorZ(next, f)]);
         const cols = [Iso.FLOORS[zn?.floor]?.base, Iso.WALLS[zn?.wall]?.base, Iso.WALLS[zn?.wall]?.trim].filter(Boolean);
         wave(ts, 0, cols.length ? cols : ['#d8c7a8'], { step: 14, n: 4, flash: true });
       } else if (at.type) {

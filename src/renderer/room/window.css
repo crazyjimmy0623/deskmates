@@ -73,7 +73,7 @@
 .roomwin #overlay .nameplate.rw-off { display: none; }
 .roomwin #overlay .bubble {
   transform: translate(-50%, -50%); max-width: none; padding: 4px 9px; font: 500 11px/14px var(--rw-font); color: rgba(0, 0, 0, 0.85);
-  background: rgba(255, 255, 255, 0.94); border: none; border-radius: 999px; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); animation: none; overflow: hidden;
+  background: rgba(255, 255, 255, 0.94); border: none; border-radius: 999px; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); animation: none; overflow: visible;
 }
 .roomwin #overlay .bubble.alert { background: rgba(251, 185, 84, 0.94); }
 .roomwin #overlay .bubble.success { background: rgba(145, 219, 105, 0.94); }

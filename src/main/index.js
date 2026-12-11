@@ -768,7 +768,11 @@ function boot() {
   ctx.islandModules = islandModules;
 
   ipcMain.on('mouse:ignore', (e, ignore) => {
-    BrowserWindow.fromWebContents(e.sender)?.setIgnoreMouseEvents(!!ignore, { forward: true });
+    const w = BrowserWindow.fromWebContents(e.sender);
+    w?.setIgnoreMouseEvents(!!ignore, { forward: true });
+    // Our own island's room window is drawn on a sheet over the whole screen: windows.js keeps watch
+    // that it is never left taking clicks with the mouse off the window (startRoomBeat).
+    if (w && w === windows.room) windows.rw.taking = !ignore;
   });
   // The room's "switch to the strip" button; in island mode it puts the room back in the notch.
   ipcMain.on('room:hide', () => (windows.island ? windows.toggleIslandRoom(false) : store.updateSettings({ mode: 'strip' })));

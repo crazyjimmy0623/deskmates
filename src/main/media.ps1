@@ -262,6 +262,9 @@ function Read-State {
     playing = ([int]$info.PlaybackStatus -eq 4)
     elapsed = [Math]::Round([Math]::Max(0, $elapsed), 2); duration = [Math]::Round([Math]::Max(0, $duration), 2)
     stamp = $stamp; rate = if ($info.PlaybackRate) { [double]$info.PlaybackRate } else { 0 }
+    # What the player says it is: 0 unknown, 1 music, 2 video, 3 image. (A browser says music for
+    # everything, a video too: music.js isMusic goes by more than this.)
+    type = [int]$info.PlaybackType
   }
   # A new song: read its cover over the next few seconds (the picture often comes a moment after the
   # title); send it only when it is different from the one already sent.

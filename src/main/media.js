@@ -4,7 +4,8 @@
 //   invoke 'media:get'                -> the state below, or null when nothing plays
 //   invoke 'media:cmd' (name, value)  -> play | pause | toggle | next | prev | seek <s> | volume <step> | focus
 //   broadcast 'media'                 -> { title, artist, album, app, name, playing, elapsed, duration,
-//                                          stamp, rate, art, icon } or null
+//                                          stamp, rate, type, art, icon } or null
+// `type`: what the player says it plays (0 unknown, 1 music, 2 video, 3 image).
 // `elapsed` is the second the player was at, at `stamp` (ms): the card counts on from there itself.
 const { nativeImage } = require('electron');
 const { spawn } = require('child_process');
@@ -88,7 +89,7 @@ function setup(ctx) {
     publish({
       title: msg.title, artist: msg.artist || '', album: msg.album || '', app: msg.app || '', name: msg.name || '',
       playing: !!msg.playing, elapsed: Number(msg.elapsed) || 0, duration: Number(msg.duration) || 0,
-      stamp: Number(msg.stamp) || Date.now(), rate: Number(msg.rate) || 0, art, icon,
+      stamp: Number(msg.stamp) || Date.now(), rate: Number(msg.rate) || 0, type: Number(msg.type) || 0, art, icon,
     });
   }
 

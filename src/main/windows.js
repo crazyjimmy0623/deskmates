@@ -15,12 +15,17 @@ const STRIP_HEIGHT = 380;
 const ISLE = { height: 480 };
 const DEBUG = !!process.env.DESKMATES_DEBUG;
 // Our own island's room window (a copy of the Mac's RoomWindow.swift). The page draws the window
-// (glass, traffic lights, edges) inside a see-through margin that leaves room for its shadow; a
-// "frame" below is the Mac window's frame, the BrowserWindow is that plus ROOM_SHADOW each side.
+// (glass, traffic lights, edges); a "frame" below is the Mac window's frame, in screen points. The
+// BrowserWindow is not that frame: it is a see-through sheet over the whole screen the frame is on
+// (roomArena), clicks falling through it everywhere but on the frame, and the page draws the frame
+// where we say (setRoomFrame). So opening, wrapping round the room, the build bar and dragging an
+// edge all happen inside one page, in one frame of drawing: a BrowserWindow moved or resized shows
+// what it held a frame or two late, and the room jumped and shook at every step.
 const ROOM_SHADOW = 28;
 const ROOM_MIN = { width: 280, height: 220 };
-// No bigger than this (zoomed or dragged out), so the island doesn't grow without end on a big screen.
-const ROOM_MAX = { width: 1280, height: 860 };
+// No bigger than this (zoomed or dragged out), so the room doesn't grow without end on a big screen.
+// (Tall enough for the room three screen pixels a tile pixel on a 1440-high screen at 150%.)
+const ROOM_MAX = { width: 1920, height: 1200 };
 // The biggest room in this work area, about its middle.
 const roomMaxIn = (a) => {
   const width = Math.min(a.width, ROOM_MAX.width);
@@ -39,40 +44,6 @@ function bezier(x1, y1, x2, y2) {
   };
 }
 const GROW = bezier(0.2, 0.9, 0.3, 1);
-// Moves a window by whole physical pixels, its size left alone. At a fractional scale (150%) a
-// window at an odd spot reports one DIP more than it is, so setBounds with getBounds' size grew the
-// room window a pixel a step while it was dragged, and every resize repainted it: it flickered.
-let nativeMove;
-function windowMover(win) {
-  if (nativeMove === undefined) {
-    try {
-      const koffi = require('koffi');
-      const user32 = koffi.load('user32.dll');
-      const POINT = koffi.struct('DM_POINT', { x: 'int32', y: 'int32' });
-      const RECT = koffi.struct('DM_RECT', { l: 'int32', t: 'int32', r: 'int32', b: 'int32' });
-      const GetCursorPos = user32.func('bool __stdcall GetCursorPos(_Out_ DM_POINT* p)');
-      const GetWindowRect = user32.func('bool __stdcall GetWindowRect(intptr_t h, _Out_ DM_RECT* r)');
-      const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t h, intptr_t after, int x, int y, int cx, int cy, uint32 flags)');
-      nativeMove = { POINT, GetCursorPos, GetWindowRect, SetWindowPos };
-    } catch {
-      nativeMove = null;
-    }
-  }
-  if (!nativeMove) return null;
-  const h = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
-  const c0 = {}, r0 = {};
-  if (!nativeMove.GetCursorPos(c0) || !nativeMove.GetWindowRect(h, r0)) return null;
-  let last = { x: r0.l, y: r0.t };
-  // SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
-  return () => {
-    const c = {};
-    if (!nativeMove.GetCursorPos(c)) return;
-    const x = r0.l + c.x - c0.x, y = r0.t + c.y - c0.y;
-    if (x === last.x && y === last.y) return;
-    last = { x, y };
-    nativeMove.SetWindowPos(h, 0, x, y, 0, 0, 0x1 | 0x4 | 0x10);
-  };
-}
 const inRect = (p, r) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r.y + r.height;
 
 // Always: never let a dropped file or link replace a page (that looks like the app vanishing),
@@ -644,6 +615,8 @@ class Windows {
       this.close('strip');
       this.openRoom();
       if (!this.ownIsland && this.rw.open) this.leaveRoomWindow();
+      // Not our own island's window any more: its bounds are placeRoom's again.
+      if (!this.ownIsland) { this.rw.frame = null; this.rw.arena = null; }
       this.tellRoom({ own: this.ownIsland, margin: ROOM_SHADOW });
       this.placeRoom(); // room <-> island moves it between the corner and the notch
     } else {
@@ -652,9 +625,9 @@ class Windows {
     }
     // One taskbar button: the island's, while it is there.
     if (this.room && !this.room.isDestroyed()) this.room.setSkipTaskbar(this.ownIsland);
-    // Our own island's room window is dragged by its title bar (-webkit-app-region: drag), which
-    // Windows only honours on a movable window; the strip and the old room move themselves.
-    if (this.room && !this.room.isDestroyed()) this.room.setMovable(this.ownIsland);
+    // Nothing of it is moved by Windows: the strip and the old room move themselves, and our own
+    // island's room window is drawn on a sheet that stays where it is (roomArena).
+    if (this.room && !this.room.isDestroyed()) this.room.setMovable(false);
     this.applyTop();
     if (this.isle && hadOrb !== !!this.orb) {
       this.placeIsle();
@@ -844,6 +817,8 @@ class Windows {
 
   placeStrip() {
     this.placeRoom();
+    // The screens changed: our own island's room window is put on its screen's sheet again.
+    if (this.ownIsland && this.roomAlive && this.rw.open && this.rw.frame) { this.rw.arena = null; this.setRoomFrame(this.rw.frame); }
     this.placeIsle();
     if (!this.strip || this.strip.isDestroyed()) return;
     const { workArea } = screen.getPrimaryDisplay();
@@ -908,21 +883,20 @@ class Windows {
   dragRoom(on) {
     clearInterval(this.dragTimer);
     if (!this.room || this.room.isDestroyed() || (this.island && !this.ownIsland)) return;
-    // Our own island's room window, by its title bar (window.js): moved from here every frame rather
-    // than by Windows' own move loop, which holds this whole process while it runs (and a see-through
-    // window that lets clicks through often never got it started).
+    // Our own island's room window, by its title bar (window.js): its frame follows the mouse from
+    // here (the page draws it there; the sheet under it only moves when it goes to another screen).
     if (this.ownIsland) {
+      this.rw.dragging = !!on;
       if (!on) { this.saveRoomFrame(); return; }
       if (this.rw.zoomed && !this.rw.growing) this.setRoomZoomed(false);
       const start = screen.getCursorScreenPoint();
-      const b0 = this.room.getBounds();
-      const follow = windowMover(this.room) || (() => {
-        const p = screen.getCursorScreenPoint();
-        this.room.setPosition(b0.x + p.x - start.x, b0.y + p.y - start.y);
-      });
+      const f0 = this.roomFrame();
       this.dragTimer = setInterval(() => {
-        if (!this.room || this.room.isDestroyed()) return clearInterval(this.dragTimer);
-        follow();
+        if (!this.room || this.room.isDestroyed() || !this.rw.open) { this.rw.dragging = false; return clearInterval(this.dragTimer); }
+        const p = screen.getCursorScreenPoint();
+        const f = this.rw.frame;
+        const x = f0.x + p.x - start.x, y = f0.y + p.y - start.y;
+        if (!f || f.x !== x || f.y !== y) this.setRoomFrame({ ...f0, x, y });
       }, 8);
       return;
     }
@@ -951,7 +925,7 @@ class Windows {
     w.setIgnoreMouseEvents(true, { forward: true });
     w.loadFile(page('room', 'index.html'));
     // Every load (a reload after a crash too) hears whether it is our own island's room window.
-    w.webContents.on('did-finish-load', () => this.tellRoom({ own: this.ownIsland, margin: ROOM_SHADOW, open: this.rw.open, zoomed: this.rw.zoomed }));
+    w.webContents.on('did-finish-load', () => this.tellRoom({ own: this.ownIsland, margin: ROOM_SHADOW, open: this.rw.open, zoomed: this.rw.zoomed, ...(this.ownIsland && this.rw.frame ? { frame: this.frameInArena() } : {}) }));
     // Dragged by its title bar: no longer zoomed to the desktop (the Mac's isZoomed goes false too).
     w.on('will-move', () => { if (this.rw.zoomed && !this.rw.growing) this.setRoomZoomed(false); });
     // Hidden in island mode, but the characters keep walking for the island's pictures.
@@ -1157,22 +1131,48 @@ class Windows {
     return !!this.room && !this.room.isDestroyed();
   }
 
-  // What the page should know about the window: { own, margin, open, growing, zoomed, inside, fade, show }.
+  // What the page should know about the window: { own, margin, open, frame, growing, zoomed, inside, fade, show }.
   tellRoom(win) {
     if (!this.roomAlive || this.room.webContents.isLoading()) return;
     this.room.webContents.send('island', { win });
   }
 
-  // The Mac window's frame: the BrowserWindow less its shadow margin.
+  // The Mac window's frame, in screen points: where the page draws the window.
   roomFrame() {
+    if (this.rw.frame) return { ...this.rw.frame };
     const b = this.room.getBounds();
     return { x: b.x + ROOM_SHADOW, y: b.y + ROOM_SHADOW, width: b.width - 2 * ROOM_SHADOW, height: b.height - 2 * ROOM_SHADOW };
   }
 
-  setRoomFrame(f) {
-    const x = Math.round(f.x);
-    const y = Math.round(f.y);
-    this.room.setBounds({ x: x - ROOM_SHADOW, y: y - ROOM_SHADOW, width: Math.round(f.width) + 2 * ROOM_SHADOW, height: Math.round(f.height) + 2 * ROOM_SHADOW });
+  // The see-through sheet the frame is drawn on: the whole screen its middle is on. One row short of
+  // it: a see-through window exactly the size of the screen is taken for a full-screen one (it turns
+  // black, the taskbar drops behind it).
+  roomArena(f) {
+    const b = screen.getDisplayNearestPoint({ x: Math.round(f.x + f.width / 2), y: Math.round(f.y + f.height / 2) }).bounds;
+    return { x: b.x, y: b.y, width: b.width, height: b.height - 1 };
+  }
+
+  // The sheet under this frame (moved only when the frame goes to another screen).
+  placeArena(f) {
+    const rw = this.rw;
+    const a = this.roomArena(f);
+    const was = rw.arena;
+    if (!was || was.x !== a.x || was.y !== a.y || was.width !== a.width || was.height !== a.height) this.room.setBounds(a);
+    rw.arena = a;
+  }
+
+  // The frame as the page wants it: from the sheet's corner.
+  frameInArena(f = this.rw.frame) {
+    const a = this.rw.arena || { x: 0, y: 0 };
+    return { x: f.x - a.x, y: f.y - a.y, w: f.width, h: f.height };
+  }
+
+  // The window is here now (more: growing, hold... for the page, in the same message).
+  setRoomFrame(f, more = {}) {
+    const rw = this.rw;
+    rw.frame = { x: Math.round(f.x), y: Math.round(f.y), width: Math.round(f.width), height: Math.round(f.height) };
+    this.placeArena(rw.frame);
+    this.tellRoom({ frame: this.frameInArena(), ...more });
   }
 
   // Click 房間: out it comes; again: away. Out of sight (minimized) counts as not there: the click calls it back.
@@ -1217,30 +1217,37 @@ class Windows {
     const saved = this.savedRoomFrame();
     rw.userSized = !!saved;
     const end = saved || this.defaultRoomFrame(a);
-    // Asked from the island's card (just now): the room starts as that card, over it, and grows from it.
-    const card = rw.from && Date.now() - rw.from.at < 1000 ? rw.from : null;
-    rw.from = null;
-    const byButton = !card && cur.y < a.y + 160 && Math.abs(cur.x - (a.x + a.width / 2)) < 700;
-    const start = card || (byButton ? { x: cur.x - 110, y: cur.y - 20, width: 220, height: 80 } : { x: a.x + a.width / 2 - 180, y: a.y + 44, width: 360, height: 130 });
     // The showreel's open (rw.openFull): straight out to the whole desktop, zoomed, not small first.
     const full = !!rw.openFull;
     rw.openFull = false;
     const to = full ? roomMaxIn(a) : end;
     if (full) { rw.unzoomed = end; rw.zoomed = true; }
-    // Out of the island's 房間 button: the window is its last size at once (see-through), and in it the
-    // page grows a glass from the button to just round the room, the room growing along, then the glass
-    // fades away (room/window.js emerge). Otherwise the window grows from a small piece and fades in.
+    // Where it comes from has to be on the screen it ends on (the sheet it is drawn on is that screen).
+    const arena = this.roomArena(to);
+    const onIt = (r) => inRect({ x: r.x + r.width / 2, y: r.y + r.height / 2 }, arena);
+    // Asked from the island's card (just now): the room starts as that card, over it, and grows from it.
+    const card = rw.from && Date.now() - rw.from.at < 1000 && onIt(rw.from) ? rw.from : null;
+    rw.from = null;
+    const byButton = !card && cur.y < a.y + 160 && Math.abs(cur.x - (a.x + a.width / 2)) < 700;
+    const small = byButton ? { x: cur.x - 110, y: cur.y - 20, width: 220, height: 80 } : { x: a.x + a.width / 2 - 180, y: a.y + 44, width: 360, height: 130 };
+    // (Remembered on another screen than the island's: it comes up where it was, a little smaller.)
+    const start = card || (onIt(small) ? small : { x: to.x + to.width * 0.04, y: to.y + to.height * 0.04, width: to.width * 0.92, height: to.height * 0.92 });
+    // Out of the island's 房間 button: the window is its last size at once (nothing of it seen), and in
+    // it the page grows a glass from the button to just round the room, the room growing along, then
+    // the glass fades away (room/window.js emerge). Otherwise the window grows from a small piece and
+    // fades in.
     const EMERGE_MS = 900;
     this.setRoomFrame(card ? to : start);
-    const emerge = card ? { x: card.x - to.x, y: card.y - to.y, w: card.width, h: card.height, fw: to.width, fh: to.height, ms: EMERGE_MS } : false;
-    this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: full, show: true, fade: card ? 'now' : 'in', emerge });
+    // (The card: from the sheet's corner, like the frame; the page wraps the window round the room
+    // before it grows, so where the frame is can still change.)
+    const emerge = card ? { x: card.x - arena.x, y: card.y - arena.y, w: card.width, h: card.height, ms: EMERGE_MS } : false;
+    this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: full, show: true, fade: card ? 'now' : 'in', frame: this.frameInArena(), emerge });
     if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive();
     clearTimeout(rw.emergeTimer);
     if (card) {
       rw.growing = true;
       rw.emergeTimer = setTimeout(() => {
         rw.growing = false;
-        rw.grownAt = Date.now();
         this.tellRoom({ emerge: false });
       }, EMERGE_MS + 120);
     } else this.animateRoom(start, to, byButton ? 460 : 320);
@@ -1280,7 +1287,7 @@ class Windows {
     this.stopRoomMoves();
     clearInterval(rw.beat);
     clearTimeout(rw.hideTimer);
-    Object.assign(rw, { open: false, growing: false, zoomed: false, minimized: false, closing: false });
+    Object.assign(rw, { open: false, growing: false, zoomed: false, minimized: false, closing: false, frame: null, arena: null });
   }
 
   // Remembered where it was (not while growing or zoomed: the Mac keeps the frame from before).
@@ -1306,6 +1313,11 @@ class Windows {
     }
   }
 
+  // The frame the room takes opened straight to the whole desktop (rw.openFull) from where the mouse is.
+  roomZoomFrame() {
+    return roomMaxIn(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+  }
+
   // The first time (nothing remembered): big for this screen, up to ROOM_MAX; dragged smaller, that is remembered.
   defaultRoomFrame(a) {
     const width = Math.min(a.width - 80, ROOM_MAX.width, Math.max(960, Math.round(a.width * 0.6)));
@@ -1313,30 +1325,25 @@ class Windows {
     return { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height };
   }
 
-  // From one frame to another along the Mac's curve; the page waits for it to finish before fitting the room.
-  animateRoom(from, to, ms) {
+  // From one frame to another along the Mac's curve: the page draws the way there itself (window.js
+  // frame, the same curve), every step with the room laid out for it; it waits for the end before
+  // fitting the room. `hold`: the room keeps its size on the way (the window only wraps round it).
+  animateRoom(from, to, ms, hold = false) {
     const rw = this.rw;
-    clearInterval(rw.anim);
+    clearTimeout(rw.anim);
     rw.growing = true;
-    this.tellRoom({ growing: true });
-    const t0 = Date.now();
-    const lerp = (a, b, k) => a + (b - a) * k;
-    rw.anim = setInterval(() => {
-      if (!this.roomAlive) return clearInterval(rw.anim);
-      const t = Math.min(1, (Date.now() - t0) / ms);
-      const k = GROW(t);
-      this.setRoomFrame({ x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), width: lerp(from.width, to.width, k), height: lerp(from.height, to.height, k) });
-      if (t < 1) return;
-      clearInterval(rw.anim);
+    this.placeArena(to);
+    this.setRoomFrame(to, { growing: true, from: this.frameInArena(from), ms, hold });
+    rw.anim = setTimeout(() => {
+      if (!this.roomAlive) return;
       rw.growing = false;
-      rw.grownAt = Date.now();
       this.tellRoom({ growing: false, emerge: false });
-    }, 1000 / 60);
+    }, ms + 30);
   }
 
   stopRoomMoves() {
     const rw = this.rw;
-    clearInterval(rw.anim);
+    clearTimeout(rw.anim);
     clearInterval(rw.sizer);
     clearTimeout(rw.emergeTimer);
     rw.growing = false;
@@ -1350,7 +1357,26 @@ class Windows {
     rw.beat = setInterval(() => {
       if (!this.roomAlive || !rw.open) return clearInterval(rw.beat);
       if (rw.minimized || !this.room.isVisible()) return;
-      const inside = inRect(screen.getCursorScreenPoint(), this.roomFrame());
+      const at = screen.getCursorScreenPoint();
+      const f = this.roomFrame();
+      const inside = inRect(at, f);
+      // The sheet the window is drawn on covers the whole screen: it must never be left taking
+      // clicks with the mouse off the window and no button held (a mouse-up the page missed).
+      const near = inRect(at, { x: f.x - 12, y: f.y - 12, width: f.width + 24, height: f.height + 24 });
+      // (Nor left following the mouse: an edge or the title bar still held when the button is up.)
+      const stuck = this.mouseDown === false && (rw.sizer || rw.dragging || (rw.taking && !near));
+      rw.stuck = stuck ? (rw.stuck || 0) + 1 : 0;
+      if (rw.stuck >= 2) {
+        rw.stuck = 0;
+        rw.taking = false;
+        clearInterval(rw.sizer);
+        rw.sizer = null;
+        clearInterval(this.dragTimer);
+        rw.dragging = false;
+        this.room.setIgnoreMouseEvents(true, { forward: true });
+        this.tellRoom({ inside: false, letGo: true });
+        return;
+      }
       if (inside === rw.inside) return;
       rw.inside = inside;
       this.tellRoom({ inside });
@@ -1398,31 +1424,42 @@ class Windows {
   }
 
   // Wrap the window round the picture: about its middle, or (editing on or off: a bar more or less)
-  // keeping its top edge and staying on the screen. Not while growing, zoomed or minimized. The size
-  // it came out is returned.
-  hugRoom({ w, h, keepTop }) {
+  // keeping its top edge and staying on the screen. Not while growing, zoomed or minimized. Always
+  // smoothly (the page draws the way there, the room staying the size it is), but `now`: at once,
+  // for the page's own opening (the room isn't seen yet). The size it will be is returned, and how
+  // long it takes to get there (ms; none when it doesn't move).
+  hugRoom({ w, h, keepTop, now }) {
     const rw = this.rw;
     const f = this.roomFrame();
-    const now = { w: f.width, h: f.height };
-    if (!Number.isFinite(w) || !Number.isFinite(h) || rw.growing || rw.zoomed || rw.minimized || (rw.sizer && !keepTop)) return now;
+    const same = { w: f.width, h: f.height };
+    if (!Number.isFinite(w) || !Number.isFinite(h) || (rw.growing && !now) || rw.zoomed || rw.minimized || (rw.sizer && !keepTop)) return same;
     w = Math.min(ROOM_MAX.width, Math.max(ROOM_MIN.width, Math.ceil(w)));
     h = Math.min(ROOM_MAX.height, Math.max(ROOM_MIN.height, Math.ceil(h)));
+    // Its middle is kept to the half point from one wrap to the next (worked out from the frame each
+    // time, a window an odd number of points wider than the next walked a point sideways every time
+    // the build bar came and went).
+    const was = rw.hugged;
+    const kept = was && was.to.x === f.x && was.to.y === f.y && was.to.width === f.width && was.to.height === f.height ? was : null;
+    const cx = kept ? kept.cx : f.x + f.width / 2;
+    const cy = kept ? kept.cy : f.y + f.height / 2;
+    let to;
     if (keepTop) {
       const v = screen.getDisplayNearestPoint({ x: f.x + f.width / 2, y: f.y + f.height / 2 }).workArea;
       w = Math.min(w, v.width);
       h = Math.min(h, v.height);
-      const x = f.x + Math.round((f.width - w) / 2);
-      const y = Math.min(f.y, v.y + v.height - h); // no room below: it grows upwards
-      this.setRoomFrame({ x, y, width: w, height: h });
+      // No room below: it grows upwards.
+      to = { x: Math.round(cx - w / 2), y: Math.min(f.y, v.y + v.height - h), width: w, height: h };
     } else {
-      if (Math.abs(f.width - w) <= 1 && Math.abs(f.height - h) <= 1) return now;
-      const to = { x: Math.round(f.x + f.width / 2 - w / 2), y: Math.round(f.y + f.height / 2 - h / 2), width: w, height: h };
-      // Just out (or back from the whole desktop): it settles round the picture smoothly, not in a jump.
-      if (Date.now() - (rw.grownAt || 0) < 1500) { this.animateRoom(f, to, 260); return { w, h }; }
-      this.setRoomFrame(to);
+      if (Math.abs(f.width - w) <= 1 && Math.abs(f.height - h) <= 1) return same;
+      to = { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), width: w, height: h };
     }
-    const g = this.roomFrame();
-    return { w: g.width, h: g.height };
+    if (to.x === f.x && to.y === f.y && to.width === f.width && to.height === f.height) return same;
+    rw.hugged = { to, cx, cy: keepTop ? to.y + h / 2 : cy };
+    if (now) { this.setRoomFrame(to); return { w, h }; }
+    // The build bar takes 0.38 s to slide up (window.css .rw-edit): the window makes room as it does.
+    const ms = keepTop ? 380 : 260;
+    this.animateRoom(f, to, ms, true);
+    return { w, h, ms };
   }
 
   // Resizing from an edge or corner the page's handles report ('n', 'se'...), following the mouse

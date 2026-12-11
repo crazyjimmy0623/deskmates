@@ -528,8 +528,8 @@
     if (a.state === 'done') return kit.L('✅ 做完了', '✅ Done');
     return '';
   }
-  // One AI talks at a time: a new line for 3.5 s, otherwise the one waiting for you. Lines over 26
-  // characters are cut.
+  // One AI talks at a time: a new line for 3.5 s, otherwise the one waiting for you. Lines over 60
+  // characters are cut (a whole sentence fits).
   const talk = { id: null, text: '', until: 0, lines: new Map() };
   // A mate picked up says something of its own for a moment (swung, thrown, landed): over its usual bubble.
   let quip = null;
@@ -545,7 +545,7 @@
       if (!shownAt(v, mateSize().w)) continue;
       const line = aiLine(a, now);
       if (!line) { talk.lines.delete(v.id); continue; }
-      const t = { id: v.id, text: [...line].length > 26 ? `${[...line].slice(0, 25).join('')}…` : line };
+      const t = { id: v.id, text: [...line].length > 60 ? `${[...line].slice(0, 59).join('')}…` : line };
       if (a.state === 'wait' && !waiting) waiting = t;
       if (talk.lines.get(v.id) !== line) { fresh = t; talk.lines.set(v.id, line); }
     }
@@ -602,7 +602,9 @@
     const left = -(mid() - size.w / 2), right = window.innerWidth - mid() - size.w / 2;
     const low = window.innerHeight - size.h - restOf(v, size) - 4;
     // Never up past the top of the screen: the top of what is drawn (a hat, a halo) stays on it.
-    const high = Math.max(-size.h * 0.5, 1 - restOf(v, size) - (v.ink || 0));
+    // (Never below where they stand, though: a drawing under 3 off the top stands as it is (drawWalker),
+    // and a floor above 0 there kept them from ever landing.)
+    const high = Math.min(0, Math.max(-size.h * 0.5, 1 - restOf(v, size) - (v.ink || 0)));
     if (held) {
       const k = 1 - Math.exp(-dt * 24); // close behind the hand
       v.x += (Math.min(Math.max(pointerAt.x - mid(), left), right) - v.x) * k;
@@ -653,26 +655,26 @@
     }
     // The swing: a pendulum hung from the head, pushed by the hand going sideways, settling in about
     // a second once it stops (on the ground it stands straight again).
-    const goal = held ? Math.min(40, Math.max(-40, (v.vx || 0) * 0.045)) : v.air ? Math.min(25, Math.max(-25, (v.vx || 0) * 0.02)) : 0;
-    v.ang = v.ang || 0;
-    v.angV = (v.angV || 0) + ((goal - v.ang) * 150 - v.angV * (v.air || held ? 7 : 14)) * dt;
-    v.ang += v.angV * dt;
+    // Held: a real pendulum under the hand (Common.swing), swinging on a while after the hand stops.
+    // Let go: from wherever it was, a lean with the way it flies, upright on the ground.
+    if (held) {
+      v.sw = v.sw || { a: ((v.ang || 0) * Math.PI) / 180 };
+      v.ang = Common.swing(v.sw, v.x, dt);
+      v.angV = (v.sw.w * 180) / Math.PI;
+    } else {
+      v.sw = null;
+      const goal = v.air ? Math.min(25, Math.max(-25, (v.vx || 0) * 0.02)) : 0;
+      v.ang = v.ang || 0;
+      v.angV = (v.angV || 0) + ((goal - v.ang) * 150 - v.angV * (v.air ? 7 : 14)) * dt;
+      v.ang += v.angV * dt;
+    }
     if (!held && !v.air && Math.abs(v.ang) < 0.3 && Math.abs(v.angV) < 2) { v.ang = 0; v.angV = 0; }
     // Knocked over: tips over about the foot on that side, faster and faster (gravity), bumps on the
     // ground, lies there, then gets up again (drawn turned whole pixels: drawWalker's tilt).
     if (v.knockUntil && !held && !v.air) {
-      const side = v.fallSide;
-      if (Date.now() < v.knockUntil) {
-        v.fallV += side * (160 + 1500 * Math.sin((Math.abs(v.fall) * Math.PI) / 180)) * dt;
-        v.fall += v.fallV * dt;
-        if (Math.abs(v.fall) >= 90) {
-          v.fall = side * 90;
-          v.fallV = Math.abs(v.fallV) > 60 ? -v.fallV * 0.28 : 0;
-        }
-      } else {
-        v.fall -= side * Math.min(Math.abs(v.fall), 260 * dt);
-        if (!v.fall) { v.knockUntil = 0; v.fallV = 0; v.startle = 0.3; v.mode = 'idle'; v.timer = rand(1, 2); }
-      }
+      const down = Date.now() < v.knockUntil;
+      ({ a: v.fall, w: v.fallV } = Common.topple(v.fall, v.fallV, v.fallSide, dt, down));
+      if (!down && !v.fall) { v.knockUntil = 0; v.fallV = 0; v.startle = 0.3; v.mode = 'idle'; v.timer = rand(1, 2); }
     } else if (v.knockUntil && (held || v.air)) { v.knockUntil = 0; v.fall = 0; v.fallV = 0; } // picked up again
     // Sliding along the edge after landing: friction slows them (lying down, more of it), the screen's
     // side bounces them back, and they knock into the others (collide).
@@ -852,17 +854,18 @@
 
   // Carried or flying fast: a trail of afterimages in their colour behind them, fading in a quarter
   // of a second (one every 30 ms). Drawn in whole pixels like them, under the mates that are up.
-  const TRAIL_MS = 260;
+  const TRAIL_MS = Common.TRAIL.ms;
   const trailCv = document.createElement('canvas');
   trailCv.id = 'trail';
   let trailOn = false;
   function trailOf(v, x, y, pose, frame, now) {
     v.trail = v.trail || [];
     const last = v.trail[v.trail.length - 1];
-    const fast = Math.hypot(v.vx || 0, v.vy || 0) > 280 || Math.abs(v.slide || 0) > 280 || (v.fall && Math.abs(v.fallV || 0) > 200);
-    if ((v.up || v.fall || v.slide) && fast && (!last || now - last.t >= 30)) {
+    const fast = Math.hypot(v.vx || 0, v.vy || 0) > 280 || Math.abs(v.slide || 0) > 280 || (v.fall && Math.abs(v.fallV || 0) > 200)
+      || (v.up && Math.abs(v.angV || 0) > 400); // swinging round fast under a still hand
+    if ((v.up || v.fall || v.slide) && fast && (!last || now - last.t >= Common.TRAIL.every)) {
       v.trail.push({ x, y, t: now, pose, frame, dir: v.dir, tilt: v.tilt });
-      if (v.trail.length > 12) v.trail.shift();
+      if (v.trail.length > Common.TRAIL.keep) v.trail.shift();
     }
     while (v.trail.length && now - v.trail[0].t > TRAIL_MS) v.trail.shift();
   }
@@ -947,6 +950,8 @@
   // the island, never above the island's top + 7.
   const bubbles = [document.createElement('div'), document.createElement('div')];
   bubbles.forEach((b) => { b.className = 'bub hidden'; walkersEl.append(b); });
+  const bubbleOf = bubbles.map((bubble) => ({ bubble, line: null, who: null }));
+  const bubbling = () => bubbleOf.some((h) => h.line && !h.line.still);
   function placeBubbles(size) {
     const now = Date.now();
     const me = [...views.values()].find((v) => v.actor.kind === 'user');
@@ -954,12 +959,16 @@
     const qv = q && views.get(q.id);
     const mine = me && (qv === me ? q.text : window.IsleShot?.line() || (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text));
     const lines = [[me, mine], qv && qv !== me ? [qv, q.text] : [views.get(talk.id), talk.text]];
-    lines.forEach(([v, text], i) => {
-      const b = bubbles[i];
-      const on = !!(v && text && (shownAt(v, size.w) || v.up));
-      b.classList.toggle('hidden', !on);
-      if (!on) return;
-      if (b.textContent !== text) b.textContent = text;
+    lines.forEach(([who, text], i) => {
+      const h = bubbleOf[i], b = h.bubble;
+      const on = !!(who && text && (shownAt(who, size.w) || who.up));
+      if (on) h.who = who;
+      // Popping out letter by letter, changing and closing as in the room (Common.setBubble); kept where
+      // it was while it closes.
+      const v = h.who && views.get(h.who.id);
+      const live = !!v && Common.setBubble(h, on ? { text } : null, 'bub', now);
+      b.classList.toggle('hidden', !live);
+      if (!live) return;
       const fx = mid() + v.x - size.w / 2;
       // On the side away from the island; by the screen's edge, the other side.
       const bw = b.offsetWidth;
@@ -970,6 +979,7 @@
       b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
       b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
       b.style.right = left ? `${Math.round(window.innerWidth - fx + 4)}px` : '';
+      b.style.transformOrigin = left ? '100% 50%' : '0% 50%'; // out of the head's side
     });
   }
 
@@ -2203,6 +2213,18 @@
       Object.assign(v, { x, dir, mode: 'walk', goal: null, timer: secs, startle: 0, air: false, dy: 0 });
       return true;
     },
+    // A mate thrown hard: knocked over where it lands (now, if it is already down).
+    knock: (has) => {
+      const v = [...views.values()].find((y) => y.id.includes(has));
+      if (!v) return false;
+      if (v.air) { v.dizzy = true; v.flingDir = v.flingDir || Math.sign(v.vx) || 1; } else knockOver(v, v.flingDir || v.dir || 1);
+      return true;
+    },
+    // A mate in the air, knocked over (lying or getting up), or neither.
+    fallen: (has) => {
+      const v = [...views.values()].find((y) => y.id.includes(has));
+      return v ? (v.air ? 'air' : v.knockUntil || v.fall ? 'down' : 'up') : null;
+    },
     // Where a mate's picture is (to pick it up by the head), or null while it is hidden.
     mate: (has) => {
       const v = [...views.values()].find((y) => y.id.includes(has));
@@ -2602,7 +2624,7 @@
     return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
   });
   walkersEl.addEventListener('pointerdown', (e) => {
-    if (open || e.button !== 0) return;
+    if (open || roomOpen || e.button !== 0) return;
     const v = mateAt(e.clientX, e.clientY);
     if (!v) return;
     e.preventDefault();
@@ -2697,7 +2719,7 @@
     else requestAnimationFrame(frame);
     stirred = false;
     stepWalkers(dt, now);
-    if (open || dragId || airborne() || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
+    if (open || dragId || airborne() || bubbling() || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
     calm = now - busyAt > 400;
     if (open) for (const p of parts) if (p.page === page) p.update(now);
     // Music starting or stopping changes what the home page holds.
@@ -2907,6 +2929,15 @@
         }
         // The bar is drawn over the drop now: its window can go (windows.js 'isle:docked').
         requestAnimationFrame(() => desk.send('isle:docked'));
+        // Whoever rode the drop up (you) hops off it right at the bar's end, on the side it came from,
+        // rather than turning up wherever they last stood.
+        const me = [...views.values()].find((x) => x.actor.kind === 'user');
+        if (me && me.id !== dragId && !me.leaving) {
+          const side = me.x < 0 ? -1 : 1;
+          Object.assign(me, { x: side * (HALF + mateSize().w / 2 + 6), dir: side, air: true, vx: side * 140, vy: -420, dy: -1,
+            goal: null, mode: 'idle', timer: 1.2, thrown: false, dizzy: false, slide: 0, knockUntil: 0, fall: 0, trail: [] });
+          wake();
+        }
       }
       orbMode = !!s.orbMode;
       // Torn off the top: orb mode moves this window (under the drop's card), so what is drawn here
@@ -2945,6 +2976,10 @@
       return;
     }
     roomOpen = !!s.roomOpen;
+    // The room out: everyone is in it, so nobody stands by the island meanwhile (one place at a time);
+    // shut, they are back. Whoever was held is let go first.
+    if (roomOpen && dragId) letGo();
+    walkersEl.classList.toggle('in-room', roomOpen);
     drawTabs();
   });
   window.addEventListener('blur', () => {

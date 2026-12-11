@@ -5,10 +5,10 @@
 //     up, flying the last of the way into the island by itself.
 //  2. Play on the music card; out beside the island your character says "HIT IT!", walks, is picked up and
 //     swung about; tries on four looks; walks about in the last.
-//  3. AI partners: Claude Code and Codex lit on the AI page, a session of each; their mates come out of
-//     the island at work, and Codex is done.
-//  4. The room comes out (only the room, no window behind it) and fills the screen: four pieces put on
-//     the lawn a beat apart, the cabin's shell, everything in it; then eight houses, quick.
+//  3. (Not shown) A session of Claude Code and of Codex starts: their mates are needed in 5.
+//  4. The room comes out (only the room, no window behind it) and fills the screen: four clicks a beat
+//     apart, each one piece (the tree, two blocks of the cabin, the desk on them); then the cabin in
+//     five steps; then eight houses, quick.
 //  5. A buddy is drawn for Claude's mate (a few strokes by hand, then the stage done; three times), and
 //     it is in the room. Last, the machine: four faces and Mia.
 // Everything it changed (language, name, looks, what is owned, the island's pages, light, weather, the
@@ -130,8 +130,9 @@ const LOOKS = EXTRAS.map((a) => `[data-acc="${a}"]`);
 // The AI partners' looks until the drawing: Claude's mate a scientist, Codex's a ninja.
 const LENT = [...EXTRAS.map((a) => `acc:${a}`), `skin:${YOU}`, 'skin:scientist', 'skin:ninja'];
 // The build: the room's build bar comes up, a shelf and the tree on it are picked; the bar goes away
-// and on a square of lawn the mouse puts down four buildings a beat apart, one at a time (the tree,
-// the house, the computer desk, the campfire), each with its sparks; then the cabin is finished in five
+// and on a square of lawn the mouse puts down four pieces a beat apart, one per click as the build bar
+// does (the tree, a block of the cabin, the next block, the computer desk on them), each with its
+// sparks; never a whole house at a click. Then the cabin is finished in five
 // steps, each shown whole at once (the room page works them out: see window.__reelSteps).
 const PLACED = 4;
 const STEPS = 5;
@@ -284,8 +285,19 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     document.getElementById('reel-bare')?.remove();
     if (${on}) { const s = document.createElement('style'); s.id = 'reel-bare'; s.textContent = '.rw-sheet, .rw-lights, .rw-controls, .rw-edit, .rw-edge { display: none !important; }'; document.head.append(s); }
   })()`);
+  // One size all the way: the biggest that every room shown fits at with the build bar up (the room
+  // window sizes the room in half steps, and would take it down one when the bar comes up, or for a
+  // bigger house).
+  const oneSize = (on) => {
+    const f = windows.roomZoomFrame();
+    return windows.askRoom(`(() => {
+      const rooms = [RoomApp.state.room, window.__reelFull, ...(window.__reelHouses || [])].filter(Boolean);
+      RoomApp.state.stepCap = ${on} ? Math.min(...rooms.map((r) => RoomWin.barStep(${f.width}, ${f.height}, r))) : 0;
+    })()`).catch((e) => note(`showreel: room size: ${e?.message || e}`));
+  };
   const roomOut = async () => {
     await bare(true);
+    await oneSize(true);
     windows.rw.openFull = true; // straight to its biggest (windows.js openRoomWindow), not small first
     windows.toggleIslandRoom(true);
     mark('room out');
@@ -307,6 +319,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   })()`);
   const roomByHand = async () => {
     await glassOnly();
+    await oneSize(true);
     await openCard();
     await wait(400);
     const b = await centre('[data-room]');
@@ -527,7 +540,16 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       m.up();
       mark('let him go');
       await m.to({ x: hand.x + 170, y: hand.y - 80 }, 120);
-      await wait(2200);
+      // He lands knocked over (thrown hard; made sure of, not left to how fast the hand was): seen down
+      // and up again before the wardrobe opens over him.
+      await page(`IsleShowreel.knock('user')`);
+      const fallen = () => page(`IsleShowreel.fallen('user')`);
+      for (let i = 0; i < 30 && (await fallen()) !== 'down'; i++) await wait(100);
+      if ((await fallen()) !== 'down') { await page(`IsleShowreel.knock('user')`); await wait(100); }
+      mark((await fallen()) === 'down' ? 'knocked over' : 'NOT knocked over');
+      for (let i = 0; i < 50 && (await fallen()) === 'down'; i++) await wait(100);
+      mark('up again');
+      await wait(700);
 
       // Dress up: the wardrobe, four looks one after another, big in the preview on the left. He keeps
       // the last on.
@@ -590,31 +612,15 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await page('IsleShowreel.hold(false)');
       await shut();
 
-      // 3. AI partners: the AI page with Claude Code and Codex lit; a session of each starts.
-      await go('ai');
-      await page('IsleShowreel.agents(true)');
-      await wait(300);
-      await openCard();
-      await wait(300);
-      mark('ai page');
-      await wait(500);
+      // The AI partners' sessions start out of the picture (their page is not in the video): their mates
+      // are needed later, to wear what is drawn.
       claude({ hook_event_name: 'SessionStart', source: 'startup' });
       claude({ hook_event_name: 'UserPromptSubmit', prompt: 'add a cart button' });
       claude({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: 'cart.js' } });
-      mark('claude row');
-      await wait(900);
       codex('SessionStart', { source: 'startup' });
       codex('UserPromptSubmit', { prompt: 'fix the tests' });
-      codex('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test' } });
-      mark('codex row');
-      await wait(2200);
-      // Shut: their mates are out by the island, at work.
-      await shut();
-      mark('ai mates');
-      await wait(3200);
       codex('Stop', {});
-      mark('codex done');
-      await wait(2600);
+      await wait(600);
     } else {
       // Only one part: you in your last look, the AI partners at work. (No music: the edit lays
       // the song under it.)
@@ -671,8 +677,13 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
           return held({ ...full, tiles, walls: full.walls.filter((w) => set.has(w[3])), rails: (full.rails || []).filter((r) => set.has(r[3])),
             flights: full.flights.filter((f) => set.has(f.from) && set.has(f.to)), objects: objects.filter(Boolean) });
         };
-        // Four buildings put down by the mouse, one at a time, as different from each other as they
-        // come: the tree, the house, the computer desk, the campfire.
+        // The lawn with only these tiles of the 木屋 layer (zone 1) standing on it, as blocks put down one
+        // at a time; and these things.
+        const blocks = (cells, objects) => held({ ...full, tiles: [...plot, ...full.tiles.filter((t) => t[2] === 1 && cells.some(([x, y]) => t[0] === x && t[1] === y))],
+          walls: [], rails: [], flights: [], objects: objects.filter(Boolean) });
+        // Four pieces put down by the mouse, one per click, as building really goes (a click puts one
+        // block or one thing, never a whole house): the tree; a block of the cabin (its 木屋 layer, one
+        // tile, one block up); the block beside it; the computer desk on the two.
         const tree = obj('tree', 0, 0, 0), desk = obj('desk', 3, 0, 1), fire = obj('campfire', 2, 7, 0), shelf = obj('bookshelf', 1, 2, 1);
         const hill = [...inZone(4), ...inZone(5)];
         const four = [tree, desk, fire];
@@ -682,14 +693,14 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
         const g1 = [...new Set([...four, ...hill, shelf, ...inZone(1)])];
         const g2 = [...g1, ...inZone(2)];
         window.__reelSteps = [
-          part([], [tree]), part([1], [tree]), part([1], [tree, desk]), part([1], four),
+          part([], [tree]), blocks([[3, 0]], [tree]), blocks([[3, 0], [4, 0]], [tree]), blocks([[3, 0], [4, 0]], [tree, desk]),
           part([1, 4, 5], [...four, ...hill]), part([1, 4, 5], g1), part([1, 2, 4, 5], g2), part([1, 2, 3, 4, 5], [...g2, ...inZone(3)]), full,
         ];
         // Where the mouse goes for each, [x, y, height] on the plot, and where its sparks go.
         const mid = (o, f) => { const fp = Iso.footprint(o); return [fp.x + fp.w / 2, fp.y + fp.d / 2, zs[f].z]; };
-        window.__reelSpots = [mid(tree, 0), [3, 2, zs[1].z], mid(desk, 1), mid(fire, 0)];
+        window.__reelSpots = [mid(tree, 0), [3.5, 0.5, zs[0].z], [4.5, 0.5, zs[0].z], mid(desk, 1)];
         const at = (o, f) => { const [x, y] = mid(o, f); return { type: o.type, x, y, f }; };
-        window.__reelAt = [at(tree, 0), { zone: 1 }, at(desk, 1), at(fire, 0)];
+        window.__reelAt = [at(tree, 0), { zone: 1, cells: [[3, 0]] }, { zone: 1, cells: [[4, 0]] }, at(desk, 1)];
         // A click shown where it lands: a ring that opens and fades (the pointer alone doesn't show one).
         window.__reelClick = (x, y) => {
           const e = document.createElement('div');
@@ -1020,6 +1031,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await windows.askRoom('RoomApp.quiet = false; window.__reelWalkers = null; if (window.__reelDecide) { decide = window.__reelDecide; window.__reelDecide = null; } window.__reelKeep && RoomApp.setRoom(window.__reelKeep); RoomApp.state.editing && RoomEditor.op({ op: \'edit\', on: false }); document.getElementById(\'reel-bar-away\')?.remove()').catch(() => {});
     if (windows.rw?.zoomed) windows.roomWin('zoom');
     windows.toggleIslandRoom(false);
+    await oneSize(false);
     await bare(false).catch(() => {});
     await page('IsleShowreel.agents(null)').catch(() => {});
     await page('IsleShowreel.hold(false)').catch(() => {});

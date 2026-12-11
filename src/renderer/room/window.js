@@ -4,7 +4,11 @@
 // the window hugging the picture); RoomStage.swift EngineRoomView is the room floating in it (zoom in
 // whole steps, pan, carry a character, double-click to follow, name tags, bubbles, the 編輯 pill and
 // the build bar that slides up). Sizes, colours and timings are the Swift's: keep them in step.
-// windows.js moves the window (tellRoom / roomWin); room.js draws the room and calls the hooks here.
+// windows.js says where the window is (tellRoom / roomWin); room.js draws the room and calls the hooks here.
+// The window you see is drawn by this page: the BrowserWindow is a see-through sheet over the whole
+// screen, and `rect` is where on it the window is (windows.js setRoomFrame). Everything that moves or
+// resizes the window (opening, wrapping round the room, the build bar, an edge dragged) is laid out and
+// drawn here in one frame, the room with it.
 (function () {
   const { state, canvas, viewport } = RoomApp;
   const TITLE = 28; // RoomWindowView.titleBar: the traffic lights' strip, for dragging the window
@@ -16,7 +20,10 @@
   let DPR = RoomApp.dpr();
 
   let own = false; // this page is our own island's room window (windows.js says)
-  let margin = 28; // see-through margin round the window, for its shadow (windows.js ROOM_SHADOW)
+  let margin = 28; // (before windows.js has said where the window is: this far in from the sheet's edges)
+  let rect = null; // the window on the sheet: { x, y, w, h } in points, on whole screen pixels
+  let want = null; // the same as windows.js gave it (snapped again when the screen's scale changes)
+  let move = null; // on its way to another frame: { from, to, t0, ms, hold }
   let open = false;
   let growing = false; // opening (or zooming): fitting waits until it is done
   let zoomed = false; // green light: the whole desktop; the window doesn't hug the picture then
@@ -96,6 +103,9 @@
   // ---- From windows.js ----
 
   function message(m) {
+    // Where the window is, first (and whether or not this page knows it is the room window yet: the
+    // first measuring must be for the window, not for the whole sheet).
+    if (m.frame) framed(m);
     if ('own' in m) setOwn(!!m.own, m.margin);
     if (!own) return;
     if ('zoomed' in m) zoomed = !!m.zoomed;
@@ -103,9 +113,16 @@
       open = !!m.open;
       if (!open) closed();
     }
-    if ('growing' in m) {
-      growing = !!m.growing;
-      if (!growing) refit(); // grown (or zoomed): fit the room to the size it came out
+    if ('growing' in m && m.growing) growing = true;
+    if ('growing' in m && !m.growing) {
+      growing = false;
+      refit(); // grown (or zoomed): fit the room to the size it came out
+    }
+    // windows.js saw the mouse off the window with no button held: whatever was held is let go.
+    if (m.letGo) {
+      pressing = false;
+      resizing = false;
+      barDrag = false;
     }
     if (m.show) {
       showUntil = Date.now() + 1600; // just opened: seen for a moment, so you know where it is
@@ -140,12 +157,16 @@
       refit();
     } else {
       root.remove();
+      rect = want = move = null;
+      for (const k of ['inset', 'left', 'top', 'width', 'height']) root.style[k] = '';
       document.getElementById('roomcol').append(viewport);
       for (const k of ['toView', 'placeTag', 'onFrame', 'onLayout', 'fades']) delete state[k];
       state.islandLimit = null;
       html.style.opacity = '';
       canvas.style.left = '';
       canvas.style.top = '';
+      canvas.style.imageRendering = '';
+      lastSoft = false;
       open = false;
       RoomApp.layout();
     }
@@ -165,10 +186,68 @@
     }
   }
 
-  // Out of the island's 房間 button (windows.js openRoomWindow, emerge: { x, y, w, h } the button in
-  // the window, fw x fh the window, ms). The window is already its last size and see-through; the glass
-  // grows from the button to just round the room (its edges hugging the island), the room growing along
-  // from the button's size, then (false, from windows.js) the glass fades away and is the window's again.
+  // ---- Where the window is (windows.js setRoomFrame / animateRoom) ----
+
+  // The Mac's open curve, CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1) (windows.js GROW).
+  const GROW = (() => {
+    const at = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+    return (x) => {
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (at(0.2, 0.3, m) < x) lo = m; else hi = m; }
+      return at(0.9, 1, (lo + hi) / 2);
+    };
+  })();
+  // On whole screen pixels: the room in it is pixel art, half a pixel off and it blurs.
+  const px = (v) => Math.round(v * DPR) / DPR;
+  const onPixels = (r) => ({ x: px(r.x), y: px(r.y), w: px(r.w), h: px(r.h) });
+  // The window is here: drawn there, and measured at once, so the room this frame is laid out for it.
+  function setRect(r) {
+    if (rect && rect.x === r.x && rect.y === r.y && rect.w === r.w && rect.h === r.h) return;
+    rect = r;
+    Object.assign(root.style, { inset: 'auto', left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    if (own) measure();
+  }
+  // { frame, from, ms, hold }: there at once, or (ms) on the way there from `from` (or from where it is).
+  function framed(m) {
+    want = m.frame;
+    const to = onPixels(m.frame);
+    if (m.ms > 0 && rect) {
+      const from = m.from ? onPixels(m.from) : { ...rect };
+      move = { from, to, t0: performance.now(), ms: m.ms, hold: !!m.hold };
+      setRect(from);
+      // The build bar on or off: the stage makes room for it as the window does, step for step.
+      if (edWait) startEd(m.ms);
+    } else {
+      move = null;
+      setRect(to);
+    }
+  }
+  // Every frame, first thing: a step along the way.
+  function stepMove() {
+    if (!move) return;
+    const t = Math.min(1, (performance.now() - move.t0) / move.ms);
+    const k = GROW(t);
+    const { from: a, to: b } = move;
+    // Wrapping round the room: the room keeps to a straight line from where it is on the screen to
+    // where it will be (the middle of the stage, at either end, on a whole screen pixel as centre()
+    // puts it), not to the middle of each step's box: that is rounded to a screen pixel every step,
+    // and the room shook by one on the way.
+    if (move.hold && !move.c0) {
+      const mid = (r, e) => ({ x: r.x + SIDE + px((r.w - 2 * SIDE) / 2), y: r.y + TITLE + px(Math.max(0, r.h - TITLE - SIDE - EDIT_H * e) / 2) });
+      move.c0 = mid(a, edK);
+      move.c1 = mid(b, edTween ? edTween.to : edK);
+    }
+    move.k = k;
+    if (t >= 1) { setRect(b); move = null; return; }
+    setRect(onPixels({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, w: a.w + (b.w - a.w) * k, h: a.h + (b.h - a.h) * k }));
+  }
+
+  // Out of the island's 房間 button (windows.js openRoomWindow, emerge: { x, y, w, h } the button on
+  // the sheet, ms). The window is already where it was last (nothing of it seen) and is first wrapped
+  // round the room; the glass grows from the button to just round the room (its edges hugging the
+  // island), the room growing along from the button's size, then (false, from windows.js) the glass
+  // fades away and is the window's again.
   const sheet = root.querySelector('.rw-sheet');
   const PAD = 14; // glass round the picture
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -235,17 +314,28 @@
       root.classList.add('emerge');
       clearTimeout(scaleTimer);
       box.style.transition = '';
-      sheetAt(e);
+      // The button, from the window's corner (the window can still move: it wraps round the room first).
+      const from = () => ({ x: e.x - (rect ? rect.x : margin), y: e.y - (rect ? rect.y : margin), w: e.w, h: e.h });
+      sheetAt(from());
       box.style.opacity = '0';
-      // Wait for the window to be its last size (a frame or two), lay the room out for it, then grow.
-      const asked = performance.now();
-      const ready = () => {
+      // Lay the room out for the window, wrap the window round it (at once: none of it is seen yet),
+      // so nothing is left to settle when it has grown; then grow.
+      const ready = async () => {
         if (emergeTo !== e) return;
+        const lay = () => {
+          measure();
+          lastFit = { size: boxSize(), editing };
+          ask(lastFit.size, editing, true, true);
+        };
+        lay();
+        const s = roomSize && hugSize(roomSize, editing);
         const f = frameSize();
-        if ((Math.abs(f.w - e.fw) > 2 || Math.abs(f.h - e.fh) > 2) && performance.now() - asked < 500) return requestAnimationFrame(ready);
-        measure();
-        lastFit = { size: boxSize(), editing };
-        ask(lastFit.size, editing, true, true);
+        if (s && !zoomed && (Math.abs(f.w - s.w) > 1 || Math.abs(f.h - s.h) > 1)) {
+          await win('hug', { w: s.w, h: s.h, now: true });
+          if (emergeTo !== e) return;
+          lay();
+        }
+        sheetAt(from());
         tight = null;
         // Drawn at its new size by the next frame: find the island on it, then grow.
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -257,8 +347,9 @@
       const step = (t0, now) => {
         if (emergeTo !== e) return;
         const p = picRect();
+        const b = from();
         const k = ease(Math.min(1, (now - t0) / e.ms));
-        const cur = { x: e.x + (p.x - e.x) * k, y: e.y + (p.y - e.y) * k, w: e.w + (p.w - e.w) * k, h: e.h + (p.h - e.h) * k };
+        const cur = { x: b.x + (p.x - b.x) * k, y: b.y + (p.y - b.y) * k, w: b.w + (p.w - b.w) * k, h: b.h + (p.h - b.h) * k };
         sheetAt(cur);
         sheet.style.borderRadius = `${8 + 8 * k}px`;
         // The picture: the size of the glass, about its middle.
@@ -339,7 +430,10 @@
   root.classList.add('chrome');
 
   // Where clicks go: the window (glass, edges) takes them; the shadow margin lets them through.
-  const inFrame = (x, y, pad) => x >= margin - pad && y >= margin - pad && x < window.innerWidth - margin + pad && y < window.innerHeight - margin + pad;
+  const inFrame = (x, y, pad) => {
+    const r = rect || { x: margin, y: margin, w: window.innerWidth - 2 * margin, h: window.innerHeight - 2 * margin };
+    return x >= r.x - pad && y >= r.y - pad && x < r.x + r.w + pad && y < r.y + r.h + pad;
+  };
   window.addEventListener('mousemove', (e) => {
     if (!own) return;
     hover(inFrame(e.clientX, e.clientY, 0));
@@ -386,6 +480,7 @@
       e.preventDefault();
       try { h.setPointerCapture(e.pointerId); } catch { /* a made-up event */ }
       resizing = true;
+      beforeEd = null;
       RoomApp.setIgnore(false);
       win('resize', { edge: h.dataset.edge, on: true });
     });
@@ -407,12 +502,13 @@
   let boxH = 0;
   let lastFit = null; // { size, editing }: the space last measured for the room
   let roomSize = null; // the picture, in points, as last laid out
+  let drawn = null; // and its canvas, in pixels
   let askTimer = null;
   let asking = false;
   const FRAME_EXTRA = { w: SIDE * 2, h: TITLE + SIDE };
   // Room left round the picture in the box: 4 each side; 30 below for the name tags (the build bar when building).
   const extra = (ed) => ({ w: 8, h: ed ? EDIT_H + 24 : 30 });
-  const frameSize = () => ({ w: window.innerWidth - 2 * margin, h: window.innerHeight - 2 * margin });
+  const frameSize = () => (rect ? { w: rect.w, h: rect.h } : { w: window.innerWidth - 2 * margin, h: window.innerHeight - 2 * margin });
   const boxSize = () => ({ w: boxW, h: boxH });
   // The window that just holds this picture (one point more, so the zoom never drops a step); 520 wide when building.
   function hugSize(pic, ed) {
@@ -423,9 +519,16 @@
     };
   }
 
+  // The box: the window less its title bar and sides (window.css .rw-box). From the frame itself,
+  // not asked of the page: that rounds to whole points, and half a point is a screen pixel here.
   function measure() {
-    boxW = box.clientWidth;
-    boxH = box.clientHeight;
+    if (rect) {
+      boxW = Math.max(0, rect.w - 2 * SIDE);
+      boxH = Math.max(0, rect.h - TITLE - SIDE);
+    } else {
+      boxW = box.clientWidth;
+      boxH = box.clientHeight;
+    }
   }
   new ResizeObserver(() => {
     if (!own) return;
@@ -437,13 +540,27 @@
 
   // Building on or off: the window becomes the size that holds this picture plus (or less) the bar,
   // top edge staying put, so the room doesn't shrink a step to make room for it.
+  // (The window grows or shrinks smoothly, windows.js hugRoom; the stage makes room for the bar along
+  // with it, startEd from framed. Where the window can't follow, the stage does it alone.)
+  let hugging = false;
+  // The picture as it was before building: where the screen can't hold it and the bar both, the room
+  // goes down a step for the bar, and comes back to this after (not once an edge was dragged since).
+  let beforeEd = null;
   async function fit(size, ed) {
     if (lastFit && lastFit.editing !== ed && roomSize && open && !growing && !zoomed && !resizing) {
       lastFit = { size, editing: ed };
-      const t = hugSize(roomSize, ed);
+      const pic = (!ed && beforeEd) || roomSize;
+      beforeEd = ed ? roomSize : null;
+      const t = hugSize(pic, ed);
+      hugging = true;
       const got = await win('hug', { w: t.w, h: t.h, keepTop: true });
+      hugging = false;
       if (got) size = { w: got.w - FRAME_EXTRA.w, h: got.h - FRAME_EXTRA.h };
-    }
+      // On its way (the frame comes in a message of its own, before or after this answer: framed
+      // starts the stage with the window).
+      if (got?.ms) growing = true;
+      else if (edWait) startEd(380);
+    } else if (edWait && !hugging) startEd(380);
     lastFit = { size, editing: ed };
     ask(size, ed, false);
   }
@@ -460,10 +577,15 @@
       if (force || !now || now.w !== lim.w || now.h !== lim.h) {
         state.islandLimit = lim;
         asking = true;
-        RoomApp.layout();
+        // Only the space changed (an edge dragged, many times a second): the picture a step bigger
+        // or smaller if it now is, nothing else. (A whole layout also sends everyone walking again.)
+        if (force) RoomApp.layout(); else RoomApp.fitCanvas();
         asking = false;
       }
-      roomSize = { w: canvas.width / DPR, h: canvas.height / DPR };
+      // The picture as shown: a half step is drawn at the whole step above (geom).
+      const shown = RoomApp.step() / RoomApp.Z();
+      drawn = { w: canvas.width, h: canvas.height };
+      roomSize = { w: (canvas.width * shown) / DPR, h: (canvas.height * shown) / DPR };
       hug(roomSize);
     };
     // While it grows: wait until it has (fitting halfway would pick a zoom for a size it won't stay).
@@ -498,8 +620,8 @@
 
   // The picture changed size by itself (another plot, a blueprint): measure again for this window.
   function laidOut() {
-    if (asking || !lastFit || !roomSize) return;
-    if (Math.abs(canvas.width - roomSize.w * DPR) > 1 || Math.abs(canvas.height - roomSize.h * DPR) > 1) ask(lastFit.size, lastFit.editing, true);
+    if (asking || !lastFit || !drawn) return;
+    if (canvas.width !== drawn.w || canvas.height !== drawn.h) ask(lastFit.size, lastFit.editing, true);
   }
 
   // The window just round the picture, about its middle. Not while resizing (on letting go), zoomed or growing.
@@ -513,6 +635,7 @@
 
   Common.onDprChange((d) => {
     DPR = d;
+    if (want && !move) setRect(onPixels(want));
     thumbs.clear();
     if (own && lastFit) ask(lastFit.size, lastFit.editing, true);
   });
@@ -550,22 +673,66 @@
 
   // Sizes this frame: the stage (the box less the build bar), points per picture pixel, the picture.
   let G = null;
+  let heldK = 0;
+  // How far up the build bar is, 0...1: along the window's own curve while the window makes room for
+  // it (framed), so the room stays where it is on the screen while the window grows round it.
+  let edK = 0;
+  let edTween = null; // { from, to, t0, ms }
+  let edWait = false; // building just went on or off: the stage waits for the window to start moving
   function geom() {
     const z = RoomApp.Z();
     const pw = canvas.width;
     const ph = canvas.height;
-    const st = { w: boxW, h: Math.max(0, boxH - (editing ? EDIT_H : 0)) };
-    let ppx = 1 / DPR;
-    // The room is drawn at most 4 screen pixels a tile pixel; a bigger window takes it up more whole
-    // steps here (still whole screen pixels), so no wide empty ring round it.
+    // The stage: the box less the build bar, as far up as the bar is (edK).
+    const st = { w: boxW, h: Math.max(0, boxH - EDIT_H * edK) };
+    let k = z;
+    // Screen pixels a tile pixel, in half steps up to 4 (room.js fitStep: a half step is the picture
+    // drawn at the whole step above, shown smaller); a window bigger than that takes it up more whole
+    // steps here, so no wide empty ring round it. The same room left round it as ask() leaves
+    // (extra): a step up here is a step up there, never one without the other.
     if (pw > 0 && ph > 0 && st.w > 0 && st.h > 0) {
-      const k = Math.floor(Math.min(((st.w - 8) * DPR) / (pw / z), ((st.h - 8) * DPR) / (ph / z)));
-      ppx = Math.max(z, k) / z / DPR;
+      const below = 30 - 6 * edK;
+      const f = Math.min(((st.w - 8) * DPR) / (pw / z), ((st.h - below) * DPR) / (ph / z));
+      k = f > 4.5 ? Math.floor(f) : RoomApp.halfStep(f);
+      if (state.stepCap) k = Math.min(k, state.stepCap);
     }
-    return { z, st, ppx, pic: { w: pw * ppx, h: ph * ppx } };
+    // The window on its way round the room (windows.js hugRoom): the room stays the size it is.
+    if (move?.hold && heldK) k = heldK; else heldK = k;
+    const ppx = k / z / DPR;
+    return { z, k, st, ppx, pic: { w: pw * ppx, h: ph * ppx } };
+  }
+  // The biggest step a window this size holds of this room with the build bar up (the showreel keeps
+  // the room to it, state.stepCap, so it stays one size when the bar comes and goes).
+  function barStep(w, h, room = state.room) {
+    const S = Iso.size(room);
+    const f = Math.min(((w - 2 * SIDE - 8) * DPR) / S.w, ((h - TITLE - SIDE - EDIT_H - 24) * DPR) / S.h);
+    return RoomApp.halfStep(f);
+  }
+  function startEd(ms) {
+    edWait = false;
+    const to = editing ? 1 : 0;
+    edTween = edK === to ? null : { from: edK, to, t0: performance.now(), ms };
+  }
+  function stepEd() {
+    if (!edTween) return;
+    const t = Math.min(1, (performance.now() - edTween.t0) / edTween.ms);
+    edK = edTween.from + (edTween.to - edTween.from) * GROW(t);
+    if (t < 1) return;
+    edK = edTween.to;
+    edTween = null;
+    G = geom();
+    settle(true);
   }
   const snap = (v) => Math.round(v * DPR) / DPR;
-  const centre = (g = G) => ({ x: snap(g.st.w / 2 + cam.x), y: snap(g.st.h / 2 + cam.y) });
+  // The middle of the picture in the box: the middle of the stage, moved by the camera. (The window on
+  // its way round the room: along the room's own line, stepMove.)
+  const centre = (g = G) => {
+    if (move?.hold && move.c0 && rect) {
+      const { c0, c1, k } = move;
+      return { x: snap(c0.x + (c1.x - c0.x) * k - rect.x - SIDE + cam.x), y: snap(c0.y + (c1.y - c0.y) * k - rect.y - TITLE + cam.y) };
+    }
+    return { x: snap(g.st.w / 2 + cam.x), y: snap(g.st.h / 2 + cam.y) };
+  };
   // A point on the canvas (room.js units: canvas pixels / DPR) -> where it is in the box.
   function toView(x, y) {
     const g = G || geom();
@@ -655,8 +822,11 @@
   // Every frame, before the name tags are placed: follow, spring, and put the picture where the camera says.
   let lastStyle = '';
   let lastUnit = 0; // points on the screen per tile pixel, last frame
+  let lastSoft = false;
   function frame(dt) {
     if (!own) return;
+    stepMove();
+    stepEd();
     G = geom();
     // A whole step bigger or smaller than last frame (the window grew, the room was laid out again):
     // eased from the size it was (easeScale).
@@ -684,6 +854,14 @@
       canvas.style.top = `${snap(c.y - h / 2)}px`;
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
+    }
+    // Whole screen pixels a tile pixel: sharp squares. Shown smaller than drawn at a half step:
+    // smoothed (dropping every third or fifth pixel would make the lines uneven).
+    const per = G.k * cam.s;
+    const soft = per < G.z - 0.01 && Math.abs(per - Math.round(per)) > 0.01;
+    if (soft !== lastSoft) {
+      lastSoft = soft;
+      canvas.style.imageRendering = soft ? 'auto' : '';
     }
     btnOut.classList.toggle('on', cam.s > 1.001 && !editing);
   }
@@ -862,9 +1040,9 @@
       editing = b.editing;
       root.classList.toggle('editing', editing);
       if (editing) cam.follow = null;
-      G = geom();
-      settle(true);
-      refit();
+      // The window grows (or shrinks) by the bar, and the stage with it: fit, then startEd.
+      edWait = true;
+      if (!refit()) startEd(380);
     }
     if (!editing) return;
     // The editor moved to another shelf (a piece picked up from the house, a block picked): follow it.
@@ -1055,5 +1233,5 @@
     applySettings(init.settings);
   });
 
-  window.RoomWin = { message, changed, cam, geom: () => geom(), fit: refit, chrome: () => chrome };
+  window.RoomWin = { message, changed, cam, geom: () => geom(), fit: refit, chrome: () => chrome, barStep };
 })();

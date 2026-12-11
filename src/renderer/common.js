@@ -40,6 +40,8 @@
   // The bubbles' words follow the language the page was given (setLang); Chinese until then.
   let en = false;
   const setLang = (l) => { en = l === 'en'; };
+  // The words in the page's language: Chinese, or English when it was given 'en'.
+  const L = (zh, english) => (en ? english : zh);
   function bubbleFor(actor, now) {
     if (actor.say && actor.say.until > now) return { text: actor.say.text, cls: actor.say.cls || '' };
     if (actor.focus) {
@@ -173,5 +175,161 @@
     coinsEl.title = `${p.coins} 金幣`;
   }
 
-  window.Common = { setLang, colorOf, drawMiniAt, drawMiniTilted, drawMiniTinted, STATE_LABEL, poseFor, bubbleFor, infoRows, loadSheets, drawActorAt, mmss, sheets, onDprChange, showPurse };
+  // ---- Bubbles (room.js and the island) ----
+  // A bubble the way Monster Meal Time's dialogue comes up (the Mac's BubbleLine): it pops out, its
+  // letters one after another, each from small to a little too big and back. A new line keeps the
+  // letters it shares with the old one and pops only the rest, the frame stretching to the new width
+  // (and colour); closing, the letters shrink away from the last one back, the frame narrows and the
+  // whole thing fades. `v.bubble` is the element, `v.line` its state. Times in ms.
+  const bclamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const BUBBLE = { charTime: 250, stagger: 25, popTime: 200, lead: 60, sizeTime: 300, outTime: 300, charOut: 120 };
+  const graphemes = (text) => (typeof Intl !== 'undefined' && Intl.Segmenter
+    ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment) : Array.from(text));
+  // From `from` times its size quickly up to `peak`, then slowly back to 1 (the game's EaseOutElasticScale).
+  function bounce(t, from, peak) {
+    const k = bclamp(t, 0, 1);
+    if (k < 0.4) return from + (peak - from) * (1 - (1 - k / 0.4) ** 3);
+    return peak + (1 - peak) * (1 - (1 - (k - 0.4) / 0.6) ** 2);
+  }
+  // Many letters come closer together: a whole line is out within half a second.
+  const bubbleStep = (n) => (n > 1 ? Math.min(BUBBLE.stagger, 500 / n) : 0);
+  // How wide the frame leaves room for the words right now: there fast, a touch too far, and back.
+  function bubbleWide(l, now) {
+    const u = bclamp((now - l.sized) / BUBBLE.sizeTime, 0, 1) - 1;
+    return Math.max(0, l.widthFrom + (l.width - l.widthFrom) * (1 + 2.2 * u * u * u + 1.2 * u * u));
+  }
+  function bubbleSpans(v, l, from, now) {
+    const step = bubbleStep(l.chars.length - from);
+    while (l.words.children.length > from) l.words.lastChild.remove();
+    l.born.length = from;
+    for (let i = from; i < l.chars.length; i++) {
+      const s = document.createElement('span');
+      s.textContent = l.chars[i];
+      l.words.append(s);
+      l.born.push(now + (l.fresh ? BUBBLE.lead : 0) + (i - from) * step);
+    }
+    l.fresh = false;
+    l.width = l.words.offsetWidth;
+  }
+  // b: { text, cls } to say, or null. Called every frame; true while the bubble is on screen.
+  function setBubble(v, b, cls, now) {
+    let l = v.line;
+    if (b && (!l || l.gone !== null)) {
+      // A new one: from a small round to the whole line.
+      v.bubble.textContent = '';
+      const frame = document.createElement('i');
+      const words = document.createElement('b');
+      frame.append(words);
+      v.bubble.append(frame);
+      l = v.line = { text: b.text, chars: graphemes(b.text), born: [], frame, words, width: 0, widthFrom: 0, sized: now, shown: now, gone: null, still: false, fresh: true };
+      v.bubble.className = cls;
+      bubbleSpans(v, l, 0, now);
+    } else if (b && l.text !== b.text) {
+      // Another line: the letters it starts with stay put, the rest pop (a dot more pops only the dot).
+      const next = graphemes(b.text);
+      let same = 0;
+      while (same < Math.min(l.chars.length, next.length) && l.chars[same] === next[same]) same += 1;
+      l.widthFrom = l.still ? l.width : bubbleWide(l, now);
+      l.sized = now;
+      l.text = b.text;
+      l.chars = next;
+      l.still = false;
+      bubbleSpans(v, l, same, now);
+    } else if (!b && l && l.gone === null) {
+      l.gone = now;
+      l.widthFrom = l.still ? l.width : bubbleWide(l, now);
+      l.width = 0;
+      l.sized = now;
+      l.still = false;
+    }
+    if (!l) return false;
+    if (b && v.bubble.className !== cls) v.bubble.className = cls; // the colour changes over 0.3 s (room.css)
+    if (l.still) return true;
+    if (l.gone !== null && now - l.gone >= BUBBLE.outTime) {
+      v.line = null;
+      v.bubble.textContent = '';
+      return false;
+    }
+    const n = l.chars.length;
+    const settled = l.gone === null && now >= Math.max(l.shown + BUBBLE.popTime, (l.born[n - 1] || 0) + BUBBLE.charTime, l.sized + BUBBLE.sizeTime);
+    if (settled) {
+      for (const s of l.words.children) { s.style.scale = ''; s.style.opacity = ''; }
+      l.frame.style.width = '';
+      v.bubble.style.scale = '';
+      v.bubble.style.opacity = '';
+      l.still = true;
+      return true;
+    }
+    // Closing, the last letter goes first, all of them gone before the frame has closed.
+    const outStep = n > 1 ? Math.min(BUBBLE.stagger, ((BUBBLE.outTime - BUBBLE.charOut) * 0.6) / (n - 1)) : 0;
+    for (let i = 0; i < n; i++) {
+      const t = (now - l.born[i]) / BUBBLE.charTime;
+      let s = bounce(t, 0.5, 1.3);
+      let a = bclamp(t * 3, 0, 1);
+      if (l.gone !== null) {
+        const o = bclamp((now - (l.gone + (n - 1 - i) * outStep)) / BUBBLE.charOut, 0, 1);
+        s *= 1 - 0.5 * o * o;
+        a *= 1 - o;
+      }
+      const el = l.words.children[i];
+      el.style.scale = s.toFixed(3);
+      el.style.opacity = a.toFixed(3);
+    }
+    // The frame: the words keep to the left while it changes width, what sticks out is cut off by it.
+    l.frame.style.width = `${bubbleWide(l, now).toFixed(1)}px`;
+    const t = (now - l.shown) / BUBBLE.popTime;
+    let s = bounce(t, 0.6, 1.1);
+    let a = bclamp(t * 3, 0, 1);
+    if (l.gone !== null) {
+      // Still there while the frame narrows; over the second half it shrinks a little and fades.
+      const o = bclamp(((now - l.gone) / BUBBLE.outTime - 0.45) / 0.55, 0, 1);
+      s *= 1 - 0.25 * o * o;
+      a *= 1 - o * o;
+    }
+    v.bubble.style.scale = s.toFixed(3);
+    v.bubble.style.opacity = a.toFixed(3);
+    return true;
+  }
+
+  // A mate held by the head swings like a pendulum under the hand: the hand speeding up or slowing
+  // down sideways pushes it (it lags behind, then swings past), gravity brings it back, and it swings
+  // a few times before it hangs still. `s` keeps the state between frames; `x` is where the hand is
+  // (any unit, about one per art pixel), `dt` in seconds; `held` false: it settles back upright,
+  // quickly (let go, it is falling or standing). Gives the angle in degrees, clockwise (the body out to
+  // the left of the head while the hand goes right), -180 to 180.
+  const SWING = { w0: 6.5, damp: 1.4, settle: 9, reach: 34 };
+  function swing(s, x, dt, held = true) {
+    dt = Math.min(0.05, Math.max(0.001, dt));
+    if (s.x === undefined) Object.assign(s, { x, v: 0, a: 0, w: 0, acc: 0 });
+    let acc = 0;
+    if (held) {
+      // The hand's speed, smoothed a little (the pointer comes in steps), and how fast that changes.
+      const v = s.v + ((x - s.x) / dt - s.v) * (1 - Math.exp(-dt * 30));
+      acc = Math.max(-12000, Math.min(12000, (v - s.v) / dt));
+      s.v = v;
+    } else s.v = 0;
+    s.x = x;
+    const w0 = SWING.w0 * SWING.w0;
+    s.w += (-w0 * Math.sin(s.a) + (acc / SWING.reach) * Math.cos(s.a) - (held ? SWING.damp : SWING.settle) * s.w) * dt;
+    s.a += s.w * dt;
+    // Swung hard enough it goes right over the top and round (no stop): kept within one turn.
+    if (s.a > Math.PI) s.a -= 2 * Math.PI;
+    else if (s.a < -Math.PI) s.a += 2 * Math.PI;
+    return (s.a * 180) / Math.PI;
+  }
+
+  // A mate knocked over (the island's edge and the room alike): tipping about a foot, `a` degrees over
+  // and `w` degrees a second, towards `side` (1 or -1). Down: faster and faster as it goes (gravity),
+  // a small bounce off the ground at 90. Not down any more: back up at a steady 260 degrees a second.
+  function topple(a, w, side, dt, down) {
+    if (!down) return { a: a - side * Math.min(Math.abs(a), 260 * dt), w };
+    w += side * (160 + 1500 * Math.sin((Math.abs(a) * Math.PI) / 180)) * dt;
+    a += w * dt;
+    if (Math.abs(a) >= 90) { a = side * 90; w = Math.abs(w) > 60 ? -w * 0.28 : 0; }
+    return { a, w };
+  }
+  // Afterimages behind a mate going fast: one every `every` ms, `keep` of them at most, each gone in `ms`.
+  const TRAIL = { ms: 260, every: 30, keep: 12 };
+
+  window.Common = { setLang, L, colorOf, drawMiniAt, drawMiniTilted, drawMiniTinted, swing, topple, TRAIL, setBubble, STATE_LABEL, poseFor, bubbleFor, infoRows, loadSheets, drawActorAt, mmss, sheets, onDprChange, showPurse };
 })();
