@@ -1,8 +1,11 @@
 // The page's moving parts. The house and the buddies are drawn by the game's own code
-// (src/shared/catalog.js, sprites.js, iso.js, copied to game/ by build.mjs), so the site always
-// shows what the app shows.
+// (src/shared/catalog.js, sprites.js, iso.js, copied to app/shared/ by build.mjs), so the site always
+// shows what the app shows. "Try it here" goes further: the app's own room page, in a frame, with
+// demo/hub.js standing in for the main process.
 (() => {
   const T = window.DM || {};
+  const HERE = new URL('.', document.currentScript.src); // the site's root, from either language's page
+  const V = new URL(document.currentScript.src).searchParams.get('v') || '';
   const $ = (id) => document.getElementById(id);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const picked = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
@@ -34,9 +37,9 @@
     [0, [16, 19, 52], [38, 44, 96]],
     [4.5, [22, 26, 66], [58, 58, 118]],
     [6, [92, 108, 170], [246, 178, 140]],
-    [8, [120, 184, 232], [206, 232, 246]],
-    [13, [104, 176, 236], [200, 232, 248]],
-    [16, [124, 172, 222], [246, 214, 170]],
+    [8, [122, 162, 208], [208, 224, 238]],
+    [13, [104, 150, 204], [196, 216, 236]],
+    [16, [120, 150, 198], [240, 212, 178]],
     [18, [96, 104, 176], [244, 150, 104]],
     [19.5, [44, 46, 110], [150, 92, 130]],
     [21, [18, 22, 60], [42, 48, 104]],
@@ -59,7 +62,8 @@
       bottom = flat(bottom);
     }
     const night = hour >= 20.5 || hour < 5 ? 1 : hour >= 19 ? (hour - 19) / 1.5 : hour < 6 ? 6 - hour : 0;
-    return { top, bottom, stars: weather === 'rain' ? 0 : night * (weather === 'snow' ? 0.4 : 1) };
+    const lum = (top[0] + top[1] + top[2] + bottom[0] + bottom[1] + bottom[2]) / 6;
+    return { top, bottom, lum, stars: weather === 'rain' ? 0 : night * (weather === 'snow' ? 0.4 : 1) };
   }
   const sky = $('sky');
   const stars = $('stars');
@@ -71,10 +75,21 @@
     for (let n = 0; n < 70; n++) dots.push(`${(rnd() * 100).toFixed(2)}vw ${(rnd() * 70).toFixed(2)}vh 0 ${rnd() < 0.2 ? 1 : 0}px rgba(255,255,255,${(0.35 + rnd() * 0.6).toFixed(2)})`);
     stars.style.boxShadow = dots.join(',');
   }
+  const disc = $('disc');
   function paintSky(hour, weather) {
     const s = skyAt(hour, weather);
     sky.style.background = `linear-gradient(rgb(${s.top}), rgb(${s.bottom}))`;
+    document.documentElement.style.background = `rgb(${s.bottom})`;
     stars.style.opacity = s.stars.toFixed(2);
+    // Words straight on the wallpaper turn dark when the sky is bright.
+    document.body.classList.toggle('day', s.lum > 150);
+    // The sun crosses from six to six, the moon the other half; both hide behind rain and snow.
+    const sun = hour >= 6 && hour < 18;
+    const k = sun ? (hour - 6) / 12 : ((hour + 6) % 24) / 12;
+    disc.classList.toggle('moon', !sun);
+    disc.style.left = `${6 + k * 88}%`;
+    disc.style.top = `${74 - Math.sin(k * Math.PI) * 58}%`;
+    disc.style.opacity = weather === 'rain' ? 0 : weather === 'snow' ? 0.35 : 1;
   }
 
   // ---- The house ---------------------------------------------------------------------
@@ -110,7 +125,7 @@
     // Whole device pixels per canvas pixel, as many as fit.
     const dpr = window.devicePixelRatio || 1;
     const box = roomCanvas.parentElement.getBoundingClientRect();
-    const maxH = Math.max(280, Math.min(window.innerHeight * 0.62, 640));
+    const maxH = Math.max(260, Math.min(window.innerHeight * 0.58, 600));
     const fit = Math.min((box.width * dpr) / w, (maxH * dpr) / h);
     // Too big for a phone even at one device pixel each: shrink to fit, a little soft.
     const m = fit >= 1 ? Math.floor(fit) : fit;
@@ -153,10 +168,11 @@
   }
 
   function changed() {
-    const hour = +hourInput.value;
+    const hour = playing ? playHour() : +hourInput.value;
     const w = picked('weather');
     hourOut.textContent = hourText(hour);
     paintSky(hour, w === 'clear' ? null : w);
+    if (playing) return;
     const id = picked('house');
     if (!scene || scene.id !== id) { scene = sceneFor(id); fitRoom(); }
     drawRoom(Date.now());
@@ -199,6 +215,160 @@
     a.addEventListener('blur', off);
   }
 
+  // ---- Play: the app's own room, running here ---------------------------------------------
+  // Nothing of it is fetched until asked for. The hub (demo/hub.js) lives in this page; the room
+  // page in the frame talks to it as it would to the app.
+  const deskEl = document.querySelector('.desk');
+  const frame = $('playFrame');
+  const startBtn = $('playStart');
+  const TOD = { day: 13, dusk: 18, night: 22 }; // the hours room.js shows for each setting
+  let hub = null;
+  let playing = false;
+  const zh = document.documentElement.lang.startsWith('zh');
+  const playHour = () => TOD[picked('tod')] ?? new Date().getHours() + new Date().getMinutes() / 60;
+  const load = (src) => new Promise((done, failed) => {
+    const el = document.createElement('script');
+    el.src = new URL(`${src}?v=${V}`, HERE);
+    el.onload = done;
+    el.onerror = failed;
+    document.head.append(el);
+  });
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => values[k] ?? m);
+  const tellRoom = () => hub?.call('settings:set', { timeOfDay: picked('tod'), weather: picked('weather') });
+
+  async function startPlay() {
+    if (playing || startBtn.disabled) return;
+    const label = startBtn.textContent;
+    startBtn.disabled = true;
+    startBtn.textContent = T.say.loading;
+    try {
+      if (!hub) {
+        if (!window.__deskHub) { await load('demo/main.js'); await load('demo/hub.js'); }
+        hub = window.__deskHub.start(zh ? 'zh' : 'en');
+        hub.listen('progress', (p) => { $('coins').textContent = p.coins; });
+        $('coins').textContent = hub.progress.snapshot().coins;
+        const tod = hub.store.settings.timeOfDay;
+        document.querySelector(`input[name="tod"][value="${tod in TOD ? tod : 'clock'}"]`).checked = true;
+        frame.src = new URL(`app/renderer/room/index.html?lang=${hub.lang}`, HERE);
+      }
+    } catch {
+      startBtn.disabled = false;
+      startBtn.textContent = label;
+      return;
+    }
+    startBtn.disabled = false;
+    startBtn.textContent = label;
+    playing = true;
+    frame.hidden = false;
+    deskEl.classList.add('playing');
+    tellRoom();
+    changed();
+    $('house').scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+  }
+  startBtn.addEventListener('click', startPlay);
+  $('playBack').addEventListener('click', () => {
+    playing = false;
+    frame.hidden = true;
+    deskEl.classList.remove('playing');
+    changed();
+    fitRoom();
+  });
+
+  // A small picture of anything in the catalog, as the app's own lists draw it.
+  function pictureOf(id) {
+    const [type, rest] = id.split(/:(.*)/s);
+    const c = document.createElement('canvas');
+    const x = c.getContext('2d');
+    let src = null;
+    if (type === 'skin' || type === 'acc') {
+      c.width = Sprites.W * Sprites.RES;
+      c.height = Sprites.H * Sprites.RES;
+      Sprites.drawCharacterAt(x, Sprites.RES, 0, 0, type === 'skin' ? rest : 'office', 'rest', 0, Sprites.colorsFor(210), 1, type === 'acc' ? { accessory: rest } : {});
+    } else if (type === 'obj') src = Iso.objectSprite(rest, false, { frame: 0, active: true, now: Date.now(), hour: 12, meeting: true })?.canvas;
+    else if (type === 'block' && Iso.BLOCKS[rest]) src = Iso.blockSprite(rest)?.canvas;
+    else if (type === 'floor' || type === 'wall') {
+      const f = (type === 'floor' ? Iso.FLOORS : Iso.WALLS)[rest];
+      c.width = c.height = 32;
+      x.fillStyle = f?.base || '#888';
+      if (type === 'floor') { x.beginPath(); x.moveTo(16, 6); x.lineTo(31, 14); x.lineTo(16, 22); x.lineTo(1, 14); x.fill(); } else {
+        x.fillRect(4, 3, 24, 24);
+        x.fillStyle = f?.trim || '#444';
+        x.fillRect(4, 23, 24, 4);
+      }
+    }
+    if (src) { c.width = src.width; c.height = src.height; x.drawImage(src, 0, 0); }
+    if (!c.width) return null;
+    // Half size (one screen pixel per fine pixel), smaller still when it would not fit its tile.
+    const k = Math.min(0.5, 40 / c.width, 40 / c.height);
+    c.style.width = `${c.width * k}px`;
+    c.style.height = `${c.height * k}px`;
+    return c;
+  }
+
+  // Recruiting: the app's own machine (progress.js pull). A new buddy moves in right away, so there
+  // is someone to see; in the app you invite them yourself.
+  function pull(n) {
+    const got = $('got');
+    got.hidden = false;
+    got.textContent = '';
+    const r = hub.call('gacha:pull', n);
+    const line = document.createElement('p');
+    if (!r || r.error) { line.textContent = T.say.noCoins; got.append(line); return; }
+    const row = document.createElement('div');
+    row.className = 'got-row';
+    const moved = [];
+    let fresh = 0;
+    for (const { id, duplicate } of r.results) {
+      const item = Catalog.ITEMS.find((i) => i.id === id);
+      const cell = document.createElement('span');
+      cell.className = `got-item${duplicate ? ' again' : ''}`;
+      cell.style.setProperty('--rare', Catalog.RARITY[item.rarity]?.color || '#888');
+      if (duplicate) cell.title = T.say.again;
+      else if (zh) cell.title = item.name;
+      const pic = pictureOf(id);
+      if (pic) cell.append(pic);
+      row.append(cell);
+      if (duplicate) continue;
+      fresh += 1;
+      if (id.startsWith('skin:')) {
+        const skin = id.slice(5);
+        const name = zh ? item.name : skin[0].toUpperCase() + skin.slice(1);
+        if (hub.call('resident:add', { name, skin })?.id) moved.push(name);
+      }
+    }
+    line.textContent = [fill(T.say.new, { n: fresh }), ...moved.map((name) => fill(T.say.movedIn, { name }))].join(' · ');
+    got.append(row, line);
+  }
+  $('pull1').addEventListener('click', () => pull(1));
+  $('pull10').addEventListener('click', () => pull(10));
+
+  // "You are in this program": what the app learns from the system, said by hand here.
+  $('apps').addEventListener('change', () => {
+    const app = picked('app');
+    if (app === 'away') hub.away();
+    else hub.use(app);
+  });
+  // The app's show-and-tell: three made-up Claude Code sessions, about half a minute.
+  $('playAI').addEventListener('click', (e) => {
+    e.currentTarget.disabled = true;
+    hub.playAI();
+    setTimeout(() => { $('playAI').disabled = false; }, 27000);
+  });
+  // Start over asks once more on the button itself.
+  let sure = 0;
+  $('playReset').addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    if (!sure) {
+      const label = b.textContent;
+      b.textContent = b.dataset.ask;
+      sure = setTimeout(() => { sure = 0; b.textContent = label; }, 3000);
+      return;
+    }
+    hub.reset();
+    location.hash = 'play';
+    location.reload();
+  });
+
   // ---- The loop: ten frames a second, only while the tab is showing ---------------------
   let heroShowing = true;
   new IntersectionObserver(([e]) => { heroShowing = e.isIntersecting; }).observe(roomCanvas);
@@ -207,13 +377,13 @@
     if (t - last >= 100 && !document.hidden) {
       last = t;
       const now = Date.now();
-      if (heroShowing) drawRoom(now);
+      if (heroShowing && !playing) drawRoom(now);
       drawMates(now);
     }
     requestAnimationFrame(loop);
   }
 
-  $('controls').addEventListener('input', changed);
+  $('controls').addEventListener('input', () => { changed(); if (playing) tellRoom(); });
   let resizeTimer = 0;
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitRoom, 120); });
 
@@ -222,6 +392,7 @@
   changed();
   drawMates(Date.now());
   if (!still) requestAnimationFrame(loop);
+  if (location.hash === '#play') startPlay(); // a link straight into the room, and where Start over comes back to
 
   // ---- Recordings: play while on screen ---------------------------------------------------
   const videos = [...document.querySelectorAll('video')];
@@ -241,11 +412,7 @@
   const isMac = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || '');
   if (isMac) {
     for (const row of document.querySelectorAll('.dl-row')) {
-      const mac = row.querySelector('[data-dl="mac"]');
-      const win = row.querySelector('[data-dl="win"]');
-      mac.classList.add('primary');
-      win.classList.remove('primary');
-      row.prepend(mac, ' ');
+      row.prepend(row.querySelector('[data-dl="mac"]'), ' ');
     }
   }
   fetch(`https://api.github.com/repos/${T.repo}/releases?per_page=10`)

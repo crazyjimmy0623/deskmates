@@ -15,200 +15,248 @@
 <meta property="og:url" content="{{canonical}}">
 <meta property="og:image" content="{{origin}}/media/social.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#2e231a">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <link rel="icon" href="{{base}}media/icon.png">
-<link rel="preload" href="{{base}}fonts/GenSenRounded-B.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{base}}fonts/GenSenRounded-M.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{base}}style.css?v={{v}}">
 </head>
 <body>
 
-<header class="island-bar">
-  <canvas class="mate mate-left" id="mateLeft" width="64" height="56" aria-hidden="true"></canvas>
+<!-- The desktop: a sky that follows the hour of the house. -->
+<div class="sky" id="sky" aria-hidden="true">
+  <div class="stars" id="stars"></div>
+  <div class="disc" id="disc"></div>
+</div>
+
+<header class="bar">
+  <canvas class="mate" id="mateLeft" width="64" height="56" aria-hidden="true"></canvas>
   <nav class="island" id="island" aria-label="Deskmates">
-    <button class="island-top" id="islandToggle" aria-expanded="false" aria-controls="islandLinks" aria-label="{{islandOpen}}">
-      <img src="{{base}}media/icon.png" alt="" width="22" height="22">
-      <span class="island-name">Deskmates</span>
-      <time class="island-clock" id="clock" aria-label="{{clockAria}}"></time>
+    <button class="lobes" id="islandToggle" aria-expanded="false" aria-controls="tabs" aria-label="{{islandOpen}}">
+      <span class="name"><img src="{{base}}media/icon.png" alt="" width="20" height="20">Deskmates</span>
+      <time class="clock" id="clock" aria-label="{{clockAria}}"></time>
     </button>
-    <div class="island-links" id="islandLinks">
-      <a href="#get" class="island-dl">{{navDownload}}</a>
-      <a href="#house">{{navHouse}}</a>
-      <a href="#features">{{navFeatures}}</a>
-      <a href="#studio">{{navStudio}}</a>
-      <a href="{{repo}}">GitHub</a>
-      <a href="{{discord}}">Discord</a>
-      <a href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a>
+    <div class="tabs" id="tabs">
+      <a class="tab sel" href="#get">{{navDownload}}</a>
+      <a class="tab" href="#house">{{navHouse}}</a>
+      <a class="tab" href="#features">{{navFeatures}}</a>
+      <a class="tab" href="#studio">{{navStudio}}</a>
+      <a class="tab" href="{{repo}}">GitHub</a>
+      <a class="tab" href="{{discord}}">Discord</a>
+      <a class="tab" href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a>
     </div>
   </nav>
-  <canvas class="mate mate-right" id="mateRight" width="64" height="56" aria-hidden="true"></canvas>
+  <canvas class="mate" id="mateRight" width="64" height="56" aria-hidden="true"></canvas>
 </header>
 
 <main>
 
-<section class="hero" id="house">
-  <div class="sky" id="sky" aria-hidden="true"><div class="stars" id="stars"></div></div>
-  <div class="hero-in">
-    <div class="intro">
-      <h1>{{h1}}</h1>
-      <p class="lede">{{lede}}</p>
-      <p class="dl-row">
-        <a class="key primary" data-dl="win" href="{{releases}}">{{dlWin}}</a>
-        <a class="key" data-dl="mac" href="{{releases}}">{{dlMac}}</a>
-      </p>
-      <p class="fine">{{dlNote}}</p>
-    </div>
+<section class="desk" id="house">
+  <div class="intro">
+    <h1>{{h1}}</h1>
+    <p class="lede">{{lede}}</p>
+    <p class="dl-row">
+      <a class="pill dark" data-dl="win" href="{{releases}}">{{dlWin}}</a>
+      <a class="pill dark" data-dl="mac" href="{{releases}}">{{dlMac}}</a>
+    </p>
+    <p class="fine">{{dlNote}}</p>
+  </div>
 
-    <div class="house">
-      <div class="house-stage"><canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas></div>
-      <form class="house-controls" id="controls" onsubmit="return false">
-        <p class="hint">{{houseHint}}</p>
-        <fieldset class="chips" id="houses">
-          <legend>{{houseLabel}}</legend>
-          <label><input type="radio" name="house" value="cabin" checked><span>{{house_cabin}}</span></label>
-          <label><input type="radio" name="house" value="shop"><span>{{house_shop}}</span></label>
-          <label><input type="radio" name="house" value="lake"><span>{{house_lake}}</span></label>
-          <label><input type="radio" name="house" value="beach"><span>{{house_beach}}</span></label>
-          <label><input type="radio" name="house" value="cyber"><span>{{house_cyber}}</span></label>
-        </fieldset>
-        <div class="time">
-          <label for="hour">{{timeLabel}}</label>
-          <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
-          <output id="hourOut" for="hour"></output>
-        </div>
-        <fieldset class="chips" id="weathers">
-          <legend>{{weatherLabel}}</legend>
-          <label><input type="radio" name="weather" value="clear"><span>{{w_clear}}</span></label>
-          <label><input type="radio" name="weather" value="rain"><span>{{w_rain}}</span></label>
-          <label><input type="radio" name="weather" value="snow" checked><span>{{w_snow}}</span></label>
-          <label><input type="radio" name="weather" value="petals"><span>{{w_petals}}</span></label>
-          <label><input type="radio" name="weather" value="leaves"><span>{{w_leaves}}</span></label>
-        </fieldset>
-      </form>
+  <div class="house">
+    <div class="house-stage">
+      <canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas>
+      <iframe id="playFrame" title="{{playTitle}}" hidden></iframe>
     </div>
+    <form class="widget" id="controls" onsubmit="return false">
+      <p class="hint when-look">{{houseHint}}</p>
+      <p class="hint when-play">{{playHint}}</p>
+      <fieldset class="set when-look" id="houses">
+        <legend>{{houseLabel}}</legend>
+        <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
+        <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
+        <label><input type="radio" name="house" value="lake"><span class="tab">{{house_lake}}</span></label>
+        <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
+        <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
+      </fieldset>
+      <div class="set when-play">
+        <span class="legend">{{playCoins}}</span>
+        <output class="coins" id="coins">0</output>
+        <span class="pulls">
+          <button type="button" class="tab act" id="pull1">{{pull1}}</button>
+          <button type="button" class="tab act" id="pull10">{{pull10}}</button>
+        </span>
+      </div>
+      <div class="got when-play" id="got" aria-live="polite" hidden></div>
+      <fieldset class="set when-play" id="apps">
+        <legend>{{playUse}}</legend>
+        <label><input type="radio" name="app" value="" checked><span class="tab">{{app_none}}</span></label>
+        <label><input type="radio" name="app" value="code"><span class="tab">VS Code</span></label>
+        <label><input type="radio" name="app" value="aseprite"><span class="tab">Aseprite</span></label>
+        <label><input type="radio" name="app" value="spotify"><span class="tab">Spotify</span></label>
+        <label><input type="radio" name="app" value="chrome"><span class="tab">Chrome</span></label>
+        <label><input type="radio" name="app" value="away"><span class="tab">{{app_away}}</span></label>
+      </fieldset>
+      <div class="set when-play">
+        <span class="legend">AI</span>
+        <button type="button" class="tab act" id="playAI">{{playAI}}</button>
+      </div>
+      <div class="set time when-look">
+        <label for="hour">{{timeLabel}}</label>
+        <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
+        <output id="hourOut" for="hour"></output>
+      </div>
+      <fieldset class="set when-play" id="tods">
+        <legend>{{timeLabel}}</legend>
+        <label><input type="radio" name="tod" value="clock" checked><span class="tab">{{tod_clock}}</span></label>
+        <label><input type="radio" name="tod" value="day"><span class="tab">{{tod_day}}</span></label>
+        <label><input type="radio" name="tod" value="dusk"><span class="tab">{{tod_dusk}}</span></label>
+        <label><input type="radio" name="tod" value="night"><span class="tab">{{tod_night}}</span></label>
+      </fieldset>
+      <fieldset class="set" id="weathers">
+        <legend>{{weatherLabel}}</legend>
+        <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
+        <label><input type="radio" name="weather" value="rain"><span class="tab">{{w_rain}}</span></label>
+        <label><input type="radio" name="weather" value="snow"><span class="tab">{{w_snow}}</span></label>
+        <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
+        <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
+      </fieldset>
+      <p class="play-row when-look">
+        <button type="button" class="pill light" id="playStart">{{playStart}}</button>
+        <span>{{playNote}}</span>
+      </p>
+      <p class="play-row when-play">
+        <span>{{playSaved}}</span>
+        <button type="button" class="link" id="playReset" data-ask="{{playResetAsk}}">{{playReset}}</button>
+        <button type="button" class="link" id="playBack">{{playBack}}</button>
+      </p>
+    </form>
   </div>
 </section>
 
-<div class="pages" id="features">
+<!-- The island's card, opened: one sheet of glass over the desktop. -->
+<div class="sheet" id="features">
 
-  <section class="page act">
-    <div class="copy">
-      <h2>{{actH}}</h2>
+  <section class="row">
+    <h2>{{actH}}</h2>
+    <div class="body">
       <p>{{actP}}</p>
-      <fieldset class="chips big" id="acts">
+      <fieldset class="set acts" id="acts">
         <legend class="sr">{{actH}}</legend>
-        <label><input type="radio" name="act" value="code" checked><span>{{act_code}}</span></label>
-        <label><input type="radio" name="act" value="art"><span>{{act_art}}</span></label>
-        <label><input type="radio" name="act" value="music"><span>{{act_music}}</span></label>
-        <label><input type="radio" name="act" value="read"><span>{{act_read}}</span></label>
-        <label><input type="radio" name="act" value="break"><span>{{act_break}}</span></label>
-        <label><input type="radio" name="act" value="away"><span>{{act_away}}</span></label>
+        <label><input type="radio" name="act" value="code" checked><span class="tab">{{act_code}}</span></label>
+        <label><input type="radio" name="act" value="art"><span class="tab">{{act_art}}</span></label>
+        <label><input type="radio" name="act" value="music"><span class="tab">{{act_music}}</span></label>
+        <label><input type="radio" name="act" value="read"><span class="tab">{{act_read}}</span></label>
+        <label><input type="radio" name="act" value="break"><span class="tab">{{act_break}}</span></label>
+        <label><input type="radio" name="act" value="away"><span class="tab">{{act_away}}</span></label>
       </fieldset>
+      <figure class="plate stage">
+        <canvas id="actor" width="64" height="56" aria-hidden="true"></canvas>
+        <figcaption id="actSay" aria-live="polite">{{say_code}}</figcaption>
+      </figure>
     </div>
-    <figure class="stage">
-      <canvas id="actor" width="256" height="224" aria-hidden="true"></canvas>
-      <figcaption id="actSay" aria-live="polite">{{say_code}}</figcaption>
-    </figure>
   </section>
 
-  <section class="page build">
-    <figure class="shot tall">
-      <video src="{{base}}media/room.mp4" poster="{{base}}media/room.jpg" width="520" height="620" muted loop playsinline preload="none"></video>
-    </figure>
-    <div class="copy">
-      <h2>{{buildH}}</h2>
+  <section class="row">
+    <h2>{{buildH}}</h2>
+    <div class="body">
       <p>{{buildP}}</p>
       <p class="fine">{{buildNote}}</p>
+      <figure class="shot tall">
+        <video src="{{base}}media/room.mp4" poster="{{base}}media/room.jpg" width="520" height="620" muted loop playsinline preload="none"></video>
+      </figure>
     </div>
   </section>
 
-  <section class="page collect">
-    <div class="copy wide">
-      <h2>{{collectH}}</h2>
+  <section class="row">
+    <h2>{{collectH}}</h2>
+    <div class="body">
       <p>{{collectP}}</p>
-    </div>
-    <div class="trio">
       <figure class="shot">
         <video src="{{base}}media/draw.mp4" poster="{{base}}media/draw.jpg" width="720" height="404" muted loop playsinline preload="none"></video>
         <figcaption>{{collectA}}</figcaption>
       </figure>
-      <figure class="shot">
-        <video src="{{base}}media/cheer.mp4" poster="{{base}}media/cheer.jpg" width="900" height="346" muted loop playsinline preload="none"></video>
-        <figcaption>{{collectB}}</figcaption>
-      </figure>
-      <figure class="shot">
-        <video src="{{base}}media/studio.mp4" poster="{{base}}media/studio.jpg" width="900" height="346" muted loop playsinline preload="none"></video>
-        <figcaption>{{collectC}}</figcaption>
-      </figure>
+      <div class="pair">
+        <figure class="shot">
+          <video src="{{base}}media/cheer.mp4" poster="{{base}}media/cheer.jpg" width="900" height="346" muted loop playsinline preload="none"></video>
+          <figcaption>{{collectB}}</figcaption>
+        </figure>
+        <figure class="shot">
+          <video src="{{base}}media/studio.mp4" poster="{{base}}media/studio.jpg" width="900" height="346" muted loop playsinline preload="none"></video>
+          <figcaption>{{collectC}}</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
-  <section class="page ai">
-    <div class="copy">
-      <h2>{{aiH}}</h2>
+  <section class="row">
+    <h2>{{aiH}}</h2>
+    <div class="body">
       <p>{{aiP}}</p>
       <p class="fine">{{aiNote}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/done.mp4" poster="{{base}}media/done.jpg" width="720" height="316" muted loop playsinline preload="none"></video>
+      </figure>
     </div>
-    <figure class="shot">
-      <video src="{{base}}media/done.mp4" poster="{{base}}media/done.jpg" width="720" height="316" muted loop playsinline preload="none"></video>
-    </figure>
   </section>
 
-  <section class="page isle">
-    <div class="copy wide">
-      <h2>{{islandH}}</h2>
+  <section class="row">
+    <h2>{{islandH}}</h2>
+    <div class="body">
       <p>{{islandP}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/open.mp4" poster="{{base}}media/open.jpg" width="960" height="236" muted loop playsinline preload="none"></video>
+      </figure>
+      <ul class="holds">
+        <li>{{isl1}}</li>
+        <li>{{isl2}}</li>
+        <li>{{isl3}}</li>
+        <li>{{isl4}}</li>
+        <li>{{isl5}}</li>
+        <li>{{isl6}}</li>
+      </ul>
     </div>
-    <figure class="shot wide">
-      <video src="{{base}}media/open.mp4" poster="{{base}}media/open.jpg" width="960" height="236" muted loop playsinline preload="none"></video>
-    </figure>
-    <ul class="holds">
-      <li>{{isl1}}</li>
-      <li>{{isl2}}</li>
-      <li>{{isl3}}</li>
-      <li>{{isl4}}</li>
-      <li>{{isl5}}</li>
-      <li>{{isl6}}</li>
-    </ul>
   </section>
 
-  <section class="page priv">
-    <div class="copy wide">
-      <h2>{{privH}}</h2>
+  <section class="row">
+    <h2>{{privH}}</h2>
+    <div class="body">
       <p>{{privP}}</p>
       <p><a href="{{privacy}}">{{privLink}}</a></p>
     </div>
   </section>
 
+  <section class="row" id="get">
+    <h2>{{getH}}</h2>
+    <div class="body">
+      <p>{{getP}} <span id="version" data-prefix="{{versionPrefix}}"></span></p>
+      <div class="get-cols">
+        <div>
+          <a class="pill light" data-dl="win" href="{{releases}}">{{dlWin}}</a>
+          <p class="fine">{{getWinNote}}</p>
+        </div>
+        <div>
+          <a class="pill light" data-dl="mac" href="{{releases}}">{{dlMac}}</a>
+          <p class="fine">{{getMacNote}} <a href="{{macGuide}}">{{getMacGuide}}</a></p>
+        </div>
+      </div>
+      <p class="also">{{getAlso}} <a href="{{itch}}">itch.io</a> <a href="{{repo}}">{{getSource}}</a> <a href="{{discord}}">{{getDiscord}}</a></p>
+    </div>
+  </section>
+
 </div>
 
-<section class="get" id="get">
-  <div class="get-in">
-    <h2>{{getH}}</h2>
-    <p>{{getP}} <span id="version" data-prefix="{{versionPrefix}}"></span></p>
-    <div class="get-cols">
-      <div>
-        <a class="key primary large" data-dl="win" href="{{releases}}">{{dlWin}}</a>
-        <p class="fine">{{getWinNote}}</p>
-      </div>
-      <div>
-        <a class="key primary large" data-dl="mac" href="{{releases}}">{{dlMac}}</a>
-        <p class="fine">{{getMacNote}} <a href="{{macGuide}}">{{getMacGuide}}</a></p>
-      </div>
-    </div>
-    <p class="also">{{getAlso}} <a href="{{itch}}">itch.io</a> <a href="{{repo}}">{{getSource}}</a> <a href="{{discord}}">{{getDiscord}}</a></p>
-  </div>
-</section>
-
-<section class="studio" id="studio">
-  <div class="studio-in">
+<div class="sheet small" id="studio">
+  <section class="row">
     <h2>{{studioH}}</h2>
-    <p>{{studioP}}</p>
-    <p class="studio-links">
-      <a class="key" href="{{mmt}}">{{studioCta}}</a>
-      <a href="{{studio}}">{{studioSite}}</a>
-    </p>
-  </div>
-</section>
+    <div class="body">
+      <p>{{studioP}}</p>
+      <p class="studio-links">
+        <a class="pill accent" href="{{mmt}}">{{studioCta}}</a>
+        <a href="{{studio}}">{{studioSite}}</a>
+      </p>
+    </div>
+  </section>
+</div>
 
 </main>
 
@@ -218,9 +266,9 @@
 </footer>
 
 <script>window.DM = {{clientJson}};</script>
-<script src="{{base}}game/catalog.js?v={{v}}" defer></script>
-<script src="{{base}}game/sprites.js?v={{v}}" defer></script>
-<script src="{{base}}game/iso.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/catalog.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/sprites.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/iso.js?v={{v}}" defer></script>
 <script src="{{base}}app.js?v={{v}}" defer></script>
 </body>
 </html>

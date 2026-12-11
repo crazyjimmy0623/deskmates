@@ -1,0 +1,3 @@
+/* The room window inside a web page: nothing to close, shrink or drag by the edges. */
+.rw-lights, .rw-edge { display: none !important; }
+html, body { background: transparent !important; }

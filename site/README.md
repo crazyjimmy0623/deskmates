@@ -11,7 +11,7 @@
 |---|---|
 | `src/index.html` | 版面，`{{名稱}}` 是要填的字 |
 | `src/strings.mjs` | 中英文所有的字和連結 |
-| `src/style.css` | 樣式，顏色跟 App 的 `src/renderer/theme.css` 一樣 |
+| `src/style.css` | 樣式：整頁是一個桌面，天空是桌布，上面是小島，下面是小島展開的玻璃卡片。形狀、顏色、彈性都照小島自己的 `src/renderer/isle/isle.css` |
 | `src/app.js` | 會動的東西：房子、天空、夥伴、小島選單、下載按鈕 |
 | `media/` | 截圖影片（從 `docs/images` 的 GIF 轉的）、圖示、分享預覽圖 |
 | `build.mjs` | 打包到 `dist/` |
