@@ -337,7 +337,7 @@
 
   // ---- Walkers (Helpers.swift Walker, Island.swift stepWalkers/syncMates/updateTalk) ------
   // Everyone stands on the island's bottom edge and walks either side of it, passing behind it in the
-  // middle. Working: wander, stop, peek round the island's edge, look at the pointer. Waiting for you:
+  // middle (in front of it, fading once wholly in). Working: wander, stop, peek round the island's edge, look at the pointer. Waiting for you:
   // go just outside and hop. Just done: cheer 3 s outside, sit 40 s, walk back into the island.
   // New ones come out of the island; those who leave walk back into it.
 
@@ -359,7 +359,7 @@
     walkersEl.append(el);
     const v = {
       id: actor.id, actor, el, pic, badge, x: 0, dir: Math.random() < 0.5 ? 1 : -1, mode: 'walk', timer: rand(1, 4), goal: null, fast: 1,
-      cheer: 0, rest: 0, startle: 0, peekClock: 0, leaving: false, state: 'working', since: Date.now(), asleep: false, key: '', badgeKey: '',
+      cheer: 0, rest: 0, startle: 0, peekClock: 0, leaving: false, arriving: true, state: 'working', since: Date.now(), asleep: false, key: '', badgeKey: '',
     };
     views.set(v.id, v);
     return v;
@@ -389,6 +389,7 @@
       v.asleep = a.state === 'sleep';
       if (a.state === 'leaving') v.leaving = true;
       else {
+        if (v.leaving) v.arriving = true; // half way back in and staying after all: fades out of it again
         v.leaving = false;
         setState(v, a.state === 'wait' ? 'waiting' : a.state === 'done' ? 'done' : 'working');
       }
@@ -904,9 +905,14 @@
 
   function drawWalker(v, size, now) {
     const a = v.actor;
-    const seen = shownAt(v, size.w) || !!v.up;
-    v.el.classList.toggle('hidden', !seen);
-    if (!seen) return;
+    // Drawn in front of the island, walking over it and across its middle as usual. Only one going back
+    // in for good (leaving) or just come out (arriving) fades: once all of it is in, the further in the
+    // fainter (WalkingLayer.seen).
+    const DEEP = size.w * 0.8;
+    const fade = v.up || !(v.leaving || v.arriving) ? 1 : Math.max(0, Math.min(1, (Math.abs(v.x) + size.w / 2 - (HALF - 2) + DEEP) / DEEP));
+    if (v.arriving && fade >= 1 && !v.leaving) v.arriving = false;
+    v.el.classList.toggle('hidden', fade <= 0);
+    if (fade <= 0) return;
     // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose); hanging while up.
     const state = v.asleep ? 'sleep' : v.mode === 'cheer' || v.mode === 'hop' ? 'done' : 'idle';
     const { pose, frame } = Common.poseFor({ ...a, state }, { moving: v.mode === 'walk' && !v.asleep, dragging: !!v.up, now, atStation: false });
@@ -934,6 +940,8 @@
     const top = restOf(v, size) + (v.dy || 0) + (v.mode === 'startle' ? -5 : 0);
     const at = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${Math.round(top)}px)`;
     if (at !== v.at) { v.at = at; v.el.style.transform = at; stirred = true; }
+    const op = fade >= 1 ? '' : fade.toFixed(2);
+    if (op !== v.fade) { v.fade = op; v.el.style.opacity = op; v.el.classList.toggle('faded', fade < 0.5); }
     trailOf(v, mid() + v.x - size.w / 2 + size.rim, top + size.rim, pose, frame, now);
     // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
     // screen here, so the mark sits at the top edge on the shoulder away from the island.
@@ -1434,9 +1442,6 @@
               : pill(L('產生同步碼', 'Make a code'), false, 'data-sync="create"') + pill(L('貼上', 'Paste'), false, 'data-sync="paste"'))
             + `</div><div class="sline">${esc(syncLine())}</div>`
           : '')
-        // 夥伴: off leaves just the bar (one row: the column is full).
-        + `<div class="srow">${title('people', '夥伴', 'Mates')}${pill(L('顯示', 'Show'), isl.mates !== false, 'data-mates="1"')}${pill(L('只用工具列', 'Just the bar'), isl.mates === false, 'data-mates="0"')}`
-        + `<span class="shint">${isl.mates === false ? L('島邊、時鐘旁和圓球上都不放小人，也沒有夥伴頁和房間', 'No mates by the island, the clock or the ball; no mates page or room') : L('島邊走動的小人、夥伴頁和房間', 'Mates by the island, the mates page and the room')}</span></div>`
         + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
         // Six ready-made, or your own on the pad: left and right the colour, up and down how strong.
         + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t[0] === theme()[0] ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}`
@@ -1445,6 +1450,9 @@
         + `${agentNote ? `<div class="sline">${esc(agentNote)}</div>` : ''}`
         + `</div><div class="scol right">`
         + `${title('globe', '語言', 'Language')}<div class="srow">${pill(L('跟系統', 'System'), (s.language || 'system') === 'system', 'data-lang="system"')}${pill('中文', s.language === 'zh', 'data-lang="zh"')}${pill('English', s.language === 'en', 'data-lang="en"')}</div>`
+        // 夥伴: off leaves just the bar. Here in the right column, which scrolls: the left one is full with sync on.
+        + `${title('people', '夥伴', 'Mates')}<div class="srow" title="${isl.mates === false ? L('島邊、時鐘旁和圓球上都不放小人，也沒有夥伴頁和房間', 'No mates by the island, the clock or the ball; no mates page or room') : L('島邊走動的小人、夥伴頁和房間', 'Mates by the island, the mates page and the room')}">`
+        + `${pill(L('顯示', 'Show'), isl.mates !== false, 'data-mates="1"')}${pill(L('只用工具列', 'Just the bar'), isl.mates === false, 'data-mates="0"')}</div>`
         + (windowsPlatform ? `${title('capsule', '收合時顯示', 'When closed')}<div class="srow">${pill(L('隨處擺放', 'Anywhere'), isl.launcher !== 'edge', 'data-launcher="orb"')}${pill(L('螢幕上緣', 'Screen edge'), isl.launcher === 'edge', 'data-launcher="edge"')}</div>` : '')
         + (!orbMode ? `${title('capsule', '沒有瀏海的螢幕', 'Screens without a notch')}<div class="srow">${pill(L('島', 'Island'), isl.islandStyle !== 'notch', 'data-style=""')}${pill(L('瀏海', 'Notch'), isl.islandStyle === 'notch', 'data-style="notch"')}</div>` : '')
         // Which screen: Windows has no notch screens, so the default is the main one.
@@ -2379,7 +2387,7 @@
     return dx > ISLAND.w / 2 && dx <= BAR.half && y >= ISLAND.top && y <= ISLAND.top + Math.min(ISLAND.h, 40);
   };
   const onMate = (x, y) => [...views.values()].some((v) => {
-    if (v.el.classList.contains('hidden')) return false;
+    if (v.el.classList.contains('hidden') || v.el.classList.contains('faded')) return false;
     const r = v.pic.getBoundingClientRect();
     return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
   });
@@ -2530,14 +2538,23 @@
     const e = peelEase(k);
     // Pulled, the whole bar gathers in toward the drop: by the snap it is hardly wider than it.
     const w = (2 * BAR.half - (2 * BAR.half - 64) * e) * barScale;
-    const h = BAR.h + 4 * e;
     const mx = peel.mid + (peel.px - peel.mid) * 0.3 * e;
     cx.globalAlpha = alpha;
     cx.fillStyle = '#000';
-    if (w > 2) { cx.beginPath(); cx.roundRect(mx - w / 2, BAR.top, w, h * Math.min(1, barScale * 1.6), Math.min(h / 2, w / 2)); cx.fill(); }
+    // 瀏海 (isle.css .shell.notch): flush with the top, 39.5 high, only its lower corners rounded (14),
+    // and so it stays as it gathers in, never a capsule that ends up a round dot at the top.
+    const notch = shell.classList.contains('notch');
+    const top = notch ? 0 : BAR.top, hh = (notch ? 39.5 : BAR.h) + 4 * e;
+    if (w > 2) {
+      const bh = hh * Math.min(1, barScale * 1.6);
+      cx.beginPath();
+      if (notch) { const r = Math.min(14, w / 2, bh); cx.roundRect(mx - w / 2, top, w, bh, [0, 0, r, r]); }
+      else cx.roundRect(mx - w / 2, top, w, bh, Math.min(hh / 2, w / 2));
+      cx.fill();
+    }
     // The neck: a string of discs from the bar's underside down to the drop, thick where it leaves
     // the bar, thinnest in the middle, the drop round at the end.
-    const ax = mx + (bx - mx) * 0.25, ay = BAR.top + h - 9;
+    const ax = mx + (bx - mx) * 0.25, ay = top + hh - 9;
     const len = Math.hypot(bx - ax, by - ay);
     if (len < 1) return;
     const rTop = (26 - 10 * e) * Math.min(1, barScale * 1.4), rMid = 15 - 11 * e, rEnd = blob ? 13 + 9 * e : rMid;
@@ -2628,7 +2645,7 @@
   document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));
   // Pick a mate up: it follows the pointer along the island's edge until let go.
   const mateAt = (x, y) => [...views.values()].reverse().find((v) => {
-    if (v.el.classList.contains('hidden') || v.leaving) return false;
+    if (v.el.classList.contains('hidden') || v.el.classList.contains('faded') || v.leaving) return false;
     const r = v.pic.getBoundingClientRect();
     return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
   });
@@ -2641,9 +2658,11 @@
     v.air = false; // caught on the way down: back in the hand
     v.startle = 0;
     pointerAt = { x: e.clientX, y: e.clientY };
+    walkersEl.classList.add('grab'); // the layer itself takes the mouse while one is carried
     walkersEl.setPointerCapture(e.pointerId);
   });
   const letGo = () => {
+    walkersEl.classList.remove('grab');
     if (!dragId) return;
     // Off with the hand's speed (not faster than a hand goes), to fall back onto the edge.
     const v = views.get(dragId);

@@ -37,13 +37,15 @@ struct IslandView: View {
             if s.touchMode {          // 用手點開時：點卡片外面（面板裡透明的地方）收起來
                 TapCatcher { s.dismissTap() }
             }
-            CrowdScreenView(s: s, g: g).frame(width: size.width, height: size.height)
-                .opacity(g.orb ? 0 : 1)       // 拖曳模式：小人不在頂端（圓球上站著一隻）
             CrowdLobes(crowd: s.crowd, g: g, size: size)     // 黑條不跟角色淡掉：卡片從它長出來、縮回它，上面的字自己淡進來
                 .opacity(g.orb || g.peeling ? 0 : 1)
-            if let d = g.drawn, p <= 0.002, !g.peeling {   // 沒有瀏海：自己畫的島（畫在角色前面，大家從它後面穿過去，跟系統的島一樣）
+            if let d = g.drawn, p <= 0.002, !g.peeling {   // 沒有瀏海：自己畫的島（角色畫在它前面，走進去時淡掉）
                 drawnIsland(d, g.island)
             }
+            // 小人畫在島前面（走進島裡時自己淡掉，CrowdScreen）；變成圓球時淡出（圓球上站著一隻）
+            CrowdScreenView(s: s, g: g).frame(width: size.width, height: size.height)
+                .opacity(g.orb ? 0 : 1)
+                .animation(.easeOut(duration: 0.25), value: g.orb)
             if g.peeling { PeelLayer(box: s.peelBox, mid: g.bar.midX) }      // 正在拉下來：拉長的那團
             if p > 0.002 {
                 RoundedRectangle(cornerRadius: r, style: .continuous)

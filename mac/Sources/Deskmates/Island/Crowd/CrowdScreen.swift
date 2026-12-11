@@ -22,6 +22,7 @@ final class CrowdScreen: NSView {
     private var ghosts: [CALayer] = []
     private var away: CGFloat = 0                  // 房間視窗開著：大家淡掉（0…1，0.2 秒）
     private var awayAt: CFTimeInterval = 0
+    private var inside: CGFloat = 1                // 這一隻畫多濃（WalkingLayer.seen：整隻走進島裡才淡）
 
     private struct TiltKey: Hashable { let img: ObjectIdentifier; let flip: Bool; let step, px, py: Int }
     private struct Ghost { let rect: CGRect; let img: CGImage; let flip: CGFloat; let t: CFTimeInterval }
@@ -74,7 +75,7 @@ final class CrowdScreen: NSView {
         let tick = CACurrentMediaTime(), gone: CGFloat = s.desk.roomInWindow || !Config.shared.matesOn ? 1 : 0   // 房間開著、夥伴關掉：島邊沒有人
         if away != gone { away = gone > away ? min(1, away + CGFloat(min(tick - awayAt, 0.1)) / 0.2) : max(0, away - CGFloat(min(tick - awayAt, 0.1)) / 0.2) }
         awayAt = tick
-        let alpha = Float(max(0, 1 - g.open * 4) * (1 - away))
+        let alpha = Float(max(0, 1 - g.open * 2) * (1 - away))     // 卡片打開到一半前慢慢淡掉，收起來時慢慢淡回來
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -108,7 +109,9 @@ final class CrowdScreen: NSView {
 
         for c in list {
             guard let p = parts[c.id] else { continue }
-            guard WalkingLayer.shown(c, half: half, bun: bun) else { p.all.forEach(hide); continue }
+            // 畫在島前面：碰到島照常畫，整隻走進島裡才越走越淡，出來時淡進來，不是被島切掉
+            inside = WalkingLayer.seen(c, half: half, bun: bun)
+            guard inside > 0 else { p.all.forEach(hide); continue }
             let z: CGFloat = c.up ? 10 : 0          // 抓著、在飛的畫在大家前面
             if p.sprite.zPosition != z { p.sprite.zPosition = z }
             let f = WalkingLayer.frame(c, island: g.seen, bun: bun)
@@ -157,6 +160,7 @@ final class CrowdScreen: NSView {
             }
             if pull == nil, c.knight || c.id == "mate:user", let b = crowd.bubble { bubble(p.bubble, b, f, g) } else { hide(p.bubble) }
         }
+        inside = 1
         drawTrails(clock, alive: Set(ids))
         // 小人自己喊的（被甩、落地、撞到）先說，沒有才是 AI 在做什麼
         let quip = crowd.quip.flatMap { clock < $0.until ? Crowd.Talk(id: $0.id, text: $0.text) : nil }
@@ -337,6 +341,7 @@ final class CrowdScreen: NSView {
             k = 1 - 0.7 * pull.m
             alpha = Float(max(0, 1 - pull.m * fade))
         }
+        alpha *= Float(inside)
         if l.bounds.size != size { l.bounds = CGRect(origin: .zero, size: size) }
         if l.position != at { l.position = at }
         let sx = flip < 0 ? -k : k

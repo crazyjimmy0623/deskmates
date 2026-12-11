@@ -51,6 +51,15 @@ enum WalkingLayer {
         c.up || abs(c.x) + width(c, bun: bun) / 2 > half - 2
     }
 
+    /// 畫多濃（畫在島前面）：平常走到島前面、穿過島中間都照常畫，不淡。
+    /// 只有要走回島裡拿掉的（leaving）、剛從島裡走出來的（arriving）才淡：整隻進到島裡之後再走一段淡完。
+    /// 0＝不畫，不到一半摸不到（底下的島照樣點得到）。Windows isle.js drawWalker 同一條
+    static func seen(_ c: Walker, half: CGFloat, bun: CGSize) -> CGFloat {
+        if c.up || !(c.leaving || c.arriving) { return 1 }
+        let w = width(c, bun: bun), out = abs(c.x) + w / 2 - (half - 2)
+        return min(1, max(0, (out + w * 0.8) / (w * 0.8)))
+    }
+
     /// 畫的範圍（面板座標）：角色整張圖＋AI 頭上記號的空間
     static func frame(_ c: Walker, island: CGRect, bun: CGSize) -> CGRect {
         let w = width(c, bun: bun), h = c.mate ? c.fig.height + (c.ai ? MateBadge.size.height : 0) : bun.height + 1 + (c.knight ? 0 : MateBadge.size.height)

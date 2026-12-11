@@ -22,6 +22,7 @@ Windows 先做好、Mac 還沒跟上的行為，寫成兩邊都要一樣的規�
 | 11 | 配件重畫 | `src/shared/sprites.js` | `DeskArt/Sprites.swift` | 已做 |
 | 12 | 房間視窗：長出來、貼合、級數、編輯、拉邊 | `src/renderer/room/window.js`、`src/main/windows.js` | `Room/RoomWindow.swift`、`Room/RoomStage.swift` | 部分 |
 | 13 | 夥伴開關（只用工具列） | `isle.js` `matesOn`、`windows.js` `toggleIslandRoom`、`index.js` progress toast | `Core/Config.swift` `matesOn`、`Card/Settings.swift` | 已做 |
+| 14 | 小人畫在島前面 | `isle.js` `drawWalker`、`isle.css` `#walkers` | `Island/Crowd/CrowdScreen.swift` `inside`、`Island/IslandView.swift` | 已做 |
 
 Mac 已經有、Windows 這次只是跟上的（不用再做）：房間泡泡一個字一個字彈出（`BubbleLine`）、小人進出房間淡入淡出、視窗貼合房子、換一級大小時平順縮放。
 
@@ -178,6 +179,7 @@ Mac 用 bundle id 做同樣的判斷（Safari、Chrome、Arc 等算瀏覽器；T
 ## 7. 收進螢幕上方（Mac：未做）
 
 - 小球被丟到上方收進去時，上方的虛線框亮一下（全亮），420 毫秒後熄掉。
+- 虛線框的樣子跟要收進去的那條一樣：膠囊（離頂端 3.5），或瀏海（貼著頂端、只有下面兩角圓、上緣在螢幕外，往下長時從頂端長）。Windows 照「沒有瀏海的螢幕」選的；Mac 是有瀏海的螢幕或選了瀏海。吸過去的點也對準那條的中間。（兩邊已做）
 - 收進去的瞬間，你的小人從黑條末端跳出來：位置在來的那一側 `HALF + 身寬 / 2 + 6`，橫向 140 pt/s、往上 420 pt/s，不算丟出去（不會倒）。
 
 ## 8. 房間開著時島邊沒有人（Mac：已做）
@@ -339,7 +341,7 @@ f    = min((可用寬 - 8) * 螢幕倍率 / 房子細像素寬, (可用高 - 下
 
 ## 13. 夥伴開關（Mac：已做）
 
-設定卡左欄一行：「夥伴」＋「顯示｜只用工具列」，旁邊一行小字說關掉會少什麼。存成 `island.mates`（Windows `settings.island.mates`，Mac `config.json` 的 `mates`），`false`＝關，沒寫＝開。關掉時什麼都不刪，打開就回來。
+設定卡右欄，「語言」下面：標題「夥伴」＋「顯示｜只用工具列」，滑鼠停在上面說關掉會少什麼（左欄開了跨電腦同步就滿了，放不下）。右欄上半段放不下時可以捲，「完成」那一行固定在底下。存成 `island.mates`（Windows `settings.island.mates`，Mac `config.json` 的 `mates`），`false`＝關，沒寫＝開。關掉時什麼都不刪，打開就回來。
 
 關掉時：
 
@@ -349,6 +351,13 @@ f    = min((可用寬 - 8) * 螢幕倍率 / 房子細像素寬, (可用高 - 下
 - 夥伴頁不畫（沒有分頁，版面裡的 `mates` 留著）；要打開夥伴頁的（「換角色…」）改開設定卡。
 - 房間收回去，也開不出來。
 - 引擎的升級、成就、簽到、新角色不說（金幣照算）。番茄鐘、Build、Unity 的照說。Mac 的同步換存檔也走同一條路，所以一起不說；Windows 的會說。
+
+## 14. 小人畫在島前面（Mac：已做）
+
+- 島邊的小人畫在島（和兩邊的電量、時間）前面，不再從島後面穿過去。
+- 平常走到島前面、探頭、從島中間穿過去都照常畫，不淡。只有要走回島裡拿掉的（離開、關掉夥伴）和剛從島裡走出來的才淡，整隻進到島裡之後越走越淡：（露出島外的寬度 ＋ 身寬 × 0.8）÷（身寬 × 0.8），0 到 1，0 就不畫（`WalkingLayer.seen`）；抓著、在飛的不淡。淡到一半以下點不到（下面的島照樣點得到）。
+- 卡片打開：小人淡掉（Windows 0.25 秒；Mac 跟著卡片打開的進度，開到一半時沒了）；收起來時慢慢淡回來（Windows 0.35 秒、晚 0.1 秒）。
+- 變成圓球、收合：淡出 0.25 秒，不是一下不見。
 
 ## 驗收
 

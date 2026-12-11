@@ -216,10 +216,16 @@ canvas { image-rendering: pixelated; display: block; }
 .pomo.small .pring span { font-size: 24px; }
 
 /* ---- Mates beside the island ---- */
-#walkers { position: absolute; inset: 0; z-index: 49; overflow: clip; transition: opacity 0.12s; }
+/* In front of the island (z above .shell): one walking in fades as it goes (isle.js drawWalker). The card
+   opening fades them out, and closed, back in once it has nearly shrunk. */
+#walkers { position: absolute; inset: 0; z-index: 52; overflow: clip; transition: opacity 0.35s 0.1s; pointer-events: none; }
+/* Over the island now: only the mates themselves take the mouse (not ones faded into it, nor while the card is up). */
+.walker { pointer-events: auto; }
+#walkers.away .walker, .walker.faded { pointer-events: none; }
+#walkers.grab { pointer-events: auto; }
 /* The bar being peeled off the top (isle.js peelFrame). */
 .peel { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
-#walkers.away { opacity: 0; }
+#walkers.away { opacity: 0; transition: opacity 0.25s; }
 /* The room out: everyone is in it (isle.js roomOpen); they fade away from the island meanwhile. */
 #walkers.in-room { opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
 /* The bar torn off: the mates on it, drawn into the drop by now (isle.js suckMates), go. */
@@ -239,7 +245,7 @@ body.peel-gone .shell, body.peel-gone .lobes, body.peel-gone #walkers { visibili
 }
 .walker { position: absolute; top: 0; left: 0; will-change: transform; transform-origin: 50% 0; }
 /* A mate picked up (or falling back) hangs over the island (isle.js carryStep). */
-#lifted { position: absolute; inset: 0; z-index: 51; overflow: clip; pointer-events: none; }
+#lifted { position: absolute; inset: 0; z-index: 53; overflow: clip; pointer-events: none; }
 body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .walker .pic { transform-origin: 50% 50%; }
 .bub {
@@ -325,10 +331,11 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .shelf-tip { flex: 1; text-align: right; font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-tip.warn { color: var(--accent); }
 
-body.compact #shell, body.compact #walkers { visibility: hidden; }
+body.compact #shell { visibility: hidden; }
+body.compact #walkers, body.orb-mode #walkers { opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0s 0.25s; }
 body.orb-mode { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", sans-serif; }
 body.orb-mode .clock .time { font-weight: 600; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
-body.orb-mode #walkers, body.orb-mode .lobes { visibility: hidden; }
+body.orb-mode .lobes { visibility: hidden; }
 /* Orb mode: the card grows out of the ball (orb-motion.js clips the shell and moves the rim every frame).
    The glass is a blurred snapshot of the screen behind, taken as the card opens (Windows can't round off
    its own backdrop blur); until it comes, and when it can't be taken, a dark sheet. */

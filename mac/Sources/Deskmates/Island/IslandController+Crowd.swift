@@ -87,7 +87,7 @@ extension IslandController {
         let lobe = gi.height <= 50 && lobes.contains(p) && !lobes.insetBy(dx: Crowd.lobe, dy: 0).contains(p)
         // 指著哪一隻：跟畫的位置同一套（WalkingLayer），畫在最前面的先算
         let hit = inRoom ? nil : all.reversed().first { w in
-            WalkingLayer.shown(w, half: half, bun: b) &&
+            WalkingLayer.seen(w, half: half, bun: b) >= 0.5 &&
                 WalkingLayer.frame(w, island: gi, bun: b).insetBy(dx: -4, dy: -4).contains(p)
         }
         return (lobe, hit?.id)
@@ -218,6 +218,7 @@ extension IslandController {
             w.ai = m.ai
             w.asleep = m.state == "sleep"
             if m.state == "leaving" { w.leaving = true } else {
+                if w.leaving { w.arriving = true }      // 走回去一半又不走了：從島裡淡出來
                 w.leaving = false
                 let s: ClaudeState = m.state == "wait" ? .waiting : m.state == "done" ? .done : .working
                 if s != w.state { w.set(s, since: Date()) }
@@ -243,6 +244,7 @@ extension IslandController {
             case .gpt, .gemini:
                 if agents.contains(walkers[i].kind) {
                     if walkers[i].state != .working || walkers[i].leaving {   // 又跑起來了：回去工作
+                        if walkers[i].leaving { walkers[i].arriving = true }
                         walkers[i].leaving = false
                         walkers[i].set(.working, since: Date())
                     }

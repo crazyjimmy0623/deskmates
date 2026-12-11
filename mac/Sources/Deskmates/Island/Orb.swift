@@ -199,20 +199,32 @@ final class OrbHost: NSHostingView<OrbView> {
 }
 
 /// 螢幕頂端那條虛線的槽：拿著水滴靠近時淡淡出現，在範圍裡放手就吸回去（亮主題色）
+/// 樣子跟要吸回去的那條一樣：膠囊，或瀏海（有瀏海的螢幕、或選了「瀏海」：貼著頂端，只有下面兩角圓，上緣在螢幕外）
 struct DockSlot: View {
     @ObservedObject var box: DockSlotBox
     var body: some View {
         let on = box.active
-        Capsule()
-            .strokeBorder(on ? Palette.accent.opacity(0.95) : Color.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: on ? [] : [5, 4]))
-            .background(Capsule().fill(Color.black.opacity(on ? 0.6 : 0.3)))
-            .shadow(color: on ? Palette.accent.opacity(0.5) : .clear, radius: 9)
-            .frame(width: box.size.width, height: box.size.height)
-            .scaleEffect(on ? 1.04 : 0.9 + 0.08 * box.near)
+        Group {
+            if box.notch {
+                outline(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 0, bottomLeading: 12, bottomTrailing: 12, topTrailing: 0), style: .continuous), on)
+                    .frame(width: box.size.width, height: box.size.height + 2)
+                    .offset(y: -1)
+            } else {
+                outline(Capsule(), on)
+                    .frame(width: box.size.width, height: box.size.height)
+            }
+        }
+            .scaleEffect(on ? 1.04 : 0.9 + 0.08 * box.near, anchor: box.notch ? .top : .center)
             .opacity(on ? 1 : box.near * 0.85)
             .animation(.spring(response: 0.28, dampingFraction: 0.6), value: on)
             .animation(.easeOut(duration: 0.16), value: box.near)
             .frame(width: box.size.width + 40, height: box.size.height + 30)
+    }
+
+    private func outline<S: InsettableShape>(_ s: S, _ on: Bool) -> some View {
+        s.strokeBorder(on ? Palette.accent.opacity(0.95) : Color.white.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: on ? [] : [5, 4]))
+            .background(s.fill(Color.black.opacity(on ? 0.6 : 0.3)))
+            .shadow(color: on ? Palette.accent.opacity(0.5) : .clear, radius: 9)
     }
 }
 
@@ -220,6 +232,7 @@ final class DockSlotBox: ObservableObject {
     @Published var near: CGFloat = 0
     @Published var active = false
     @Published var size = CGSize(width: 220, height: 34)
+    @Published var notch = false        // 瀏海的樣子（貼著頂端）
 }
 
 /// 把圓球放到哪：存在這台電腦（螢幕的編號＋在可用範圍裡的比例），換解析度、接別的螢幕也找得回來
@@ -244,6 +257,7 @@ final class OrbController {
     var onMoved: () -> Void = {}                  // 放下來了（卡片要改從新的地方長）
     var onDock: () -> Void = {}                   // 吸回頂部了：變回島
     var dockScreen: () -> NSScreen? = { nil }     // 島在哪個螢幕（吸回去的槽在那台的頂端中間）
+    var dockNotch: () -> Bool = { false }         // 吸回去的那條是瀏海的樣子（貼著頂端）：槽也畫成那樣
     var dockSlot: () -> CGRect? = { nil }         // 島原本那條黑的（螢幕座標）：槽畫成它的大小、吸到那裡
     var cardOpen: () -> Bool = { false }
 
@@ -601,12 +615,16 @@ final class OrbController {
         return CGPoint(x: x + (to.x - x) * k, y: y + (to.y - y) * k)
     }
 
-    private func showSlot(_ r: CGRect, near: CGFloat, active: Bool) {
+    private func showSlot(_ bar: CGRect, near: CGFloat, active: Bool) {
         if near < 0.02 && !active { hideSlot(); return }
         makeSlot()
         guard let p = slotPanel else { return }
+        let notch = dockNotch()
+        var r = bar
+        if notch, let top = dockScreen()?.frame.maxY { r.size.height = top - r.minY }     // 瀏海：一路貼到螢幕頂端
         let size = CGSize(width: max(160, r.width), height: max(30, r.height))
         if slot.size != size { slot.size = size }
+        if slot.notch != notch { slot.notch = notch }
         let f = NSRect(x: r.midX - size.width / 2 - 20, y: r.midY - size.height / 2 - 15, width: size.width + 40, height: size.height + 30)
         if p.frame != f { p.setFrame(f, display: false) }
         if abs(slot.near - near) > 0.02 { slot.near = near }

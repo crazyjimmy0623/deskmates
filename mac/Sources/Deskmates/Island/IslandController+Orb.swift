@@ -15,6 +15,7 @@ struct PeelDraw: Equatable {
     var top: CGFloat, h: CGFloat, half: CGFloat   // 島那條黑的
     var barScale: CGFloat = 1   // 斷了以後剩下的那截縮回去
     var blob = true             // 有沒有吊著的那顆
+    var notch = false           // 瀏海的樣子（有瀏海的螢幕、或選了瀏海）：貼著頂端、只有下面兩角圓，收窄也不會變成一顆圓
 }
 
 final class PeelBox: ObservableObject {
@@ -39,12 +40,18 @@ struct PeelLayer: View {
             let w = (2 * d.half - (2 * d.half - 64) * e) * d.barScale
             let h = d.h + 4 * e
             let mx = d.mid + (d.px - d.mid) * 0.3 * e
+            let top = d.notch ? 0 : d.top, hh = d.notch ? d.top + h : h      // 瀏海：從螢幕頂端畫下來
             if w > 2 {
-                let r = CGRect(x: mx - w / 2, y: d.top, width: w, height: h * min(1, d.barScale * 1.6))
-                ctx.fill(Path(roundedRect: r, cornerRadius: min(h / 2, w / 2), style: .continuous), with: .color(.black))
+                let r = CGRect(x: mx - w / 2, y: top, width: w, height: hh * min(1, d.barScale * 1.6))
+                if d.notch {
+                    let c = min(12, w / 2, r.height)
+                    ctx.fill(UnevenRoundedRectangle(cornerRadii: .init(topLeading: 0, bottomLeading: c, bottomTrailing: c, topTrailing: 0), style: .continuous).path(in: r), with: .color(.black))
+                } else {
+                    ctx.fill(Path(roundedRect: r, cornerRadius: min(h / 2, w / 2), style: .continuous), with: .color(.black))
+                }
             }
             // 脖子：從島底下到水滴，一串圓，離開島那裡粗、中間最細，最後是圓圓的那顆
-            let ax = mx + (d.bx - mx) * 0.25, ay = d.top + h - 9
+            let ax = mx + (d.bx - mx) * 0.25, ay = top + hh - 9
             let len = hypot(d.bx - ax, d.by - ay)
             guard len >= 1 else { return }
             let rTop = (26 - 10 * e) * min(1, d.barScale * 1.4), rMid = 15 - 11 * e, rEnd = d.blob ? 13 + 9 * e : rMid
@@ -105,6 +112,7 @@ extension IslandController {
         }
         orb.onDock = { [weak self] in self?.leaveOrb() }
         orb.dockScreen = { Self.pickScreen() }
+        orb.dockNotch = { Self.pickScreen().map { IslandTracker.drawn($0) != .island } ?? false }   // 有瀏海的螢幕（nil）或選了瀏海
         orb.dockSlot = { [weak self] in
             guard let self, let scr = Self.pickScreen() else { return nil }
             if self.lastBar.width > 0, scr.frame.contains(CGPoint(x: self.lastBar.midX, y: self.lastBar.midY)) { return self.lastBar }
@@ -251,7 +259,8 @@ extension IslandController {
         }
         let now = CACurrentMediaTime()
         let b = pl.bar
-        var d = PeelDraw(k: pl.k, bx: pl.px, by: pl.py, px: pl.px, mid: pl.mid, top: b.minY, h: b.height, half: b.width / 2)
+        var d = PeelDraw(k: pl.k, bx: pl.px, by: pl.py, px: pl.px, mid: pl.mid, top: b.minY, h: b.height, half: b.width / 2,
+                         notch: Self.pickScreen().map { IslandTracker.drawn($0) != .island } ?? false)
         var done = false
         var suck: Crowd.Suck? = Crowd.Suck(k: pl.k, x: pl.px, y: pl.py)
         if let t0 = pl.torn {

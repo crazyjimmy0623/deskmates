@@ -27,6 +27,7 @@ struct Walker: Identifiable, Equatable {
     var peekClock: Double = 0
     var busy = false                    // 小騎士：Unity 在編譯，站著等
     var leaving = false                 // 結束了：走回島裡就拿掉
+    var arriving = true                 // 剛從島裡走出來：整隻出來以前淡淡的（WalkingLayer.seen）
     var held = false                    // 被滑鼠抓著拖：腳離地、不自己走
     // 抓著、甩出去、倒下、滑行（Carry.swift 在算）
     var dy: CGFloat = 0                 // 離站的位置多遠（往下為正）
@@ -97,6 +98,7 @@ struct Walker: Identifiable, Equatable {
     /// sleeping＝深夜，look＝滑鼠在附近時的 x（停著的會轉頭看）。回傳 false＝可以拿掉了
     mutating func step(_ dt: Double, inner: CGFloat, outer: CGFloat, w: CGFloat, slot: Int = 0,
                        sleeping: Bool = false, look: CGFloat? = nil) -> Bool {
+        if arriving, held || air || abs(x) >= inner - w { arriving = false }   // 整隻出來了（或被抓起來）：之後照常畫
         if held || air { mode = .held; goal = nil; return true }             // 被抓起來、放手還在飛：Carry.swift 在動它
         if knockUntil != 0 || slide != 0 { mode = .idle; goal = nil; return true }   // 倒著、在滑：不自己走
         if leaving { return !walk(to: 0, dt, fast: 1.5) }

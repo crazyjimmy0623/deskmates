@@ -84,14 +84,17 @@ function wireDebug(w, name) {
 }
 const TOP_LEVEL = 'screen-saver';
 // Where the carried drop goes back into the bar (Windows.dockHint): the bar's outline at the top,
-// dashed and faint as the drop nears, lit in the accent once letting go there docks it.
+// dashed and faint as the drop nears, lit in the accent once letting go there docks it. Shaped like
+// the bar it goes back into: a capsule 3.5 down, or with 瀏海 (islandStyle 'notch') flush with the top
+// edge, only its lower corners rounded (its top edge is off the screen).
 const DOCK_SLOT = `<!doctype html><style>html,body{margin:0;background:transparent;overflow:hidden}
 .slot{position:absolute;left:50%;top:3.5px;width:338px;height:36px;margin-left:-169px;border-radius:18px;box-sizing:border-box;
 border:1.5px dashed rgba(255,255,255,.6);background:rgba(0,0,0,.3);opacity:0;transform:scale(.9);
 transition:opacity .16s,transform .28s cubic-bezier(.3,1.5,.5,1),background .16s,border-color .16s,box-shadow .16s}
+.slot.notch{top:-2px;height:41.5px;border-radius:0 0 14px 14px;transform-origin:50% 0}
 .slot.on{border-style:solid;border-color:rgba(251,185,84,.95);background:rgba(0,0,0,.6);box-shadow:0 0 18px rgba(251,185,84,.5)}
 </style><div class="slot"></div><script>const s=document.querySelector('.slot');
-function set(p,on){s.style.opacity=on?1:(p*.85).toFixed(3);s.style.transform=on?'scale(1.04)':'scale('+(.9+.08*p).toFixed(3)+')';s.classList.toggle('on',on)}</script>`;
+function set(p,on,notch){s.classList.toggle('notch',!!notch);s.style.opacity=on?1:(p*.85).toFixed(3);s.style.transform=on?'scale(1.04)':'scale('+(.9+.08*p).toFixed(3)+')';s.classList.toggle('on',on)}</script>`;
 
 class Windows {
   constructor(store) {
@@ -491,7 +494,7 @@ class Windows {
     const d = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(cy) });
     if (this.store.settings.island?.islandScreen !== 'mouse' && d.id !== screen.getPrimaryDisplay().id) { this.dockHint(0, false); return { x, y }; }
     const a = d.workArea, top = d.bounds;
-    const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + 3.5 + 18 - n / 2) };
+    const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + this.barMid() - n / 2) };
     const dx = Math.abs(cx - (a.x + a.width / 2)), dy = cy - a.y;
     const inside = dy <= 70 && dx <= 260;
     if (!inside) this.dockArmed = true;
@@ -521,13 +524,17 @@ class Windows {
     this.hintKey = '';
   }
 
+  // How far down the middle of the bar is (isle.css .shell): 3.5 + 36 / 2, or 39.5 / 2 flush with the top (瀏海).
+  notchBar() { return this.store.settings.island?.islandStyle === 'notch'; }
+  barMid() { return this.notchBar() ? 19.75 : 21.5; }
+
   // The slot at the top: a small see-through window of its own, under the drop, never in the way.
   dockHint(p, active, d) {
     const w = this.hintWin;
     if (p < 0.02 && !active) {
       if (w && !w.isDestroyed() && this.hintKey) {
         this.hintKey = '';
-        w.webContents.executeJavaScript('set(0, false)').catch(() => {}); // faded out; the window stays (hintWindow)
+        w.webContents.executeJavaScript(`set(0, false, ${this.notchBar()})`).catch(() => {}); // faded out, its shape kept; the window stays (hintWindow)
       }
       return;
     }
@@ -540,11 +547,12 @@ class Windows {
     const was = w.getBounds();
     if (was.x !== b.x || was.y !== b.y) w.setBounds(b);
     if (!w.isVisible()) w.showInactive();
-    const key = `${p.toFixed(2)}|${active}`;
+    const notch = this.notchBar();
+    const key = `${p.toFixed(2)}|${active}|${notch}`;
     if (key === this.hintKey) return;
     if (!this.hintKey) this.orb?.window.moveTop(); // the slot appearing: the drop stays above it
     this.hintKey = key;
-    w.webContents.executeJavaScript(`set(${p.toFixed(3)}, ${active})`).catch(() => {});
+    w.webContents.executeJavaScript(`set(${p.toFixed(3)}, ${active}, ${notch})`).catch(() => {});
   }
 
   // The ball (its top left at x, y) is where letting go puts it back as the bar.
@@ -566,7 +574,7 @@ class Windows {
     const orb = this.orb, w = orb.window, top = d.bounds;
     const from = { x: b.x, y: b.y };
     // isle.js BAR: 2 x 169 wide, 36 high, 3.5 from the top; the orb window holds up to 308 of it.
-    const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + 3.5 + 18 - n / 2) };
+    const to = { x: Math.round(top.x + top.width / 2 - n / 2), y: Math.round(top.y + this.barMid() - n / 2) };
     const dock = () => {
       this.store.updateSettings({ island: { ...this.store.settings.island, launcher: 'edge' } }, { quiet: true });
       this.launcherSwitched();
