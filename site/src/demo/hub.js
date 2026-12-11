@@ -28,6 +28,8 @@
     const store = new Store();
     if (store.firstRun) store.progress.coins = PURSE;
     store.settings.language = lang;
+    // Your own buddy's name tag, until you have named yourself: 你 or You, as the page speaks.
+    if (['你', 'You'].includes(store.settings.userName)) store.settings.userName = lang === 'zh' ? '你' : 'You';
     const actors = new Actors(store);
     const progress = new Progress(store);
     const fx = new Fx(store, actors, progress);

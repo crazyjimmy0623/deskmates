@@ -68,6 +68,10 @@
       <iframe id="playFrame" title="{{playTitle}}" hidden></iframe>
     </div>
     <form class="widget" id="controls" onsubmit="return false">
+      <p class="play-row when-look">
+        <button type="button" class="pill light" id="playStart">{{playStart}}</button>
+        <span>{{playNote}}</span>
+      </p>
       <p class="hint when-look">{{houseHint}}</p>
       <p class="hint when-play">{{playHint}}</p>
       <fieldset class="set when-look" id="houses">
@@ -120,10 +124,6 @@
         <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
         <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
       </fieldset>
-      <p class="play-row when-look">
-        <button type="button" class="pill light" id="playStart">{{playStart}}</button>
-        <span>{{playNote}}</span>
-      </p>
       <p class="play-row when-play">
         <span>{{playSaved}}</span>
         <button type="button" class="link" id="playReset" data-ask="{{playResetAsk}}">{{playReset}}</button>

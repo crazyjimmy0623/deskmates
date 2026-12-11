@@ -48,6 +48,7 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 canvas { image-rendering: pixelated; }
 .fine { font-size: 0.9rem; line-height: 1.6; color: var(--dim); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.set legend.sr { width: 1px; float: none; }
 
 /* ---- The desktop's wallpaper ------------------------------------------------------------- */
 .sky { position: fixed; inset: 0; z-index: -1; background: #171b3f; overflow: hidden; }
@@ -159,8 +160,9 @@ button.tab:disabled { opacity: 0.45; cursor: default; }
 .got-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .got-item {
   width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; overflow: hidden;
-  background: var(--plate); box-shadow: inset 0 0 0 1px var(--rim), inset 0 -3px 0 var(--rare);
+  background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 1px var(--rim), inset 0 -3px 0 var(--rare);
 }
+.got-item:empty::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--dim); border-radius: 3px; transform: rotate(45deg); }
 .got-item.again { opacity: 0.4; }
 .got-item canvas { image-rendering: pixelated; }
 .play-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 0.84rem; color: var(--dim); }

@@ -87,8 +87,9 @@
     const sun = hour >= 6 && hour < 18;
     const k = sun ? (hour - 6) / 12 : ((hour + 6) % 24) / 12;
     disc.classList.toggle('moon', !sun);
-    disc.style.left = `${6 + k * 88}%`;
-    disc.style.top = `${74 - Math.sin(k * Math.PI) * 58}%`;
+    // Over the right of the sky, clear of the words on the left.
+    disc.style.left = `${56 + k * 38}%`;
+    disc.style.top = `${66 - Math.sin(k * Math.PI) * 52}%`;
     disc.style.opacity = weather === 'rain' ? 0 : weather === 'snow' ? 0.35 : 1;
   }
 
@@ -263,7 +264,7 @@
     deskEl.classList.add('playing');
     tellRoom();
     changed();
-    $('house').scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+    document.querySelector('.house').scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
   }
   startBtn.addEventListener('click', startPlay);
   $('playBack').addEventListener('click', () => {
@@ -298,11 +299,29 @@
     }
     if (src) { c.width = src.width; c.height = src.height; x.drawImage(src, 0, 0); }
     if (!c.width) return null;
-    // Half size (one screen pixel per fine pixel), smaller still when it would not fit its tile.
-    const k = Math.min(0.5, 40 / c.width, 40 / c.height);
-    c.style.width = `${c.width * k}px`;
-    c.style.height = `${c.height * k}px`;
-    return c;
+    // Only the drawing itself: the app's sprites leave room above for the tallest thing.
+    const px = x.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let yy = 0; yy < c.height; yy++) {
+      for (let xx = 0; xx < c.width; xx++) {
+        if (!px[(yy * c.width + xx) * 4 + 3]) continue;
+        if (xx < x0) x0 = xx;
+        if (xx > x1) x1 = xx;
+        if (yy < y0) y0 = yy;
+        if (yy > y1) y1 = yy;
+      }
+    }
+    if (x1 < 0) return null;
+    const out = document.createElement('canvas');
+    out.width = x1 - x0 + 1;
+    out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(c, -x0, -y0);
+    // Whole or half size when that fits the tile, squeezed in when not even half does.
+    const fit = Math.min(38 / out.width, 38 / out.height);
+    const k = fit >= 1 ? 1 : fit >= 0.5 ? 0.5 : fit;
+    out.style.width = `${out.width * k}px`;
+    out.style.height = `${out.height * k}px`;
+    return out;
   }
 
   // Recruiting: the app's own machine (progress.js pull). A new buddy moves in right away, so there
