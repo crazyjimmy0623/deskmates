@@ -8,9 +8,10 @@
 //  3. (Not shown) A session of Claude Code and of Codex starts: their mates are needed in 5.
 //  4. The room comes out (only the room, no window behind it) and fills the screen: four clicks a beat
 //     apart, each one piece (the tree, two blocks of the cabin, the desk on them); then the cabin in
-//     five steps; then eight houses, quick.
+//     five steps; then eight houses, quick, each in its own light and weather.
 //  5. A buddy is drawn for Claude's mate (a few strokes by hand, then the stage done; three times), and
-//     it is in the room. Last, the machine: four faces and Mia.
+//     it is in the room. Last, the machine: each Rare and Epic character big, one pull at a time; then
+//     ten at once, and Mia.
 // Everything it changed (language, name, looks, what is owned, the island's pages, light, weather, the
 // drop or bar) is put back at the end. Hands off the mouse.
 const { screen } = require('electron');
@@ -121,10 +122,12 @@ const runsOf = (px, y0, y1) => {
 // song waiting on its beat 112, 32 beats before it gets loud (144).
 const B = 60 / 118.7;
 const SONG_AT = 0.186 + 112 * B;
-// What the x1 pulls give in the video (the real machine is random): better and better, Mia last.
-const ROLLS = ['skin:cat', 'skin:robot', 'skin:droid', 'skin:bunbun', 'skin:mia'];
-// The ten-pull: a row of ten, Mia (a legend) the best of them, so she is the one shown big after.
-const TEN = ['skin:cat', 'obj:arcade', 'acc:vr', 'skin:robot', 'floor:magic', 'skin:chef', 'obj:piano', 'skin:astronaut', 'wall:glass', 'skin:mia'];
+// What the x1 pulls give in the video (the real machine is random): every Rare and Epic character,
+// each shown big on its own, better and better.
+const ROLLS = ['skin:cat', 'skin:robot', 'skin:droid', 'skin:ninja', 'skin:chef', 'skin:astronaut'];
+// Then the ten-pull: a row of ten (none of the characters again), Mia (a legend) the best of
+// them, so she is the one shown big after.
+const TEN = ['obj:cauldron', 'acc:headphones', 'floor:magic', 'acc:vr', 'obj:telescope', 'wall:glass', 'acc:halo', 'floor:marble', 'obj:boat', 'skin:mia'];
 // You, in the video: the stock character (the extras are drawn for its head, so they sit best on it).
 const YOU = 'office';
 // The wardrobe: you try these on, the sunglasses last (kept on for the rest: what is
@@ -159,17 +162,17 @@ const WALK = {
 // of it is there at once.
 const STAGES = 3;
 const BY_HAND = 4;
-// The houses after it, quick, each in its own light. No weather anywhere (and no sparks: RoomApp.quiet):
-// things falling across the picture distract over the hard cuts.
+// The houses after it, quick, each in its own light and its own weather: rain, blossom, leaves, snow
+// (no sparks: RoomApp.quiet). The building before them stays clear.
 const HOUSES = [
-  { id: 'cyber', sky: { timeOfDay: 'night', weather: 'clear' } },
-  { id: 'lake', sky: { timeOfDay: 'day', weather: 'clear' } },
+  { id: 'cyber', sky: { timeOfDay: 'night', weather: 'rain' } },
+  { id: 'lake', sky: { timeOfDay: 'day', weather: 'petals' } },
   { id: 'beach', sky: { timeOfDay: 'dusk', weather: 'clear' } },
-  { id: 'shop', sky: { timeOfDay: 'day', weather: 'clear' } },
-  { id: 'cabin', sky: { timeOfDay: 'night', weather: 'clear' } },
-  { id: 'cyber', sky: { timeOfDay: 'dusk', weather: 'clear' } },
-  { id: 'lake', sky: { timeOfDay: 'dusk', weather: 'clear' } },
-  { id: 'beach', sky: { timeOfDay: 'night', weather: 'clear' } },
+  { id: 'shop', sky: { timeOfDay: 'day', weather: 'leaves' } },
+  { id: 'cabin', sky: { timeOfDay: 'night', weather: 'snow' } },
+  { id: 'cyber', sky: { timeOfDay: 'dusk', weather: 'petals' } },
+  { id: 'lake', sky: { timeOfDay: 'dusk', weather: 'leaves' } },
+  { id: 'beach', sky: { timeOfDay: 'night', weather: 'rain' } },
 ];
 
 async function runShowreel({ windows, store, actors, progress, dispatch, agent, note }) {
@@ -177,6 +180,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   // --showreel-part=room: only the building, the lawn to the last house.
   // --showreel-part=roomopen: only the room coming out of the card.
   // --showreel-part=arrange: only the elements arranging themselves on the card, twice.
+  // --showreel-part=gacha: only the machine, the x1 pulls and the x10.
   const part = (process.argv.find((x) => x.startsWith('--showreel-part=')) || '').split('=')[1] || '';
   const isle = () => windows.isle;
   for (let i = 0; i < 100 && !(isle() && windows.isleReady && windows.room); i++) await wait(200);
@@ -392,6 +396,44 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await shut();
     // Put back once the card is shut (not seen jumping back).
     await page(`IsleShowreel.setLayout(${JSON.stringify(kept)})`);
+  };
+
+  // The machine: at the end of the tour, or alone (--showreel-part=gacha).
+  const machine = async () => {
+    // x1 pressed once for each Rare and Epic character, each coming up big; then
+    // x10 pressed once, the row of ten turns over, and Mia, a legend, the best of them, comes up big.
+    await go('mates', 'gacha');
+    await wait(300);
+    await openCard();
+    await reopen();
+    await waitFor('[data-pull="10"]');
+    await wait(600);
+    mark('machine');
+    const pull1 = await centre('[data-pull="1"]');
+    if (!pull1) throw new Error('no recruit x1 button');
+    await m.to(pull1, 380);
+    await wait(250);
+    for (const id of ROLLS) {
+      // A Rare comes up after 0.64 s, an Epic waits, glowing, and comes up after 1.2 s (mates.js
+      // turnOver); each is shown a while, then a click puts it away (the click lands on the
+      // picture over the plate, not on the button) and the next is pulled.
+      const epic = require('../shared/catalog').ITEMS.find((i) => i.id === id)?.rarity !== 'rare';
+      const cycle = (epic ? 7 : 5) * B * 1000;
+      await press();
+      mark(`pull 1: ${id}`);
+      await wait(cycle - 450);
+      await press();
+      await wait(450 - 60);
+    }
+    await wait(200);
+    const pull10 = await centre('[data-pull="10"]');
+    if (!pull10) throw new Error('no recruit x10 button');
+    await m.to(pull10, 380);
+    await wait(250);
+    await press();
+    mark('pull 10');
+    // The row lies face down, gathers and turns over (mates.js turnOver), then the best one big.
+    await wait(6600);
   };
 
   try {
@@ -669,6 +711,13 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
         mark('end');
         return;
       }
+      // --showreel-part=gacha: only the machine (to see the pulls).
+      if (part === 'gacha') {
+        await machine();
+        mark('end');
+        await page(`document.querySelector('.mt-fx')?.remove()`);
+        return;
+      }
     }
 
     if (part !== 'draw') {
@@ -824,9 +873,9 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       for (const [i, h] of HOUSES.entries()) {
         store.updateSettings(h.sky);
         windows.askRoom(`RoomApp.assemble(window.__reelHouses[${i}], { ms: ${UP} })`);
-        mark(`house ${h.id} ${h.sky.timeOfDay} going up`);
+        mark(`house ${h.id} ${h.sky.timeOfDay} ${h.sky.weather} going up`);
         await wait(UP + 350);
-        mark(`house ${h.id} ${h.sky.timeOfDay}`);
+        mark(`house ${h.id} ${h.sky.timeOfDay} ${h.sky.weather}`);
         await wait(1100);
       }
       // Building ends when the room closes, and that saves the room: the real one first.
@@ -1029,25 +1078,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await windows.askRoom('window.__reelWalkers = null').catch(() => {});
     await roomIn();
 
-    if (!part) {
-      // Last, the machine: x10 pressed once; the row of ten turns over, and Mia, a legend, the best of
-      // them, comes up big.
-      await go('mates', 'gacha');
-      await wait(300);
-      await openCard();
-      await reopen();
-      await waitFor('[data-pull="10"]');
-      await wait(600);
-      mark('machine');
-      const pull10 = await centre('[data-pull="10"]');
-      if (!pull10) throw new Error('no recruit x10 button');
-      await m.to(pull10, 380);
-      await wait(250);
-      await press();
-      mark('pull 10');
-      // The row lies face down, gathers and turns over (mates.js turnOver), then the best one big.
-      await wait(6600);
-    }
+    if (!part) await machine();
     mark('end');
     await page(`document.querySelector('.mt-fx')?.remove()`);
     await wait(600);
