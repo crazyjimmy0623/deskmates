@@ -281,15 +281,26 @@
   // is never taller than the space under the top of the screen (125 % -> 2, 150 % -> 3, 200 % -> 4).
   const unit = (k) => Math.max(1, Math.floor(2 * k * (window.devicePixelRatio || 1) + 1e-6));
   // The room-size figure, k times, with a one-pixel dark rim like the macOS island draws.
-  function drawMate(canvas, actor, pose, frame, facing, k, now) {
+  // tilt: { deg, px, py } tipped over about (px, py) in art pixels of the box (Common.drawMiniTilted):
+  // the canvas then has room all round (`M`), and is moved back by it, so the mate stays where it was.
+  // room: { top, side } in mini pixels kept clear round the box for what sticks out of it (a party hat
+  // stands ~8 above a head drawn at the top of the box, a bow or headphones a little past its sides);
+  // it hangs outside the element's own size (negative margins), so the layout around it is unchanged.
+  function drawMate(canvas, actor, pose, frame, facing, k, now, tilt = null, room = null) {
     const dpr = window.devicePixelRatio || 1;
     const u = unit(k);
     const o = whole();
     // Bunbun's tail and arms reach past the box: the canvas grows on both sides and stays centred.
     const spill = Sprites.spill(actor.skin) * u;
-    const w = Sprites.MINI.W * u + 2 * spill;
-    const h = Sprites.MINI.H * u;
-    canvas.style.marginLeft = spill ? `${-spill / dpr}px` : '';
+    const M = tilt ? Sprites.MINI.H * u : 0;
+    const T = room ? room.top * u : 0;
+    const S = room ? room.side * u : 0;
+    const w = Sprites.MINI.W * u + 2 * spill + 2 * M + 2 * S;
+    const h = Sprites.MINI.H * u + 2 * M + T;
+    canvas.style.marginLeft = spill || S ? `${-(spill + S) / dpr}px` : '';
+    canvas.style.marginRight = S ? `${-S / dpr}px` : '';
+    canvas.style.marginTop = T ? `${-T / dpr}px` : '';
+    canvas.style.translate = M ? `${-M / dpr}px ${-M / dpr}px` : '';
     if (canvas.width !== w + 2 * o || canvas.height !== h + 2 * o) {
       canvas.width = w + 2 * o;
       canvas.height = h + 2 * o;
@@ -301,7 +312,8 @@
     tmp.height = h;
     const t = tmp.getContext('2d');
     t.imageSmoothingEnabled = false;
-    Common.drawMiniAt(t, u, spill, 0, actor, pose, frame, facing, now);
+    if (tilt) Common.drawMiniTilted(t, u, spill + M + S, M + T, actor, pose, frame, facing, now, tilt.deg, tilt.px, tilt.py);
+    else Common.drawMiniAt(t, u, spill + S, T, actor, pose, frame, facing, now);
     sil.width = w;
     sil.height = h;
     const s = sil.getContext('2d');
@@ -430,6 +442,7 @@
   // One step; false once a leaver is back inside the island.
   function stepMate(v, dt, inner, outer, w, slot, sleeping, look) {
     if (v.id === dragId || v.air) { v.mode = 'held'; v.goal = null; return true; } // held up, or falling back (carryStep moves them)
+    if (v.knockUntil || v.slide) { v.mode = 'idle'; v.goal = null; return true; } // knocked over, or sliding (carryStep)
     if (v.leaving) return !walkTo(v, 0, dt, 1.5);
     if (v.startle > 0) {
       v.startle -= dt;
@@ -567,6 +580,7 @@
       if (waiting) slot += 1;
       drawWalker(v, size, now);
     }
+    drawTrails(now);
     updateTalk(now);
     placeBubbles(size);
   }
@@ -579,16 +593,20 @@
   const DAMP = 12; // 1/s: a little past the edge, not a bounce off the screen
   const HOLD = 7; // the pointer holds them this far down the head
   const restTop = (size) => FEET - size.h + size.rim;
+  // A hat or halo up past the top of the screen where they stand: that mate stands as much lower.
+  const restOf = (v, size) => restTop(size) + (v.sink || 0);
   function carryStep(v, dt, size, outer) {
     const held = v.id === dragId && pointerAt;
-    if (!held && !v.air && !v.dy && !v.ang && !v.angV) return;
+    if (!held && !v.air && !v.dy && !v.ang && !v.angV && !v.knockUntil && !v.slide) return;
     const px = v.x, pdy = v.dy || 0;
     const left = -(mid() - size.w / 2), right = window.innerWidth - mid() - size.w / 2;
-    const low = window.innerHeight - size.h - restTop(size) - 4;
+    const low = window.innerHeight - size.h - restOf(v, size) - 4;
+    // Never up past the top of the screen: the top of what is drawn (a hat, a halo) stays on it.
+    const high = Math.max(-size.h * 0.5, 1 - restOf(v, size) - (v.ink || 0));
     if (held) {
       const k = 1 - Math.exp(-dt * 24); // close behind the hand
       v.x += (Math.min(Math.max(pointerAt.x - mid(), left), right) - v.x) * k;
-      v.dy = pdy + (Math.min(Math.max(pointerAt.y - HOLD - restTop(size), -size.h * 0.5), low) - pdy) * k;
+      v.dy = pdy + (Math.min(Math.max(pointerAt.y - HOLD - restOf(v, size), high), low) - pdy) * k;
       // The hand's speed, smoothed: what a throw takes with it.
       const s = 1 - Math.exp(-dt * 18);
       v.vx = (v.vx || 0) + ((v.x - px) / dt - (v.vx || 0)) * s;
@@ -598,23 +616,34 @@
       // and back; let go above it (it is the screen's top: hardly ever), they drop back onto it.
       const ay = v.dy > 0 ? -SPRING * v.dy - DAMP * v.vy : GRAVITY - DAMP * v.vy * 0.3;
       v.vy += ay * dt;
-      v.vx *= Math.exp(-2.4 * dt);
+      v.vx *= Math.exp(-0.8 * dt); // a little air in the way
       v.x += v.vx * dt;
       v.dy += v.vy * dt;
-      if (v.x > outer) { v.x = outer; v.vx = -Math.abs(v.vx) * 0.5; } else if (v.x < -outer) { v.x = -outer; v.vx = Math.abs(v.vx) * 0.5; }
-      const over = -size.h * 0.3; // not far off the top of the screen
-      if (v.dy < over) { v.dy = over; v.vy = Math.max(v.vy, 0); }
+      if (v.x > outer) { v.x = outer; v.vx = -Math.abs(v.vx) * 0.5; bump(v); } else if (v.x < -outer) { v.x = -outer; v.vx = Math.abs(v.vx) * 0.5; bump(v); }
+      if (v.dy < high) { v.dy = high; v.vy = Math.max(v.vy, 0); } // not off the top of the screen
       if (Math.abs(v.dy) < 1.5 && Math.abs(v.vy) < 70) {
         v.dy = 0;
         v.air = false;
+        // Still going sideways: they slide on along the edge (below), the speed they came down with.
+        v.slide = Math.abs(v.vx) > 60 ? v.vx : 0;
         v.vx = 0;
         v.vy = 0;
         v.startle = 0.45; // a little jolt on landing, then off they go
         v.mode = 'idle';
         v.timer = rand(1, 2);
         v.dir = v.x < 0 ? 1 : -1;
-        if (v.thrown) quipFor(v, '再一次！', 'Again!', 1600);
+        // Thrown, or swung hard: knocked over by the landing, over the way they were going; up again
+        // a moment later (the fall below).
+        if (v.dizzy) {
+          v.startle = 0;
+          v.knockUntil = Date.now() + 1500;
+          v.fallSide = v.flingDir || 1;
+          v.fall = 0;
+          v.fallV = v.fallSide * 120;
+          quipFor(v, '唉唷！', 'Oof!', 1400);
+        } else if (v.thrown) quipFor(v, '再一次！', 'Again!', 1600);
         v.thrown = false;
+        v.dizzy = false;
       }
     }
     // Swung hard while held: they say so (not again for a while).
@@ -629,14 +658,243 @@
     v.angV = (v.angV || 0) + ((goal - v.ang) * 150 - v.angV * (v.air || held ? 7 : 14)) * dt;
     v.ang += v.angV * dt;
     if (!held && !v.air && Math.abs(v.ang) < 0.3 && Math.abs(v.angV) < 2) { v.ang = 0; v.angV = 0; }
+    // Knocked over: tips over about the foot on that side, faster and faster (gravity), bumps on the
+    // ground, lies there, then gets up again (drawn turned whole pixels: drawWalker's tilt).
+    if (v.knockUntil && !held && !v.air) {
+      const side = v.fallSide;
+      if (Date.now() < v.knockUntil) {
+        v.fallV += side * (160 + 1500 * Math.sin((Math.abs(v.fall) * Math.PI) / 180)) * dt;
+        v.fall += v.fallV * dt;
+        if (Math.abs(v.fall) >= 90) {
+          v.fall = side * 90;
+          v.fallV = Math.abs(v.fallV) > 60 ? -v.fallV * 0.28 : 0;
+        }
+      } else {
+        v.fall -= side * Math.min(Math.abs(v.fall), 260 * dt);
+        if (!v.fall) { v.knockUntil = 0; v.fallV = 0; v.startle = 0.3; v.mode = 'idle'; v.timer = rand(1, 2); }
+      }
+    } else if (v.knockUntil && (held || v.air)) { v.knockUntil = 0; v.fall = 0; v.fallV = 0; } // picked up again
+    // Sliding along the edge after landing: friction slows them (lying down, more of it), the screen's
+    // side bounces them back, and they knock into the others (collide).
+    if (v.slide && !held && !v.air) {
+      const fr = (v.knockUntil ? 1500 : 1000) * dt;
+      v.slide = Math.abs(v.slide) <= fr ? 0 : v.slide - Math.sign(v.slide) * fr;
+      v.x += v.slide * dt;
+      if (v.x > outer) { v.x = outer; v.slide = -Math.abs(v.slide) * 0.45; bump(v); } else if (v.x < -outer) { v.x = -outer; v.slide = Math.abs(v.slide) * 0.45; bump(v); }
+    }
+    if (held || v.air || v.slide) collide(v, size);
     if (!held && !v.air) v.dy = 0;
     const up = held || v.air;
     if (up !== !!v.up) { v.up = up; (up ? liftEl : walkersEl).append(v.el); }
   }
+  // Off the screen's side hard: a thump.
+  function bump(v) {
+    const sp = Math.abs(v.vx || v.slide || 0);
+    if (sp > 500 && Date.now() - (v.bumpAt || 0) > 800) { v.bumpAt = Date.now(); quipFor(v, '咚！', 'Bonk!', 900); }
+  }
+  // Running into another mate outside the island (both on the screen, near the same height): they
+  // bounce off each other like two balls of the same weight, a little of it lost; hit hard, the one hit
+  // is knocked over the way it was pushed. Held, the hand pushes them along.
+  function knockOver(o, side, ms = 1300) {
+    if (o.knockUntil) return;
+    Object.assign(o, { knockUntil: Date.now() + ms, fallSide: side, fall: 0, fallV: side * 150, startle: 0 });
+  }
+  function collide(v, size) {
+    const held = v.id === dragId;
+    const reach = size.w * 0.7;
+    if (!shownAt(v, size.w)) return;
+    const u1 = held || v.air ? v.vx || 0 : v.slide || 0;
+    for (const o of views.values()) {
+      if (o === v || o.leaving || o.id === dragId || !shownAt(o, size.w)) continue;
+      const dx = o.x - v.x;
+      if (Math.abs(dx) >= reach || Math.abs((o.dy || 0) - (v.dy || 0)) > size.h * 0.6) continue;
+      const side = Math.sign(dx) || 1;
+      const u2 = o.air ? o.vx || 0 : o.slide || 0;
+      if ((u1 - u2) * side <= 0) continue; // already moving apart
+      const e = 0.6, m = (u1 + u2) / 2, d = (u1 - u2) / 2;
+      const v1 = held ? u1 : m - e * d, v2 = held ? u1 * 1.1 : m + e * d;
+      if (!held) { if (v.air) v.vx = v1; else v.slide = v1; }
+      if (o.air) o.vx = v2; else o.slide = v2;
+      o.goal = null;
+      // Apart again, so they don't hit twice.
+      o.x = v.x + side * reach;
+      const hard = Math.abs(u1 - u2);
+      if (hard > 450) {
+        if (o.air) { o.dizzy = true; o.flingDir = Math.sign(v2) || side; } // over once it lands
+        else knockOver(o, Math.sign(v2) || side);
+        quipFor(o, '哎呀！', 'Ow!', 1200);
+      } else if (hard > 200) o.startle = 0.3;
+      wake();
+    }
+  }
+
+  // Play pressed (music.js kick): your mate flies out from beside the island to just under the card,
+  // big, cheering "HIT IT!" to the beat; when the card shuts it shrinks back to its place beside the
+  // island and hops there.
+  const HERO_K = 3;
+  let hero = null;
+  const heroFrom = (v, size) => ({ x: mid() + v.x, y: restOf(v, size) + size.h / 2, k: size.h });
+  function heroPaint() {
+    if (!hero) return;
+    const { v, pic } = hero, a = v.actor, now = Date.now();
+    const { pose, frame } = Common.poseFor({ ...a, state: 'done' }, { moving: false, dragging: false, now, atStation: false });
+    const key = [a.skin, a.accessory, a.hue, pose, frame, window.devicePixelRatio, rev, Sprites.tick(a.skin, now)].join('|');
+    if (key !== hero.key) {
+      hero.key = key;
+      const dpr = window.devicePixelRatio || 1, u = unit(HERO_K), o = Math.max(1, Math.round(u / 4));
+      // Room above the head and either side, so a hat, a halo or a tail isn't cut off.
+      const spill = Sprites.spill(a.skin) * u, padX = Math.max(spill, 6 * u), padY = 12 * u;
+      const w = Sprites.MINI.W * u + 2 * padX, h = Sprites.MINI.H * u + padY;
+      tmp.width = w; tmp.height = h;
+      const t = tmp.getContext('2d');
+      t.imageSmoothingEnabled = false;
+      Common.drawMiniAt(t, u, padX, padY, a, pose, frame, 1, now);
+      sil.width = w; sil.height = h;
+      const s = sil.getContext('2d');
+      s.drawImage(tmp, 0, 0);
+      s.globalCompositeOperation = 'source-in';
+      s.fillStyle = '#1C1C1C';
+      s.fillRect(0, 0, w, h);
+      pic.width = w + 2 * o; pic.height = h + 2 * o;
+      pic.style.width = `${pic.width / dpr}px`;
+      pic.style.height = `${pic.height / dpr}px`;
+      const g = pic.getContext('2d');
+      for (const [dx, dy] of [[o, 0], [-o, 0], [0, o], [0, -o]]) g.drawImage(sil, o + dx, o + dy);
+      g.drawImage(tmp, o, o);
+      hero.h = (Sprites.MINI.H * u) / dpr; // the mate itself, without the room above it
+      hero.el.style.setProperty('--pad', `${(padY + o) / dpr}px`);
+    }
+    hero.raf = requestAnimationFrame(heroPaint);
+  }
+  function heroOut(v) {
+    const size = mateSize();
+    const side = v.x < 0 ? -1 : 1;
+    if (!shownAt(v, size.w)) v.x = side * (HALF - size.w / 2 - 6);
+    const el = document.createElement('div');
+    el.className = 'hero';
+    el.innerHTML = '<i class="hero-ring"></i><i class="hero-ring two"></i><div class="hero-body"><canvas></canvas><div class="hero-bub">🎶 HIT IT!</div></div>';
+    document.body.append(el);
+    hero = { v, el, pic: el.querySelector('canvas'), key: '', h: 0, raf: 0, back: null };
+    v.el.style.visibility = 'hidden';
+    heroPaint();
+    // Where it stands: at the foot of the card, in front of it, its head over the card's bottom edge and
+    // the rest below it (the card is what you are using: none of its middle is covered); no room under
+    // it (a tall page), beside it, low down.
+    const bottom = cardOffset + cardTop() + (open ? cardH() : 0);
+    let at = { x: mid(), y: bottom + hero.h * 0.22 };
+    if (at.y + hero.h / 2 > innerHeight - 8) {
+      const side = mid() + half() + 40 + hero.h / 2 < innerWidth ? 1 : -1;
+      at = { x: mid() + side * (half() + 24 + hero.h * 0.35), y: Math.max(hero.h / 2 + 50, Math.min(bottom, innerHeight - 8) - hero.h / 2) };
+    }
+    // The bubble out to the side of the head (above it, a hat or the top of the window would be in the way).
+    el.querySelector('.hero-bub').style.transform = `translate(${Math.round(hero.h * 0.3)}px, ${Math.round(-hero.h * 0.28)}px)`;
+    el.style.left = `${at.x}px`;
+    el.style.top = `${at.y}px`;
+    hero.at = at;
+    const f = heroFrom(v, size), k = f.k / hero.h;
+    // (Never turned: pixel art stays square. Stretched along the way and squashed on arrival instead.)
+    const tr = (x, y, sx, sy = sx) => `translate(${(x - at.x).toFixed(1)}px, ${(y - at.y).toFixed(1)}px) scale(${sx}, ${sy})`;
+    el.querySelector('.hero-body').animate([
+      { transform: tr(f.x, f.y, k) },
+      { transform: tr((f.x + at.x) / 2, Math.min(f.y, at.y) - 30, 0.6, 0.85), offset: 0.45 },
+      { transform: tr(at.x, at.y, 1.22, 0.86), offset: 0.72, easing: 'ease-out' },
+      { transform: tr(at.x, at.y, 0.94, 1.06), offset: 0.86 },
+      { transform: tr(at.x, at.y, 1) },
+    ], { duration: 620, easing: 'cubic-bezier(.3,.6,.4,1)' });
+    // Shut before it is put away: back once the card has gone; else after a while by itself.
+    hero.back = setTimeout(heroHome, 9000);
+  }
+  function heroHome() {
+    if (!hero || hero.going) return;
+    const h = hero;
+    h.going = true;
+    clearTimeout(h.back);
+    const v = h.v, size = mateSize();
+    const side = v.x < 0 ? -1 : 1;
+    if (!shownAt(v, size.w)) v.x = side * (HALF - size.w / 2 - 6);
+    const f = heroFrom(v, size), k = f.k / h.h, at = h.at;
+    h.el.classList.add('going');
+    const body = h.el.querySelector('.hero-body');
+    const a = body.animate([
+      { transform: 'translate(0, 0) scale(1)' },
+      { transform: `translate(0, -24px) scale(1.08)`, offset: 0.25, easing: 'ease-in' },
+      { transform: `translate(${(f.x - at.x).toFixed(1)}px, ${(f.y - at.y).toFixed(1)}px) scale(${k.toFixed(3)})` },
+    ], { duration: 520, fill: 'forwards' });
+    a.onfinish = () => {
+      cancelAnimationFrame(h.raf);
+      h.el.remove();
+      if (hero === h) hero = null;
+      v.el.style.visibility = '';
+      // Landed beside the island: a little hop, still saying it.
+      if (v.id !== dragId && !v.air && !v.leaving) Object.assign(v, { air: true, vx: 0, vy: -260, dy: -1, goal: null, thrown: false });
+      quipFor(v, '🎶 HIT IT!', '🎶 HIT IT!', 1600);
+      wake();
+    };
+  }
+  window.addEventListener('isle:hitit', () => {
+    const v = [...views.values()].find((x) => x.actor.kind === 'user');
+    if (!v || hero || v.id === dragId || v.air || v.leaving) return;
+    heroOut(v);
+    wake();
+  });
   const liftEl = document.createElement('div');
   liftEl.id = 'lifted';
   document.body.append(liftEl);
-  const airborne = () => [...views.values()].some((v) => v.air || v.ang);
+  const airborne = () => [...views.values()].some((v) => v.air || v.ang || v.knockUntil || v.slide || v.trail?.length);
+
+  // The first row of a canvas with anything on it, in its pixels.
+  function inkTop(c) {
+    if (!c.width || !c.height) return 0;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) return y;
+    return 0;
+  }
+
+  // Carried or flying fast: a trail of afterimages in their colour behind them, fading in a quarter
+  // of a second (one every 30 ms). Drawn in whole pixels like them, under the mates that are up.
+  const TRAIL_MS = 260;
+  const trailCv = document.createElement('canvas');
+  trailCv.id = 'trail';
+  let trailOn = false;
+  function trailOf(v, x, y, pose, frame, now) {
+    v.trail = v.trail || [];
+    const last = v.trail[v.trail.length - 1];
+    const fast = Math.hypot(v.vx || 0, v.vy || 0) > 280 || Math.abs(v.slide || 0) > 280 || (v.fall && Math.abs(v.fallV || 0) > 200);
+    if ((v.up || v.fall || v.slide) && fast && (!last || now - last.t >= 30)) {
+      v.trail.push({ x, y, t: now, pose, frame, dir: v.dir, tilt: v.tilt });
+      if (v.trail.length > 12) v.trail.shift();
+    }
+    while (v.trail.length && now - v.trail[0].t > TRAIL_MS) v.trail.shift();
+  }
+  function drawTrails(now) {
+    const any = [...views.values()].some((v) => v.trail?.length);
+    if (!any && !trailOn) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+    if (!trailCv.isConnected) liftEl.prepend(trailCv);
+    if (trailCv.width !== W || trailCv.height !== H) {
+      trailCv.width = W; trailCv.height = H;
+      trailCv.style.width = `${innerWidth}px`; trailCv.style.height = `${innerHeight}px`;
+    }
+    const g = trailCv.getContext('2d');
+    g.clearRect(0, 0, W, H);
+    trailOn = any;
+    if (!any) return;
+    const u = unit(1);
+    for (const v of views.values()) {
+      if (!v.trail?.length) continue;
+      const tint = Common.colorOf(v.actor).main;
+      v.trail.forEach((s, i) => {
+        if (i === v.trail.length - 1) return; // the newest is where they are
+        const k = 1 - (now - s.t) / TRAIL_MS;
+        if (k <= 0) return;
+        g.globalAlpha = 0.5 * k * k;
+        const t = s.tilt;
+        Common.drawMiniTinted(g, u, Math.round(s.x * dpr), Math.round(s.y * dpr), v.actor, s.pose, s.frame, s.dir, now, tint, t?.deg || 0, t?.px || 0, t?.py || 0);
+      });
+    }
+    g.globalAlpha = 1;
+  }
 
   function drawWalker(v, size, now) {
     const a = v.actor;
@@ -646,15 +904,31 @@
     // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose); hanging while up.
     const state = v.asleep ? 'sleep' : v.mode === 'cheer' || v.mode === 'hop' ? 'done' : 'idle';
     const { pose, frame } = Common.poseFor({ ...a, state }, { moving: v.mode === 'walk' && !v.asleep, dragging: !!v.up, now, atStation: false });
-    const key = [a.skin, a.accessory, a.hue, pose, frame, v.dir, window.devicePixelRatio, rev, Sprites.tick(a.skin, now)].join('|');
+    // Tipped: swinging from the head while held, or knocked over about a foot (carryStep). Turned in
+    // whole pixels (Common.drawMiniTilted), never the picture rotated.
+    const tilt = v.fall ? { deg: v.fall, px: 14 + Math.sign(v.fall) * 7, py: Sprites.MINI.H * 2 }
+      : Math.abs(v.ang || 0) >= 3 ? { deg: v.ang, px: 14, py: 12 } : null;
+    v.tilt = tilt;
+    const key = [a.skin, a.accessory, a.hue, pose, frame, v.dir, window.devicePixelRatio, rev, Sprites.tick(a.skin, now),
+      tilt ? `${Math.round(tilt.deg / 6)}@${tilt.px},${tilt.py}` : ''].join('|');
     if (key !== v.key) {
       v.key = key;
-      drawMate(v.pic, a, pose, frame, v.dir, 1, now);
+      drawMate(v.pic, a, pose, frame, v.dir, 1, now, tilt);
+      // How far down the canvas the drawing starts (a halo starts high): the top of the screen keeps
+      // all of it (carryStep), and standing, so does the edge they stand on (restOf).
+      const look = [a.skin, a.accessory, window.devicePixelRatio, rev].join('|');
+      if (!tilt && look !== v.inkKey) {
+        v.inkKey = look;
+        v.ink = inkTop(v.pic) / (window.devicePixelRatio || 1);
+        // (Under 3 off it, the top of a head: left as it is.)
+        const over = -(restTop(size) + v.ink);
+        v.sink = over > 3 ? Math.ceil(over + 1) : 0;
+      }
     }
-    const top = restTop(size) + (v.dy || 0) + (v.mode === 'startle' ? -5 : 0);
-    const turn = v.ang ? ` rotate(${v.ang.toFixed(1)}deg)` : '';
-    const at = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${Math.round(top)}px)${turn}`;
+    const top = restOf(v, size) + (v.dy || 0) + (v.mode === 'startle' ? -5 : 0);
+    const at = `translate(${Math.round(mid() + v.x - size.w / 2)}px, ${Math.round(top)}px)`;
     if (at !== v.at) { v.at = at; v.el.style.transform = at; stirred = true; }
+    trailOf(v, mid() + v.x - size.w / 2 + size.rim, top + size.rim, pose, frame, now);
     // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
     // screen here, so the mark sits at the top edge on the shoulder away from the island.
     const mark = a.kind !== 'ai' ? '' : v.state === 'waiting' ? 'bang' : v.mode === 'cheer' ? 'check' : '';
@@ -692,7 +966,7 @@
       let left = v.x < 0;
       if (left && fx - 4 - bw < 4) left = false;
       else if (!left && fx + size.w + 4 + bw > window.innerWidth - 4) left = true;
-      const top = FEET - size.h + size.rim + (v.dy || 0);
+      const top = FEET - size.h + size.rim + (v.sink || 0) + (v.dy || 0);
       b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
       b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
       b.style.right = left ? `${Math.round(window.innerWidth - fx + 4)}px` : '';
@@ -763,7 +1037,9 @@
             const kk = [me.skin, me.accessory, me.hue, pose, frame, k, window.devicePixelRatio, rev, Sprites.tick(me.skin, now)].join('|');
             if (kk !== key) {
               key = kk;
-              drawMate(pic, me, pose, frame, 1, k, now);
+              // (With room for a hat above and a bow or headphones at the sides: the canvas is no wider
+              // in the row, the extra hangs over the gap and the padding.)
+              drawMate(pic, me, pose, frame, 1, k, now, null, { top: 8, side: 3 });
             }
           }
           const d = new Date(now);
@@ -2052,6 +2328,7 @@
       closedAt = Date.now();
       for (const p of parts) p.reset?.();
       endEdit();
+      heroHome(); // "HIT IT!" out in front: back beside the island
     }
   }
   // Clicks reach the card only while it is open and the pointer is on it; everything else passes
@@ -2346,6 +2623,9 @@
       // Thrown (not just put down): off they go with a shout, and say so again once down.
       v.thrown = Math.hypot(v.vx, v.vy) > 700;
       if (v.thrown) quipFor(v, '咻～！', 'Wheee!', 900);
+      // Thrown, or swung about hard just now: knocked over on landing (carryStep).
+      v.dizzy = v.thrown || Date.now() - (v.whoaAt || 0) < 1500;
+      v.flingDir = Math.sign(v.vx) || v.dir || 1;
     }
     dragId = null;
     const p = pointerAt;

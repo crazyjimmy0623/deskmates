@@ -108,6 +108,49 @@
     Sprites.drawMiniAt(ctx, unit, x, y, actor.skin || 'office', pose, frame, Sprites.colorsFor(actor.hue ?? actor.id), facing, { accessory: actor.accessory });
   }
 
+  // A mate drawn tipped over by `deg` (clockwise) about (px, py), in art pixels from the top left of
+  // its box (2 to a mini pixel): turned at the art's own size, every pixel taken whole from the nearest
+  // one, then blown up square, so it stays pixel art (no smeared, slanted pixels). Steps of 6 degrees.
+  const tiltA = document.createElement('canvas');
+  const tiltB = document.createElement('canvas');
+  const TILT_PAD = 12;
+  function drawMiniTilted(ctx, unit, x, y, actor, pose, frame, facing, now, deg, px, py, tint) {
+    const step = Math.round(deg / 6) * 6;
+    if (!step) { drawMiniAt(ctx, unit, x, y, actor, pose, frame, facing, now); return; }
+    const P = TILT_PAD, w = Sprites.MINI.W * 2 + 2 * P, h = Sprites.MINI.H * 2 + P;
+    tiltA.width = w; tiltA.height = h;
+    const a = tiltA.getContext('2d');
+    a.imageSmoothingEnabled = false;
+    drawMiniAt(a, 2, P, P, actor, pose, frame, facing, now);
+    if (tint) { a.globalCompositeOperation = 'source-in'; a.fillStyle = tint; a.fillRect(0, 0, w, h); }
+    const D = 2 * Math.ceil(Math.hypot(w, h));
+    tiltB.width = D; tiltB.height = D;
+    const b = tiltB.getContext('2d');
+    b.imageSmoothingEnabled = false;
+    b.translate(D / 2, D / 2);
+    b.rotate((step * Math.PI) / 180);
+    b.drawImage(tiltA, -(px + P), -(py + P));
+    const s = unit / 2;
+    const was = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tiltB, Math.round(x + px * s - (D / 2) * s), Math.round(y + py * s - (D / 2) * s), Math.round(D * s), Math.round(D * s));
+    ctx.imageSmoothingEnabled = was;
+  }
+  // The same, flat in one colour (a trail's afterimage).
+  function drawMiniTinted(ctx, unit, x, y, actor, pose, frame, facing, now, tint, deg = 0, px = 0, py = 0) {
+    if (Math.round(deg / 6)) { drawMiniTilted(ctx, unit, x, y, actor, pose, frame, facing, now, deg, px, py, tint); return; }
+    const P = TILT_PAD, w = Sprites.MINI.W * 2 + 2 * P, h = Sprites.MINI.H * 2 + P;
+    tiltA.width = w; tiltA.height = h;
+    const a = tiltA.getContext('2d');
+    a.imageSmoothingEnabled = false;
+    drawMiniAt(a, 2, P, P, actor, pose, frame, facing, now);
+    a.globalCompositeOperation = 'source-in'; a.fillStyle = tint; a.fillRect(0, 0, w, h);
+    const s = unit / 2, was = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tiltA, Math.round(x - P * s), Math.round(y - P * s), Math.round(w * s), Math.round(h * s));
+    ctx.imageSmoothingEnabled = was;
+  }
+
   const colorOf = (actor) => Sprites.colorsFor(actor.hue ?? actor.id);
 
   // `fn(dpr)` whenever the window's pixel density changes: moved onto a screen with other scaling,
@@ -130,5 +173,5 @@
     coinsEl.title = `${p.coins} 金幣`;
   }
 
-  window.Common = { setLang, colorOf, drawMiniAt, STATE_LABEL, poseFor, bubbleFor, infoRows, loadSheets, drawActorAt, mmss, sheets, onDprChange, showPurse };
+  window.Common = { setLang, colorOf, drawMiniAt, drawMiniTilted, drawMiniTinted, STATE_LABEL, poseFor, bubbleFor, infoRows, loadSheets, drawActorAt, mmss, sheets, onDprChange, showPurse };
 })();

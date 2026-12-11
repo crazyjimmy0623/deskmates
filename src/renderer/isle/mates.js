@@ -86,7 +86,7 @@
   // starts, and the page, the person being dressed and the drawing must stay as they were.
   const ui = {
     page: 'wardrobe', target: 'user', pulled: [], note: null, drawMode: false,
-    name: '', revealAt: 0, // the name typed for the next character; when the last pull came out
+    name: '', revealAt: 0, plan: null, // the name typed for the next character; when the last pull came out; how its row turns over
     recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
     deleting: null, // the home-made character asking 刪掉？ (for 3 s)
   };
@@ -583,12 +583,21 @@
         + `<span>${esc(L(`抽到重複的退 ${m.refund} 金幣`, `Duplicates give ${m.refund} coins back`))}</span></div>`
         + (!ui.pulled.length
           ? `<div class="mt-book">${esc(L(`圖鑑 ${have} / ${m.items.length}`, `Collection ${have} / ${m.items.length}`))}</div>`
-          : `<div class="mt-res${Date.now() - ui.revealAt < 1200 ? ' flip' : ''}">${ui.pulled.map((r, i) => {
-            const item = m.item(r.id);
-            const color = r.duplicate ? 'rgba(255,255,255,0.45)' : Catalog.RARITY[item?.rarity]?.color || '#ffffff';
-            const rank = r.duplicate ? 'dup' : item?.rarity || 'common';
-            return `<div class="r-${rank}" style="--d:${i * 90}ms;--rc:${color}">${pic(r.id)}<b style="color:${color}">${esc(r.duplicate ? L(`重複 +${m.refund}`, `Duplicate +${m.refund}`) : item?.name || r.id)}</b></div>`;
-          }).join('')}</div>`)
+          : (() => {
+            // Still turning over: the times are counted from the pull, so drawn again halfway it goes on
+            // where it was.
+            const age = Date.now() - ui.revealAt;
+            const plan = ui.plan && age < ui.plan.total + 400 ? ui.plan : null;
+            return `<div class="mt-res${plan ? ' flip' : ''}" style="--a:${-age}ms">${ui.pulled.map((r, i) => {
+              const item = m.item(r.id);
+              const color = r.duplicate ? 'rgba(255,255,255,0.45)' : Catalog.RARITY[item?.rarity]?.color || '#ffffff';
+              const rank = r.duplicate ? 'dup' : item?.rarity || 'common';
+              const c = plan?.cards[i];
+              return `<div class="r-${rank}" style="--d:${(c ? c.at : 0) - age}ms;--i:${i};--rc:${color}">`
+                + (c ? `<i class="mt-back${c.tease ? ' tease' : ''}"></i>` : '')
+                + `<span class="mt-face">${pic(r.id)}<b style="color:${color}">${esc(r.duplicate ? L(`重複 +${m.refund}`, `Duplicate +${m.refund}`) : item?.name || r.id)}</b></span></div>`;
+            }).join('')}</div>`;
+          })())
         + '</div>';
     }
     function pull(n) {
@@ -599,9 +608,45 @@
           ui.pulled = r?.results || [];
           ui.revealAt = Date.now();
           const m = collection(kit);
+          ui.plan = m && ui.pulled.length ? turnOver(m, ui.pulled) : null;
           if (m && ui.pulled.length) showPull(m, ui.pulled);
         }
       });
+    }
+
+    // ---- The row turning over ----
+    // Face down first, gathering (a shake, a glow rising); then one card after another flips with a burst
+    // in its rarity's colour. An Epic or better waits a moment first, its back glowing its colour
+    // (gold for a Legend), shakes, and goes over with a bigger burst and a jolt of the whole card.
+    const CHARGE = 620; // ms face down before the first turns (one pull: less)
+    const STEP = 115; // between two cards
+    const TEASE = 460; // the wait before a good one
+    function turnOver(m, results) {
+      let t = results.length > 1 ? CHARGE : 260;
+      const cards = results.map((r) => {
+        const rank = r.duplicate ? 0 : RANK[rarityOf(m, r)] || 0;
+        const tease = rank >= 3;
+        if (tease) t += TEASE;
+        const card = { at: t, rank, tease, color: r.duplicate ? '#ffffff' : Catalog.RARITY[rarityOf(m, r)]?.color || '#ffffff' };
+        t += tease ? STEP + 120 : STEP;
+        return card;
+      });
+      const plan = { cards, total: t + 260 };
+      const start = ui.revealAt;
+      cards.forEach((c, i) => setTimeout(() => {
+        if (ui.revealAt !== start || ui.page !== 'gacha') return;
+        const cell = el.querySelector('.mt-res')?.children[i];
+        if (!cell) return;
+        const r = cell.getBoundingClientRect();
+        Burst.at(r.left + r.width / 2, r.top + 28, c.color, c.rank);
+        if (c.rank >= 3) {
+          const b = el.querySelector('.mt-body');
+          b?.classList.remove('mt-jolt');
+          void b?.offsetWidth;
+          b?.classList.add('mt-jolt');
+        }
+      }, c.at + 100));
+      return plan;
     }
 
     // ---- Celebrations: a character made, a secret name, something good recruited ----
@@ -668,7 +713,7 @@
     function showPull(m, results) {
       const fresh = results.filter((r) => !r.duplicate);
       const best = fresh.sort((a, b) => RANK[rarityOf(m, b)] - RANK[rarityOf(m, a)])[0];
-      const wait = results.length > 1 ? results.length * 90 + 500 : 380;
+      const wait = (ui.plan?.total || 400) + (results.length > 1 ? 250 : 0);
       if (results.length > 1 && (!best || RANK[rarityOf(m, best)] < 3)) return;
       const r = best || results[0];
       const item = m.item(r.id);
@@ -861,6 +906,91 @@
     else return;
     ui.note = null;
   }
+
+  // Bursts over everything (the row is drawn again now and then; this stays): pixel bits flung out of a
+  // point, a ring opening, and for the good ones a flash. One canvas over the window, there only while
+  // something flies.
+  const Burst = (() => {
+    let cv = null;
+    let g = null;
+    const bits = [];
+    const rings = [];
+    let last = 0;
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const dpr = window.devicePixelRatio || 1;
+      if (cv.width !== Math.round(window.innerWidth * dpr)) { cv.width = Math.round(window.innerWidth * dpr); cv.height = Math.round(window.innerHeight * dpr); }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i];
+        const k = (now - r.t0) / r.life;
+        if (k >= 1) { rings.splice(i, 1); continue; }
+        if (k < 0) continue;
+        const e = 1 - (1 - k) ** 3;
+        g.globalAlpha = (1 - k) * r.a;
+        if (r.flash) {
+          const grd = g.createRadialGradient(r.x, r.y, 0, r.x, r.y, r.size * (0.5 + e));
+          grd.addColorStop(0, r.c);
+          grd.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = grd;
+          g.fillRect(r.x - r.size * 2, r.y - r.size * 2, r.size * 4, r.size * 4);
+        } else {
+          g.strokeStyle = r.c;
+          g.lineWidth = 3 * (1 - k) + 1;
+          g.beginPath();
+          g.arc(r.x, r.y, 8 + r.size * e, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+      for (let i = bits.length - 1; i >= 0; i--) {
+        const b = bits[i];
+        const k = (now - b.t0) / b.life;
+        if (k >= 1) { bits.splice(i, 1); continue; }
+        b.vy += 520 * dt;
+        b.vx *= 0.97;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.spin += dt * 12;
+        g.globalAlpha = Math.min(1, (1 - k) * 1.6);
+        g.fillStyle = b.c;
+        const w = Math.max(1, Math.round(b.s * Math.abs(Math.cos(b.spin))));
+        if (b.star) {
+          g.fillRect(Math.round(b.x - b.s), Math.round(b.y), b.s * 2 + 1, 1.5);
+          g.fillRect(Math.round(b.x), Math.round(b.y - b.s), 1.5, b.s * 2 + 1);
+        } else g.fillRect(Math.round(b.x), Math.round(b.y), w, b.s);
+      }
+      g.globalAlpha = 1;
+      if (bits.length || rings.length) requestAnimationFrame(tick);
+      else { cv.remove(); cv = null; }
+    };
+    // rank: 0 a duplicate, 1 common, 2 rare, 3 epic, 4 legend, 5 secret.
+    function at(x, y, color, rank) {
+      if (!cv) {
+        cv = document.createElement('canvas');
+        cv.className = 'mt-burst';
+        document.body.append(cv);
+        g = cv.getContext('2d');
+        last = performance.now();
+        requestAnimationFrame(tick);
+      }
+      const now = performance.now();
+      const n = [5, 7, 14, 24, 40, 40][rank] || 7;
+      const fast = [140, 160, 230, 300, 380, 380][rank] || 160;
+      const cols = rank <= 1 ? ['#ffffff', 'rgba(255,255,255,0.7)'] : [color, color, '#ffffff', rank >= 4 ? '#fff2a8' : color];
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.9;
+        const v = fast * (0.45 + Math.random() * 0.7);
+        bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t0: now, life: 520 + Math.random() * 420, c: cols[i % cols.length],
+          s: rank >= 3 && Math.random() < 0.4 ? 4 : 2 + Math.floor(Math.random() * 2), spin: Math.random() * 6, star: rank >= 2 && Math.random() < 0.3 });
+      }
+      if (rank >= 2) rings.push({ x, y, c: color, t0: now, life: rank >= 3 ? 520 : 400, size: rank >= 4 ? 90 : rank >= 3 ? 64 : 42, a: 0.9 });
+      if (rank >= 3) rings.push({ x, y, c: color, t0: now, life: 360, size: rank >= 4 ? 110 : 70, a: 0.85, flash: true });
+      if (rank >= 4) rings.push({ x, y, c: '#ffffff', t0: now + 90, life: 600, size: 140, a: 0.6 });
+    }
+    return { at };
+  })();
 
   (window.IsleElements ||= {}).mates = { make, open };
 })();

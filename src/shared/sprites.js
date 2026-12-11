@@ -451,23 +451,120 @@
   // the back of the head at eye height).
   function accessoryParts(acc, col) {
     const part = (at, rects, details = []) => ({ at, rects, details });
+    // Letter art: a letter a colour, `s` fine pixels a side (2: the body's own pixel size). With an
+    // edge it is a shape of its own (rects); without, marks on the face (details). `lit` letters glow,
+    // over `under` when given.
+    const pix = (at, x0, y0, rows, colours, { s = 2, edge = true, lit = '', under = null } = {}) => {
+      const rects = [];
+      const details = [];
+      rows.forEach((row, y) => {
+        for (let x = 0; x < row.length;) {
+          const ch = row[x];
+          if (colours[ch] === undefined) { x += 1; continue; }
+          let e = x;
+          while (row[e + 1] === ch) e += 1;
+          const r = [x0 + x * s, y0 + y * s, (e - x + 1) * s, s];
+          if (lit.includes(ch)) {
+            if (under) rects.push([...r, under]);
+            details.push([...r, glow(colours[ch])]);
+          } else (edge ? rects : details).push([...r, colours[ch]]);
+          x = e + 1;
+        }
+      });
+      return part(at, rects, details);
+    };
     switch (acc) {
       case 'partyhat':
-        return [part('top', [[13, -9, 2, 2, col.main], [12, -7, 4, 3, col.main], [11, -4, 6, 3, col.main], [10, -1, 8, 2, col.main]], [[11, -3, 6, 1, '#ffffff'], [12, -6, 4, 1, '#ffffff'], [13, -11, 2, 2, '#ffe066']])];
+        // A striped cone in your colour, lit from the left, a pompom on its tip, a beaded brim.
+        return [pix('top', 7, -16, [
+          '......yy......',
+          '.....yyyY.....',
+          '.....yYYY.....',
+          '......mM......',
+          '......lM......',
+          '.....wwWW.....',
+          '.....wwWW.....',
+          '....lmmMMM....',
+          '....lmmMMM....',
+          '...wwwwWWWW...',
+          '...wwwwWWWW...',
+          '..lmmmmMMMMM..',
+          '..lmmmmMMMMM..',
+          '.wwwwwwWWWWWW.',
+          '.wwwwwwWWWWWW.',
+          'yYyYyYyYyYyYyY',
+        ], { m: col.main, M: col.dark, l: lite(col.main), w: '#ffffff', W: '#d3d8e6', y: '#ffe066', Y: '#e0a93a' }, { s: 1 })];
       case 'flower':
-        return [part('top', [[21, 0, 5, 5, '#ff8fb1']], [[22, 1, 3, 3, '#ffe066'], [21, 0, 1, 1, HL2]]), part('top', [[19, 3, 3, 2, '#5aa85a']])];
-      case 'glasses':
-        return [part('eyes', [], glassesAt(0, PAL.line, true))];
-      case 'sunglasses':
-        return [part('eyes', [], [[5, 11, 7, 4, '#1c1c26'], [19, 11, 7, 4, '#1c1c26'], [12, 12, 7, 1, '#1c1c26'], [2, 12, 3, 1, '#1c1c26'], [6, 12, 2, 1, '#6a6a7a'], [20, 12, 1, 1, '#6a6a7a']])];
+        return [pix('top', 17, -5, [
+          '..pp.pp..',
+          '.pppPppp.',
+          '.ppyyypp.',
+          '..PyYyP..',
+          '.ppyyypp.',
+          'gpppPppp.',
+          'ggpp.pp..',
+          '.gG......',
+        ], { p: '#ff8fb1', P: '#e0608c', y: '#ffe066', Y: '#f0b54d', g: '#6cc06a', G: '#3f8f4a' }, { s: 1 })];
+      case 'glasses': {
+        // Round frames around the bean eyes, the lenses lightly tinted with a glint.
+        const lens = ['.ffff.', 'fsttTf', 'fsttTf', 'fttttf', 'fTtttf', '.ffff.'];
+        const c = { f: '#4a3340', t: 'rgba(196,232,255,0.32)', T: 'rgba(150,200,240,0.42)', s: 'rgba(255,255,255,0.85)' };
+        const o = { s: 1, edge: false };
+        return [pix('eyes', 6, 10, lens, c, o), pix('eyes', 20, 10, lens, c, o), part('eyes', [], [[12, 12, 8, 1, c.f], [2, 12, 4, 1, c.f], [12, 11, 8, 1, 'rgba(255,255,255,0.18)']])];
+      }
+      case 'sunglasses': {
+        // Wayfarers: one thick bar over two dark lenses, a streak of light across each.
+        const lens = ['kkkkkkkkk', 'ksshkkkkk', 'kkshhkkkk', 'kkkkkkkkk', '.kkkkkkk.', '..nnnnn..'];
+        const c = { k: '#17161f', n: '#2c2440', s: '#b4b3cc', h: '#5e5c7a' };
+        const o = { s: 1, edge: false };
+        return [pix('eyes', 3, 10, lens, c, o), pix('eyes', 17, 10, lens, c, o), part('eyes', [], [[0, 10, 28, 2, c.k], [1, 10, 26, 1, '#3a3852']])];
+      }
       case 'headphones':
-        return [part('top', [[4, -2, 18, 2, '#3a3a46']], [[6, -2, 14, 1, HL]]), part('back', [[1, 6, 5, 8, col.main]], [[1, 6, 1, 8, col.dark], [4, 8, 1, 4, HL2]])];
+        // The band over the head, a padded cup in your colour over the ear.
+        return [pix('top', 1, -3, [
+          '....hhhhhhhhhhhhhhhhhh....',
+          '..bbbbbbbbbbbbbbbbbbbbbb..',
+          '.bbb..................bbb.',
+          'bbb....................bbb',
+          'bb......................bb',
+        ], { b: '#3a3a46', h: '#6f6f84' }, { s: 1 }), pix('back', 0, 5, [
+          '.mmmm.',
+          'mmllmM',
+          'mmlmmM',
+          'mmmmmM',
+          'mmmmmM',
+          'mmmmmM',
+          'mmmmMM',
+          'mMMMMM',
+          '.MMMM.',
+        ], { m: col.main, M: col.dark, l: lite(col.main) }, { s: 1 })];
       case 'halo':
-        return [part('top', [], [[8, -6, 12, 1, glow('#ffe066')], [6, -5, 2, 1, glow('#ffe066')], [20, -5, 2, 1, glow('#ffe066')], [8, -4, 12, 1, glow('#ffe066')]])];
+        // A ring seen from a little above: dimmer round the back, bright in front.
+        return [pix('top', 6, -9, [
+          '...dddddddddd...',
+          '.dd..........dd.',
+          'y..............y',
+          '.yy..........yy.',
+          '...yyyyyyyyyy...',
+        ], { y: '#ffe680', d: '#e8a93c' }, { s: 1, lit: 'yd' }), part('top', [], [[9, -5, 3, 1, '#ffffff']])];
       case 'bow':
-        return [part('top', [[17, -2, 4, 4, '#ff6fa8'], [23, -2, 4, 4, '#ff6fa8'], [21, -1, 2, 2, '#e0508a']], [[18, -1, 1, 1, HL2]])];
+        return [pix('top', 15, -6, [
+          'll........pp',
+          'lppp....pppp',
+          'pppppprrpppP',
+          'pppPPprrpPPP',
+          'pppppprrpppP',
+          'pppp....pppP',
+          'pp........PP',
+        ], { p: '#ff6fa8', P: '#d94a86', r: '#b8326a', l: '#ffb3d2' }, { s: 1 })];
       case 'vr':
-        return [part('back', [[1, 11, 6, 3, '#3a3d4c']]), part('eyes', [[4, 9, 23, 7, '#2b2d3a']], [[5, 11, 21, 3, glow('#36f9ff')], [4, 9, 23, 1, HL], [25, 10, 1, 1, glow('#ff3ea5')]])];
+        // A visor across the eyes, its screen lit cyan running to magenta, a strap round the back.
+        return [part('back', [[1, 11, 6, 3, '#3a3d4c']], [[1, 11, 6, 1, HL]]), pix('eyes', 4, 8, [
+          'hhhhhhhhhhhh',
+          'vcccccccqppv',
+          'vcccccccqppv',
+          'VVVVVVVVVVVV',
+        ], { h: '#565a70', v: '#2b2d3a', V: '#1d1f2a', c: '#36f9ff', q: '#8f9bff', p: '#ff3ea5' }, { lit: 'cqp', under: '#2b2d3a' }), part('eyes', [], [[6, 10, 4, 1, '#ffffff']])];
       default:
         return [];
     }

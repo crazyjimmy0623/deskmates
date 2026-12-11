@@ -1,9 +1,9 @@
 // --showreel: a tour played with the real mouse, recorded as the footage for a video that is cut
 // afterwards (deskmates-promo/cut-v13.py): nothing here keeps time except the build's four drops (a beat
 // apart); every stage is held a while and logged, and the edit cuts from one to the next.
-//  1. A drop pops up and the little knight peeks out; it is moved twice, swung round twice and thrown
+//  1. A drop pops up and your character peeks out; it is moved twice, swung round twice and thrown
 //     up, flying the last of the way into the island by itself.
-//  2. Play on the music card; out beside the island the knight says "HIT IT!", walks, is picked up and
+//  2. Play on the music card; out beside the island your character says "HIT IT!", walks, is picked up and
 //     swung about; tries on four looks; walks about in the last.
 //  3. AI partners: Claude Code and Codex lit on the AI page, a session of each; their mates come out of
 //     the island at work, and Codex is done.
@@ -72,8 +72,10 @@ while ($true) {
   };
 }
 
-// The buddy that gets drawn: the left half of a 32 x 44 picture (the board mirrors it), one letter a
-// colour, from row 11 down. Painted colour by colour, outline first, a stroke for each run in a row.
+// Who gets drawn when no other art is given (see the cast in runShowreel): Mochi, the left half of a
+// 32 x 44 picture (mirrored into the right), one letter a colour, from row 11 down.
+const ART_W = 32;
+const ART_H = 44;
 const ART_TOP = 11;
 const ART = [
   '.........KK.....', '........KYYK....', '........KYYK....', '........KYYK....', '......KKKKKKKKKK',
@@ -85,17 +87,26 @@ const ART = [
   '.....KDDDDDDK...', '.....KDDDDDDK...', '.....KKKKKKKK...',
 ];
 const INK = { K: '#2a2b33', O: '#d97757', C: '#f6cfa6', D: '#8d5a3c', Y: '#f0b54d', W: '#ffffff', P: '#ff8fb1' };
-const strokes = (letter) => {
+const mochi = () => {
+  const px = new Array(ART_W * ART_H).fill(null);
+  ART.forEach((row, i) => [...row].forEach((ch, x) => {
+    if (INK[ch]) { px[(ART_TOP + i) * ART_W + x] = INK[ch]; px[(ART_TOP + i) * ART_W + ART_W - 1 - x] = INK[ch]; }
+  }));
+  return px;
+};
+// A picture's runs of one colour in rows y0..y1: what a stroke of the pen along a row paints.
+const runsOf = (px, y0, y1) => {
   const out = [];
-  ART.forEach((row, i) => {
-    for (let x = 0; x < row.length;) {
-      if (row[x] !== letter) { x += 1; continue; }
+  for (let y = y0; y <= y1; y++) {
+    for (let x = 0; x < ART_W;) {
+      const c = px[y * ART_W + x];
+      if (!c) { x += 1; continue; }
       let e = x;
-      while (row[e + 1] === letter) e += 1;
-      out.push({ y: ART_TOP + i, x0: x, x1: e });
+      while (e + 1 < ART_W && px[y * ART_W + e + 1] === c) e += 1;
+      out.push({ y, x0: x, x1: e, c });
       x = e + 1;
     }
-  });
+  }
   return out;
 };
 
@@ -107,7 +118,9 @@ const SONG_AT = 0.186 + 112 * B;
 const ROLLS = ['skin:cat', 'skin:robot', 'skin:droid', 'skin:bunbun', 'skin:mia'];
 // The ten-pull: a row of ten, Mia (a legend) the best of them, so she is the one shown big after.
 const TEN = ['skin:cat', 'obj:arcade', 'acc:vr', 'skin:robot', 'floor:magic', 'skin:chef', 'obj:piano', 'skin:astronaut', 'wall:glass', 'skin:mia'];
-// The wardrobe: the knight tries these on, the sunglasses last (he keeps them on for the rest: what is
+// You, in the video: the stock character (the extras are drawn for its head, so they sit best on it).
+const YOU = 'office';
+// The wardrobe: you try these on, the sunglasses last (kept on for the rest: what is
 // worn on top of the head is cut off by the top of the screen out by the island).
 const EXTRAS = ['partyhat', 'halo', 'headphones', 'sunglasses'];
 const WORN = EXTRAS[EXTRAS.length - 1];
@@ -115,28 +128,27 @@ const WORN = EXTRAS[EXTRAS.length - 1];
 const ARRANGEMENTS = [['clock', 'music', 'pomodoro'], ['clock', 'tray'], ['music', 'shot'], ['pomodoro', 'clock', 'shot']];
 const LOOKS = EXTRAS.map((a) => `[data-acc="${a}"]`);
 // The AI partners' looks until the drawing: Claude's mate a scientist, Codex's a ninja.
-const LENT = [...EXTRAS.map((a) => `acc:${a}`), 'skin:knight', 'skin:scientist', 'skin:ninja'];
-// The build: the cabin's lawn with these of its pieces dropped onto the grass, a beat apart; its floors,
-// walls and stairs; then everything in it.
-// Six, in one sweep of the mouse from the back corner round the front of the lawn.
-const DROPS = [
-  { type: 'tree', x: 0, y: 0 }, { type: 'bush', x: 0, y: 6 }, { type: 'campfire', x: 2, y: 7 },
-  { type: 'logpile', x: 5, y: 5 }, { type: 'lantern', x: 6, y: 6 }, { type: 'tree', x: 8, y: 8 },
-];
-// The buddy's walk in the finished cabin: along the lawn's front row (nothing stands in front of it, so
-// nothing covers it), saying something on each leg. [x, y] on the cabin's lawn, what it says, how long.
-const WALK = [
-  { from: [5, 8], to: [0, 8], say: "🎨 Hi, I'm Mochi!", ms: 2300 },
-  { to: [4, 8], say: '🔨 Fixing cart.js…', ms: 2100 },
-  { say: '✅ All done!', ms: 2400 },
-];
-// The buddy, painted in three stages: each starts with a few rows of one colour by hand, then the rest
-// of the stage is there at once.
-const STAGES = [
-  { hand: 'O', rows: [16, 17, 18, 19], rest: ['K', 'O'] },
-  { hand: 'C', rows: [28, 29, 30, 31], rest: ['C', 'D'] },
-  { hand: 'Y', rows: [12, 13, 14], rest: ['Y', 'W', 'P'] },
-];
+const LENT = [...EXTRAS.map((a) => `acc:${a}`), `skin:${YOU}`, 'skin:scientist', 'skin:ninja'];
+// The build: the room's build bar comes up, a shelf and the tree on it are picked; the bar goes away
+// and on a square of lawn the mouse puts down four buildings a beat apart, one at a time (the tree,
+// the house, the computer desk, the campfire), each with its sparks; then the cabin is finished in five
+// steps, each shown whole at once (the room page works them out: see window.__reelSteps).
+const PLACED = 4;
+const STEPS = 5;
+// Everyone's walk in the finished cabin, together along the lawn's front row (nothing stands in front
+// of it, so nothing covers them): where each starts, then each leg: how far along the row, how long,
+// and what Claude's mate says on it.
+const WALK = {
+  // A tile between them: side by side they cover each other. Claude's mate (the first) at the back end
+  // of the row: its bubble then rises over the lawn, not over whoever stands behind it.
+  from: [[1, 8], [3, 8], [5, 8]],
+  legs: [{ dx: -1, ms: 1500 }, { dx: 0, ms: 1500 }, { dx: -1, ms: 1500 }, { dx: 0, ms: 2400, say: '✅ All done!' }],
+};
+// The first one drawn goes up in stages, the others in one: its own parts when the art says which pixel
+// is which, else this many, top to bottom. Each stage starts with a few strokes by hand, then the rest
+// of it is there at once.
+const STAGES = 3;
+const BY_HAND = 4;
 // The houses after it, quick, each in its own light. No weather anywhere (and no sparks: RoomApp.quiet):
 // things falling across the picture distract over the hard cuts.
 const HOUSES = [
@@ -175,9 +187,9 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   const lend = (id) => { if (!store.progress.owned.includes(id)) { store.progress.owned.push(id); lent.push(id); } };
   for (const id of LENT) lend(id);
   store.touchProgress();
-  // English for the video, you as the little knight with nothing on, the AI partners in their looks,
+  // English for the video, you as the stock character with nothing on, the AI partners in their looks,
   // nobody living in the room, no project of this computer anywhere. The wallpaper is left as it is.
-  store.updateSettings({ language: 'en', userName: 'You', timeOfDay: 'day', weather: 'clear', characters: { ...store.settings.characters, user: { skin: 'knight', accessory: null }, ai: { skin: 'scientist', accessory: null }, projects: { 'pixel-shop': { skin: 'ninja', accessory: null } }, residents: [] } });
+  store.updateSettings({ language: 'en', userName: 'You', timeOfDay: 'day', weather: 'clear', characters: { ...store.settings.characters, user: { skin: YOU, accessory: null }, ai: { skin: 'scientist', accessory: null }, projects: { 'pixel-shop': { skin: 'ninja', accessory: null } }, residents: [] } });
   // The pages: the clock, the music and screenshots; the other arrangements; the AI partners; the mates.
   store.updateSettings({ island: { ...store.settings.island, layout: [['clock', 'music', 'shot'], ...ARRANGEMENTS, ['ai'], ['mates']] } });
   // The lines built into the app, which are only in Chinese, are left unsaid.
@@ -336,7 +348,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await page(`desk.invoke('media:cmd', 'seek', ${SONG_AT})`).catch(() => {});
 
       // 1. A drop pops up in the middle of the screen (opened by a click only, so reaching for it doesn't
-      // open the card) and the knight peeks out from behind it and hops on top.
+      // open the card) and your character peeks out from behind it and hops on top.
       store.updateSettings({ island: { ...store.settings.island, launcher: 'orb', orbTrigger: 'click', orbPosition: { display: screen.getPrimaryDisplay().id, x: 0.5, y: 0.45 } } });
       windows.launcherSwitched();
       for (let i = 0; i < 60 && !windows.orb; i++) await wait(100);
@@ -406,18 +418,25 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       };
       await carry(240, 70, 460);
       await carry(-390, 95, 560);
-      const bc = await grab();
+      // Then up towards the top's middle: the slot it goes back into (dashed) fades in up there as it
+      // nears (windows.js dockPull), and it is swung round twice under it, the slot breathing with it.
+      await grab();
+      // (The circles go up to 2 x 95 above bc: kept short of the bar's range, 70 from the top.)
+      const bc = { x: display.x + display.width / 2 - 40, y: display.y + 300 };
+      mark('lift up');
+      await m.to(bc, 650);
+      await wait(250);
       mark('swing');
       await circles(bc, 95, 2, 1300);
-      // A little wind-up, then faster and faster towards the top's middle, and let go 420 px on, at full
-      // speed and still some 300 px short of the top: the drop is going up, and where it is headed is
-      // the bar (orb.js endMove: where it would be 0.12 s on). Slower or let go lower, it would just land.
+      // A little wind-up, then faster and faster towards the top's middle, and let go half way there, at
+      // full speed and still short of the top: the drop is going up, and where it is headed is the bar
+      // (orb.js endMove: where it would be 0.12 s on). Slower or let go lower, it would just land.
       const from = { x: bc.x - 16, y: bc.y + 58 };
       await m.to(from, 190);
       mark('throw');
       { const to = { x: display.x + display.width / 2, y: display.y + 8 };
         const far = Math.hypot(to.x - from.x, to.y - from.y), ux = (to.x - from.x) / far, uy = (to.y - from.y) / far;
-        const D = Math.min(420, far - 250), T = 220, s0 = Date.now();
+        const D = Math.min(420, Math.max(far - 250, far * 0.5)), T = 220, s0 = Date.now();
         for (;;) {
           const t = Math.min(1, (Date.now() - s0) / T);
           m.put({ x: from.x + ux * D * t * t, y: from.y + uy * D * t * t });
@@ -448,7 +467,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await wait(400);
 
       // 2. The card opens on its first page and play is pressed: the music starts here. The card shuts
-      // and, out beside the island, the knight says so.
+      // and, out beside the island, your character says so.
       pages = await page('IsleShowreel.pages()');
       // The mates page drawn once while the card is shut, so it's ready when it's shown.
       await go('mates', 'equip:user');
@@ -463,12 +482,20 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await wait(240);
       await press();
       mark('play');
-      await wait(500);
-      await shut();
-      await page(`IsleShowreel.stand('user', 1)`);
-      if (me()) actors.say(me(), '🎶 HIT IT!', 2600);
+      // The app's own: the button kicks, notes fly out of it, and you fly out of the island to just under
+      // the card, big, cheering 🎶 HIT IT! (music.js kick, isle.js heroOut); the card shuts and you shrink
+      // back beside the island (heroHome). The card stays open a moment, so it is all seen together.
+      await wait(150);
+      if (!(await page(`IsleShowreel.mate('user')`))) {
+        note('showreel: you did not pop out on play');
+        await page(`IsleShowreel.stand('user', 1)`);
+        if (me()) actors.say(me(), '🎶 HIT IT!', 2600);
+      }
       mark('hit it');
-      await wait(2700);
+      await wait(1700);
+      await shut();
+      mark('card shut');
+      await wait(1500);
 
       // He walks off along the edge; then he's picked up by the head, swung about and let go: he falls
       // back onto the edge.
@@ -479,7 +506,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await wait(2400);
       const head = async () => { const r = await page(`IsleShowreel.mate('user')`); return r && onScreen({ x: r.x, y: r.y + 9 }); };
       let held = await head();
-      if (!held) throw new Error('the knight is not out');
+      if (!held) throw new Error('your character is not out');
       await m.to(held, 420);
       await wait(200);
       held = (await head()) || held;
@@ -589,9 +616,9 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       mark('codex done');
       await wait(2600);
     } else {
-      // Only one part: the knight in his last look, the AI partners at work. (No music: the edit lays
+      // Only one part: you in your last look, the AI partners at work. (No music: the edit lays
       // the song under it.)
-      store.updateSettings({ characters: { ...store.settings.characters, user: { skin: 'knight', accessory: WORN } } });
+      store.updateSettings({ characters: { ...store.settings.characters, user: { skin: YOU, accessory: WORN } } });
       // The island at the top, as after the throw (a drop has no card to hover open).
       if (store.settings.island.launcher !== 'edge') {
         store.updateSettings({ island: { ...store.settings.island, launcher: 'edge' } });
@@ -612,10 +639,10 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     }
 
     if (part !== 'draw') {
-      // 4. You build: the room comes out on a square of lawn, the whole plot, at its biggest; six
-      // things are put on the grass a beat apart; the cabin's floors, walls and stairs go up on it; then
-      // everything in it drops in. Every house after it is drawn in one frame that holds the biggest of
-      // them, so none is cut off by the window and the picture doesn't jump from one to the next.
+      // 4. You build: the room comes out on a square of lawn, the whole plot, at its biggest; the mouse
+      // puts six things on it a beat apart; then the cabin is finished in five steps, each there at once
+      // and standing still (nothing is seen going up). Every house after it is drawn in one frame that
+      // holds the biggest of them, so none is cut off by the window and the picture doesn't jump.
       const n = await windows.askRoom(`(() => {
         window.__reelKeep = RoomApp.state.room;
         RoomApp.quiet = true;
@@ -627,20 +654,56 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
         const frame = { top: Math.max(...all.map((b) => b.top)), bottom: Math.max(...all.map((b) => b.bottom)), left: Math.max(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)) };
         const held = (r) => { Object.defineProperty(r, 'hold', { value: frame, enumerable: false }); return r; };
         for (const r of new Set(houses)) held(r);
-        const drops = ${JSON.stringify(DROPS)}.map((p) => full.objects.find((o) => o.type === p.type && o.x === p.x && o.y === p.y && lawn(o.f || 0))).filter(Boolean);
-        const fz = (o) => zs[o.f || 0]?.z || 0;
         const grass = zs.findIndex((zn, f) => lawn(f));
         const cols = [...new Set(full.tiles.map((t) => t[0] + ',' + t[1]))].map((k) => k.split(',').map(Number));
+        const plot = cols.map(([x, y]) => [x, y, grass]);
+        const obj = (type, x, y, f) => full.objects.find((o) => o.type === type && o.x === x && o.y === y && (o.f || 0) === f);
+        const inZone = (f) => full.objects.filter((o) => (o.f || 0) === f);
+        // The cabin with only these of its zones standing on the plot, and these of its things.
+        const part = (zones, objects) => {
+          const set = new Set([grass, ...zones]);
+          const tiles = plot.slice();
+          for (const t of full.tiles) {
+            if (!set.has(t[2]) || t[2] === grass) continue;
+            for (let k = tiles.length - 1; k >= 0; k--) { const g = tiles[k]; if (g[0] === t[0] && g[1] === t[1] && zs[g[2]].z === zs[t[2]].z && plot.includes(g)) tiles.splice(k, 1); }
+            tiles.push(t);
+          }
+          return held({ ...full, tiles, walls: full.walls.filter((w) => set.has(w[3])), rails: (full.rails || []).filter((r) => set.has(r[3])),
+            flights: full.flights.filter((f) => set.has(f.from) && set.has(f.to)), objects: objects.filter(Boolean) });
+        };
+        // Four buildings put down by the mouse, one at a time, as different from each other as they
+        // come: the tree, the house, the computer desk, the campfire.
+        const tree = obj('tree', 0, 0, 0), desk = obj('desk', 3, 0, 1), fire = obj('campfire', 2, 7, 0), shelf = obj('bookshelf', 1, 2, 1);
+        const hill = [...inZone(4), ...inZone(5)];
+        const four = [tree, desk, fire];
+        // Then five steps to the finished cabin, each shown whole at once (the edit cuts from one to the
+        // next): the hill with its waterfall and pond, the ground floor furnished, the porch and its
+        // steps, the loft, all of it.
+        const g1 = [...new Set([...four, ...hill, shelf, ...inZone(1)])];
+        const g2 = [...g1, ...inZone(2)];
+        window.__reelSteps = [
+          part([], [tree]), part([1], [tree]), part([1], [tree, desk]), part([1], four),
+          part([1, 4, 5], [...four, ...hill]), part([1, 4, 5], g1), part([1, 2, 4, 5], g2), part([1, 2, 3, 4, 5], [...g2, ...inZone(3)]), full,
+        ];
+        // Where the mouse goes for each, [x, y, height] on the plot, and where its sparks go.
+        const mid = (o, f) => { const fp = Iso.footprint(o); return [fp.x + fp.w / 2, fp.y + fp.d / 2, zs[f].z]; };
+        window.__reelSpots = [mid(tree, 0), [3, 2, zs[1].z], mid(desk, 1), mid(fire, 0)];
+        const at = (o, f) => { const [x, y] = mid(o, f); return { type: o.type, x, y, f }; };
+        window.__reelAt = [at(tree, 0), { zone: 1 }, at(desk, 1), at(fire, 0)];
+        // A click shown where it lands: a ring that opens and fades (the pointer alone doesn't show one).
+        window.__reelClick = (x, y) => {
+          const e = document.createElement('div');
+          e.style.cssText = 'position:fixed;left:' + x + 'px;top:' + y + 'px;width:14px;height:14px;margin:-7px 0 0 -7px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:rgba(255,255,255,0.35);pointer-events:none;z-index:99999;transition:transform 0.34s ease-out, opacity 0.34s ease-out';
+          document.body.append(e);
+          requestAnimationFrame(() => requestAnimationFrame(() => { e.style.transform = 'scale(5)'; e.style.opacity = '0'; }));
+          setTimeout(() => e.remove(), 450);
+        };
         window.__reelFull = full;
         window.__reelHouses = houses;
-        window.__reelDrops = drops;
-        window.__reelPlot = cols.map(([x, y]) => [x, y, grass]);
-        window.__reelShell = held({ ...full, objects: drops.slice() });
-        window.__reelRest = full.objects.filter((o) => !drops.includes(o)).sort((a, b) => fz(a) - fz(b) || (a.x + a.y) - (b.x + b.y));
-        RoomApp.setRoom(held({ ...full, tiles: window.__reelPlot.slice(), objects: [], flights: [], walls: [], rails: [] }));
-        return drops.length;
+        RoomApp.setRoom(part([], []));
+        return window.__reelSteps.filter(Boolean).length;
       })()`);
-      if (n !== DROPS.length) note(`showreel: only ${n} pieces to drop`);
+      if (n !== PLACED + STEPS) note(`showreel: ${n} steps of the build, not ${PLACED + STEPS}`);
       // Opened by hand: the card opened, its Room button pressed, the room out small a while (the edit cuts
       // from that to the building, zoomed).
       await roomByHand();
@@ -651,48 +714,73 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       // A piece's spot on the screen: the room's own projection, then the canvas, then the window.
       const spot = async (i) => {
         const r = await windows.askRoom(`(() => {
-          const o = window.__reelDrops[${i}]; const R = RoomApp.state.room; const fp = Iso.footprint(o); const org = Iso.origin(R);
-          const x = fp.x + fp.w / 2, y = fp.y + fp.d / 2, z = Iso.floorZ(R, o.f || 0);
+          const [x, y, z] = window.__reelSpots[${i}]; const org = Iso.origin(RoomApp.state.room);
           const c = RoomApp.canvas.getBoundingClientRect(); const k = c.width / (RoomApp.canvas.width / RoomApp.Z());
           return { x: c.left + (org.x + Iso.TU * (x - y)) * k, y: c.top + (org.y + Iso.TU * (x + y) / 2 - z - 8) * k };
         })()`);
         const b = windows.room.getBounds();
+        return r && { x: b.x + r.x, y: b.y + r.y, px: r.x, py: r.y };
+      };
+      // The build bar comes up (only it: the rest of the window stays hidden); the mouse picks the shelf
+      // the tree is on, then the tree. Then the bar slides away, and nothing of it is seen again.
+      const tile = async (kind, i) => {
+        const r = await windows.askRoom(`(() => { const e = document.querySelectorAll('.rw-${kind}')[${i}]; if (!e) return null; e.scrollIntoView({ block: 'nearest', inline: 'center' }); const q = e.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);
+        const b = windows.room.getBounds();
         return r && { x: b.x + r.x, y: b.y + r.y };
       };
+      await windows.askRoom(`(() => { const s = document.getElementById('reel-bare'); if (s) s.textContent = s.textContent.replace(' .rw-edit,', ''); RoomEditor.op({ op: 'edit', on: true }); })()`);
+      mark('build bar');
+      await wait(900);
+      const where = await windows.askRoom(`(() => { const b = RoomEditor.state(); const s = b.shelves.findIndex((x) => x.items.some((i) => i.type === 'tree')); return s < 0 ? null : [s, b.shelves[s].items.findIndex((i) => i.type === 'tree')]; })()`);
+      if (!where) note('showreel: no tree on the build bar');
+      const chipAt = where && (await tile('chip', where[0]));
+      if (chipAt) {
+        await m.to(chipAt, 420);
+        await wait(120);
+        await press();
+        mark('shelf');
+        await wait(450);
+      }
+      const treeAt = where && (await tile('tile', where[1]));
+      if (treeAt) {
+        await m.to(treeAt, 380);
+        await wait(120);
+        await press();
+        mark('picked');
+        await wait(500);
+      }
+      // Away it goes (as when building ends), and what was in hand with it: only the room is left.
+      await windows.askRoom(`(() => {
+        RoomEditor.op({ op: 'shelf', id: 'furniture' });
+        const s = document.createElement('style'); s.id = 'reel-bar-away';
+        s.textContent = '.rw-edit { transform: translateY(110%) !important; opacity: 0 !important; pointer-events: none !important; transition: transform 0.32s ease-in, opacity 0.32s ease-in !important; }';
+        document.head.append(s);
+      })()`);
+      mark('bar away');
       // A beat apart, by the clock: every spot found first (asking the room takes time), then each move
       // made inside its beat so the piece goes down right on it.
       const spots = [];
-      for (let i = 0; i < n; i++) spots.push(await spot(i));
+      for (let i = 0; i < PLACED; i++) spots.push(await spot(i));
       if (spots[0]) await m.to(spots[0], 300);
       const beat0 = Date.now() + 500;
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < PLACED; i++) {
         if (i && spots[i]) await m.to(spots[i], Math.min(260, Math.max(60, beat0 + i * B * 1000 - Date.now() - 60)));
         await wait(Math.max(0, beat0 + i * B * 1000 - Date.now()));
-        windows.askRoom(`RoomApp.dropIn(window.__reelDrops[${i}])`);
+        // The click, on the beat: the thing is there at once.
+        windows.askRoom(`RoomApp.reelPut(window.__reelSteps[${i}], window.__reelAt[${i}]); ${spots[i] ? `window.__reelClick(${spots[i].px}, ${spots[i].py});` : ''}`);
         mark(`drop ${i + 1}`);
       }
       await wait(500);
       await m.to(away, 380);
       await wait(900);
-      windows.askRoom(`RoomApp.assemble(window.__reelShell, { ms: 1300, have: window.__reelDrops, ground: window.__reelPlot })`);
-      mark('shell going up');
-      await wait(1300 + 250);
-      mark('shell');
-      await wait(1400);
-      const dropMs = await windows.askRoom(`(() => {
-        const objs = window.__reelRest, per = Math.max(1, Math.ceil(objs.length / 32));
-        let i = 0;
-        const t = setInterval(() => {
-          for (const o of objs.slice(i, i + per)) RoomApp.dropIn(o);
-          i += per;
-          if (i >= objs.length) { clearInterval(t); RoomApp.setRoom(window.__reelFull); }
-        }, 40);
-        return Math.ceil(objs.length / per) * 40;
-      })()`);
-      mark('furniture dropping in');
-      await wait((dropMs || 1300) + 250);
+      // The five steps, each standing still a second: nothing is seen going up.
+      for (let i = 0; i < STEPS; i++) {
+        await windows.askRoom(`RoomApp.setRoom(window.__reelSteps[${PLACED + i}])`);
+        mark(`step ${i + 1}`);
+        await wait(1000);
+      }
       mark('cabin');
-      await wait(2200);
+      await wait(1600);
       // Eight more, quick: each up in under a second in its own light, and held a moment.
       const UP = 800;
       for (const [i, h] of HOUSES.entries()) {
@@ -703,6 +791,8 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
         mark(`house ${h.id} ${h.sky.timeOfDay}`);
         await wait(1100);
       }
+      // Building ends when the room closes, and that saves the room: the real one first.
+      await windows.askRoom(`(() => { RoomApp.setRoom(window.__reelKeep); RoomEditor.op({ op: 'edit', on: false }); document.getElementById('reel-bar-away')?.remove(); })()`).catch(() => {});
       await roomIn();
       // --showreel-part=room: only the building (what follows `finally` puts everything back).
       if (part === 'room') { mark('end'); return; }
@@ -711,18 +801,33 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await windows.askRoom(`(() => { window.__reelKeep = RoomApp.state.room; RoomApp.quiet = true; window.__reelFull = Iso.blueprintRoom('cabin'); })()`);
     }
 
-    // 5. A buddy is drawn for Claude's mate, in three stages: each starts with a few rows by hand, then
-    // the stage is all there. Named and saved ("Drawn!").
+    // 5. Characters are drawn on the board. The first in stages, a part of it at a time (its hat, its
+    // head, its coat; top to bottom in thirds when no parts are given): each starts with a few strokes
+    // by hand, then the part is all there. The others in one go. Each named and saved ("Drawn!"). Then
+    // they are worn by Claude's mate, Codex's mate and you, and walk the lawn together.
+    // Who: with DESKMATES_REEL_ART (a file of { cast: [{ name, px, parts? }] }, 32 x 44 colours each
+    // and which part each pixel is, kept out of this repository), those; without it, Mochi alone.
+    let cast = [{ name: 'Mochi', px: mochi() }];
+    try {
+      const file = process.env.DESKMATES_REEL_ART;
+      if (file) {
+        const given = JSON.parse(fs.readFileSync(file, 'utf8')).cast.filter((w) => w?.name && Array.isArray(w.px) && w.px.length === ART_W * ART_H);
+        if (given.length) cast = given.slice(0, 3);
+      }
+    } catch (e) { note(`showreel: no art to draw from (${e?.message || e}), Mochi it is`); }
+    note(`showreel: drawing ${cast.map((w) => w.name).join(', ')}`);
+
     await go('mates', 'equip:ai');
     await go('mates', 'studio');
     await openCard();
     await waitFor('[data-mode="draw"]');
     await page(`(() => { document.querySelector('[data-mode="draw"]')?.click(); })()`);
     await waitFor('[data-clear]');
-    await page(`(() => { document.querySelector('[data-clear]')?.click(); })()`);
     await reopen();
     await waitFor('.mt-board');
     await mustBeOpen('draw');
+    // Each picture is drawn whole, not one half mirrored into the other.
+    await page(`document.querySelector('[data-mirror].on')?.click()`);
     // Measured once it holds still: while the card is still growing it is somewhere else.
     const settled = async () => {
       let r = await rectOf('.mt-board');
@@ -739,13 +844,19 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     if (!board) throw new Error('no drawing board');
     note(`showreel: board at ${Math.round(board.x)},${Math.round(board.y)} ${Math.round(board.w)}x${Math.round(board.h)}`);
     const cellOn = (x, y) => ({ x: board.x + x * 6 + 3, y: board.y + y * 6 + 3 });
-    const pen = (letter) => page(`document.querySelector('[data-pen="${INK[letter]}"]')?.click()`);
-    // A colour's runs, at once: press, drag along, let go, from the page.
+    // The pen takes this colour: the palette's first swatch is given it and pressed (the art has colours
+    // the palette doesn't; the board itself holds any colour).
+    const INK_JS = `const ink = (c) => { const p = document.querySelector('[data-pen]'); if (p) { p.dataset.pen = c; p.click(); } };`;
+    const ink = (c) => page(`(() => { ${INK_JS} ink(${JSON.stringify(c)}); })()`);
+    // Runs, at once: for each, press, drag along, let go, from the page.
     const paint = (runs) => page(`(() => {
       const b = document.querySelector('.mt-board'); if (!b) return;
       const r = b.getBoundingClientRect();
+      ${INK_JS}
       const at = (x, y) => ({ bubbles: true, button: 0, pointerId: 7, clientX: r.left + x * 6 + 3, clientY: r.top + y * 6 + 3 });
+      let now = null;
       for (const s of ${JSON.stringify(runs)}) {
+        if (s.c !== now) { ink(s.c); now = s.c; }
         b.dispatchEvent(new PointerEvent('pointerdown', at(s.x0, s.y)));
         for (let x = s.x0 + 1; x <= s.x1; x++) b.dispatchEvent(new PointerEvent('pointermove', at(x, s.y)));
         b.dispatchEvent(new PointerEvent('pointerup', at(s.x1, s.y)));
@@ -754,84 +865,128 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await m.to(cellOn(10, 14), 350);
     await wait(700);
     mark('board');
-    for (let i = 0; i < STAGES.length; i++) {
-      const st = STAGES[i];
-      // By hand: a stroke along each row, back and forth, the way you colour something in.
+    for (const [k, who] of cast.entries()) {
       await reopen();
-      board = (await settled()) || board;
-      await pen(st.hand);
-      const mine = strokes(st.hand).filter((r) => st.rows.includes(r.y));
-      mark(`drawing ${i + 1} by hand`);
-      for (let j = 0; j < mine.length; j++) {
-        const r = mine[j];
-        const [a, b] = j % 2 ? [r.x1, r.x0] : [r.x0, r.x1];
-        await m.to(cellOn(a, r.y), 140);
-        m.down();
-        await wait(30);
-        await m.to(cellOn(b, r.y), 150 + 18 * Math.abs(b - a));
-        await wait(30);
-        m.up();
-        await wait(40);
-      }
+      await page(`document.querySelector('[data-clear]')?.click()`);
       await wait(250);
-      // The rest of the stage, all there.
-      for (const letter of st.rest) {
-        await pen(letter);
-        await paint(strokes(letter)); // the hand's rows again too: anything it missed is filled in
+      board = (await settled()) || board;
+      const rows = who.px.map((c, i) => (c ? Math.floor(i / ART_W) : -1)).filter((y) => y >= 0);
+      const top = Math.min(...rows), tall = Math.max(...rows) + 1 - top;
+      // Which stage each pixel goes up in.
+      const parted = !k && Array.isArray(who.parts) && who.parts.length === who.px.length;
+      const stages = k ? 1 : parted ? Math.max(...who.parts.filter((v) => v !== null)) + 1 : STAGES;
+      const stageOf = (i) => (k ? 0 : parted ? who.parts[i] : Math.min(stages - 1, Math.floor(((Math.floor(i / ART_W) - top) * stages) / tall)));
+      mark(`board empty for ${who.name}`);
+      await wait(k ? 500 : 0);
+      for (let i = 0; i < stages; i++) {
+        const mine0 = who.px.map((c, j) => (c && stageOf(j) === i ? c : null));
+        const ys = mine0.map((c, j) => (c ? Math.floor(j / ART_W) : -1)).filter((y) => y >= 0);
+        if (!ys.length) continue;
+        const y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const runs = runsOf(mine0, y0, y1);
+        // By hand: the longest stroke of a few rows spread over the stage, back and forth, the way you
+        // colour something in.
+        const n = k ? 2 : BY_HAND;
+        const mine = [];
+        for (let j = 0; j < n; j++) {
+          const y = y0 + Math.round(((y1 - y0) * (j + 0.5)) / n);
+          const best = runs.filter((r) => r.y === y).sort((p, q) => (q.x1 - q.x0) - (p.x1 - p.x0))[0];
+          if (best) mine.push(best);
+        }
+        await reopen();
+        mark(`drawing ${who.name} ${i + 1} by hand`);
+        for (const [j, r] of mine.entries()) {
+          const [from, to] = j % 2 ? [r.x1, r.x0] : [r.x0, r.x1];
+          await ink(r.c);
+          await m.to(cellOn(from, r.y), 140);
+          m.down();
+          await wait(30);
+          await m.to(cellOn(to, r.y), 150 + 18 * Math.abs(to - from));
+          await wait(30);
+          m.up();
+          await wait(40);
+        }
+        await wait(250);
+        // The rest of the stage, all there (the hand's rows again too: anything it missed is filled in).
+        await paint(runs);
+        if (i === stages - 1) await page(`(() => { const n = document.querySelector('.mt-name'); if (n) { n.value = ${JSON.stringify(who.name)}; n.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+        mark(`drawn ${who.name} stage ${i + 1} of ${stages}`);
+        await wait(1300);
       }
-      if (i === STAGES.length - 1) await page(`(() => { const n = document.querySelector('.mt-name'); if (n) { n.value = 'Mochi'; n.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
-      mark(`drawn stage ${i + 1}`);
-      await wait(1300);
+      await reopen();
+      const save = await centre('[data-save]');
+      if (!save) throw new Error('no save button');
+      await m.to(save, 320);
+      await wait(120);
+      await press();
+      mark(`saved ${who.name}`);
+      await wait(2200);
+      await page(`document.querySelector('.mt-fx')?.remove()`);
+      const made = (store.settings.characters.drawings || []).filter((x) => !x.friend && x.name === who.name).pop();
+      if (made) who.skin = `draw:${made.id}`; else note(`showreel: ${who.name} was not saved`);
+      await wait(300);
     }
-    await reopen();
-    const save = await centre('[data-save]');
-    if (!save) throw new Error('no save button');
-    await m.to(save, 320);
-    await wait(120);
-    await press();
-    mark('saved');
-    await wait(2200);
-    await page(`document.querySelector('.mt-fx')?.remove()`);
 
-    // Claude's mate is the buddy now: in the room, at work, the knight beside it.
-    store.updateSettings({ timeOfDay: 'day', weather: 'clear' });
+    // Who wears them: Claude's mate the first, Codex's the second, you the third. In the room, on the
+    // lawn's front row, walking together (the room's own walking, only told where to).
+    {
+      const chars = store.settings.characters;
+      const [one, two, three] = cast.map((w) => w.skin);
+      store.updateSettings({ timeOfDay: 'day', weather: 'clear', characters: {
+        ...chars,
+        ...(one ? { ai: { skin: one, accessory: null } } : {}),
+        ...(two ? { projects: { ...(chars.projects || {}), 'pixel-shop': { skin: two, accessory: null } } } : {}),
+        ...(three ? { user: { skin: three, accessory: null } } : {}),
+      } });
+    }
     await windows.askRoom('RoomApp.setRoom(window.__reelFull)');
     await m.to(away, 380);
     await roomOut();
     await wait(1400);
-    const mochi = actors.map.get(`claude:${SESSION}`);
-    // It walks where the tour says (not to its desk inside): the room's own walking, only told where to.
-    const walker = await windows.askRoom(`(() => {
-      const id = ${JSON.stringify(`claude:${SESSION}`)};
-      const v = RoomApp.state.views.get(id);
-      if (!v) return 'no view';
+    const mate = actors.map.get(`claude:${SESSION}`);
+    const walkers = await windows.askRoom(`(() => {
+      const first = ${JSON.stringify(`claude:${SESSION}`)};
+      const ids = [...RoomApp.state.views.keys()].sort((a, b) => (b === first) - (a === first));
       const at = (x, y) => Iso.cells(RoomApp.state.room).list.find((c) => c.x === x && c.y === y && c.z === 0 && c.kind === 'floor' && walkable(c.id));
       if (!window.__reelDecide) {
         window.__reelDecide = decide;
-        decide = (w, now) => { if (w.id !== window.__reelWalker) window.__reelDecide(w, now); };
+        decide = (w, now) => { if (!(window.__reelWalkers || []).includes(w.id)) window.__reelDecide(w, now); };
       }
-      window.__reelWalker = id;
-      window.__reelGo = (x, y) => { const c = at(x, y); return !!c && route(v, c.id); };
-      const c = at(${WALK[0].from[0]}, ${WALK[0].from[1]});
-      if (!c) return 'no cell';
-      releaseSpot(v);
-      place(v, c);
-      v.path = [];
-      return 'ok';
+      window.__reelWalkers = ids;
+      const from = ${JSON.stringify(WALK.from)};
+      const here = ids.map((id, i) => (from[i] ? from[i].slice() : null));
+      window.__reelStep = (dx) => ids.map((id, i) => {
+        const v = RoomApp.state.views.get(id);
+        if (!v || !here[i]) return false;
+        const c = at(here[i][0] + dx, here[i][1]);
+        if (!c) return false;
+        here[i][0] += dx;
+        return !!route(v, c.id);
+      });
+      return ids.map((id, i) => {
+        const v = RoomApp.state.views.get(id), c = from[i] && at(from[i][0], from[i][1]);
+        if (!v || !c) return false;
+        releaseSpot(v);
+        place(v, c);
+        v.path = [];
+        return true;
+      });
     })()`).catch((e) => String(e));
-    if (walker !== 'ok') note(`showreel: the buddy does not walk (${walker})`);
+    if (!Array.isArray(walkers) || walkers.includes(false)) note(`showreel: not everyone walks (${JSON.stringify(walkers)})`);
     await wait(500);
-    mark('mochi in the room');
-    for (const [i, leg] of WALK.entries()) {
-      if (leg.to) {
-        const ok = await windows.askRoom(`window.__reelGo && window.__reelGo(${leg.to[0]}, ${leg.to[1]})`).catch(() => false);
-        if (!ok) note(`showreel: no way to ${leg.to}`);
-      }
-      if (mochi) actors.say(mochi, leg.say, leg.ms - 200);
-      mark(`mochi says ${i + 1}`);
+    mark(`walk: ${Array.isArray(walkers) ? walkers.length : 0} in the room`);
+    let gone = 0;
+    for (const [i, leg] of WALK.legs.entries()) {
+      // Along the row, or (no dx) back to where they started.
+      const dx = leg.dx || -gone;
+      gone += dx;
+      const ok = await windows.askRoom(`window.__reelStep && window.__reelStep(${dx})`).catch(() => null);
+      if (!Array.isArray(ok) || ok.includes(false)) note(`showreel: leg ${i + 1} not walked by all (${JSON.stringify(ok)})`);
+      if (mate && leg.say) actors.say(mate, leg.say, leg.ms - 200);
+      mark(`walk leg ${i + 1}`);
       await wait(leg.ms);
     }
-    await windows.askRoom('window.__reelWalker = null').catch(() => {});
+    await windows.askRoom('window.__reelWalkers = null').catch(() => {});
     await roomIn();
 
     if (!part) {
@@ -850,7 +1005,8 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
       await wait(250);
       await press();
       mark('pull 10');
-      await wait(5200);
+      // The row lies face down, gathers and turns over (mates.js turnOver), then the best one big.
+      await wait(6600);
     }
     mark('end');
     await page(`document.querySelector('.mt-fx')?.remove()`);
@@ -860,10 +1016,11 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   } finally {
     m.quit();
     await page(`desk.invoke('media:cmd', 'pause')`).catch(() => {});
+    // The real room back before the window closes (closing ends building, and that saves the room).
+    await windows.askRoom('RoomApp.quiet = false; window.__reelWalkers = null; if (window.__reelDecide) { decide = window.__reelDecide; window.__reelDecide = null; } window.__reelKeep && RoomApp.setRoom(window.__reelKeep); RoomApp.state.editing && RoomEditor.op({ op: \'edit\', on: false }); document.getElementById(\'reel-bar-away\')?.remove()').catch(() => {});
     if (windows.rw?.zoomed) windows.roomWin('zoom');
     windows.toggleIslandRoom(false);
     await bare(false).catch(() => {});
-    await windows.askRoom('RoomApp.quiet = false; window.__reelWalker = null; if (window.__reelDecide) { decide = window.__reelDecide; window.__reelDecide = null; } window.__reelKeep && RoomApp.setRoom(window.__reelKeep)').catch(() => {});
     await page('IsleShowreel.agents(null)').catch(() => {});
     await page('IsleShowreel.hold(false)').catch(() => {});
     claude({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' });

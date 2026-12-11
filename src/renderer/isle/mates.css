@@ -167,19 +167,51 @@
 @keyframes mt-rise { from { transform: translateY(8px); opacity: 0; } }
 @keyframes mt-shake { 20%, 60% { transform: rotate(-4deg); } 40%, 80% { transform: rotate(4deg); } }
 
-/* ---- Recruit: the row flips over one by one; the good ones glow ---- */
+/* ---- Recruit: the row lies face down, gathers, and turns over one by one (mates.js turnOver); the
+   good ones glow ---- */
 .mt-res > div { position: relative; }
-.mt-res > div::before {
+.mt-face { position: relative; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mt-face::before {
   content: ''; position: absolute; left: 50%; top: 28px; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 45%, transparent), transparent); opacity: 0; pointer-events: none;
 }
-.mt-res > .r-rare::before, .mt-res > .r-epic::before, .mt-res > .r-legend::before, .mt-res > .r-secret::before { opacity: 1; }
-.mt-res > .r-epic::before, .mt-res > .r-legend::before, .mt-res > .r-secret::before { animation: mt-glow 1.2s ease-in-out infinite alternate; }
-.mt-res > div > .mt-ic { position: relative; }
-.mt-res > .r-dup { opacity: 0.55; }
-.mt-res.flip > div { animation: mt-flip 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both var(--d); }
-.mt-res.flip > .r-epic, .mt-res.flip > .r-legend { animation: mt-flip 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both var(--d), mt-shake 0.45s ease-in-out calc(var(--d) + 0.5s); }
-@keyframes mt-flip { 0% { transform: perspective(300px) rotateY(90deg) scale(0.6); opacity: 0; } 100% { transform: none; } }
+.mt-res > .r-rare .mt-face::before, .mt-res > .r-epic .mt-face::before, .mt-res > .r-legend .mt-face::before, .mt-res > .r-secret .mt-face::before { opacity: 1; }
+.mt-res > .r-epic .mt-face::before, .mt-res > .r-legend .mt-face::before, .mt-res > .r-secret .mt-face::before { animation: mt-glow 1.2s ease-in-out infinite alternate; }
+.mt-face > .mt-ic { position: relative; }
+.mt-res > .r-dup .mt-face { opacity: 0.55; }
+/* The back: a little card with a star, laid down one after another, shaking as it gathers. */
+.mt-back {
+  position: absolute; left: 12px; top: -2px; width: 56px; height: 66px; border-radius: 10px; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.22) 0 9px, transparent 10px), linear-gradient(155deg, #4b4f86, #23264a 70%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 3px 10px rgba(0, 0, 0, 0.35);
+  animation: mt-back-in 0.26s cubic-bezier(0.2, 1.5, 0.4, 1) backwards calc(var(--a) + var(--i) * 32ms),
+    mt-gather 0.34s ease-in-out calc(var(--a) + 280ms) 2,
+    mt-back-out 0.1s ease-in forwards var(--d);
+}
+.mt-back::after {
+  content: ''; position: absolute; inset: -6px; border-radius: 14px; opacity: 0;
+  box-shadow: 0 0 16px 3px var(--rc); animation: mt-rise-glow 0.5s ease-out forwards calc(var(--a) + 300ms);
+}
+.mt-res > .r-common .mt-back::after, .mt-res > .r-dup .mt-back::after { display: none; }
+/* A good one: glowing harder and harder, its colour leaking out, a rattle just before it turns. */
+.mt-back.tease::after { animation: mt-rise-glow 0.5s ease-out forwards calc(var(--a) + 300ms), mt-leak 0.36s ease-in-out infinite alternate calc(var(--a) + 800ms); }
+.mt-back.tease { animation: mt-back-in 0.26s cubic-bezier(0.2, 1.5, 0.4, 1) backwards calc(var(--a) + var(--i) * 32ms),
+    mt-gather 0.34s ease-in-out calc(var(--a) + 280ms) 2, mt-rattle 0.09s linear calc(var(--d) - 380ms) 4,
+    mt-back-out 0.1s ease-in forwards var(--d); }
+.mt-res.flip .mt-face { animation: mt-face 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) both calc(var(--d) + 90ms); }
+.mt-res.flip > .r-epic .mt-face, .mt-res.flip > .r-legend .mt-face, .mt-res.flip > .r-secret .mt-face {
+  animation: mt-face 0.42s cubic-bezier(0.2, 1.7, 0.4, 1) both calc(var(--d) + 90ms), mt-shake 0.45s ease-in-out calc(var(--d) + 0.5s);
+}
+.mt-burst { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 60; }
+.mt-body.mt-jolt { animation: mt-jolt 0.32s ease-out; }
+@keyframes mt-back-in { from { transform: translateY(10px) scale(0.6); opacity: 0; } }
+@keyframes mt-gather { 25% { translate: -1.5px 0; } 75% { translate: 1.5px 0; } }
+@keyframes mt-rattle { 25% { translate: -3px 0; rotate: -3deg; } 75% { translate: 3px 0; rotate: 3deg; } }
+@keyframes mt-back-out { to { transform: perspective(300px) rotateY(90deg) scale(1.1); opacity: 0; } }
+@keyframes mt-face { 0% { transform: perspective(300px) rotateY(-90deg) scale(1.1); opacity: 0; } 1% { opacity: 1; } 100% { transform: none; } }
+@keyframes mt-rise-glow { to { opacity: 0.7; } }
+@keyframes mt-leak { from { opacity: 0.7; transform: scale(1); } to { opacity: 1; transform: scale(1.12); } }
+@keyframes mt-jolt { 20% { translate: -4px 2px; } 45% { translate: 3px -2px; } 70% { translate: -2px 1px; } }
 
 /* Your own characters (HomemadeTile): a cross top-right while the pointer is on it; the cross turns
    the tile into a red 刪掉？ for 3 s, and that deletes it. */

@@ -130,7 +130,7 @@
     if (on) {
       document.body.append(root);
       box.prepend(viewport);
-      Object.assign(state, { toView, placeTag, onFrame: frame, onLayout: laidOut });
+      Object.assign(state, { toView, placeTag, onFrame: frame, onLayout: laidOut, fades: true });
       for (const v of state.views.values()) { v.card?.remove(); v.card = null; }
       // Hidden until the 房間 button opens it (it fades in then).
       html.style.transition = 'none';
@@ -141,7 +141,7 @@
     } else {
       root.remove();
       document.getElementById('roomcol').append(viewport);
-      for (const k of ['toView', 'placeTag', 'onFrame', 'onLayout']) delete state[k];
+      for (const k of ['toView', 'placeTag', 'onFrame', 'onLayout', 'fades']) delete state[k];
       state.islandLimit = null;
       html.style.opacity = '';
       canvas.style.left = '';
@@ -689,7 +689,7 @@
   }
 
   // Name tags under the feet and bubbles over the heads, the same size at any zoom (not drawn into the room).
-  function placeTag(v, pos, b) {
+  function placeTag(v, pos, b, now) {
     const g = G || geom();
     const foot = toView(pos.x, pos.bottom);
     const head = toView(pos.x, pos.top);
@@ -697,12 +697,11 @@
     v.plate.classList.toggle('rw-off', !seen);
     v.plate.style.left = `${foot.x}px`;
     v.plate.style.top = `${foot.y + 9}px`;
-    const show = !!b && seen;
-    v.bubble.classList.toggle('hidden', !show);
+    // Popping out, changing and closing are the room's (room.js setBubble); here only where it goes.
+    const cls = `tag bubble ${b && (b.cls === 'alert' || b.cls === 'success') ? b.cls : ''}`.trim();
+    const show = RoomApp.setBubble(v, b, cls, now) && seen;
+    if (v.bubble.classList.contains('hidden') === show) v.bubble.classList.toggle('hidden', !show);
     if (!show) return;
-    if (v.bubble.textContent !== b.text) v.bubble.textContent = b.text;
-    const cls = `tag bubble ${b.cls === 'alert' || b.cls === 'success' ? b.cls : ''}`.trim();
-    if (v.bubble.className !== cls) v.bubble.className = cls;
     v.bubble.style.left = `${head.x}px`;
     v.bubble.style.top = `${head.y - 10}px`;
   }

@@ -514,7 +514,7 @@ class Windows {
   // it. Pulled off the bar it starts inside that range: nothing pulls until it has been out of it.
   // x, y: where the ball would go (Orb.step); null when the carry ends. Returns where it goes.
   dockPull(x, y, start) {
-    if (start) this.dockArmed = false;
+    if (start) { this.dockArmed = false; clearTimeout(this.slotOff); }
     if (x == null) { this.dockHint(0, false); return null; }
     const n = ORB_BALL.size, cx = x + n / 2, cy = y + n / 2;
     const d = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(cy) });
@@ -602,6 +602,11 @@ class Windows {
     };
     // It only widens a little: the bar spreads out of it as it lands (isle.js, 'docked-now').
     w.webContents.send('isle', { dock: { w: 58, h: 34 } });
+    // The slot it goes into lights up (thrown from further off, it was faint or not there) and fades
+    // once the bar has taken over.
+    this.dockHint(1, true, d);
+    clearTimeout(this.slotOff);
+    this.slotOff = setTimeout(() => this.dockHint(0, false), 420);
     orb.docking = Date.now();
     // Short, and shorter from close by. The bar is asked for part way up: it takes a moment to come,
     // and is there as the drop arrives, not a beat after it (the drop would sit and wait).

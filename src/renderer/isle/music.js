@@ -99,6 +99,34 @@
     }
   }
 
+  // Play pressed: the button kicks, a ring opens round it and notes fly out of it; and the island's
+  // people hear it (isle.js: you pop out and say so).
+  const NOTE_COLORS = ['#ffffff', 'var(--accent)', '#ff8fc7', '#7fd8ff', '#ffe066'];
+  function kick(btn) {
+    btn.classList.remove('mu-kick');
+    void btn.offsetWidth;
+    btn.classList.add('mu-kick');
+    const r = btn.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const put = (cls, html, style, ms) => {
+      const e = document.createElement('i');
+      e.className = cls;
+      e.innerHTML = html;
+      e.style.cssText = `left:${x}px;top:${y}px;${style}`;
+      document.body.append(e);
+      setTimeout(() => e.remove(), ms);
+    };
+    put('mu-ring', '', '', 650);
+    for (let i = 0; i < 9; i++) {
+      const a = -Math.PI / 2 + (i / 8 - 0.5) * Math.PI * 1.5 + (Math.random() - 0.5) * 0.3;
+      const d = 60 + Math.random() * 70;
+      put('mu-fly', kit.ic('muNote'), `--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d).toFixed(0)}px;--r:${((Math.random() - 0.5) * 70).toFixed(0)}deg;`
+        + `--s:${(0.8 + Math.random() * 0.6).toFixed(2)};--t:${i * 22}ms;--c:${NOTE_COLORS[i % NOTE_COLORS.length]}`, 1100);
+    }
+    window.dispatchEvent(new CustomEvent('isle:hitit'));
+  }
+
   (window.IsleElements ||= {}).music = {
     make(w, k) {
       if (!kit) k.addIcons(ICONS);
@@ -122,7 +150,10 @@
         key = {};
         parts.art.addEventListener('click', () => k.live(openPlayer));
         el.querySelectorAll('.mu-go').forEach((g) => g.addEventListener('click', () => k.live(openPlayer)));
-        el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => k.live(() => send(b.dataset.c))));
+        el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => k.live(() => {
+          if (b.dataset.c === 'toggle' && media && !media.playing) kick(b);
+          send(b.dataset.c);
+        })));
         // Click or drag on the bar (14 high, easy to hit): while held, the bar grows a little and follows
         // the pointer at once, the times say where it would land; the song jumps there on the release.
         const at = (e) => {

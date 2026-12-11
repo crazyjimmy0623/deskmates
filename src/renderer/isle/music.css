@@ -53,3 +53,19 @@
 .mu-empty { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--dim); }
 .mu-empty svg.ic { width: 30px; height: 30px; }
 .mu-empty span { font-size: 12px; font-weight: 500; }
+
+/* Play pressed (music.js kick): the button kicks, a ring opens, notes fly out over everything. */
+.mu-b.mu-kick { animation: mu-kick 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes mu-kick { 0% { transform: scale(0.7); } 40% { transform: scale(1.35); } 100% { transform: none; } }
+.mu-ring {
+  position: fixed; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; box-sizing: border-box;
+  border: 2.5px solid #fff; pointer-events: none; z-index: 50; animation: mu-ring 0.55s ease-out forwards;
+}
+@keyframes mu-ring { from { transform: scale(0.5); opacity: 0.95; } to { transform: scale(2.8); opacity: 0; } }
+.mu-fly { position: fixed; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; z-index: 50; color: var(--c); opacity: 0; animation: mu-fly 0.9s cubic-bezier(0.15, 0.7, 0.35, 1) forwards var(--t); }
+.mu-fly svg.ic { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 4px var(--c)); }
+@keyframes mu-fly {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+  12%, 65% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(var(--s)) rotate(var(--r)); }
+}

@@ -74,8 +74,15 @@ html, body {
   top: 0;
   transform: translate(-50%, -100%);
   font-size: 11px;
-  max-width: 180px;
+  max-width: none;
+  /* Pops out of the head (room.js setBubble scales it); its colour changes over 0.3 s. */
+  transform-origin: 50% 100%;
+  transition: background-color 0.3s ease-in-out;
 }
+/* The frame (as wide as the words, or on its way there), the words on one line, each letter its own box. */
+#overlay .bubble > i { display: block; font-style: normal; }
+#overlay .bubble > i > b { display: inline-block; font-weight: inherit; white-space: nowrap; vertical-align: top; }
+#overlay .bubble > i > b > span { display: inline-block; white-space: pre; }
 
 #overlay .card {
   pointer-events: auto;

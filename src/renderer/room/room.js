@@ -286,6 +286,7 @@ function createView(actor) {
   const v = {
     id: actor.id, actor, cell: start.id, x: start.x, y: start.y, z: start.z, path: [], spot: null, atStation: false, facing: 1,
     drop: 30, vy: 0, nextWander: Date.now() + 2000, plate, bubble, card: null, fightUntil: 0,
+    born: Date.now(), leftAt: null, line: null,
   };
   plate.style.setProperty('--c', Common.colorOf(actor).main);
   state.views.set(actor.id, v);
@@ -310,8 +311,149 @@ function syncActors(list) {
     v.plate.textContent = actor.kind === 'user' ? `⭐ ${actor.name}` : actor.name;
     v.plate.classList.toggle('user', actor.kind === 'user');
     v.decideAt = 0;
+    v.leftAt = null; // back before they had faded out
   }
-  for (const v of [...state.views.values()]) if (!seen.has(v.id)) removeView(v);
+  for (const v of [...state.views.values()]) {
+    if (seen.has(v.id)) continue;
+    // Gone from the list: with fades (the room window turns them on, like the Mac) they stay where they
+    // are, fading out, and are dropped after (dropFaded).
+    if (!state.fades) removeView(v);
+    else if (v.leftAt === null) { v.leftAt = Date.now(); v.path = []; releaseSpot(v); closeCard(v); }
+  }
+}
+
+// Characters fade in when they arrive and out once they have left the list (RoomEngine.swift fade).
+const FADE_IN = 450;
+const FADE_OUT = 380;
+function fadeOf(v, now) {
+  if (!state.fades) return 1;
+  const t = clamp((now - v.born) / FADE_IN, 0, 1);
+  let a = t * t * (3 - 2 * t);
+  if (v.leftAt !== null) { const o = clamp((now - v.leftAt) / FADE_OUT, 0, 1); a *= 1 - o * o; }
+  return Math.round(a * 20) / 20;
+}
+function dropFaded(now) {
+  for (const v of [...state.views.values()]) if (v.leftAt !== null && now - v.leftAt >= FADE_OUT) removeView(v);
+}
+// Everyone still here is moved along; those fading out stand still.
+function updateViews(dt, now) {
+  dropFaded(now);
+  for (const v of state.views.values()) if (v.leftAt === null) updateView(v, dt, now);
+}
+
+// ---- Bubbles ----------------------------------------------------------------------
+// A bubble over a head, the way Monster Meal Time's dialogue comes up (the Mac's BubbleLine): it pops
+// out of the head, its letters one after another, each from small to a little too big and back. A new
+// line keeps the letters it shares with the old one and pops only the rest, the frame stretching to the
+// new width (and colour); closing, the letters shrink away from the last one back, the frame narrows
+// and the whole thing fades. Times in ms.
+const BUBBLE = { charTime: 250, stagger: 25, popTime: 200, lead: 60, sizeTime: 300, outTime: 300, charOut: 120 };
+const graphemes = (text) => (typeof Intl !== 'undefined' && Intl.Segmenter
+  ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((s) => s.segment) : Array.from(text));
+// From `from` times its size quickly up to `peak`, then slowly back to 1 (the game's EaseOutElasticScale).
+function bounce(t, from, peak) {
+  const k = clamp(t, 0, 1);
+  if (k < 0.4) return from + (peak - from) * (1 - (1 - k / 0.4) ** 3);
+  return peak + (1 - peak) * (1 - (1 - (k - 0.4) / 0.6) ** 2);
+}
+// Many letters come closer together: a whole line is out within half a second.
+const bubbleStep = (n) => (n > 1 ? Math.min(BUBBLE.stagger, 500 / n) : 0);
+// How wide the frame leaves room for the words right now: there fast, a touch too far, and back.
+function bubbleWide(l, now) {
+  const u = clamp((now - l.sized) / BUBBLE.sizeTime, 0, 1) - 1;
+  return Math.max(0, l.widthFrom + (l.width - l.widthFrom) * (1 + 2.2 * u * u * u + 1.2 * u * u));
+}
+function bubbleSpans(v, l, from, now) {
+  const step = bubbleStep(l.chars.length - from);
+  while (l.words.children.length > from) l.words.lastChild.remove();
+  l.born.length = from;
+  for (let i = from; i < l.chars.length; i++) {
+    const s = document.createElement('span');
+    s.textContent = l.chars[i];
+    l.words.append(s);
+    l.born.push(now + (l.fresh ? BUBBLE.lead : 0) + (i - from) * step);
+  }
+  l.fresh = false;
+  l.width = l.words.offsetWidth;
+}
+// b: { text, cls } to say, or null. Called every frame; true while the bubble is on screen.
+function setBubble(v, b, cls, now) {
+  let l = v.line;
+  if (b && (!l || l.gone !== null)) {
+    // A new one: from a small round to the whole line.
+    v.bubble.textContent = '';
+    const frame = document.createElement('i');
+    const words = document.createElement('b');
+    frame.append(words);
+    v.bubble.append(frame);
+    l = v.line = { text: b.text, chars: graphemes(b.text), born: [], frame, words, width: 0, widthFrom: 0, sized: now, shown: now, gone: null, still: false, fresh: true };
+    v.bubble.className = cls;
+    bubbleSpans(v, l, 0, now);
+  } else if (b && l.text !== b.text) {
+    // Another line: the letters it starts with stay put, the rest pop (a dot more pops only the dot).
+    const next = graphemes(b.text);
+    let same = 0;
+    while (same < Math.min(l.chars.length, next.length) && l.chars[same] === next[same]) same += 1;
+    l.widthFrom = l.still ? l.width : bubbleWide(l, now);
+    l.sized = now;
+    l.text = b.text;
+    l.chars = next;
+    l.still = false;
+    bubbleSpans(v, l, same, now);
+  } else if (!b && l && l.gone === null) {
+    l.gone = now;
+    l.widthFrom = l.still ? l.width : bubbleWide(l, now);
+    l.width = 0;
+    l.sized = now;
+    l.still = false;
+  }
+  if (!l) return false;
+  if (b && v.bubble.className !== cls) v.bubble.className = cls; // the colour changes over 0.3 s (room.css)
+  if (l.still) return true;
+  if (l.gone !== null && now - l.gone >= BUBBLE.outTime) {
+    v.line = null;
+    v.bubble.textContent = '';
+    return false;
+  }
+  const n = l.chars.length;
+  const settled = l.gone === null && now >= Math.max(l.shown + BUBBLE.popTime, (l.born[n - 1] || 0) + BUBBLE.charTime, l.sized + BUBBLE.sizeTime);
+  if (settled) {
+    for (const s of l.words.children) { s.style.scale = ''; s.style.opacity = ''; }
+    l.frame.style.width = '';
+    v.bubble.style.scale = '';
+    v.bubble.style.opacity = '';
+    l.still = true;
+    return true;
+  }
+  // Closing, the last letter goes first, all of them gone before the frame has closed.
+  const outStep = n > 1 ? Math.min(BUBBLE.stagger, ((BUBBLE.outTime - BUBBLE.charOut) * 0.6) / (n - 1)) : 0;
+  for (let i = 0; i < n; i++) {
+    const t = (now - l.born[i]) / BUBBLE.charTime;
+    let s = bounce(t, 0.5, 1.3);
+    let a = clamp(t * 3, 0, 1);
+    if (l.gone !== null) {
+      const o = clamp((now - (l.gone + (n - 1 - i) * outStep)) / BUBBLE.charOut, 0, 1);
+      s *= 1 - 0.5 * o * o;
+      a *= 1 - o;
+    }
+    const el = l.words.children[i];
+    el.style.scale = s.toFixed(3);
+    el.style.opacity = a.toFixed(3);
+  }
+  // The frame: the words keep to the left while it changes width, what sticks out is cut off by it.
+  l.frame.style.width = `${bubbleWide(l, now).toFixed(1)}px`;
+  const t = (now - l.shown) / BUBBLE.popTime;
+  let s = bounce(t, 0.6, 1.1);
+  let a = clamp(t * 3, 0, 1);
+  if (l.gone !== null) {
+    // Still there while the frame narrows; over the second half it shrinks a little and fades.
+    const o = clamp(((now - l.gone) / BUBBLE.outTime - 0.45) / 0.55, 0, 1);
+    s *= 1 - 0.25 * o * o;
+    a *= 1 - o * o;
+  }
+  v.bubble.style.scale = s.toFixed(3);
+  v.bubble.style.opacity = a.toFixed(3);
+  return true;
 }
 
 // Where a character's feet are, in fine pixels on the room canvas.
@@ -328,9 +470,26 @@ function updateView(v, dt, now) {
     if (v.drop === 0) {
       v.vy = 0;
       if (v.fall0 > 0) v.decideAt = now + 400; // landed from the pointer: a moment before heading off
+      if (v.flung) { v.slide = v.flung; v.flung = null; } // and on they slide (slideStep)
       v.fall0 = 0;
     }
   }
+  // Flung down: knocked over once landed, about the foot on the way they were going, faster and faster,
+  // a bump on the floor, lying there a moment, then up again (drawView turns them in whole pixels).
+  if (v.knock && !v.dragging && !(v.drop > 0)) {
+    const k = v.knock, side = k.side;
+    if (!k.until) k.until = now + 1500;
+    if (now < k.until) {
+      k.v += side * (160 + 1500 * Math.sin((Math.abs(k.a) * Math.PI) / 180)) * dt;
+      k.a += k.v * dt;
+      if (Math.abs(k.a) >= 90) { k.a = side * 90; k.v = Math.abs(k.v) > 60 ? -k.v * 0.28 : 0; }
+    } else {
+      k.a -= side * Math.min(Math.abs(k.a), 260 * dt);
+      if (!k.a) { v.knock = null; v.decideAt = now + 300; }
+    }
+    if (v.knock) v.decideAt = Math.max(v.decideAt || 0, now + 400);
+  }
+  if (v.slide && !v.dragging && !(v.drop > 0)) slideStep(v, dt, now);
   if (!v.dragging && !(v.fall0 > 0) && now >= (v.decideAt || 0)) { // (not while falling from the pointer)
     decide(v, now);
     v.decideAt = now + 400;
@@ -370,6 +529,69 @@ function updateView(v, dt, now) {
   v.moving = moving;
 }
 
+// Flung: once down they slide on over the floor (tiles a second, `v.slide`), friction slowing them,
+// more of it lying down. What they can't go onto (a wall, furniture, a drop, the edge) bounces them
+// back; another character in the way is knocked along like a ball of the same weight, and over if hit
+// hard.
+function slideStep(v, dt, now) {
+  const s = v.slide;
+  let sp = Math.hypot(s.a, s.b);
+  const fr = (v.knock ? 8 : 6) * dt;
+  if (sp <= fr) { v.slide = null; return; }
+  s.a *= (sp - fr) / sp; s.b *= (sp - fr) / sp;
+  sp -= fr;
+  v.path = [];
+  v.decideAt = Math.max(v.decideAt || 0, now + 400);
+  const f = cellOf(v.cell)?.f || 0;
+  const open = (x, y) => { const c = Iso.cellAt(state.room, Math.round(x), Math.round(y), f); return c && walkable(c.id) && Math.abs(c.z - v.z) <= 4 ? c : null; };
+  let nx = v.x + s.a * dt, ny = v.y + s.b * dt;
+  if (!open(nx, ny)) {
+    // Off whichever way is shut: bounce on that axis (both, into a corner).
+    const hitX = !open(nx, v.y), hitY = !open(v.x, ny);
+    if (hitX || !hitY) { s.a = -s.a * 0.45; nx = v.x; }
+    if (hitY || !hitX) { s.b = -s.b * 0.45; ny = v.y; }
+    if (sp > 3 && now - (v.bumpAt || 0) > 800) { v.bumpAt = now; say(v, '咚！'); }
+  }
+  const c = open(nx, ny);
+  if (c) { v.x = nx; v.y = ny; v.cell = c.id; v.z = c.z; }
+  // Into someone: equal weights, some of it lost; hard, they go over.
+  for (const o of state.views.values()) {
+    if (o === v || o.dragging || o.drop > 0 || o.gone || (cellOf(o.cell)?.f || 0) !== f) continue;
+    const dx = o.x - v.x, dy = o.y - v.y, d = Math.hypot(dx, dy);
+    if (d >= 0.6 || d < 1e-6) continue;
+    const nx1 = dx / d, ny1 = dy / d;
+    const os = o.slide || { a: 0, b: 0 };
+    const rel = (s.a - os.a) * nx1 + (s.b - os.b) * ny1;
+    if (rel <= 0) continue;
+    const j = rel * (1 + 0.6) / 2;
+    s.a -= j * nx1; s.b -= j * ny1;
+    o.slide = { a: os.a + j * nx1, b: os.b + j * ny1 };
+    o.path = [];
+    o.decideAt = Math.max(o.decideAt || 0, now + 400);
+    if (rel > 2.5 && !o.knock) {
+      const side = Math.sign(screenX(nx1, ny1)) || 1;
+      o.knock = { side, a: 0, v: side * 150, until: 0 };
+      say(o, '哎呀！');
+    }
+  }
+}
+// Which way a tile step goes across the screen (fine pixels): + is right.
+function screenX(a, b) {
+  const p0 = Iso.project(state.room, 0, 0, 0), p1 = Iso.project(state.room, a * TU, b * TU, 0);
+  return p1.x - p0.x;
+}
+// A screen speed (fine pixels a second) as tiles a second on the floor.
+function floorSpeed(sx, sy) {
+  const p0 = Iso.project(state.room, 0, 0, 0), pa = Iso.project(state.room, TU, 0, 0), pb = Iso.project(state.room, 0, TU, 0);
+  const ax = pa.x - p0.x, ay = pa.y - p0.y, bx = pb.x - p0.x, by = pb.y - p0.y;
+  const det = ax * by - bx * ay;
+  if (!det) return { a: 0, b: 0 };
+  return { a: (sx * by - bx * sy) / det, b: (ax * sy - sx * ay) / det };
+}
+function say(v, text) {
+  if (state.roomwin) { v.shout = text; v.shoutUntil = Date.now() + 1200; } else floatAt(v, text, 'float-text');
+}
+
 // Drawn over everything: carried, or still falling from the pointer.
 function onTop(v) {
   return v.dragging || (v.fall0 > 0 && v.drop > 0);
@@ -402,7 +624,8 @@ function drawView(v, now) {
   const anchor = (v.facing > 0 ? M.anchor : M.W - M.anchor) * 2;
   const x = Math.round(f.x - anchor) * z;
   const y = Math.round(f.y - M.feet * 2 - v.drop) * z;
-  if (v.gone) ctx.globalAlpha = 0.4;
+  const shown = fadeOf(v, now) * (v.gone ? 0.4 : 1);
+  if (shown < 1) ctx.globalAlpha = shown;
   if (!onTop(v)) {
     // A soft contact shadow (not in the air: carried, or falling from the pointer).
     ctx.fillStyle = 'rgba(20,10,30,0.28)';
@@ -416,7 +639,12 @@ function drawView(v, now) {
     const off = (18 + Math.floor(i / 2) * 14) * z * side;
     Common.drawMiniAt(ctx, u, x + off, y + 2 * z, a, 'command', (Math.floor(now / 240) + i) % 2, side > 0 ? -1 : 1, now);
   }
-  Common.drawMiniAt(ctx, u, x, y, a, pose, frame, v.facing, now);
+  // Carried or falling fast: afterimages in their colour behind them (drawTrail).
+  trailOf(v, x, y, pose, frame, now);
+  drawTrail(v, u, now, shown);
+  const fall = v.knock?.a || 0;
+  if (fall) Common.drawMiniTilted(ctx, u, x, y, a, pose, frame, v.facing, now, fall, 14 + Math.sign(fall) * 7, M.H * 2);
+  else Common.drawMiniAt(ctx, u, x, y, a, pose, frame, v.facing, now);
   ctx.globalAlpha = 1;
   if (fighting) {
     const gx = v.facing > 0 ? x + 24 * z : x - 28 * z;
@@ -428,24 +656,25 @@ function drawView(v, now) {
 }
 
 function placeTags(v, pos, now) {
-  let b = state.editing || v.card ? null : Common.bubbleFor(v.actor, now);
+  // Nothing to say while building, under a card, or on the way out.
+  let b = state.editing || v.card || v.leftAt !== null ? null : Common.bubbleFor(v.actor, now);
   // What they said when dropped (the room window shows it as a bubble, like the Mac).
-  if (v.shout && now < v.shoutUntil) b = { text: v.shout, cls: '' };
+  if (v.shout && now < v.shoutUntil && v.leftAt === null) b = { text: v.shout, cls: '' };
+  // The name tag fades with its character.
+  const alpha = fadeOf(v, now);
+  const op = alpha < 1 ? String(alpha) : '';
+  if (v.plate.style.opacity !== op) v.plate.style.opacity = op;
   if (state.placeTag) {
     v.pos = pos;
-    state.placeTag(v, pos, b);
+    state.placeTag(v, pos, b, now);
     return;
   }
   v.plate.style.left = `${pos.x}px`;
   v.plate.style.top = `${pos.bottom + 2}px`;
-  v.bubble.classList.toggle('hidden', !b);
-  if (b) {
-    if (v.bubble.textContent !== b.text) v.bubble.textContent = b.text;
-    const cls = `tag bubble ${b.cls}`.trim();
-    if (v.bubble.className !== cls) v.bubble.className = cls;
+  if (setBubble(v, b, `tag bubble ${b ? b.cls : ''}`.trim(), now)) {
     v.bubble.style.left = `${pos.x}px`;
     v.bubble.style.top = `${pos.top}px`;
-  }
+  } else if (!v.bubble.classList.contains('hidden')) v.bubble.classList.add('hidden');
   if (v.card) {
     v.card.style.left = `${clamp(pos.x, 110, viewport.clientWidth - 110)}px`;
     v.card.style.top = `${Math.max(pos.top, 124)}px`;
@@ -683,6 +912,7 @@ function actorAt(e) {
   const p = finePoint(e);
   let hit = null;
   for (const v of state.views.values()) {
+    if (v.leftAt !== null) continue; // on the way out: not to be picked up
     const g = feetOf(v);
     const o = fallOffset(v);
     const f = { x: g.x + o.x, y: g.y + o.y };
@@ -935,12 +1165,42 @@ function grab(v) {
   v.dragging = true;
   v.path = [];
   v.drop = 0; v.vy = 0; v.fall0 = 0; // caught mid-fall: they hang right at the pointer
+  v.knock = null; v.hand = []; v.slide = null; v.flung = null;
   releaseSpot(v);
   closeCard(v);
 }
 function carry(v, x, y) {
   v.dragX = x;
   v.dragY = y;
+  // The last tenth of a second of the hand: how fast it was going when let go (dropAt).
+  const now = Date.now();
+  (v.hand = v.hand || []).push({ x, y, t: now });
+  while (v.hand.length > 2 && now - v.hand[0].t > 100) v.hand.shift();
+}
+
+// Afterimages: where they were drawn (device pixels) every 30 ms while carried or falling and moving,
+// each fading out over a quarter of a second, flat in their colour, under them.
+const TRAIL_MS = 260;
+function trailOf(v, x, y, pose, frame, now) {
+  const tr = (v.trail = v.trail || []);
+  const last = tr[tr.length - 1];
+  if ((onTop(v) || v.slide) && (!last || (now - last.t >= 30 && Math.hypot(x - last.x, y - last.y) > 3 * Z()))) {
+    tr.push({ x, y, t: now, pose, frame, facing: v.facing });
+    if (tr.length > 12) tr.shift();
+  }
+  while (tr.length && now - tr[0].t > TRAIL_MS) tr.shift();
+}
+function drawTrail(v, u, now, shown) {
+  const tr = v.trail;
+  if (!tr?.length) return;
+  const tint = Common.colorOf(v.actor).main;
+  for (const s of tr) {
+    const k = 1 - (now - s.t) / TRAIL_MS;
+    if (k <= 0) continue;
+    ctx.globalAlpha = 0.5 * k * k * shown;
+    Common.drawMiniTinted(ctx, u, s.x, s.y, v.actor, s.pose, s.frame, s.facing, now, tint);
+  }
+  ctx.globalAlpha = shown;
 }
 // Let go of: they fall at least this far (fine pixels), so it always reads as a fall.
 const MIN_FALL = 6;
@@ -997,6 +1257,18 @@ function dropAt(v, x, y) {
   v.fallDX = hx - land.x;
   v.fallDY = v.drop - gap;
   v.nextWander = Date.now() + 6000;
+  // Flung (the hand still going fast when it let go, in fine pixels a second): knocked over on landing.
+  const h = v.hand || [], h0 = h[0], h1 = h[h.length - 1];
+  const dt = h0 && h1 ? (h1.t - h0.t) / 1000 : 0;
+  const vx = dt > 0.02 ? (h1.x - h0.x) / Z() / dt : 0, vy = dt > 0.02 ? (h1.y - h0.y) / Z() / dt : 0;
+  v.hand = [];
+  const fresh = h1 && Date.now() - h1.t < 120;
+  if (Math.hypot(vx, vy) > 380 && fresh) v.knock = { side: Math.sign(vx) || v.facing || 1, a: 0, v: 0, until: 0 };
+  // Going fast enough when let go: they slide on once down (a fifth of the throw, at most 7 tiles a
+  // second: about 4 tiles at most before friction stops them).
+  const fl = fresh ? floorSpeed(vx * 0.2, vy * 0.2) : { a: 0, b: 0 };
+  const fs = Math.hypot(fl.a, fl.b), cap = Math.min(1, 7 / (fs || 1));
+  v.flung = fs > 1 ? { a: fl.a * cap, b: fl.b * cap } : null;
   const said = ['唉唷！', '咚！', '頭好暈…'][Math.floor(Math.random() * 3)];
   if (state.roomwin) { v.shout = said; v.shoutUntil = Date.now() + 1600; } else floatAt(v, said, 'float-text');
 }
@@ -1128,7 +1400,7 @@ desk.on('assets', (assets) => {
 Common.onDprChange((dpr) => { DPR = dpr; layout(); });
 
 window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, tileAt, finePoint, Z, clone, rebuildNav, toolbar, editorEl, drawer,
-  canvas, viewport, setIgnore, grab, carry, dropAt, dpr: () => DPR };
+  canvas, viewport, setIgnore, grab, carry, dropAt, setBubble, dpr: () => DPR };
 
 desk.invoke('init').then((init) => {
   state.settings = init.settings;
@@ -1254,7 +1526,7 @@ window.__islandRoom = () => {
     // Hidden, the room's frame loop sleeps: move everyone along here so the picture is alive.
     if (now - lastTick > 100) {
       const dt = Math.min(0.25, (now - (window.__islandRoom.at || now)) / 1000);
-      for (const v of state.views.values()) updateView(v, dt, now);
+      updateViews(dt, now);
     }
     window.__islandRoom.at = now;
     draw(now);
@@ -1273,7 +1545,7 @@ function tick(t) {
   lastTick = now;
   try {
     state.onFrame?.(dt, now); // the room window's camera, before the name tags are placed
-    for (const v of state.views.values()) updateView(v, dt, now);
+    updateViews(dt, now);
     draw(now);
   } catch (err) {
     // Said once, not sixty times a second.
