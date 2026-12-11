@@ -1885,9 +1885,10 @@
   }
 
   tabsEl.addEventListener('click', (e) => {
-    // The room grows out of this card: where it is on the screen goes with the ask.
-    if (e.target.closest('[data-room]')) {
-      const r = document.getElementById('shell').getBoundingClientRect();
+    // The room grows out of this button: where it is on the screen goes with the ask.
+    const roomBtn = e.target.closest('[data-room]');
+    if (roomBtn) {
+      const r = roomBtn.getBoundingClientRect();
       return desk.send('isle:room', { x: window.screenX + r.left, y: window.screenY + r.top, width: r.width, height: r.height });
     }
     const t = e.target.closest('[data-p]');

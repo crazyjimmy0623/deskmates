@@ -273,22 +273,36 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     mark('room zoom');
     if (!windows.rw.zoomed) note('showreel: room not zoomed');
   };
+  // Out of the card by hand, straight to the whole desktop: the see-through glass grows from the card
+  // with the room in it (its buttons hidden), then the glass fades away and only the room is left.
+  const glassOnly = () => windows.askRoom(`(() => {
+    document.getElementById('reel-bare')?.remove();
+    const s = document.createElement('style'); s.id = 'reel-bare'; s.textContent = '.rw-lights, .rw-controls, .rw-edit, .rw-edge { display: none !important; }'; document.head.append(s);
+  })()`);
+  const glassAway = () => windows.askRoom(`(() => {
+    const s = document.getElementById('reel-bare');
+    if (s) s.textContent += ' .rw-sheet { opacity: 0 !important; transition: opacity 0.5s ease-in-out !important; }';
+  })()`);
   const roomByHand = async () => {
-    await bare(true);
+    await glassOnly();
     await openCard();
     await wait(400);
     const b = await centre('[data-room]');
     if (!b) throw new Error('no room button');
     await m.to(b, 560);
     await wait(260);
+    windows.rw.openFull = true;
     mark('room press');
     await press();
     for (let i = 0; i < 50 && !windows.rw.open; i++) await wait(20);
-    if (!windows.rw.open) { note('showreel: the press did not open the room'); windows.toggleIslandRoom(true); }
+    if (!windows.rw.open) { note('showreel: the press did not open the room'); windows.rw.openFull = true; windows.toggleIslandRoom(true); }
     mark('room out');
-    for (let i = 0; i < 40 && windows.rw.growing; i++) await wait(20);
+    for (let i = 0; i < 60 && windows.rw.growing; i++) await wait(20);
+    mark('room grown');
+    await glassAway();
     await m.to(away, 420);
-    await wait(700);
+    await wait(200);
+    await bare(true);
     if (!windows.rw.zoomed) windows.roomWin('zoom');
     mark('room zoom');
     if (!windows.rw.zoomed) note('showreel: room not zoomed');

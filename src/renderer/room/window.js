@@ -116,7 +116,7 @@
       if (!m.inside && !pressing && !resizing) RoomApp.setIgnore(true);
     }
     // Out of the island's card: its glass shows the whole way, the card turning into the window.
-    if ('emerge' in m) root.classList.toggle('emerge', !!m.emerge);
+    if ('emerge' in m) emerge(m.emerge);
     if (m.fade) fade(m.fade);
   }
 
@@ -165,11 +165,142 @@
     }
   }
 
+  // Out of the island's 房間 button (windows.js openRoomWindow, emerge: { x, y, w, h } the button in
+  // the window, fw x fh the window, ms). The window is already its last size and see-through; the glass
+  // grows from the button to just round the room (its edges hugging the island), the room growing along
+  // from the button's size, then (false, from windows.js) the glass fades away and is the window's again.
+  const sheet = root.querySelector('.rw-sheet');
+  const PAD = 14; // glass round the picture
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  let emergeTo = null;
+  let emergeDone = false; // grown (the room page's own clock)
+  let emergeEnd = false; // windows.js says it's over: fade as soon as it has grown
+  let emergeFade = null;
+  const sheetAt = (r) => Object.assign(sheet.style, { inset: 'auto', left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+  // Where the island really is on the canvas (its solid pixels; the canvas has sky round it), 0..1.
+  let tight = null;
+  function measureTight() {
+    try {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (!W || !H) return null;
+      const d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+      // Solid pixels per row and per column (every other one); a few lights drifting in the sky
+      // don't count, only rows and columns with a fair share of the island in them.
+      const rows = new Uint32Array(H);
+      const cols = new Uint32Array(W);
+      for (let y = 0; y < H; y += 2) {
+        for (let x = 0, i = y * W * 4 + 3; x < W; x += 2, i += 8) {
+          if (d[i] < 200) continue;
+          rows[y]++;
+          cols[x]++;
+        }
+      }
+      const edges = (a) => {
+        let top = 0;
+        for (const v of a) if (v > top) top = v;
+        const min = Math.max(3, top * 0.04);
+        let lo = -1, hi = -1;
+        for (let i = 0; i < a.length; i++) if (a[i] >= min) { if (lo < 0) lo = i; hi = i; }
+        return [lo, hi];
+      };
+      const [y0, y1] = edges(rows);
+      const [x0, x1] = edges(cols);
+      if (x1 < 0 || y1 < 0) return null;
+      return { x: x0 / W, y: y0 / H, w: (x1 + 2 - x0) / W, h: (y1 + 2 - y0) / H };
+    } catch {
+      return null;
+    }
+  }
+  // Just round the island, in the window (box: SIDE in, TITLE down); cx, cy its middle in the box.
+  const picRect = () => {
+    const l = parseFloat(canvas.style.left) || 0;
+    const t = parseFloat(canvas.style.top) || 0;
+    const cw = parseFloat(canvas.style.width) || canvas.width / DPR;
+    const chh = parseFloat(canvas.style.height) || canvas.height / DPR;
+    const b = tight || { x: 0, y: 0, w: 1, h: 1 };
+    const x = l + b.x * cw;
+    const y = t + b.y * chh;
+    const w = b.w * cw;
+    const h = b.h * chh;
+    return { x: SIDE + x - PAD, y: TITLE + y - PAD, w: w + 2 * PAD, h: h + 2 * PAD, cx: x + w / 2, cy: y + h / 2 };
+  };
+  function emerge(e) {
+    if (e && e.w > 0 && e.h > 0 && e.ms > 0) {
+      clearTimeout(emergeFade);
+      emergeTo = e;
+      emergeDone = false;
+      emergeEnd = false;
+      root.classList.remove('emerge-out');
+      root.classList.add('emerge');
+      sheetAt(e);
+      box.style.opacity = '0';
+      // Wait for the window to be its last size (a frame or two), lay the room out for it, then grow.
+      const asked = performance.now();
+      const ready = () => {
+        if (emergeTo !== e) return;
+        const f = frameSize();
+        if ((Math.abs(f.w - e.fw) > 2 || Math.abs(f.h - e.fh) > 2) && performance.now() - asked < 500) return requestAnimationFrame(ready);
+        measure();
+        lastFit = { size: boxSize(), editing };
+        ask(lastFit.size, editing, true, true);
+        tight = null;
+        // Drawn at its new size by the next frame: find the island on it, then grow.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          tight = measureTight();
+          const t0 = performance.now();
+          step(t0, t0);
+        }));
+      };
+      const step = (t0, now) => {
+        if (emergeTo !== e) return;
+        const p = picRect();
+        const k = ease(Math.min(1, (now - t0) / e.ms));
+        const cur = { x: e.x + (p.x - e.x) * k, y: e.y + (p.y - e.y) * k, w: e.w + (p.w - e.w) * k, h: e.h + (p.h - e.h) * k };
+        sheetAt(cur);
+        sheet.style.borderRadius = `${8 + 8 * k}px`;
+        // The picture: the size of the glass, about its middle.
+        const s = Math.max(0.02, Math.min(cur.w / p.w, cur.h / p.h));
+        const dx = cur.x + cur.w / 2 - (p.x + p.w / 2);
+        const dy = cur.y + cur.h / 2 - (p.y + p.h / 2);
+        box.style.transformOrigin = `${p.cx}px ${p.cy}px`;
+        box.style.transform = `translate(${dx}px, ${dy}px) scale(${s})`;
+        box.style.opacity = '';
+        if (now - t0 < e.ms) return requestAnimationFrame((n) => step(t0, n));
+        box.style.transform = '';
+        box.style.transformOrigin = '';
+        emergeDone = true;
+        if (emergeEnd) fadeEmerge();
+      };
+      ready();
+    } else if (emergeTo) {
+      emergeEnd = true;
+      if (emergeDone) fadeEmerge();
+    }
+  }
+  // Grown: the glass round the island fades away (0.5 s), then it is the window's glass again.
+  function fadeEmerge() {
+    if (!emergeTo) return;
+    emergeTo = null;
+    box.style.opacity = '';
+    box.style.transform = '';
+    box.style.transformOrigin = '';
+    root.classList.add('emerge-out');
+    showUntil = 0;
+    clearTimeout(emergeFade);
+    emergeFade = setTimeout(() => {
+      root.classList.remove('emerge', 'emerge-out');
+      for (const k of ['inset', 'left', 'top', 'width', 'height', 'borderRadius']) sheet.style[k] = '';
+      refit();
+    }, 520);
+  }
+
   // Closed: building stops, whoever is carried lands, the blueprint question is forgotten.
   function closed() {
     if (drag?.carrying) RoomApp.dropAt(drag.carrying, drag.carrying.dragX || 0, drag.carrying.dragY || 0);
     drag = null;
     confirm = null;
+    if (emergeTo) { emergeDone = true; fadeEmerge(); }
     if (state.editing) RoomEditor.op({ op: 'edit', on: false });
     hovering = false;
     clearTimeout(hideTimer);
@@ -316,7 +447,7 @@
   }
 
   // How big the room comes out in this space (whole zoom steps), then the window wraps round it.
-  function ask(size, ed, force) {
+  function ask(size, ed, force, now) {
     clearTimeout(askTimer);
     const go = () => {
       if (!own) return;
@@ -324,6 +455,7 @@
       // The room page takes off a toolbar's height of its own (TOOLBAR_H): add it back.
       const lim = { w: Math.round(Math.max(200, size.w - c.w)), h: Math.round(Math.max(140, size.h - c.h + 34)) };
       const now = state.islandLimit;
+      const was = roomSize;
       if (force || !now || now.w !== lim.w || now.h !== lim.h) {
         state.islandLimit = lim;
         asking = true;
@@ -331,11 +463,32 @@
         asking = false;
       }
       roomSize = { w: canvas.width / DPR, h: canvas.height / DPR };
+      // A zoom step bigger or smaller: it grows (shrinks) there instead of jumping.
+      if (was && open && was.w > 0 && Math.abs(roomSize.w - was.w) > 2) easeScale(was.w / roomSize.w);
       hug(roomSize);
     };
     // While it grows: wait until it has (fitting halfway would pick a zoom for a size it won't stay).
-    if (growing) askTimer = setTimeout(go, 360);
+    if (growing && !now) askTimer = setTimeout(go, 360);
     else go();
+  }
+
+  // The room drawn at a new size: shown at the old size (s = old / new) about the middle of the box,
+  // then eased to the new one along the Mac's curve (0.3 s). Not while it comes out of the island.
+  let scaleTimer = null;
+  function easeScale(s) {
+    if (root.classList.contains('emerge') || !(s > 0.2 && s < 5)) return;
+    clearTimeout(scaleTimer);
+    box.style.transition = 'none';
+    box.style.transformOrigin = `${boxW / 2}px ${boxH / 2}px`;
+    box.style.transform = `scale(${s})`;
+    void box.offsetWidth;
+    box.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1)';
+    box.style.transform = '';
+    scaleTimer = setTimeout(() => {
+      if (root.classList.contains('emerge')) return;
+      box.style.transition = '';
+      box.style.transformOrigin = '';
+    }, 340);
   }
 
   // The picture changed size by itself (another plot, a blueprint): measure again for this window.
@@ -346,7 +499,7 @@
 
   // The window just round the picture, about its middle. Not while resizing (on letting go), zoomed or growing.
   function hug(pic) {
-    if (!lastFit || !open || growing || resizing || zoomed || pic.w <= 0) return;
+    if (!lastFit || !open || growing || root.classList.contains('emerge') || resizing || zoomed || pic.w <= 0) return;
     const s = hugSize(pic, lastFit.editing);
     const f = frameSize();
     if (Math.abs(f.w - s.w) <= 1 && Math.abs(f.h - s.h) <= 1) return;

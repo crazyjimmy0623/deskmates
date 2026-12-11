@@ -19,6 +19,14 @@ const DEBUG = !!process.env.DESKMATES_DEBUG;
 // "frame" below is the Mac window's frame, the BrowserWindow is that plus ROOM_SHADOW each side.
 const ROOM_SHADOW = 28;
 const ROOM_MIN = { width: 280, height: 220 };
+// No bigger than this (zoomed or dragged out), so the island doesn't grow without end on a big screen.
+const ROOM_MAX = { width: 1280, height: 860 };
+// The biggest room in this work area, about its middle.
+const roomMaxIn = (a) => {
+  const width = Math.min(a.width, ROOM_MAX.width);
+  const height = Math.min(a.height, ROOM_MAX.height);
+  return { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height };
+};
 const ROOM_FRAME_FILE = 'room-window.json';
 // The Mac's open animation curve, CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1).
 function bezier(x1, y1, x2, y2) {
@@ -125,7 +133,7 @@ class Windows {
     this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false };
     ipcMain.on('isle:room', (e, from) => {
       if (!this.ownIsland) return;
-      const ok = from && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(from[k])) && from.width > 40 && from.height > 20;
+      const ok = from && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(from[k])) && from.width > 4 && from.height > 4;
       this.rw.from = ok ? { x: from.x, y: from.y, width: from.width, height: from.height, at: Date.now() } : null;
       this.toggleIslandRoom();
     });
@@ -1179,17 +1187,36 @@ class Windows {
     const cur = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(cur);
     const a = display.workArea;
-    const end = this.savedRoomFrame() || this.defaultRoomFrame(a);
+    const saved = this.savedRoomFrame();
+    rw.userSized = !!saved;
+    const end = saved || this.defaultRoomFrame(a);
     // Asked from the island's card (just now): the room starts as that card, over it, and grows from it.
     const card = rw.from && Date.now() - rw.from.at < 1000 ? rw.from : null;
     rw.from = null;
     const byButton = !card && cur.y < a.y + 160 && Math.abs(cur.x - (a.x + a.width / 2)) < 700;
     const start = card || (byButton ? { x: cur.x - 110, y: cur.y - 20, width: 220, height: 80 } : { x: a.x + a.width / 2 - 180, y: a.y + 44, width: 360, height: 130 });
-    this.setRoomFrame(start);
-    // Out of the card it is there at once (its glass is the card growing); otherwise it fades in.
-    this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: false, show: true, fade: card ? 'now' : 'in', emerge: !!card });
+    // The showreel's open (rw.openFull): straight out to the whole desktop, zoomed, not small first.
+    const full = !!rw.openFull;
+    rw.openFull = false;
+    const to = full ? roomMaxIn(a) : end;
+    if (full) { rw.unzoomed = end; rw.zoomed = true; }
+    // Out of the island's 房間 button: the window is its last size at once (see-through), and in it the
+    // page grows a glass from the button to just round the room, the room growing along, then the glass
+    // fades away (room/window.js emerge). Otherwise the window grows from a small piece and fades in.
+    const EMERGE_MS = 900;
+    this.setRoomFrame(card ? to : start);
+    const emerge = card ? { x: card.x - to.x, y: card.y - to.y, w: card.width, h: card.height, fw: to.width, fh: to.height, ms: EMERGE_MS } : false;
+    this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: full, show: true, fade: card ? 'now' : 'in', emerge });
     if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive();
-    this.animateRoom(start, end, card ? 560 : byButton ? 460 : 320);
+    clearTimeout(rw.emergeTimer);
+    if (card) {
+      rw.growing = true;
+      rw.emergeTimer = setTimeout(() => {
+        rw.growing = false;
+        rw.grownAt = Date.now();
+        this.tellRoom({ emerge: false });
+      }, EMERGE_MS + 120);
+    } else this.animateRoom(start, to, byButton ? 460 : 320);
     this.startRoomBeat();
     this.broadcast('isle', { roomOpen: true });
   }
@@ -1234,14 +1261,15 @@ class Windows {
     const rw = this.rw;
     if (!rw.open || rw.growing || rw.zoomed || rw.minimized || !this.roomAlive || !this.room.isVisible()) return;
     try {
-      require('fs').writeFileSync(path.join(app.getPath('userData'), ROOM_FRAME_FILE), JSON.stringify(this.roomFrame()));
+      require('fs').writeFileSync(path.join(app.getPath('userData'), ROOM_FRAME_FILE), JSON.stringify({ ...this.roomFrame(), user: !!rw.userSized }));
     } catch { /* nowhere to write */ }
   }
 
   savedRoomFrame() {
     try {
       const r = JSON.parse(require('fs').readFileSync(path.join(app.getPath('userData'), ROOM_FRAME_FILE), 'utf8'));
-      if (![r.x, r.y, r.width, r.height].every(Number.isFinite) || r.width < ROOM_MIN.width || r.height < ROOM_MIN.height) return null;
+      // Only a size you chose (dragged an edge): one the window only shrank to round a small room isn't kept.
+      if (!r.user || ![r.x, r.y, r.width, r.height].every(Number.isFinite) || r.width < ROOM_MIN.width || r.height < ROOM_MIN.height || r.width > ROOM_MAX.width || r.height > ROOM_MAX.height) return null;
       // Its title bar has to be all on some screen, so it never opens out of reach after a screen goes.
       const bar = [{ x: r.x, y: r.y }, { x: r.x + r.width - 1, y: r.y + 39 }];
       if (!screen.getAllDisplays().some((d) => bar.every((p) => inRect(p, d.workArea)))) return null;
@@ -1251,9 +1279,10 @@ class Windows {
     }
   }
 
+  // The first time (nothing remembered): big for this screen, up to ROOM_MAX; dragged smaller, that is remembered.
   defaultRoomFrame(a) {
-    const width = Math.min(960, a.width - 80);
-    const height = Math.min(720, a.height - 80);
+    const width = Math.min(a.width - 80, ROOM_MAX.width, Math.max(960, Math.round(a.width * 0.6)));
+    const height = Math.min(a.height - 80, ROOM_MAX.height, Math.max(720, Math.round(a.height * 0.85)));
     return { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height };
   }
 
@@ -1282,6 +1311,7 @@ class Windows {
     const rw = this.rw;
     clearInterval(rw.anim);
     clearInterval(rw.sizer);
+    clearTimeout(rw.emergeTimer);
     rw.growing = false;
     rw.sizer = null;
   }
@@ -1331,7 +1361,7 @@ class Windows {
           rw.unzoomed = f;
           const a = screen.getDisplayNearestPoint({ x: f.x + f.width / 2, y: f.y + f.height / 2 }).workArea;
           this.setRoomZoomed(true);
-          this.animateRoom(f, a, 250);
+          this.animateRoom(f, roomMaxIn(a), 250);
         }
         return null;
       }
@@ -1348,8 +1378,8 @@ class Windows {
     const f = this.roomFrame();
     const now = { w: f.width, h: f.height };
     if (!Number.isFinite(w) || !Number.isFinite(h) || rw.growing || rw.zoomed || rw.minimized || (rw.sizer && !keepTop)) return now;
-    w = Math.max(ROOM_MIN.width, Math.ceil(w));
-    h = Math.max(ROOM_MIN.height, Math.ceil(h));
+    w = Math.min(ROOM_MAX.width, Math.max(ROOM_MIN.width, Math.ceil(w)));
+    h = Math.min(ROOM_MAX.height, Math.max(ROOM_MIN.height, Math.ceil(h)));
     if (keepTop) {
       const v = screen.getDisplayNearestPoint({ x: f.x + f.width / 2, y: f.y + f.height / 2 }).workArea;
       w = Math.min(w, v.width);
@@ -1376,6 +1406,7 @@ class Windows {
     rw.sizer = null;
     if (!on || !/^(n|s|e|w|ne|nw|se|sw)$/.test(edge || '') || rw.growing) return null;
     if (rw.zoomed) this.setRoomZoomed(false);
+    rw.userSized = true;
     const p0 = screen.getCursorScreenPoint();
     const f0 = this.roomFrame();
     rw.sizer = setInterval(() => {
@@ -1384,10 +1415,12 @@ class Windows {
       const dx = p.x - p0.x;
       const dy = p.y - p0.y;
       const f = { ...f0 };
-      if (edge.includes('e')) f.width = Math.max(ROOM_MIN.width, f0.width + dx);
-      if (edge.includes('s')) f.height = Math.max(ROOM_MIN.height, f0.height + dy);
-      if (edge.includes('w')) { f.width = Math.max(ROOM_MIN.width, f0.width - dx); f.x = f0.x + f0.width - f.width; }
-      if (edge.includes('n')) { f.height = Math.max(ROOM_MIN.height, f0.height - dy); f.y = f0.y + f0.height - f.height; }
+      const cw = (v) => Math.min(ROOM_MAX.width, Math.max(ROOM_MIN.width, v));
+      const ch = (v) => Math.min(ROOM_MAX.height, Math.max(ROOM_MIN.height, v));
+      if (edge.includes('e')) f.width = cw(f0.width + dx);
+      if (edge.includes('s')) f.height = ch(f0.height + dy);
+      if (edge.includes('w')) { f.width = cw(f0.width - dx); f.x = f0.x + f0.width - f.width; }
+      if (edge.includes('n')) { f.height = ch(f0.height - dy); f.y = f0.y + f0.height - f.height; }
       const g = this.roomFrame();
       if (g.x !== f.x || g.y !== f.y || g.width !== f.width || g.height !== f.height) this.setRoomFrame(f);
     }, 1000 / 60);
