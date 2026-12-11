@@ -3,7 +3,17 @@
 正式網址（還沒上線）：https://deskmates.sunscargames.com（Cloudflare Pages，專案名 `deskmates`）。
 英文版在 `/`，中文版在 `/zh/`，兩頁用 hreflang 互相標成中英文版。第一次進 `/` 而瀏覽器語言是中文的人會被帶到 `/zh/`；自己點過語言連結之後就記住，不再自動帶（記在 localStorage 的 `deskmates-lang`）。
 
-頁面頂端的房子和夥伴是遊戲自己的程式畫的（`src/shared/` 的 `catalog.js`、`sprites.js`、`iso.js`，打包時複製進 `dist/app/shared/`），所以遊戲改了房子或角色，重新打包官網就會跟著變。米亞和邦邦（`game-art.js`）是《怪物食光》的美術，不放進官網。
+小島在頁面最上面時，寬螢幕（941px 以上）會在進頁面後自己展開成一排分頁，分頁一個接一個跳出來；往下滑離開第一屏就收起來，時鐘換成正在看的那一區的名字，滑鼠移上去或點一下再展開。窄螢幕放不下那一排，在最上面也是收著的。點分頁跳過去時先標被點的那一區，因為最後幾區捲不到視窗最上面。
+
+預告片的位置在第一屏下面的第一列。把 `trailer.mp4`（和當封面的 `trailer.jpg`）放進 `site/media/` 再打包就會播；沒有檔案時是一格 16:9 的空位，寫著還在做。
+
+最下面的隙陽區塊照 sunscargames.com 的樣子做，跟頁面其他地方刻意不一樣：米色木板、一格 3px 的像素邊框、木框裡的圖、Steam 藍的木牌按鈕，四周是一片森林。字是遊戲和官網用的內海字體（NaikaiFont，SIL OFL），完整字型 38 MB 放在遊戲的 repo，這裡只留這個區塊用到的字：`fonts/Naikai.woff2`，授權在 `fonts/Naikai-OFL.txt`。`MonsterMealTime` repo 放在這個 repo 旁邊時，打包會自動重切；不在旁邊就用上次切好的，這時改了這區的字要記得在有遊戲 repo 的電腦上重新打包一次，不然新字會變成別的字型。
+
+木板左上角的 logo 是 Google Drive「02_Logo」裡的 `SunScarGames_Lockup_Animated.gif`（太陽加「隙陽遊戲 SUNSCAR GAMES」）：去掉深藍底，太陽和中文字改成官網在米色底用的深藍 `#141a2e`，英文改深一點的灰藍，67 格排成每排 8 格存成 `media/sunscar.png`（一格 487×226）。捲到它時播一次，滑鼠移上去再播一次。
+
+木板四周是一片森林裡的空地，照 sunscargames.com 自己畫頁面的方式做（`src/app.js`）：橫跨整頁的一片俯視草地，木板放在中間一圈土上，樹離木板越遠越密，上緣一排樹的樹冠伸進天空，下緣一排樹叢畫在木板前面。木板左上方是營地：帳篷、石頭圍起來的營火，米亞和邦邦在營火兩邊，旁邊一塊路牌（手機上路牌改掛在木板底部）。光線跟著頁面上的時間走，白天正常、傍晚偏暖、晚上偏藍，晚上營火會照亮周圍的地面。背景的房子不會出現在這片森林上。樹、樹叢、草、花、香菇、石頭、帳篷是官網的素材（`media/meadow/`，從官網的 `ASSETS` 拿出來的 `env_*`），草地和土的顏色也用官網的。這些是《怪物食光》的美術，不適用 MIT。《怪物食光》的大圖直接用 Steam 商店頁的 header 圖，不放進這個 repo。Steam 換圖時網址會變，新網址在 `https://store.steampowered.com/api/appdetails?appids=5542590` 的 `header_image`，改 `src/strings.mjs` 的 `mmtArt`。米亞和邦邦用遊戲裡的 idle 動畫（`src/shared/game-art.js`，不適用 MIT），畫成跟森林一樣的像素大小。
+
+頁面頂端的房子和夥伴是遊戲自己的程式畫的（`src/shared/` 的 `catalog.js`、`sprites.js`、`iso.js`、`game-art.js`，打包時複製進 `dist/app/shared/`），所以遊戲改了房子或角色，重新打包官網就會跟著變。米亞和邦邦（`game-art.js`）是《怪物食光》的美術，不放進官網。
 
 ## 改網頁
 
@@ -11,42 +21,20 @@
 |---|---|
 | `src/index.html` | 版面，`{{名稱}}` 是要填的字 |
 | `src/strings.mjs` | 中英文所有的字和連結 |
-| `src/style.css` | 樣式：整頁是一個桌面，天空是桌布，上面是小島，下面是小島展開的玻璃卡片。形狀、顏色、彈性都照小島自己的 `src/renderer/isle/isle.css` |
-| `src/app.js` | 會動的東西：房子、天空、夥伴、小島選單、下載按鈕 |
-| `src/demo/` | 網頁體驗版的假後台（見下面） |
-| `media/` | 截圖影片（從 `docs/images` 的 GIF 轉的）、圖示、分享預覽圖 |
+| `src/style.css` | 樣式：整頁的背景是天空，跟著房子的時間和天氣變。上面是小島，房子站在天空上，下面是暖白色卡片，讓深色的產品畫面跳出來。膠囊形狀和彈性照小島自己的 `src/renderer/isle/isle.css` |
+| `src/app.js` | 會動的東西：房子（五間用同一個放大倍數）、天空、整頁的雨雪花葉、兩側遠處的小房子、夥伴、小島選單、下載按鈕 |
+| `src/marks.mjs` | 字旁邊的小圖：GitHub、Discord、itch.io、Steam、Windows、Apple 的標誌，幾個 App 沒有的像素圖示，範本裡寫 `{{mark_github}}`、`{{icon_lock}}`；像素圖示先找這裡的，沒有就用 App 的 `src/renderer/icons.js` |
+| `fonts/` | 隙陽區塊的內海字體（只有用到的字）和它的授權 |
+| `media/meadow/` | 隙陽區塊那片森林的樹、草、花、石頭、帳篷（《怪物食光》的美術，從 sunscargames.com 拿的） |
+| `media/` | 截圖影片（從 `docs/images` 的 GIF 轉的）、截圖（換裝、成就、番茄鐘，從 PNG 轉的）、圖示、分享預覽圖 |
 | `build.mjs` | 打包到 `dist/` |
 
 1. 改 `src/` 裡的檔案。
 2. `node site/build.mjs` 打包到 `site/dist/`。字型只留頁面上用到的字（要有 `uv`，沒有的話會整個字型檔複製過去，大約 1.3 MB 一個）。
 3. 本機看：`cd site/dist && python3 -m http.server 8765`，開 http://127.0.0.1:8765/ 和 http://127.0.0.1:8765/zh/。
-4. `docs/images` 的 GIF 換了的話：`node site/build.mjs --media` 重新轉影片（要有 `ffmpeg`，大約五分鐘）。
+4. `docs/images` 的 GIF 或 PNG 換了的話：`node site/build.mjs --media` 重新轉影片（要有 `ffmpeg`，大約五分鐘）。
 
 下載按鈕會在頁面打開時問 GitHub 最新版的檔案，直接連到 Windows 的 `.exe` 和 Mac 的 `.zip`；問不到的話就連到 Releases 頁面。Mac 的人看到的第一個按鈕是 Mac 版。
-
-## 網頁體驗版
-
-首頁按「在這裡玩玩看」，房子會換成 App 裡真的那個房間視窗（`src/renderer/room/`），可以蓋房子、招募、播一段假的 Claude Code 工作。網址後面加 `#play` 會直接進去。
-
-做法是把 App 的程式原封不動搬來，只換掉跟電腦要東西的那一層：
-
-| 檔案 | 是什麼 |
-|---|---|
-| `src/demo/bridge.js` | 代替 `src/preload.js`：給房間頁同一個 `desk`，改成跟 hub 講話 |
-| `src/demo/hub.js` | 代替 `src/main/index.js`：一樣的接線，只留體驗版用得到的頻道 |
-| `src/demo/main.js` | 讓 `src/main/` 的 `store`、`progress`、`actors`、`fx`、`focus`、`demo` 等在瀏覽器裡跑；存檔放在 localStorage 的 `deskmates-demo` |
-| `src/demo/room.css` | 把房間視窗的紅黃綠燈和拉邊框藏起來 |
-
-打包時 `build.mjs` 會把房間頁和它用到的檔案複製到 `dist/app/renderer/`，把 `src/main/` 那幾個模組包進 `dist/demo/main.js`。
-
-App 改版後重新打包，體驗版就跟著變。有兩種情況打包會直接報錯，照訊息補就好：
-
-- 房間頁 `index.html` 的寫法變了，找不到要換的那幾行。
-- `src/main/` 的模組多 `require` 了體驗版沒有替身的東西（替身在 `src/demo/main.js`，清單在 `build.mjs` 的 `MAIN_GIVEN`）。
-
-App 新增的頻道，hub 不認得的一律不回應，頁面不會壞，只是那個功能在體驗版沒反應。
-
-體驗版沒有的：真的偵測你在用什麼程式（改成用按的）、接上 Claude Code、小島本身、畫角色、同步。家具和夥伴的名字只有中文，英文頁也是。
 
 ## 上線
 

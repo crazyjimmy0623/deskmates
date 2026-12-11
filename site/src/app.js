@@ -1,11 +1,8 @@
 // The page's moving parts. The house and the buddies are drawn by the game's own code
 // (src/shared/catalog.js, sprites.js, iso.js, copied to app/shared/ by build.mjs), so the site always
-// shows what the app shows. "Try it here" goes further: the app's own room page, in a frame, with
-// demo/hub.js standing in for the main process.
+// shows what the app shows.
 (() => {
   const T = window.DM || {};
-  const HERE = new URL('.', document.currentScript.src); // the site's root, from either language's page
-  const V = new URL(document.currentScript.src).searchParams.get('v') || '';
   const $ = (id) => document.getElementById(id);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const picked = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
@@ -35,6 +32,60 @@
   island.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
   document.addEventListener('click', (e) => { if (!island.contains(e.target)) setOpen(false); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+
+  // ---- The island follows the page ---------------------------------------------------------
+  // At the top of the page a wide island opens into its row of tabs (style.css), a moment after
+  // the page appears. Further down it closes, and its right side names the part being read.
+  const here = $('here');
+  const places = [...island.querySelectorAll('.tabs a[href^="#"]')]
+    .map((a) => ({ a, el: document.getElementById(a.hash.slice(1)) }))
+    .filter((p) => p.el);
+  let now = null;
+  let arrived = still; // the island opens a beat after the page does, so the opening is seen
+  let asked = null;   // the part a link was pressed for: the last ones cannot reach the top of the window
+  let rest = null;    // where the page came to rest after that press; moving on from there lets go of it
+  let resting = 0;
+  const place = () => {
+    const line = innerHeight * 0.4;
+    const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+    if (asked && rest !== null && Math.abs(scrollY - rest) > 40) asked = null;
+    let at = asked;
+    let top = -Infinity;
+    if (!at) for (const p of places) {
+      const t = p.el.getBoundingClientRect().top;
+      if ((end || t <= line) && t > top) { at = p; top = t; }
+    }
+    if (at === now) return;
+    now = at;
+    for (const p of places) {
+      p.a.classList.toggle('at', p === now);
+      if (p === now) p.a.setAttribute('aria-current', 'true'); else p.a.removeAttribute('aria-current');
+    }
+    const away = !!now && now.el.id !== 'house';
+    island.classList.toggle('away', away);
+    if (arrived) island.classList.toggle('top', !away);
+    if (!away) return;
+    here.textContent = now.a.textContent;
+    if (!still) { here.classList.remove('swap'); void here.offsetWidth; here.classList.add('swap'); }
+  };
+  let placing = 0;
+  const placeSoon = () => { if (!placing) placing = requestAnimationFrame(() => { placing = 0; place(); }); };
+  const settle = () => { clearTimeout(resting); resting = setTimeout(() => { if (asked) rest = scrollY; }, 180); };
+  addEventListener('scroll', () => { placeSoon(); if (asked && rest === null) settle(); }, { passive: true });
+  addEventListener('resize', placeSoon);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    asked = (a && places.find((p) => p.el.id === a.hash.slice(1))) || null;
+    rest = null;
+    if (asked) settle();
+    placeSoon();
+  });
+  // Scrolling by hand takes over again.
+  for (const type of ['wheel', 'touchmove', 'keydown']) {
+    addEventListener(type, () => { if (asked) { asked = null; placeSoon(); } }, { passive: true });
+  }
+  place();
+  if (!arrived) setTimeout(() => { arrived = true; island.classList.toggle('top', !island.classList.contains('away')); }, 700);
 
   // ---- Sky: follows the hour and the weather of the house below it ----------------------
   // [hour, top, bottom]
@@ -86,7 +137,7 @@
     sky.style.background = `linear-gradient(rgb(${s.top}), rgb(${s.bottom}))`;
     document.documentElement.style.background = `rgb(${s.bottom})`;
     stars.style.opacity = s.stars.toFixed(2);
-    // Words straight on the wallpaper turn dark when the sky is bright.
+    // Words straight on the sky turn dark when it is bright, and so do the black capsules' rims.
     document.body.classList.toggle('day', s.lum > 150);
     // The sun crosses from six to six, the moon the other half; both hide behind rain and snow.
     const sun = hour >= 6 && hour < 18;
@@ -122,6 +173,22 @@
     return (rooms[id] = { id, room, size, people });
   }
 
+  // Every house is shown at one scale, worked out from the largest of them, so switching houses
+  // never makes one jump a size. It is fitted to what is drawn, not the canvas: each canvas keeps
+  // an empty rim round the house, and that rim may be cut off at the edges of the stage.
+  let span = null;
+  let roomScale = 0; // page pixels per canvas pixel of the house
+  function houseSpan() {
+    if (span) return span;
+    span = { w: 0, h: 0 };
+    for (const input of document.querySelectorAll('input[name="house"]')) {
+      const b = Iso.bounds(sceneFor(input.value).room);
+      span.w = Math.max(span.w, b.left + b.right + 8);
+      span.h = Math.max(span.h, b.top + b.bottom + 8);
+    }
+    return span;
+  }
+
   function fitRoom() {
     if (!scene) return;
     const { size } = scene;
@@ -131,12 +198,18 @@
     // Whole device pixels per canvas pixel, as many as fit.
     const dpr = window.devicePixelRatio || 1;
     const box = roomCanvas.parentElement.getBoundingClientRect();
-    const maxH = Math.max(260, Math.min(window.innerHeight * 0.58, 600));
-    const fit = Math.min((box.width * dpr) / w, (maxH * dpr) / h);
-    // Too big for a phone even at one device pixel each: shrink to fit, a little soft.
-    const m = fit >= 1 ? Math.floor(fit) : fit;
+    const maxH = Math.max(300, Math.min(window.innerHeight - 150, 900));
+    const all = houseSpan();
+    const fit = Math.min((box.width * dpr) / (all.w * Z), (maxH * dpr) / (all.h * Z));
+    // Whole steps where they look right; on high-density screens half steps too (a 1.5x pixel is three
+    // device pixels by two, too small to see), so a laptop window just short of 2x is not cut to 1x.
+    // Too big even at one device pixel each (a phone): shrink to fit, a little soft.
+    const step = dpr >= 2 ? 0.5 : 1;
+    const m = fit >= 1 ? Math.max(1, Math.floor(fit / step) * step) : fit;
     roomCanvas.style.width = `${(w * m) / dpr}px`;
     roomCanvas.style.height = `${(h * m) / dpr}px`;
+    // The houses in the background are shown at this same size.
+    if (roomScale !== m / dpr) { roomScale = m / dpr; sizeFar(); }
   }
 
   function drawRoom(now) {
@@ -149,6 +222,9 @@
     const M = Sprites.MINI;
     const TU = Iso.TU;
     const st = { frame: Math.floor(now / 500) % 2, active: true, now, hour, weather, meeting: true };
+    // The furniture is pictures scaled up: without this they are blurred while the people, filled in
+    // square by square, stay sharp. (Resizing the canvas turns it back on, so it is set every time.)
+    ctx.imageSmoothingEnabled = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, roomCanvas.width, roomCanvas.height);
     const extra = people.map((p, i) => {
@@ -174,14 +250,190 @@
   }
 
   function changed() {
-    const hour = playing ? playHour() : +hourInput.value;
+    const hour = +hourInput.value;
     const w = picked('weather');
     hourOut.textContent = hourText(hour);
     paintSky(hour, w === 'clear' ? null : w);
-    if (playing) return;
+    setWeather(w === 'clear' ? null : w);
+    farLater(hour);
+    sceneLater?.();
     const id = picked('house');
     if (!scene || scene.id !== id) { scene = sceneFor(id); fitRoom(); }
     drawRoom(Date.now());
+  }
+
+  // ---- The other houses, in the sky beside the page --------------------------------------------
+  // Each one is drawn once by the game for the hour picked (lamps on after dark), then left still, at
+  // the same size as the house above. They sit in the margins beside the cards, mostly hidden behind
+  // them, and scroll with the page.
+  const far = $('far');
+  const FAR = [
+    // house, which side, beside what, how far down it (0 top, 1 bottom)
+    ['lake', 'right', 'features', 0.05],
+    ['beach', 'left', 'features', 0.17],
+    ['cyber', 'right', 'features', 0.32],
+    ['shop', 'left', 'features', 0.45],
+    ['cabin', 'right', 'features', 0.6],
+    ['lake', 'left', 'features', 0.73],
+    ['beach', 'right', 'features', 0.86],
+  ];
+  const farCanvases = FAR.map(([id, side]) => {
+    const c = document.createElement('canvas');
+    c.className = `far-house ${side}`;
+    c.dataset.id = id;
+    far.append(c);
+    return c;
+  });
+  function sizeFar() {
+    for (const c of farCanvases) {
+      const { size } = sceneFor(c.dataset.id);
+      c.style.width = `${size.w * Z * roomScale}px`;
+      c.style.height = `${size.h * Z * roomScale}px`;
+    }
+    placeFar();
+  }
+  function placeFar() {
+    const top = -document.body.getBoundingClientRect().top;
+    const page = document.documentElement.clientWidth;
+    FAR.forEach(([, side, beside, at], i) => {
+      const c = farCanvases[i];
+      const el = $(beside);
+      if (!el || !c.width) return;
+      const r = el.getBoundingClientRect();
+      const w = parseFloat(c.style.width);
+      const h = parseFloat(c.style.height);
+      // The middle of the house in the middle of the margin; the card covers what does not fit.
+      // Left out where the margin is only a sliver (a phone).
+      const gutter = side === 'left' ? r.left : page - r.right;
+      // Nor anywhere over the studio's forest.
+      const box = $('clearing').getBoundingClientRect();
+      const y = r.top + r.height * at;
+      c.hidden = gutter < 60 || (y + h / 2 > box.top + 20 && y - h / 2 < box.bottom + 20);
+      const out = Math.round(gutter / 2 - w / 2);
+      c.style.top = `${Math.round(r.top + top + r.height * at - h / 2)}px`;
+      c.style.left = side === 'left' ? `${out}px` : '';
+      c.style.right = side === 'right' ? `${out}px` : '';
+    });
+  }
+  let farHour = null;
+  let farTimer = 0;
+  function drawFar(hour) {
+    if (hour === farHour) return;
+    farHour = hour;
+    const done = {};
+    for (const c of farCanvases) {
+      const { room, size } = sceneFor(c.dataset.id);
+      if (c.width !== size.w * Z) { c.width = size.w * Z; c.height = size.h * Z; }
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, c.width, c.height);
+      // A house that is shown twice is drawn once.
+      if (done[c.dataset.id]) { ctx.drawImage(done[c.dataset.id], 0, 0); continue; }
+      done[c.dataset.id] = c;
+      // The page's own weather falls in front of them, so none is drawn inside.
+      const st = { frame: 0, active: false, now: 0, hour, weather: null, meeting: false };
+      Iso.drawRoom(ctx, room, Z, () => st, []);
+    }
+    sizeFar();
+  }
+  // Drawn a moment after the hour stops moving, so dragging the slider stays smooth.
+  let sceneLater = null; // the studio's clearing, lit for the hour (set further down)
+  const farLater = (hour) => { clearTimeout(farTimer); farTimer = setTimeout(() => drawFar(hour), farHour === null ? 0 : 160); };
+
+  // ---- Weather over the whole page, in the same pixels as the house's ----------------------
+  // Rain, snow, blossom and leaves fall across the sky behind the cards. One weather pixel is two
+  // page pixels, as a fine pixel of the house is.
+  const fall = $('fall');
+  const fctx = fall.getContext('2d');
+  const PX = 2;
+  const PIECES = {
+    petals: [['.pp.', 'pppP', '.pPP', '..P.'], ['.p..', 'ppP.', 'pPP.', '.P..'], ['pP', 'PP'], ['..p.', '.ppP', 'pPP.', '.P..']],
+    leaves: [['..l..', 'l.l.l', 'lllll', '.lLl.', '..s..'], ['.l.', 'llL', 'lLL', '.s.'], ['lL', 'Ls'], ['..l..', '.lll.', 'llLll', '.lLL.', '...s.']],
+  };
+  const PIECE_COLS = {
+    petals: [{ p: '#ffd1dc', P: '#f29bb4' }, { p: '#ffbfd0', P: '#e982a2' }, { p: '#fff0f4', P: '#f5b3c6' }],
+    leaves: [{ l: '#e0873a', L: '#b5602a', s: '#6e4428' }, { l: '#c9472a', L: '#97301d', s: '#6e4428' }, { l: '#e8b04a', L: '#c08a2e', s: '#6e4428' }],
+  };
+  // How many fall per 10,000 weather pixels, and how fast (weather pixels a second).
+  const FALL = { rain: { n: 4.2, v: 230 }, snow: { n: 3.2, v: 20 }, petals: { n: 1.4, v: 17 }, leaves: { n: 1.3, v: 16 } };
+  let weatherNow = null;
+  let drops = [];
+  let fallW = 0;
+  let fallH = 0;
+  function sizeFall() {
+    fallW = Math.ceil(innerWidth / PX);
+    fallH = Math.ceil(innerHeight / PX);
+    fall.width = fallW;
+    fall.height = fallH;
+    fall.style.width = `${fallW * PX}px`;
+    fall.style.height = `${fallH * PX}px`;
+    seedFall();
+    drawFall(performance.now() / 1000, 0);
+  }
+  function seedFall() {
+    const kind = FALL[weatherNow];
+    drops = [];
+    if (!kind) return;
+    const n = Math.round((fallW * fallH) / 10000 * kind.n);
+    for (let i = 0; i < n; i++) {
+      drops.push({
+        x: Math.random() * fallW, y: Math.random() * fallH,
+        v: kind.v * (0.75 + Math.random() * 0.5), ph: Math.random() * 6.28,
+        big: Math.random() < 0.35, spin: 3 + Math.random() * 3, flip: Math.random() < 0.5, col: i % 3,
+      });
+    }
+  }
+  function drawFall(t, dt) {
+    fctx.clearRect(0, 0, fallW, fallH);
+    if (!drops.length) return;
+    const w = weatherNow;
+    const day = document.body.classList.contains('day');
+    for (const d of drops) {
+      d.y += d.v * dt;
+      if (w === 'rain') d.x += d.v * 0.12 * dt;
+      else if (w === 'snow') d.x += Math.sin(t * 1.3 + d.ph) * 6 * dt;
+      else d.x += (8 + Math.sin(t * 1.5 + d.ph) * 14) * dt;
+      if (d.y > fallH + 8) { d.y = -8 - Math.random() * 20; d.x = Math.random() * fallW; }
+      if (d.x > fallW + 6) d.x -= fallW + 12;
+      if (d.x < -6) d.x += fallW + 12;
+      const x = Math.round(d.x);
+      const y = Math.round(d.y);
+      if (w === 'rain') {
+        fctx.fillStyle = day ? 'rgba(90,110,160,0.5)' : 'rgba(190,210,255,0.5)';
+        fctx.fillRect(x, y, 1, 7);
+      } else if (w === 'snow') {
+        fctx.fillStyle = d.col ? 'rgba(255,255,255,0.95)' : 'rgba(230,238,255,0.85)';
+        fctx.fillRect(x, y, d.big ? 2 : 1, d.big ? 2 : 1);
+      } else {
+        const rows = PIECES[w][Math.floor(t * d.spin + d.ph * 4) % PIECES[w].length];
+        const cols = PIECE_COLS[w][d.col];
+        for (let j = 0; j < rows.length; j++) {
+          for (let i = 0; i < rows[j].length; i++) {
+            const c = cols[rows[j][i]];
+            if (!c) continue;
+            fctx.fillStyle = c;
+            fctx.fillRect(x + (d.flip ? rows[j].length - 1 - i : i) - 2, y + j - 2, 1, 1);
+          }
+        }
+      }
+    }
+  }
+  function setWeather(w) {
+    if (w === weatherNow) return;
+    weatherNow = w;
+    seedFall();
+    drawFall(performance.now() / 1000, 0);
+  }
+  let fallLast = 0;
+  function fallLoop(ms) {
+    // Thirty frames a second is smooth for pixels this size; nothing at all with no weather.
+    if (drops.length && !document.hidden && ms - fallLast >= 33) {
+      const dt = Math.min(0.1, (ms - fallLast) / 1000);
+      fallLast = ms;
+      drawFall(ms / 1000, dt);
+    }
+    requestAnimationFrame(fallLoop);
   }
 
   // ---- Buddies: two beside the island, one on the stage ---------------------------------
@@ -190,6 +442,9 @@
     { canvas: $('mateLeft'), skin: 'office', facing: 1, col: null, pose: () => ACTS[picked('act')] || 'type' },
     { canvas: $('mateRight'), skin: 'cat', facing: -1, col: null, pose: () => 'rest' },
     { canvas: $('actor'), skin: 'office', facing: 1, col: null, pose: () => ACTS[picked('act')] || 'type' },
+    // Guests from our game, at the studio's card, standing as the game draws them.
+    { canvas: $('mia'), skin: 'mia', facing: 1, col: null, pose: () => 'idle' },
+    { canvas: $('bunbun'), skin: 'bunbun', facing: -1, col: null, pose: () => 'idle' },
   ];
   let cheering = false;
   function drawMates(now) {
@@ -202,8 +457,8 @@
       }
       const ctx = m.canvas.getContext('2d');
       ctx.clearRect(0, 0, m.canvas.width, m.canvas.height);
-      const island = m.canvas !== mates[2].canvas;
-      const pose = island && cheering ? 'done' : m.pose();
+      const island = m.canvas === mates[0].canvas || m.canvas === mates[1].canvas;
+      const pose = island && cheering ? 'done' : m.pose(now);
       Sprites.drawCharacterAt(ctx, Sprites.RES, 0, 0, m.skin, pose, step, m.col, m.facing, {});
     }
   }
@@ -221,189 +476,6 @@
     a.addEventListener('blur', off);
   }
 
-  // ---- Play: the app's own room, running here ---------------------------------------------
-  // Nothing of it is fetched until asked for. The hub (demo/hub.js) lives in this page; the room
-  // page in the frame talks to it as it would to the app.
-  const deskEl = document.querySelector('.desk');
-  const frame = $('playFrame');
-  const startBtn = $('playStart');
-  const TOD = { day: 13, dusk: 18, night: 22 }; // the hours room.js shows for each setting
-  let hub = null;
-  let playing = false;
-  const zh = document.documentElement.lang.startsWith('zh');
-  const playHour = () => TOD[picked('tod')] ?? new Date().getHours() + new Date().getMinutes() / 60;
-  const load = (src) => new Promise((done, failed) => {
-    const el = document.createElement('script');
-    el.src = new URL(`${src}?v=${V}`, HERE);
-    el.onload = done;
-    el.onerror = failed;
-    document.head.append(el);
-  });
-  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => values[k] ?? m);
-  const pick = (name, value) => {
-    const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
-    if (el) el.checked = true;
-    return !!el;
-  };
-  // The room has its own switches for these (the House shelf): what it holds shows here too.
-  const mirror = (s) => {
-    pick('tod', s.timeOfDay in TOD ? s.timeOfDay : 'clock');
-    pick('weather', s.weather);
-    changed();
-  };
-
-  async function startPlay() {
-    if (playing || startBtn.disabled) return;
-    const label = startBtn.textContent;
-    startBtn.disabled = true;
-    startBtn.textContent = T.say.loading;
-    try {
-      if (!hub) {
-        if (!window.__deskHub) { await load('demo/main.js'); await load('demo/hub.js'); }
-        hub = window.__deskHub.start(zh ? 'zh' : 'en');
-        hub.listen('progress', (p) => { $('coins').textContent = p.coins; });
-        $('coins').textContent = hub.progress.snapshot().coins;
-        hub.listen('settings', mirror);
-        frame.src = new URL(`app/renderer/room/index.html?lang=${hub.lang}`, HERE);
-      }
-    } catch {
-      startBtn.disabled = false;
-      startBtn.textContent = label;
-      return;
-    }
-    startBtn.disabled = false;
-    startBtn.textContent = label;
-    playing = true;
-    frame.hidden = false;
-    deskEl.classList.add('playing');
-    // The save's own time and weather; a new save (weather: auto) takes the weather showing here.
-    const s = hub.store.settings;
-    if (['clear', 'rain', 'snow', 'petals', 'leaves'].includes(s.weather)) mirror(s);
-    else hub.call('settings:set', { weather: picked('weather') });
-    document.querySelector('.house').scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
-  }
-  startBtn.addEventListener('click', startPlay);
-  $('playBack').addEventListener('click', () => {
-    playing = false;
-    frame.hidden = true;
-    deskEl.classList.remove('playing');
-    changed();
-    fitRoom();
-  });
-
-  // A small picture of anything in the catalog, as the app's own lists draw it.
-  function pictureOf(id) {
-    const [type, rest] = id.split(/:(.*)/s);
-    const c = document.createElement('canvas');
-    const x = c.getContext('2d');
-    let src = null;
-    if (type === 'skin' || type === 'acc') {
-      c.width = Sprites.W * Sprites.RES;
-      c.height = Sprites.H * Sprites.RES;
-      Sprites.drawCharacterAt(x, Sprites.RES, 0, 0, type === 'skin' ? rest : 'office', 'rest', 0, Sprites.colorsFor(210), 1, type === 'acc' ? { accessory: rest } : {});
-    } else if (type === 'obj') src = Iso.objectSprite(rest, false, { frame: 0, active: true, now: Date.now(), hour: 12, meeting: true })?.canvas;
-    else if (type === 'block' && Iso.BLOCKS[rest]) src = Iso.blockSprite(rest)?.canvas;
-    else if (type === 'floor' || type === 'wall') {
-      const f = (type === 'floor' ? Iso.FLOORS : Iso.WALLS)[rest];
-      c.width = c.height = 32;
-      x.fillStyle = f?.base || '#888';
-      if (type === 'floor') { x.beginPath(); x.moveTo(16, 6); x.lineTo(31, 14); x.lineTo(16, 22); x.lineTo(1, 14); x.fill(); } else {
-        x.fillRect(4, 3, 24, 24);
-        x.fillStyle = f?.trim || '#444';
-        x.fillRect(4, 23, 24, 4);
-      }
-    }
-    if (src) { c.width = src.width; c.height = src.height; x.drawImage(src, 0, 0); }
-    if (!c.width) return null;
-    // Only the drawing itself: the app's sprites leave room above for the tallest thing.
-    const px = x.getImageData(0, 0, c.width, c.height).data;
-    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
-    for (let yy = 0; yy < c.height; yy++) {
-      for (let xx = 0; xx < c.width; xx++) {
-        if (!px[(yy * c.width + xx) * 4 + 3]) continue;
-        if (xx < x0) x0 = xx;
-        if (xx > x1) x1 = xx;
-        if (yy < y0) y0 = yy;
-        if (yy > y1) y1 = yy;
-      }
-    }
-    if (x1 < 0) return null;
-    const out = document.createElement('canvas');
-    out.width = x1 - x0 + 1;
-    out.height = y1 - y0 + 1;
-    out.getContext('2d').drawImage(c, -x0, -y0);
-    // Whole or half size when that fits the tile, squeezed in when not even half does.
-    const fit = Math.min(38 / out.width, 38 / out.height);
-    const k = fit >= 1 ? 1 : fit >= 0.5 ? 0.5 : fit;
-    out.style.width = `${out.width * k}px`;
-    out.style.height = `${out.height * k}px`;
-    return out;
-  }
-
-  // Recruiting: the app's own machine (progress.js pull). A new buddy moves in right away, so there
-  // is someone to see; in the app you invite them yourself.
-  function pull(n) {
-    const got = $('got');
-    got.hidden = false;
-    got.textContent = '';
-    const r = hub.call('gacha:pull', n);
-    const line = document.createElement('p');
-    if (!r || r.error) { line.textContent = T.say.noCoins; got.append(line); return; }
-    const row = document.createElement('div');
-    row.className = 'got-row';
-    const moved = [];
-    let fresh = 0;
-    for (const { id, duplicate } of r.results) {
-      const item = Catalog.ITEMS.find((i) => i.id === id);
-      const cell = document.createElement('span');
-      cell.className = `got-item${duplicate ? ' again' : ''}`;
-      cell.style.setProperty('--rare', Catalog.RARITY[item.rarity]?.color || '#888');
-      if (duplicate) cell.title = T.say.again;
-      else if (zh) cell.title = item.name;
-      const pic = pictureOf(id);
-      if (pic) cell.append(pic);
-      row.append(cell);
-      if (duplicate) continue;
-      fresh += 1;
-      if (id.startsWith('skin:')) {
-        const skin = id.slice(5);
-        const name = zh ? item.name : skin[0].toUpperCase() + skin.slice(1);
-        if (hub.call('resident:add', { name, skin })?.id) moved.push(name);
-      }
-    }
-    line.textContent = [fill(T.say.new, { n: fresh }), ...moved.map((name) => fill(T.say.movedIn, { name }))].join(' · ');
-    got.append(row, line);
-  }
-  $('pull1').addEventListener('click', () => pull(1));
-  $('pull10').addEventListener('click', () => pull(10));
-
-  // "You are in this program": what the app learns from the system, said by hand here.
-  $('apps').addEventListener('change', () => {
-    const app = picked('app');
-    if (app === 'away') hub.away();
-    else hub.use(app);
-  });
-  // The app's show-and-tell: three made-up Claude Code sessions, about half a minute.
-  $('playAI').addEventListener('click', (e) => {
-    e.currentTarget.disabled = true;
-    hub.playAI();
-    setTimeout(() => { $('playAI').disabled = false; }, 27000);
-  });
-  // Start over asks once more on the button itself.
-  let sure = 0;
-  $('playReset').addEventListener('click', (e) => {
-    const b = e.currentTarget;
-    if (!sure) {
-      const label = b.textContent;
-      b.textContent = b.dataset.ask;
-      sure = setTimeout(() => { sure = 0; b.textContent = label; }, 3000);
-      return;
-    }
-    hub.reset();
-    location.hash = 'play';
-    location.reload();
-  });
-
   // ---- The loop: ten frames a second, only while the tab is showing ---------------------
   let heroShowing = true;
   new IntersectionObserver(([e]) => { heroShowing = e.isIntersecting; }).observe(roomCanvas);
@@ -412,30 +484,250 @@
     if (t - last >= 100 && !document.hidden) {
       last = t;
       const now = Date.now();
-      if (heroShowing && !playing) drawRoom(now);
+      if (heroShowing) drawRoom(now);
       drawMates(now);
     }
     requestAnimationFrame(loop);
   }
 
-  $('controls').addEventListener('input', (e) => {
-    changed();
-    if (!playing) return;
-    if (e.target.name === 'tod') hub.call('settings:set', { timeOfDay: e.target.value });
-    if (e.target.name === 'weather') hub.call('settings:set', { weather: e.target.value });
-  });
+  $('controls').addEventListener('input', changed);
   let resizeTimer = 0;
-  addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitRoom, 120); });
+  addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { fitRoom(); sizeFall(); placeFar(); }, 120);
+  });
+  sizeFall();
+  addEventListener('load', placeFar);
+  document.fonts?.ready.then(placeFar);
+  new ResizeObserver(placeFar).observe(document.body);
 
   // The visitor's own hour, so the house starts in their time of day.
   hourInput.value = String(new Date().getHours());
   changed();
   drawMates(Date.now());
-  if (!still) requestAnimationFrame(loop);
-  if (location.hash === '#play') startPlay(); // a link straight into the room, and where Start over comes back to
+  if (!still) { requestAnimationFrame(loop); requestAnimationFrame(fallLoop); }
+
+  // ---- The studio's logo: the animated lockup from the studio's kit, played when it comes into view --
+  // media/sunscar.png is its 67 frames in rows of 8, 487 by 226 each, at the size it is drawn.
+  const sunCanvas = $('sunscar');
+  if (sunCanvas) {
+    const FW = 487, FH = 226, COLS = 8;
+    const MS = Array.from({ length: 67 }, (_, i) => (i === 23 || i === 58 ? 140 : 70));
+    const sheet = new Image();
+    const sctx = sunCanvas.getContext('2d');
+    sunCanvas.width = FW; sunCanvas.height = FH;
+    const frame = (i) => {
+      sctx.clearRect(0, 0, FW, FH);
+      sctx.drawImage(sheet, (i % COLS) * FW, Math.floor(i / COLS) * FH, FW, FH, 0, 0, FW, FH);
+    };
+    let playing = false;
+    const play = () => {
+      if (playing || !sheet.complete) return;
+      playing = true;
+      let i = 0;
+      const next = () => { frame(i); if (i < MS.length - 1) setTimeout(next, MS[i++]); else playing = false; };
+      next();
+    };
+    sheet.onload = () => {
+      if (still) { frame(MS.length - 1); return; }
+      frame(0);
+      const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); setTimeout(play, 200); } }, { threshold: 0.6 });
+      io.observe(sunCanvas);
+      sunCanvas.parentElement.addEventListener('pointerenter', play);
+    };
+    sheet.src = sunCanvas.dataset.src;
+  }
+
+  // ---- The studio's clearing: a forest from sunscargames.com round its board ------------------------
+  // Laid out the way that site lays out its own page: one stretch of grass seen from above, the board on
+  // bare earth in the middle, trees thickening the further they stand from it, and in the corner of the
+  // clearing a camp (a tent, a fire, Mia and Bunbun, a sign). Everything stands on the same ground and is
+  // drawn back to front; what stands below the board is drawn in front of it. The pieces are that site's
+  // (media/meadow/, art from Monster Meal Time). Lit for the hour the page shows, the fire too.
+  const clearing = $('clearing');
+  if (clearing) {
+    const back = $('sceneBack');
+    const front = $('sceneFront');
+    const board = $('studio');
+    const matesBox = $('campMates');
+    const note = $('campNote');
+    const NAMES = ['tree', 'pine', 'bush', 'bushDim', 'blob1', 'blob2', 'blob3', 'blob4', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5',
+      'flowerK', 'flowerP', 'flowerY', 'shroom', 'stone1', 'stone2', 'stone3', 'stone4', 'stone5', 'tent'];
+    const art = {};
+    let left = NAMES.length;
+    const put = (g, p) => g.drawImage(p.a, Math.round(p.x) - (p.a.width >> 1), Math.round(p.y) - p.a.height); // by the middle of its foot
+    const GRASS = [[80, 122, 56], [108, 152, 70], [94, 138, 62]];
+    const EARTH = [[150, 106, 64], [184, 138, 86], [168, 122, 75]];
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+    const vn = (x, y, s) => { // smooth noise, 0 to 1, features about s wide
+      const X = Math.floor(x / s); const Y = Math.floor(y / s); let fx = x / s - X; let fy = y / s - Y;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const a = hash(X, Y); const b = hash(X + 1, Y); const c = hash(X, Y + 1); const d = hash(X + 1, Y + 1);
+      return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+    };
+    // The light: white by day, warm at dusk, blue at night; the fire lights the ground round it after dark.
+    const lightAt = (hour) => {
+      const night = hour >= 20.5 || hour < 5 ? 1 : hour >= 19 ? (hour - 19) / 1.5 : hour < 6 ? 6 - hour : 0;
+      const dusk = Math.max(0, 1 - Math.abs(hour - 18.2) / 1.6) * (1 - night);
+      const c = [1, 1, 1].map((v, i) => v + ([1, 0.8, 0.66][i] - v) * dusk * 0.7).map((v, i) => v + ([0.52, 0.58, 0.86][i] - v) * night);
+      return { c, night: Math.max(night, dusk * 0.4) };
+    };
+    function draw() {
+      if (left) return;
+      const dpr = window.devicePixelRatio || 1;
+      const u = Math.max(1, Math.round(2 * dpr)) / dpr; // one pixel of the art: a whole number of device pixels, about two page pixels
+      const page = document.documentElement.clientWidth;
+      const cr = clearing.getBoundingClientRect();
+      const br = board.getBoundingClientRect();
+      if (!cr.height) return;
+      const W = Math.ceil(page / u); const H = Math.ceil(cr.height / u);
+      for (const c of [back, front]) { c.width = W; c.height = H; c.style.width = `${W * u}px`; c.style.height = `${H * u}px`; c.style.left = `${-cr.left}px`; }
+      // The board, in pixels of the art.
+      const x0 = br.left / u; const x1 = br.right / u; const y0 = (br.top - cr.top) / u; const y1 = (br.bottom - cr.top) / u;
+      const wide = page >= 900;
+      const M = 9; // bare earth round the board
+      const top = 74; // above this, sky behind the treetops (the tallest tree is 70)
+      // The camp, above the board's top left corner (in the middle on a narrow page).
+      const gy = Math.round(y0 - 9); // its ground line
+      const fireX = Math.round(wide ? x0 + 142 : (x0 + x1) / 2);
+      const camp = { x: wide ? x0 + 128 : fireX, y: gy - 3, rx: wide ? 150 : 70, ry: 17 };
+      const hour = +hourInput.value;
+      const L = lightAt(hour);
+
+      // How far a point is from bare earth (negative on it).
+      const fromEarth = (x, y) => {
+        const dx = Math.max(x0 - M - x, 0, x - x1 - M); const dy = Math.max(y0 - M - y, 0, y - y1 - M);
+        const inBox = x > x0 - M && x < x1 + M && y > y0 - M && y < y1 + M;
+        const r = inBox ? -Math.min(x - x0 + M, x1 + M - x, y - y0 + M, y1 + M - y) : Math.hypot(dx, dy);
+        const e = Math.hypot((x - camp.x) / camp.rx, (y - camp.y) / camp.ry);
+        return Math.min(r, (e - 1) * camp.ry * 1.4);
+      };
+      const groundTop = (x) => top + Math.round(vn(x, 3, 11) * 7);
+      const groundEnd = (x) => H - 2 - Math.round(vn(x, 77, 9) * 6);
+
+      // The ground: grass, worn to earth round the board and the camp, the edge between them dithered.
+      const bg = back.getContext('2d');
+      const img = bg.createImageData(W, H); const d = img.data;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (y < groundTop(x) || y > groundEnd(x)) continue;
+          const q = fromEarth(x, y) + (vn(x, y, 6) - 0.5) * 5;
+          const earth = q < 0 || (q < 3 && BAYER[(y & 3) * 4 + (x & 3)] / 16 < 1 - q / 3);
+          const n = vn(x + 99, y + 57, 5);
+          const col = (earth ? EARTH : GRASS)[n > 0.64 ? 0 : n < 0.3 ? 1 : 2];
+          const o = (y * W + x) * 4;
+          d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+        }
+      }
+      // Blades of grass.
+      let sd = 11;
+      const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      for (let k = 0; k < W * H / 60; k++) {
+        const x = Math.floor(R() * W); const y = Math.floor(R() * H);
+        if (y < groundTop(x) + 1 || y > groundEnd(x) - 2 || fromEarth(x, y) < 4) continue;
+        for (const [px, py] of [[x, y], [x, y + 1], [x + 2, y], [x + 2, y + 1], [x + 1, y - 1], [x + 1, y]]) {
+          const o = (py * W + px) * 4; if (px < W && d[o + 3]) { d[o] = 140; d[o + 1] = 192; d[o + 2] = 92; }
+        }
+      }
+      bg.putImageData(img, 0, 0);
+
+      // What grows on it.
+      const BIG = ['tree', 'pine', 'bush', 'bushDim', 'pine', 'tree', 'blob1', 'blob3', 'pine'];
+      const LOW = ['bush', 'bushDim', 'blob1', 'blob2', 'blob3', 'blob4'];
+      const SMALL = ['tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5', 'tuft1', 'tuft3', 'flowerK', 'flowerP', 'flowerY', 'stone3', 'stone4', 'blob2', 'blob4', 'shroom'];
+      const pick = (list) => art[list[Math.floor(R() * list.length)]];
+      const behind = []; const ahead = [];
+      const clearOfBoard = (a, x, y) => x + a.width / 2 < x0 - 3 || x - a.width / 2 > x1 + 3 || y - a.height > y1 + 2 || y < y0 - 3;
+      const place = (a, x, y) => {
+        if (y > y1 + M) { if (y - a.height < y1 - 6 && x + a.width / 2 > x0 && x - a.width / 2 < x1) return false; ahead.push({ a, x, y }); return true; }
+        if (!clearOfBoard(a, x, y)) return false;
+        behind.push({ a, x, y }); return true;
+      };
+      for (let y = top + 3; y < H + 4; y += 6) {
+        for (let x = -20 + R() * 8; x < W + 20; x += 8 + R() * 10) {
+          const fy = y + Math.round(R() * 4);
+          const D = fromEarth(x, fy);
+          if (D < 3) { if (D > -2 && R() < 0.12) place(pick(['stone1', 'stone2', 'stone5', 'tuft3', 'tuft5']), x, fy); continue; }
+          const t = Math.min(1, (D - 3) / 64);
+          // A row of trees along the back, bushes along the front; between, fewer the nearer the board.
+          const edge = (fy < top + 10 && R() < 0.8) || (fy > H - 8 && R() < 0.6);
+          if (edge || R() < 0.015 + 0.42 * t * t) {
+            const list = fy > y1 + M ? LOW : BIG;
+            for (let tries = 0; tries < 3 && !place(pick(list), x, fy); tries++);
+          } else if (R() < 0.1) place(pick(SMALL), x, fy);
+        }
+      }
+      // The camp: the tent, a ring of stones round two logs, a few things lying about.
+      if (wide) {
+        behind.push({ a: art.tent, x: x0 + 52, y: gy });
+        behind.push({ a: art.tuft4, x: x0 + 4, y: gy + 1 }, { a: art.stone4, x: x0 + 102, y: gy + 2 }, { a: art.flowerY, x: x0 + 12, y: gy - 6 });
+      }
+      for (let k = 0; k < 8; k++) {
+        const t = (k / 8) * Math.PI * 2 + 0.2; const st = k % 2 ? art.stone5 : art.stone2;
+        behind.push({ a: st, x: fireX + Math.cos(t) * 13, y: gy - 3 + Math.sin(t) * 5 + st.height / 2 });
+      }
+      behind.sort((p, q) => p.y - q.y);
+      for (const p of behind) {
+        put(bg, p);
+        if (p.a === art.stone2 && !p.logs) { bg.fillStyle = '#5a3a22'; bg.fillRect(fireX - 7, gy - 5, 14, 3); bg.fillStyle = '#7a5230'; bg.fillRect(fireX - 4, gy - 7, 8, 3); }
+      }
+      const fg = front.getContext('2d');
+      fg.clearRect(0, 0, W, H);
+      ahead.sort((p, q) => p.y - q.y).forEach((p) => put(fg, p));
+
+      // The light for the hour, and the fire's glow on the ground round it.
+      const fireY = gy - 4;
+      for (const [c, g] of [[back, bg], [front, fg]]) {
+        const im = g.getImageData(0, 0, W, H); const px = im.data;
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const o = (y * W + x) * 4; if (!px[o + 3]) continue;
+            const r = Math.hypot(x - fireX, (y - fireY) * 1.7);
+            const glow = L.night * Math.max(0, 1 - r / 90) ** 2 * 1.3;
+            px[o] = Math.min(255, px[o] * (L.c[0] + glow));
+            px[o + 1] = Math.min(255, px[o + 1] * (L.c[1] + glow * 0.66));
+            px[o + 2] = Math.min(255, px[o + 2] * (L.c[2] + glow * 0.3));
+          }
+        }
+        g.putImageData(im, 0, 0);
+        void c;
+      }
+      flame(bg, fireX, gy - 7);
+
+      // Mia and Bunbun either side of the fire, facing it, at the size of everything else here.
+      const cw = 64; const ch = 56; const feet = 53;
+      matesBox.style.left = `${(fireX - 26 - cw / 2) * u + cr.left - cr.left}px`;
+      matesBox.style.top = `${(gy + 1 - feet) * u}px`;
+      [...matesBox.children].forEach((m, k) => { m.style.width = `${cw * u}px`; m.style.height = `${ch * u}px`; m.style.marginLeft = k ? `${(52 - cw) * u}px` : '0'; });
+      matesBox.style.filter = L.night > 0.2 ? `brightness(${(1 - 0.32 * L.night).toFixed(2)}) sepia(${(0.25 * L.night).toFixed(2)})` : '';
+      // The sign beside them, its post down to the camp's ground.
+      if (wide) {
+        note.style.left = `${(fireX + 60 - x0) * u}px`;
+        const post = 16 * u;
+        note.style.setProperty('--post', `${post + (y0 - gy) * u - 3}px`);
+        note.style.bottom = `calc(100% + ${(y0 - gy) * u + post}px)`;
+      } else { note.style.left = ''; note.style.bottom = ''; }
+    }
+    // The fire: three tongues of flame over the logs.
+    function flame(g, x, y) {
+      const F = [[0, -9, 1, 1, 2], [-1, -8, 3, 1, 1], [-2, -7, 5, 2, 1], [-3, -5, 7, 4, 1], [-1, -6, 3, 4, 2], [0, -4, 1, 2, 3], [-1, -3, 3, 2, 3]];
+      const C = ['#c0650a', '#f39a12', '#ffd27a', '#fff1c4'];
+      for (const [dx, dy, w, h, k] of F) { g.fillStyle = C[k - 1 + 0]; g.fillRect(x + dx, y + dy + 3, w, h); }
+    }
+    let timer = 0;
+    sceneLater = () => { clearTimeout(timer); timer = setTimeout(draw, 160); };
+    for (const n of NAMES) {
+      const im = new Image();
+      im.onload = () => { left -= 1; draw(); };
+      im.src = `${back.dataset.src}${n}.webp`;
+      art[n] = im;
+    }
+    new ResizeObserver(() => sceneLater()).observe(clearing);
+  }
 
   // ---- Recordings: play while on screen ---------------------------------------------------
-  const videos = [...document.querySelectorAll('video')];
+  const videos = [...document.querySelectorAll('video:not([data-own])')]; // the trailer plays when asked, with its sound
   if (still) {
     for (const v of videos) v.controls = true;
   } else {
@@ -446,6 +738,98 @@
       }
     }, { threshold: 0.35 });
     for (const v of videos) io.observe(v);
+  }
+
+  // ---- Motion between states -------------------------------------------------------------
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  // Light on the glass: a soft glow where the pointer is.
+  if (fine) {
+    for (const glass of document.querySelectorAll('.sheet, .widget')) {
+      let raf = 0;
+      glass.addEventListener('pointermove', (e) => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          const r = glass.getBoundingClientRect();
+          glass.style.setProperty('--mx', `${e.clientX - r.left}px`);
+          glass.style.setProperty('--my', `${e.clientY - r.top}px`);
+        });
+      });
+    }
+  }
+
+  // Each part of a row comes in as it reaches the screen, one after another.
+  if (!still) {
+    const parts = [...document.querySelectorAll('.row > h2, .row > .body > *, .intro > *')];
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        e.target.classList.add('in');
+        seen.unobserve(e.target);
+      }
+    }, { rootMargin: '0px 0px -8% 0px' });
+    for (const el of parts) {
+      const sibs = [...el.parentElement.children];
+      el.style.setProperty('--n', Math.min(sibs.indexOf(el), 6));
+      el.classList.add('rise');
+      seen.observe(el);
+    }
+  }
+
+  // Option rows: one light capsule that slides to the picked option.
+  const thumbs = [];
+  for (const set of document.querySelectorAll('fieldset.set')) {
+    const thumb = document.createElement('span');
+    thumb.className = 'thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    set.prepend(thumb);
+    set.classList.add('sliding');
+    const place = () => {
+      const tab = set.querySelector('input:checked + .tab');
+      if (!tab) return;
+      // Where the capsule sits untranslated (a fieldset's legend can move it), then the distance to the
+      // tab. Read with its slide switched off: while it slides, its rectangle is the sliding one.
+      const was = thumb.style.transform;
+      thumb.style.transition = 'none';
+      thumb.style.transform = 'none';
+      const b = thumb.getBoundingClientRect();
+      thumb.style.transform = was;
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+      const r = tab.getBoundingClientRect();
+      thumb.style.transform = `translate(${r.left - b.left}px, ${r.top - b.top}px)`;
+      thumb.style.width = `${tab.offsetWidth}px`;
+      thumb.style.height = `${tab.offsetHeight}px`;
+    };
+    set.addEventListener('change', place);
+    thumbs.push(place);
+    place();
+    requestAnimationFrame(() => set.classList.add('ready'));
+  }
+  // The options can move after the first placing (fonts arriving, the page settling): place again
+  // whenever a row of options changes its size or the page does.
+  const placeAll = () => thumbs.forEach((f) => f());
+  addEventListener('resize', placeAll);
+  addEventListener('load', placeAll);
+  document.fonts?.ready.then(placeAll);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(placeAll);
+    for (const set of document.querySelectorAll('fieldset.set')) { ro.observe(set); for (const l of set.querySelectorAll('legend, label')) ro.observe(l); }
+  }
+  setTimeout(placeAll, 400);
+
+  // A new house settles in; a new activity's words slide in.
+  if (!still) {
+    $('houses').addEventListener('change', () => {
+      roomCanvas.animate([{ opacity: 0, transform: 'translateY(10px) scale(0.97)' }, { opacity: 1, transform: 'none' }],
+        { duration: 420, easing: 'cubic-bezier(0.32, 1.32, 0.5, 1)' });
+    });
+    $('acts').addEventListener('change', () => {
+      say.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      $('actor').animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-8px)' }, { transform: 'translateY(0)' }],
+        { duration: 300, easing: 'ease-out' });
+    });
   }
 
   // ---- Downloads: point the buttons straight at the newest files ------------------------

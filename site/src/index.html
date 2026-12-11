@@ -25,26 +25,32 @@
 <meta property="og:url" content="{{canonical}}">
 <meta property="og:image" content="{{origin}}/media/social.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f3eee5">
+<meta name="color-scheme" content="light">
 <link rel="icon" href="{{base}}media/icon.png">
 <link rel="preload" href="{{base}}fonts/GenSenRounded-M.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{base}}style.css?v={{v}}">
 </head>
 <body>
 
-<!-- The desktop: a sky that follows the hour of the house. -->
+<!-- The page's own sky: it follows the hour and the weather picked for the house. -->
 <div class="sky" id="sky" aria-hidden="true">
   <div class="stars" id="stars"></div>
   <div class="disc" id="disc"></div>
 </div>
+<!-- The other houses, far off beside the page, and the weather falling across it. -->
+<div class="far" id="far" aria-hidden="true"></div>
+<canvas class="fall" id="fall" aria-hidden="true"></canvas>
 
 <header class="bar">
   <canvas class="mate" id="mateLeft" width="64" height="56" aria-hidden="true"></canvas>
   <nav class="island" id="island" aria-label="Deskmates">
     <button class="lobes" id="islandToggle" aria-expanded="false" aria-controls="tabs" aria-label="{{islandOpen}}">
       <span class="name"><img src="{{base}}media/icon.png" alt="" width="20" height="20">Deskmates</span>
-      <time class="clock" id="clock" aria-label="{{clockAria}}"></time>
+      <span class="right">
+        <time class="clock" id="clock" aria-label="{{clockAria}}"></time>
+        <span class="here" id="here" aria-hidden="true"></span>
+      </span>
     </button>
     <div class="tabs" id="tabs">
       <a class="tab sel" href="#get">{{navDownload}}</a>
@@ -65,25 +71,13 @@
     <h1>{{h1}}</h1>
     <p class="lede">{{lede}}</p>
     <p class="dl-row">
-      <a class="pill dark" data-dl="win" href="{{releases}}">{{dlWin}}</a>
-      <a class="pill dark" data-dl="mac" href="{{releases}}">{{dlMac}}</a>
+      <a class="pill dark" data-dl="win" href="{{releases}}">{{mark_windows}}{{dlWin}}</a>
+      <a class="pill dark" data-dl="mac" href="{{releases}}">{{mark_apple}}{{dlMac}}</a>
     </p>
     <p class="fine">{{dlNote}}</p>
-  </div>
-
-  <div class="house">
-    <div class="house-stage">
-      <canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas>
-      <iframe id="playFrame" title="{{playTitle}}" hidden></iframe>
-    </div>
     <form class="widget" id="controls" onsubmit="return false">
-      <p class="play-row when-look">
-        <button type="button" class="pill light" id="playStart">{{playStart}}</button>
-        <span>{{playNote}}</span>
-      </p>
-      <p class="hint when-look">{{houseHint}}</p>
-      <p class="hint when-play">{{playHint}}</p>
-      <fieldset class="set when-look" id="houses">
+      <p class="hint">{{houseHint}}</p>
+      <fieldset class="set" id="houses">
         <legend>{{houseLabel}}</legend>
         <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
         <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
@@ -91,40 +85,11 @@
         <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
         <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
       </fieldset>
-      <div class="set when-play">
-        <span class="legend">{{playCoins}}</span>
-        <output class="coins" id="coins">0</output>
-        <span class="pulls">
-          <button type="button" class="tab act" id="pull1">{{pull1}}</button>
-          <button type="button" class="tab act" id="pull10">{{pull10}}</button>
-        </span>
-      </div>
-      <div class="got when-play" id="got" aria-live="polite" hidden></div>
-      <fieldset class="set when-play" id="apps">
-        <legend>{{playUse}}</legend>
-        <label><input type="radio" name="app" value="" checked><span class="tab">{{app_none}}</span></label>
-        <label><input type="radio" name="app" value="code"><span class="tab">VS Code</span></label>
-        <label><input type="radio" name="app" value="aseprite"><span class="tab">Aseprite</span></label>
-        <label><input type="radio" name="app" value="spotify"><span class="tab">Spotify</span></label>
-        <label><input type="radio" name="app" value="chrome"><span class="tab">Chrome</span></label>
-        <label><input type="radio" name="app" value="away"><span class="tab">{{app_away}}</span></label>
-      </fieldset>
-      <div class="set when-play">
-        <span class="legend">AI</span>
-        <button type="button" class="tab act" id="playAI">{{playAI}}</button>
-      </div>
-      <div class="set time when-look">
+      <div class="set time">
         <label for="hour">{{timeLabel}}</label>
         <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
         <output id="hourOut" for="hour"></output>
       </div>
-      <fieldset class="set when-play" id="tods">
-        <legend>{{timeLabel}}</legend>
-        <label><input type="radio" name="tod" value="clock" checked><span class="tab">{{tod_clock}}</span></label>
-        <label><input type="radio" name="tod" value="day"><span class="tab">{{tod_day}}</span></label>
-        <label><input type="radio" name="tod" value="dusk"><span class="tab">{{tod_dusk}}</span></label>
-        <label><input type="radio" name="tod" value="night"><span class="tab">{{tod_night}}</span></label>
-      </fieldset>
       <fieldset class="set" id="weathers">
         <legend>{{weatherLabel}}</legend>
         <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
@@ -133,20 +98,28 @@
         <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
         <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
       </fieldset>
-      <p class="play-row when-play">
-        <span>{{playSaved}}</span>
-        <button type="button" class="link" id="playReset" data-ask="{{playResetAsk}}">{{playReset}}</button>
-        <button type="button" class="link" id="playBack">{{playBack}}</button>
-      </p>
     </form>
+  </div>
+
+  <div class="house">
+    <div class="house-stage">
+      <canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas>
+    </div>
   </div>
 </section>
 
-<!-- The island's card, opened: one sheet of glass over the desktop. -->
+<!-- The features, on one card. -->
 <div class="sheet" id="features">
 
+  <section class="row" id="trailer">
+    <h2>{{icon_film}}{{trailerH}}</h2>
+    <div class="body">
+      {{trailerSlot}}
+    </div>
+  </section>
+
   <section class="row">
-    <h2>{{actH}}</h2>
+    <h2>{{icon_person}}{{actH}}</h2>
     <div class="body">
       <p>{{actP}}</p>
       <fieldset class="set acts" id="acts">
@@ -166,7 +139,7 @@
   </section>
 
   <section class="row">
-    <h2>{{buildH}}</h2>
+    <h2>{{icon_bricks}}{{buildH}}</h2>
     <div class="body">
       <p>{{buildP}}</p>
       <p class="fine">{{buildNote}}</p>
@@ -177,7 +150,7 @@
   </section>
 
   <section class="row">
-    <h2>{{collectH}}</h2>
+    <h2>{{icon_capsule}}{{collectH}}</h2>
     <div class="body">
       <p>{{collectP}}</p>
       <figure class="shot">
@@ -194,11 +167,21 @@
           <figcaption>{{collectC}}</figcaption>
         </figure>
       </div>
+      <div class="pair">
+        <figure class="shot">
+          <img src="{{base}}media/wardrobe.jpg" width="1200" height="464" loading="lazy" alt="">
+          <figcaption>{{wardrobeA}}</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="{{base}}media/achievements.jpg" width="1200" height="464" loading="lazy" alt="">
+          <figcaption>{{achieveA}}</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
   <section class="row">
-    <h2>{{aiH}}</h2>
+    <h2>{{icon_robot}}{{aiH}}</h2>
     <div class="body">
       <p>{{aiP}}</p>
       <p class="fine">{{aiNote}}</p>
@@ -209,25 +192,50 @@
   </section>
 
   <section class="row">
-    <h2>{{islandH}}</h2>
+    <h2>{{icon_island}}{{islandH}}</h2>
     <div class="body">
       <p>{{islandP}}</p>
       <figure class="shot">
         <video src="{{base}}media/open.mp4" poster="{{base}}media/open.jpg" width="960" height="236" muted loop playsinline preload="none"></video>
       </figure>
       <ul class="holds">
-        <li>{{isl1}}</li>
-        <li>{{isl2}}</li>
-        <li>{{isl3}}</li>
-        <li>{{isl4}}</li>
-        <li>{{isl5}}</li>
-        <li>{{isl6}}</li>
+        <li>{{icon_note}}<span>{{isl1}}</span></li>
+        <li>{{icon_clock}}<span>{{isl2}}</span></li>
+        <li>{{icon_photo}}<span>{{isl3}}</span></li>
+        <li>{{icon_frame}}<span>{{isl4}}</span></li>
+        <li>{{icon_branch}}<span>{{isl5}}</span></li>
+        <li>{{icon_robot}}<span>{{isl6}}</span></li>
       </ul>
+      <figure class="shot">
+        <img src="{{base}}media/pomodoro.jpg" width="1200" height="464" loading="lazy" alt="">
+        <figcaption>{{pomodoroA}}</figcaption>
+      </figure>
     </div>
   </section>
 
   <section class="row">
-    <h2>{{privH}}</h2>
+    <h2>{{icon_gear}}{{moreH}}</h2>
+    <div class="body">
+      <p>{{moreP}}</p>
+      <figure class="shot narrow">
+        <video src="{{base}}media/orb.mp4" poster="{{base}}media/orb.jpg" width="600" height="408" muted loop playsinline preload="none"></video>
+        <figcaption>{{moreA}}</figcaption>
+      </figure>
+      <div class="pair">
+        <figure class="shot">
+          <video src="{{base}}media/theme.mp4" poster="{{base}}media/theme.jpg" width="900" height="346" muted loop playsinline preload="none"></video>
+          <figcaption>{{moreB}}</figcaption>
+        </figure>
+        <figure class="shot">
+          <video src="{{base}}media/switch.mp4" poster="{{base}}media/switch.jpg" width="720" height="468" muted loop playsinline preload="none"></video>
+          <figcaption>{{moreC}}</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_lock}}{{privH}}</h2>
     <div class="body">
       <p>{{privP}}</p>
       <p><a href="{{privacy}}">{{privLink}}</a></p>
@@ -235,16 +243,16 @@
   </section>
 
   <section class="row" id="get">
-    <h2>{{getH}}</h2>
+    <h2>{{icon_inbox}}{{getH}}</h2>
     <div class="body">
       <p>{{getP}} <span id="version" data-prefix="{{versionPrefix}}"></span></p>
       <div class="get-cols">
         <div>
-          <a class="pill light" data-dl="win" href="{{releases}}">{{dlWin}}</a>
+          <a class="pill dark" data-dl="win" href="{{releases}}">{{mark_windows}}{{dlWin}}</a>
           <p class="fine">{{getWinNote}}</p>
         </div>
         <div>
-          <a class="pill light" data-dl="mac" href="{{releases}}">{{dlMac}}</a>
+          <a class="pill dark" data-dl="mac" href="{{releases}}">{{mark_apple}}{{dlMac}}</a>
           <p class="fine">{{getMacNote}} <a href="{{macGuide}}">{{getMacGuide}}</a></p>
         </div>
       </div>
@@ -252,40 +260,58 @@
   </section>
 
   <section class="row" id="links">
-    <h2>{{linksH}}</h2>
+    <h2>{{icon_out}}{{linksH}}</h2>
     <div class="body">
       <ul class="links">
-        <li><a href="{{repo}}"><b>GitHub</b><span>{{link_repo}}</span></a></li>
-        <li><a href="{{discord}}"><b>Discord</b><span>{{link_discord}}</span></a></li>
-        <li><a href="{{itch}}"><b>itch.io</b><span>{{link_itch}}</span></a></li>
+        <li><a href="{{repo}}"><b>{{mark_github}}GitHub</b><span>{{link_repo}}</span></a></li>
+        <li><a href="{{discord}}"><b>{{mark_discord}}Discord</b><span>{{link_discord}}</span></a></li>
+        <li><a href="{{itch}}"><b>{{mark_itch}}itch.io</b><span>{{link_itch}}</span></a></li>
+        <li><a href="{{mmt}}"><b>{{mark_steam}}Steam</b><span>{{link_steam}}</span></a></li>
       </ul>
     </div>
   </section>
 
 </div>
 
-<div class="sheet small" id="studio">
-  <section class="row">
-    <h2>{{studioH}}</h2>
-    <div class="body">
+<!-- The studio, dressed the way sunscargames.com is: a cream board with a pixel edge, the studio's
+     logo in the middle, a picture in a wooden frame, wooden buttons, and trees, bushes and flowers along the bottom from
+     the studio's site, with two of the game's characters standing among them. -->
+<div class="clearing" id="clearing">
+<canvas class="scene" id="sceneBack" data-src="{{base}}media/meadow/" aria-hidden="true"></canvas>
+<span class="camp-mates" id="campMates">
+  <canvas id="mia" width="64" height="56" aria-hidden="true"></canvas>
+  <canvas id="bunbun" width="64" height="56" aria-hidden="true"></canvas>
+</span>
+<section class="camp" id="studio">
+  <div class="camp-in">
+    <h2 class="camp-logo"><a href="{{studio}}"><canvas class="sunscar" id="sunscar" width="487" height="226" data-src="{{base}}media/sunscar.png" aria-hidden="true"></canvas><span class="sr">{{studioH}}</span></a></h2>
+    <div class="camp-say">
       <p>{{studioP}}</p>
-      <p class="studio-links">
-        <a class="pill accent" href="{{mmt}}">{{studioCta}}</a>
-        <a href="{{studio}}">{{studioSite}}</a>
+      <p class="camp-go">
+        <a class="board steam" href="{{mmt}}">{{mark_steam}}<span>{{studioCta}}</span></a>
+        <a class="camp-more" href="{{studio}}">{{studioSite}}</a>
       </p>
     </div>
-  </section>
+    <a class="camp-pic" href="{{mmt}}">
+      <img src="{{mmtArt}}" width="920" height="430" loading="lazy" referrerpolicy="no-referrer" alt="{{mmtAlt}}">
+    </a>
+  </div>
+  <p class="board post" id="campNote">{{mmtMates}}</p>
+</section>
+<canvas class="scene front" id="sceneFront" aria-hidden="true"></canvas>
 </div>
 
 </main>
 
 <footer class="foot">
-  <p>{{foot}}</p>
-  <p><a href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a></p>
+  <p class="co">{{company}} <span>{{companyAlt}}</span></p>
+  <p class="contact"><a href="mailto:{{email}}">{{email}}</a><a href="{{pressKit}}">{{pressKitLabel}}</a><a href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a></p>
+  <p class="legal">{{foot}}</p>
 </footer>
 
 <script>window.DM = {{clientJson}};</script>
 <script src="{{base}}app/shared/catalog.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/game-art.js?v={{v}}" defer></script>
 <script src="{{base}}app/shared/sprites.js?v={{v}}" defer></script>
 <script src="{{base}}app/shared/iso.js?v={{v}}" defer></script>
 <script src="{{base}}app.js?v={{v}}" defer></script>
