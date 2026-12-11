@@ -464,7 +464,7 @@ struct EngineRoomView: View {
                 if let f = fraction(p), p.y < stage.height { desk.buildHover(x: f.x, y: f.y, shift: NSEvent.modifierFlags.contains(.shift)) } else { desk.buildLeave() }
             case .ended:
                 pointer = nil
-                if !held { NSCursor.arrow.set() }
+                if !held { arrow() }
                 if editing { desk.buildLeave() }
             }
         }
@@ -504,9 +504,15 @@ struct EngineRoomView: View {
     /// 正拖著（滑鼠還按著；拖曳被系統中斷時 dragFrom 會留著，所以也看按鍵）
     private var held: Bool { dragFrom != nil && panned && NSEvent.pressedMouseButtons & 1 != 0 }
     private func point(at p: CGPoint) {
-        if held { NSCursor.closedHand.set() }
-        else if !editing, hit(p) != nil { NSCursor.openHand.set() }
-        else { NSCursor.arrow.set() }
+        if held { NSCursor.closedHand.set(); ui.hand = true }
+        else if !editing, hit(p) != nil { NSCursor.openHand.set(); ui.hand = true }
+        else { arrow() }
+    }
+    /// 還給箭頭：只在游標是我們換成手的時候。每次滑鼠動都設箭頭的話，會把系統在視窗邊緣給的縮放箭頭蓋掉
+    private func arrow() {
+        guard ui.hand else { return }
+        ui.hand = false
+        NSCursor.arrow.set()
     }
 
     // 拖一段＝移動；沒怎麼動就放開＝點一下（編輯時放零件、拆東西）
@@ -519,13 +525,13 @@ struct EngineRoomView: View {
                     // 從角色身上開始拖＝把他抓起來（不是移動畫面）
                     if !editing, let t = hit(v.startLocation) { cam.carrying = t.id; let f = anywhere(v.location); room.grab(t.id, f.x, f.y) }
                 }
-                if panned { NSCursor.closedHand.set() }
+                if panned { NSCursor.closedHand.set(); ui.hand = true }
                 if let id = cam.carrying { let f = anywhere(v.location); room.carry(id, f.x, f.y); return }
                 guard panned, let s = dragFrom else { return }
                 offset = clamp(CGSize(width: s.width + v.translation.width, height: s.height + v.translation.height), scale)
             }
             .onEnded { v in
-                defer { dragFrom = nil; if pointer == nil { NSCursor.arrow.set() } else { point(at: v.location) } }     // 在外面放開：還給箭頭
+                defer { dragFrom = nil; if pointer == nil { arrow() } else { point(at: v.location) } }     // 在外面放開：還給箭頭
                 if let id = cam.carrying { cam.carrying = nil; let f = anywhere(v.location); room.drop(id, f.x, f.y); return }
                 guard !panned, editing, v.location.y < stage.height, let f = fraction(v.location) else { return }
                 desk.buildOp("click", ["x": Double(f.x), "y": Double(f.y), "shift": NSEvent.modifierFlags.contains(.shift)])

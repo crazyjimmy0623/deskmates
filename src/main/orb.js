@@ -115,14 +115,20 @@ class Orb {
   // whole main process while it runs: the island, the card and the ball's messages all stood still.
   // A drag or a dock that never finished (its end was missed) would refuse every pull after it: the
   // ball could be pointed at and opened but no longer moved. Stale ones are let go of here.
+  // Into deskmates.log too (windows.js sets log), so a ball that got stuck can be looked up after.
+  warn(text) {
+    console.warn('[orb]', text);
+    try { this.log?.(text); } catch { /* nowhere to write */ }
+  }
+
   unstick() {
     const now = Date.now();
     if (this.docking && now - this.docking > 1500) {
-      console.warn('[orb] cleared a dock that never finished');
+      this.warn('cleared a dock that never finished');
       this.docking = false;
     }
     if (this.moving && now - this.moving.last > 1000 && !primaryDown()) {
-      console.warn('[orb] cleared a drag that never ended');
+      this.warn('cleared a drag that never ended');
       this.endMove();
     }
   }
@@ -130,7 +136,7 @@ class Orb {
   move(at, grabbed = false) {
     this.unstick();
     if (this.moving || this.docking || !this.window.isVisible()) {
-      console.warn('[orb] pull refused:', this.moving ? 'moving' : this.docking ? 'docking' : 'hidden');
+      this.warn(`pull refused (${this.moving ? 'moving' : this.docking ? 'docking' : 'hidden'})`);
       return;
     }
     const start = this.ball();
@@ -150,9 +156,15 @@ class Orb {
     // The whole window while held: the stretched drop reaches past the round outline.
     this.applyShape();
     // If the page stops asking (hidden, crashed), the drag still ends when the button is let go.
+    // The same when its let-go went missing while the page keeps asking: the button up two looks
+    // running (the page's own 'drop' comes within a frame), it is set down, not stuck to the pointer.
+    let up = 0;
     this.watch = setInterval(() => {
       if (!this.moving) return clearInterval(this.watch);
-      if ((this.moving.grabbed || Date.now() - this.moving.last > 250) && !primaryDown()) {
+      up = primaryDown() ? 0 : up + 1;
+      if (!up) return;
+      if (this.moving.grabbed || Date.now() - this.moving.last > 250 || up >= 2) {
+        if (up >= 2 && !this.moving.grabbed) this.warn('set down: the button was up and nobody said so');
         this.step();
         this.endMove();
       }

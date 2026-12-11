@@ -118,8 +118,17 @@ const LOOKS = EXTRAS.map((a) => `[data-acc="${a}"]`);
 const LENT = [...EXTRAS.map((a) => `acc:${a}`), 'skin:knight', 'skin:scientist', 'skin:ninja'];
 // The build: the cabin's lawn with these of its pieces dropped onto the grass, a beat apart; its floors,
 // walls and stairs; then everything in it.
+// Six, in one sweep of the mouse from the back corner round the front of the lawn.
 const DROPS = [
-  { type: 'tree', x: 0, y: 0 }, { type: 'campfire', x: 2, y: 7 }, { type: 'tree', x: 8, y: 8 }, { type: 'lantern', x: 6, y: 6 },
+  { type: 'tree', x: 0, y: 0 }, { type: 'bush', x: 0, y: 6 }, { type: 'campfire', x: 2, y: 7 },
+  { type: 'logpile', x: 5, y: 5 }, { type: 'lantern', x: 6, y: 6 }, { type: 'tree', x: 8, y: 8 },
+];
+// The buddy's walk in the finished cabin: along the lawn's front row (nothing stands in front of it, so
+// nothing covers it), saying something on each leg. [x, y] on the cabin's lawn, what it says, how long.
+const WALK = [
+  { from: [5, 8], to: [0, 8], say: "🎨 Hi, I'm Mochi!", ms: 2300 },
+  { to: [4, 8], say: '🔨 Fixing cart.js…', ms: 2100 },
+  { say: '✅ All done!', ms: 2400 },
 ];
 // The buddy, painted in three stages: each starts with a few rows of one colour by hand, then the rest
 // of the stage is there at once.
@@ -265,6 +274,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
   })()`);
   const roomOut = async () => {
     await bare(true);
+    windows.rw.openFull = true; // straight to its biggest (windows.js openRoomWindow), not small first
     windows.toggleIslandRoom(true);
     mark('room out');
     for (let i = 0; i < 40 && windows.rw.growing; i++) await wait(20);
@@ -602,7 +612,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     }
 
     if (part !== 'draw') {
-      // 4. You build: the room comes out on a square of lawn, the whole plot, and fills the screen; four
+      // 4. You build: the room comes out on a square of lawn, the whole plot, at its biggest; six
       // things are put on the grass a beat apart; the cabin's floors, walls and stairs go up on it; then
       // everything in it drops in. Every house after it is drawn in one frame that holds the biggest of
       // them, so none is cut off by the window and the picture doesn't jump from one to the next.
@@ -790,9 +800,38 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     await roomOut();
     await wait(1400);
     const mochi = actors.map.get(`claude:${SESSION}`);
-    if (mochi) actors.say(mochi, "🎨 Hi, I'm Mochi!", 3000);
+    // It walks where the tour says (not to its desk inside): the room's own walking, only told where to.
+    const walker = await windows.askRoom(`(() => {
+      const id = ${JSON.stringify(`claude:${SESSION}`)};
+      const v = RoomApp.state.views.get(id);
+      if (!v) return 'no view';
+      const at = (x, y) => Iso.cells(RoomApp.state.room).list.find((c) => c.x === x && c.y === y && c.z === 0 && c.kind === 'floor' && walkable(c.id));
+      if (!window.__reelDecide) {
+        window.__reelDecide = decide;
+        decide = (w, now) => { if (w.id !== window.__reelWalker) window.__reelDecide(w, now); };
+      }
+      window.__reelWalker = id;
+      window.__reelGo = (x, y) => { const c = at(x, y); return !!c && route(v, c.id); };
+      const c = at(${WALK[0].from[0]}, ${WALK[0].from[1]});
+      if (!c) return 'no cell';
+      releaseSpot(v);
+      place(v, c);
+      v.path = [];
+      return 'ok';
+    })()`).catch((e) => String(e));
+    if (walker !== 'ok') note(`showreel: the buddy does not walk (${walker})`);
+    await wait(500);
     mark('mochi in the room');
-    await wait(3500);
+    for (const [i, leg] of WALK.entries()) {
+      if (leg.to) {
+        const ok = await windows.askRoom(`window.__reelGo && window.__reelGo(${leg.to[0]}, ${leg.to[1]})`).catch(() => false);
+        if (!ok) note(`showreel: no way to ${leg.to}`);
+      }
+      if (mochi) actors.say(mochi, leg.say, leg.ms - 200);
+      mark(`mochi says ${i + 1}`);
+      await wait(leg.ms);
+    }
+    await windows.askRoom('window.__reelWalker = null').catch(() => {});
     await roomIn();
 
     if (!part) {
@@ -824,7 +863,7 @@ async function runShowreel({ windows, store, actors, progress, dispatch, agent, 
     if (windows.rw?.zoomed) windows.roomWin('zoom');
     windows.toggleIslandRoom(false);
     await bare(false).catch(() => {});
-    await windows.askRoom('RoomApp.quiet = false; window.__reelKeep && RoomApp.setRoom(window.__reelKeep)').catch(() => {});
+    await windows.askRoom('RoomApp.quiet = false; window.__reelWalker = null; if (window.__reelDecide) { decide = window.__reelDecide; window.__reelDecide = null; } window.__reelKeep && RoomApp.setRoom(window.__reelKeep)').catch(() => {});
     await page('IsleShowreel.agents(null)').catch(() => {});
     await page('IsleShowreel.hold(false)').catch(() => {});
     claude({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' });

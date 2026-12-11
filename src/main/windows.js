@@ -151,14 +151,21 @@ class Windows {
       else if (action === 'shown') this.isle?.webContents.send('isle', { peelHandoff: true });
       else if (action === 'move' && (this.orb.unstick(), !this.orb.moving)) {
         if (this.isleHidden || !this.orb.window.isVisible()) {
-          console.warn('[orb] pull refused:', this.isleHidden ? 'island hidden' : 'ball hidden');
+          note(`orb: pull refused (${this.isleHidden ? 'island hidden' : 'ball hidden'})`);
           e.sender.send('isle', { moveEnded: true });
           return;
         }
         clearInterval(this.leaveWatch);
         this.isle?.webContents.send('isle', { dismiss: 'drag' });
         this.orb.move(at);
-      } else if (action === 'step') this.orb.step();
+        // Refused (still docking): the page is told, or it would go on thinking it is carried and take
+        // no press and no pointing after.
+        if (!this.orb.moving) e.sender.send('isle', { moveEnded: true });
+      } else if (action === 'step') {
+        // The page thinks it is carried and main doesn't (the end went missing): it is told.
+        if (this.orb.moving) this.orb.step();
+        else e.sender.send('isle', { moveEnded: true });
+      }
       else if (action === 'drop') {
         this.orb.step(); // where the pointer was let go
         if (this.orb.endMove()) this.placeIsle();
@@ -203,7 +210,10 @@ class Windows {
     ipcMain.on('orb:badge', (e, badge) => {
       if (!this.orb || e.sender !== this.isle?.webContents) return;
       this.orb.window.webContents.send('isle', { badge });
-      if (badge && 'open' in badge) this.orbCovered(!!badge.open);
+      if (badge && 'open' in badge) {
+        if (badge.open) this.orb.coveredAt = Date.now();
+        this.orbCovered(!!badge.open);
+      }
     });
     ipcMain.on('orb:shape', (e, info) => {
       if (!this.orb || e.sender !== this.orb.window.webContents) return;
@@ -298,7 +308,18 @@ class Windows {
     if (!orb || orb.window.isDestroyed() || orb.covered === on) return;
     orb.covered = on;
     clearInterval(this.coverWatch);
+    clearInterval(this.coverBeat);
     if (!on) { orb.window.setIgnoreMouseEvents(false); return; }
+    // The island says so again every second while its card is out (isle.js orbBadge). Not heard for a
+    // while, its page is stuck or gone, and the ball would stay out of reach for good (no pointing, no
+    // click, no pull): it is given back.
+    orb.coveredAt = Date.now();
+    this.coverBeat = setInterval(() => {
+      if (this.orb !== orb || orb.window.isDestroyed() || !orb.covered) return clearInterval(this.coverBeat);
+      if (Date.now() - orb.coveredAt < 4000) return;
+      note('orb: the card stopped saying it is out; the ball is given back');
+      this.orbCovered(false);
+    }, 1000);
     const pass = () => {
       if (this.orb !== orb || orb.window.isDestroyed() || !orb.covered) return true;
       if (orb.moving) return false;
@@ -340,6 +361,7 @@ class Windows {
       const w = spare || this.newOrbWindow();
       w.webContents.setBackgroundThrottling(false);
       this.orb = new Orb(w, this.store);
+      this.orb.log = (text) => note(`orb: ${text}`);
       this.orb.onDrop = (sure) => this.dockIfAtTop(sure);
       this.orb.dockTest = (x, y) => this.dockZone(x, y);
       this.orb.onDrag = (x, y, start) => this.dockPull(x, y, start);

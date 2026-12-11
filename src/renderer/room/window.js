@@ -233,6 +233,8 @@
       emergeEnd = false;
       root.classList.remove('emerge-out');
       root.classList.add('emerge');
+      clearTimeout(scaleTimer);
+      box.style.transition = '';
       sheetAt(e);
       box.style.opacity = '0';
       // Wait for the window to be its last size (a frame or two), lay the room out for it, then grow.
@@ -455,7 +457,6 @@
       // The room page takes off a toolbar's height of its own (TOOLBAR_H): add it back.
       const lim = { w: Math.round(Math.max(200, size.w - c.w)), h: Math.round(Math.max(140, size.h - c.h + 34)) };
       const now = state.islandLimit;
-      const was = roomSize;
       if (force || !now || now.w !== lim.w || now.h !== lim.h) {
         state.islandLimit = lim;
         asking = true;
@@ -463,8 +464,6 @@
         asking = false;
       }
       roomSize = { w: canvas.width / DPR, h: canvas.height / DPR };
-      // A zoom step bigger or smaller: it grows (shrinks) there instead of jumping.
-      if (was && open && was.w > 0 && Math.abs(roomSize.w - was.w) > 2) easeScale(was.w / roomSize.w);
       hug(roomSize);
     };
     // While it grows: wait until it has (fitting halfway would pick a zoom for a size it won't stay).
@@ -472,21 +471,27 @@
     else go();
   }
 
-  // The room drawn at a new size: shown at the old size (s = old / new) about the middle of the box,
-  // then eased to the new one along the Mac's curve (0.3 s). Not while it comes out of the island.
+  // The room a whole step bigger or smaller on the screen (frame() saw it): shown at the size it was
+  // (s = old / new, times whatever it was still easing by) about the room's middle, then eased to the
+  // new one along the Mac's curve (0.3 s), in the same frame the picture is resized, so it never
+  // jumps or shows a frame at the wrong size. Not while it comes out of the island.
   let scaleTimer = null;
-  function easeScale(s) {
-    if (root.classList.contains('emerge') || !(s > 0.2 && s < 5)) return;
+  function easeScale(s, c) {
+    if (root.classList.contains('emerge')) return;
+    const now = new DOMMatrixReadOnly(getComputedStyle(box).transform).a || 1;
+    s *= now;
+    if (!(s > 0.2 && s < 5) || Math.abs(s - 1) < 0.01) return;
     clearTimeout(scaleTimer);
     box.style.transition = 'none';
-    box.style.transformOrigin = `${boxW / 2}px ${boxH / 2}px`;
+    box.style.transformOrigin = `${c.x}px ${c.y}px`;
     box.style.transform = `scale(${s})`;
     void box.offsetWidth;
     box.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1)';
-    box.style.transform = '';
+    box.style.transform = 'scale(1)';
     scaleTimer = setTimeout(() => {
       if (root.classList.contains('emerge')) return;
       box.style.transition = '';
+      box.style.transform = '';
       box.style.transformOrigin = '';
     }, 340);
   }
@@ -649,9 +654,15 @@
 
   // Every frame, before the name tags are placed: follow, spring, and put the picture where the camera says.
   let lastStyle = '';
+  let lastUnit = 0; // points on the screen per tile pixel, last frame
   function frame(dt) {
     if (!own) return;
     G = geom();
+    // A whole step bigger or smaller than last frame (the window grew, the room was laid out again):
+    // eased from the size it was (easeScale).
+    const unit = G.ppx * G.z;
+    if (lastUnit && open && unit > 0 && Math.abs(unit - lastUnit) > 0.001 && G.st.w > 0) easeScale(lastUnit / unit, centre());
+    lastUnit = unit;
     const v = cam.follow && state.views.get(cam.follow);
     if (cam.follow && !v) cam.follow = null;
     if (v?.pos && !pinch && !drag) {

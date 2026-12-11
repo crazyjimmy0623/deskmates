@@ -2462,7 +2462,7 @@
     const time = f ? mss(pomoLeft(f, now)) : barTime(new Date(now));
     // The card is over the bar it grew out of: until it is nearly back in, the bar stays out of sight.
     const out = open || orbMotion.value > 0.03;
-    const key = `${ring === null ? '' : Math.round(ring * 400)}|${f?.phase}|${mood}|${low}|${tip}|${time}|${out}|${Math.floor(now / 30000)}`; // and again now and then: a reloaded orb starts blank
+    const key = `${ring === null ? '' : Math.round(ring * 400)}|${f?.phase}|${mood}|${low}|${tip}|${time}|${out}|${Math.floor(now / (out ? 1000 : 30000))}`; // and again now and then: a reloaded orb starts blank
     if (key !== badgeKey) {
       badgeKey = key;
       const color = f ? getComputedStyle(document.body).getPropertyValue(f.phase === 'break' ? '--green' : '--accent-deep').trim() : '';
