@@ -46,6 +46,7 @@ const DEFAULTS = {
       edgeHoverLearned: false, // this computer has opened the tucked-away island with the mouse
       islandScreen: null, // null = the main screen, 'mouse' = whichever screen the pointer is on
       clockMate: null, // who stands next to the clock: null = you, a resident's id, or 'none'
+      mates: true, // false = just the bar: no mates beside the island, by the clock or on the ball, no mates page, room or game toasts
       rememberTabMinutes: 3, // reopened within this many minutes, the card stays on the page it was on
       shotDelay: 0, // the screenshot cell waits this many seconds before a photo: 0, 3 or 10
       shotPlaced: false, // the screenshot cell was put into a layout of your own once (isle.js placeShot)

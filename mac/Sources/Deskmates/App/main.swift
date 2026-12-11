@@ -281,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: notifyName, object: nil, queue: .main
         ) { [weak self] note in self?.island.say(note.object as? String ?? "") }
         NotificationCenter.default.addObserver(forName: .deskToast, object: nil, queue: .main) { [weak self] note in
-            if let t = note.object as? String, !t.isEmpty { self?.island.say(t) }
+            if let t = note.object as? String, !t.isEmpty, Config.shared.matesOn { self?.island.say(t) }   // 夥伴關掉：升級、成就不說
         }
     }
 

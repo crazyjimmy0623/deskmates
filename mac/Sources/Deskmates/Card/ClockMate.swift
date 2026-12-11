@@ -19,7 +19,7 @@ struct ClockMate: View {
     }
 
     var body: some View {
-        if store.c.clockMate == "none" {
+        if store.c.clockMate == "none" || !store.c.matesOn {
             EmptyView()
         } else if let m = Self.pick(desk, store.c.clockMate), let sheet = desk.sheets[m.id] {
             // 整數倍放大，只框身體那塊
@@ -48,6 +48,10 @@ struct ClockMateMenu: View {
 
     var body: some View {
         let now = store.c.clockMate == "none" ? "none" : ClockMate.pick(desk, store.c.clockMate)?.id
+        if store.c.matesOn { menu(now) }      // 夥伴關掉：沒有可選的
+    }
+
+    @ViewBuilder private func menu(_ now: String?) -> some View {
         Section(L("時間旁邊放", "Next to the clock")) {
             let me = desk.mates.first { $0.kind == "user" }
             Button { store.update { $0.clockMate = nil } } label: {

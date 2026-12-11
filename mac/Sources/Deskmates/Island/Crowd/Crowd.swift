@@ -15,6 +15,8 @@ final class Crowd: ObservableObject {
     struct Suck: Equatable { var k: CGFloat; var x: CGFloat; var y: CGFloat }     // 拉了多少（0…1）、水滴在哪（面板座標）
 
     struct Talk: Equatable { let id: String; let text: String }
+    var quip: Quip?                           // 小人自己喊的話（被甩、落地、撞到）：比 talk 優先，時間到就收
+    struct Quip: Equatable { let id: String; let text: String; let until: CFTimeInterval }
     @Published var battery: Battery?          // 島左邊顯示的電量
     let pomodoro = Pomodoro()                 // 番茄鐘：黑條右邊那格在跑時換成倒數（Pomodoro.swift）
 
@@ -46,17 +48,25 @@ enum WalkingLayer {
 
     /// 有沒有一部分露在島外面（畫不畫、摸不摸得到都看這個）
     static func shown(_ c: Walker, half: CGFloat, bun: CGSize) -> Bool {
-        abs(c.x) + width(c, bun: bun) / 2 > half - 2
+        c.up || abs(c.x) + width(c, bun: bun) / 2 > half - 2
     }
 
     /// 畫的範圍（面板座標）：角色整張圖＋AI 頭上記號的空間
     static func frame(_ c: Walker, island: CGRect, bun: CGSize) -> CGRect {
         let w = width(c, bun: bun), h = c.mate ? c.fig.height + (c.ai ? MateBadge.size.height : 0) : bun.height + 1 + (c.knight ? 0 : MateBadge.size.height)
-        return CGRect(x: island.midX + c.x - w / 2, y: island.maxY - h, width: w, height: h)
+        return CGRect(x: island.midX + c.x - w / 2, y: island.maxY - h + sink(c, island: island) + c.dy, width: w, height: h)
+    }
+
+    /// 帽子、光環高過螢幕上緣 3 點以上的角色，整個人站低一點（多出來的＋1 點），頭飾才不會被切掉；泡泡、記號跟著低
+    static func sink(_ c: Walker, island: CGRect) -> CGFloat {
+        guard c.mate, island.height > 0 else { return 0 }
+        let over = c.fig.height - island.maxY       // 畫出來的最上面那列高過螢幕頂多少
+        return over > 3 ? (over + 1).rounded(.up) : 0
     }
 
     // Deskmates 角色的動作：睡著、走路、開心跳（做完、在等你），其他站著呼吸
     static func matePose(_ c: Walker) -> String {
+        if c.up { return "dangle" }
         if c.asleep { return "sleep" }
         switch c.mode {
         case .walk: return "walk"

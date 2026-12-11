@@ -104,7 +104,7 @@
   };
   const ext = (e) => window.IsleElements?.[e];
   const PAGES = [];
-  const available = (e) => !!(MAKE[e] || ext(e)?.make);
+  const available = (e) => (e !== 'mates' || matesOn()) && !!(MAKE[e] || ext(e)?.make);
   // The pages as saved (settings.island.layout, else the default), each with an id that stays put while
   // the app runs (a page keeps its id when its items don't change).
   let pagesModel = [];
@@ -224,11 +224,14 @@
   const views = new Map();
 
   const user = () => actors.find((a) => a.kind === 'user');
+  // 夥伴 off (settings.island.mates false): just the bar. Nobody walks beside the island, stands by the clock
+  // or on the ball, the mates page has no tab and the room stays in. Everything is kept; on again, they come back.
+  const matesOn = () => settings?.island?.mates !== false;
   // ClockMate.pick: who stands next to the clock (settings.island.clockMate: a resident's id, or
   // 'none'); you by default, and you again when that resident has moved out.
   const clockMate = () => {
     const want = settings?.island?.clockMate;
-    if (want === 'none') return null;
+    if (want === 'none' || !matesOn()) return null;
     return (want && want !== 'user' && actors.find((a) => a.id === want && a.kind === 'resident')) || user();
   };
   // 'zh' or 'en': the settings' language, or the system's (跟系統).
@@ -377,7 +380,7 @@
 
   function syncActors() {
     let ai = 0;
-    const list = actors.filter((a) => a.kind !== 'ai' || ++ai <= 6);
+    const list = matesOn() ? actors.filter((a) => a.kind !== 'ai' || ++ai <= 6) : []; // off: all walk back in
     for (const a of list) {
       let v = views.get(a.id);
       if (!v && a.state === 'leaving') continue; // already gone back in
@@ -1023,6 +1026,7 @@
       el.addEventListener('contextmenu', async (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (!matesOn()) return;
         const want = settings.island?.clockMate;
         const now = want === 'none' ? 'none' : clockMate()?.id;
         const me = user();
@@ -1430,6 +1434,9 @@
               : pill(L('產生同步碼', 'Make a code'), false, 'data-sync="create"') + pill(L('貼上', 'Paste'), false, 'data-sync="paste"'))
             + `</div><div class="sline">${esc(syncLine())}</div>`
           : '')
+        // 夥伴: off leaves just the bar (one row: the column is full).
+        + `<div class="srow">${title('people', '夥伴', 'Mates')}${pill(L('顯示', 'Show'), isl.mates !== false, 'data-mates="1"')}${pill(L('只用工具列', 'Just the bar'), isl.mates === false, 'data-mates="0"')}`
+        + `<span class="shint">${isl.mates === false ? L('島邊、時鐘旁和圓球上都不放小人，也沒有夥伴頁和房間', 'No mates by the island, the clock or the ball; no mates page or room') : L('島邊走動的小人、夥伴頁和房間', 'Mates by the island, the mates page and the room')}</span></div>`
         + `${title('layers', '版面', 'Layout')}<div class="srow">${pill(L('編輯版面', 'Edit layout'), false, 'data-edit="1"')}<span class="shint">${L('也可以長按卡片上任何一塊', 'Or long-press anything on the card')}</span></div>`
         // Six ready-made, or your own on the pad: left and right the colour, up and down how strong.
         + `${title('palette', '主題色', 'Theme colour')}<div class="srow themes">${THEMES.map((t) => `<div class="swatch${t[0] === theme()[0] ? ' on' : ''}" data-theme="${t[0]}" title="${L(t[1], t[2])}"><i style="background:${t[3]}"></i></div>`).join('')}`
@@ -1481,12 +1488,13 @@
       pad.addEventListener('pointercancel', up);
     });
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-trigger],[data-launcher],[data-collapse],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync]');
+      const t = e.target.closest('[data-trigger],[data-launcher],[data-collapse],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-done],[data-edit],[data-reveal],[data-sync],[data-mates]');
       if (!t) return;
       const d = t.dataset;
       if (d.rec) { recording = !recording; key = ''; return; }
       recording = false;
-      if (d.launcher) setIsland({ launcher: d.launcher });
+      if (d.mates) setIsland({ mates: d.mates === '1' });
+      else if (d.launcher) setIsland({ launcher: d.launcher });
       else if (d.trigger) setIsland({ orbTrigger: d.trigger });
       else if (d.hook) await flipHook();
       else if (d.agent) await flipAgent(d.agent);
@@ -2041,7 +2049,7 @@
     parts = [];
     PAGES.splice(0, PAGES.length, ...pagesNow());
     // Settings and mates live outside the configurable pages and survive a width/layout rebuild.
-    if (page !== 'settings' && page !== 'mates' && !PAGES.some((p) => p.id === page) && !FRAME[page]) {
+    if (page !== 'settings' && (page !== 'mates' || !matesOn()) && !PAGES.some((p) => p.id === page) && !FRAME[page]) {
       page = PAGES[0]?.id || 'settings';
     }
     layout();
@@ -2073,7 +2081,7 @@
     parts.push({ page: 'settings', ...set });
     bodyEl.append(sp);
     // Mates taken off every page: still reachable (換角色…) on a page of its own, with no tab.
-    if (ext('mates')?.make && !PAGES.some((p) => p.els.includes('mates'))) {
+    if (matesOn() && ext('mates')?.make && !PAGES.some((p) => p.els.includes('mates'))) {
       const mp = document.createElement('div');
       mp.className = 'page made';
       mp.dataset.id = 'mates';
@@ -2148,6 +2156,7 @@
 
   // `arg`: the guild book's tab to turn to (e.g. 'gacha', 'equip:user').
   function go(id, arg) {
+    if (id === 'mates' && !matesOn()) id = 'settings'; // only the bar: where the mates would be, the switch to bring them back
     if (id === 'mates') {
       if (arg) ext('mates')?.open?.(arg);
       id = PAGES.find((p) => p.els.includes('mates'))?.id || id; // NotchState.show
@@ -2780,7 +2789,7 @@
   let orbMateAt = 0;
   function orbMate(now) {
     if (now - orbMateAt < 120) return;
-    const live = actors.filter((a) => a.state !== 'leaving');
+    const live = matesOn() ? actors.filter((a) => a.state !== 'leaving') : [];
     const ai = live.filter((a) => a.kind === 'ai');
     const a = ai.find((x) => x.state === 'wait') || ai.find((x) => x.state === 'work') || live.find((x) => x.kind === 'user') || live[0];
     const state = !a ? '' : a.state === 'wait' ? 'wait' : a.state === 'done' ? 'done' : a.state === 'sleep' ? 'sleep' : 'idle';
@@ -2808,6 +2817,7 @@
     Sprites.useDrawings(s.characters?.drawings);
     rev += 1;
   };
+  let matesWere = true;
   desk.on('settings', (s) => {
     const relang = s.language !== settings?.language;
     settings = s;
@@ -2815,7 +2825,8 @@
     updateEdgeGuide();
     useLooks(s);
     applyLook();
-    if (loadLayout() || relang) { tabsKey = ''; build(); }
+    if (loadLayout() || relang || matesWere !== matesOn()) { tabsKey = ''; build(); }
+    if (matesWere !== matesOn()) { matesWere = matesOn(); syncActors(); }
   });
   desk.on('assets', (a) => {
     Common.loadSheets(a);

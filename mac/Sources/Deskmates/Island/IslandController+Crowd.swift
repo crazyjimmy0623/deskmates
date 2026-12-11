@@ -25,12 +25,25 @@ extension IslandController {
         let edge = min(gi.midX, (panel?.frame.width ?? Self.size.width) - gi.midX)
         let far = { (inner: CGFloat, w: CGFloat) in max(inner + 40, edge - w / 2 - 6) }
         let wk = WalkingLayer.width(knight, bun: b), innerK = half + wk / 2 + 2
+        if state.desk.roomInWindow || !Config.shared.matesOn, dragID != nil { dragID = nil }      // 房間視窗開著：島邊沒有人，抓著的先放下
+        // 抓著的掛在滑鼠下面晃，放手飛出去、掉回島邊，甩得用力落地會倒、會滑（Carry.swift）
+        let clock = CACurrentMediaTime()
+        let panelSize = panel?.frame.size ?? Self.size
+        var says: [(id: String, say: CarrySay)] = []
         let held = { (w: inout Walker, inner: CGFloat, width: CGFloat) in
-            w.held = w.id == self.dragID
-            if w.held { w.x = min(max(p.x - gi.midX, -far(inner, width)), far(inner, width)) }
+            let grabbed = w.id == self.dragID
+            if grabbed && !w.held { w.grab() } else if !grabbed && w.held {
+                if let s = w.letGo(now: clock) { says.append((w.id, s)) }
+            }
+            guard w.carried else { return }
+            let f = WalkingLayer.frame(w, island: gi, bun: b), h = f.height, rest = f.minY - w.dy      // 站著時頭頂在哪
+            let box = CarryBox(left: -(gi.midX - width / 2), right: panelSize.width - gi.midX - width / 2,
+                               low: panelSize.height - h - rest - 4, high: min(0, max(-h * 0.5, 1 - rest)), outer: far(inner, width))
+            let hand = w.held ? CGPoint(x: p.x - gi.midX, y: p.y - Walker.hold - rest) : nil
+            for s in w.carryStep(dt, hand: hand, box: box, now: clock) { says.append((w.id, s)) }
         }
         held(&knight, innerK, wk)
-        knight.clamp(far(innerK, wk))
+        if knight.dy == 0 { knight.clamp(far(innerK, wk)) }
         if let old = jolt { knight.jolt(old: old, new: raw, w: wk) }
         knight.busy = state.unity.compiling
         let quiet = (Config.shared.pomodoroQuiet ?? true) && state.pomodoro.phase == .focus   // 專注中：站著不亂跑
@@ -41,7 +54,7 @@ extension IslandController {
             let w = WalkingLayer.width(mates[i], bun: b), inner = half + w / 2 + 2
             if let old = jolt { mates[i].jolt(old: old, new: raw, w: w) }
             held(&mates[i], inner, w)
-            mates[i].clamp(far(inner, w))
+            if mates[i].dy == 0 { mates[i].clamp(far(inner, w)) }
             mates[i].busy = i == 0 && state.unity.compiling
             if !mates[i].step(dt, inner: inner, outer: far(inner, w), w: w, sleeping: mates[i].asleep || quiet, look: look) { gone.append(mates[i].id) }
         }
@@ -51,7 +64,7 @@ extension IslandController {
             let w = WalkingLayer.width(walkers[i], bun: b), inner = half + w / 2 + 2
             if let old = jolt { walkers[i].jolt(old: old, new: raw, w: w) }
             held(&walkers[i], inner, w)
-            walkers[i].clamp(far(inner, w))
+            if walkers[i].dy == 0 { walkers[i].clamp(far(inner, w)) }
             let waiting = walkers[i].state == .waiting && !walkers[i].leaving
             let hush = quiet && walkers[i].state == .working && !walkers[i].leaving   // 等你、做完的照樣跳（要讓你知道）
             let alive = walkers[i].step(dt, inner: inner, outer: far(inner, w), w: w, slot: waiting ? slot : 0, sleeping: hush, look: look)
@@ -59,21 +72,43 @@ extension IslandController {
             if alive { i += 1 } else { walkers.remove(at: i); removed = true }
         }
         if removed { syncWalkers() }      // 空出位子給還沒有小人的
+        says += bumpWalkers(half: half, bun: b, now: clock)
+        if let last = says.last { state.crowd.quip = Crowd.Quip(id: last.id, text: last.say.text, until: clock + last.say.seconds) }
+        else if let q = state.crowd.quip, clock >= q.until { state.crowd.quip = nil }
         let all = walkers + (mates.isEmpty ? [knight] : mates.reversed())   // 小騎士（或你的 Deskmates 角色）畫在最前面
         // 卡片打開時大家都看不到：停在打開前的樣子（那一層自己會淡到看不見）
         if !(expanded && open.value > 0.3) { state.crowd.walkers = all }
         state.crowd.screen?.update()
         if state.battery != state.crowd.battery { state.crowd.battery = state.battery }
         guard !expanded, !orbOn, peel == nil else { return (false, nil) }
+        let inRoom = state.desk.roomInWindow || !Config.shared.matesOn      // 房間視窗開著：大家淡掉了，抓不到
         // 摸到島兩邊的電量、時間
         let lobes = CGRect(x: gi.midX - half, y: gi.minY, width: half * 2, height: min(gi.height, 40))
         let lobe = gi.height <= 50 && lobes.contains(p) && !lobes.insetBy(dx: Crowd.lobe, dy: 0).contains(p)
         // 指著哪一隻：跟畫的位置同一套（WalkingLayer），畫在最前面的先算
-        let hit = all.reversed().first { w in
+        let hit = inRoom ? nil : all.reversed().first { w in
             WalkingLayer.shown(w, half: half, bun: b) &&
                 WalkingLayer.frame(w, island: gi, bun: b).insetBy(dx: -4, dy: -4).contains(p)
         }
         return (lobe, hit?.id)
+    }
+
+    /// 抓著、在飛、在滑的撞到別人（Walker.collide）：看得到的那幾隻放在一起算，算完放回去
+    private func bumpWalkers(half: CGFloat, bun: CGSize, now: Double) -> [(id: String, say: CarrySay)] {
+        let solo = mates.isEmpty      // 有 Deskmates 的角色時小騎士不在場
+        var all = (solo ? [knight] : []) + mates + walkers
+        guard all.contains(where: { $0.held || $0.air || $0.slide != 0 }) else { return [] }
+        var says: [(id: String, say: CarrySay)] = []
+        for i in all.indices {
+            says += Walker.collide(&all, at: i, dragID: dragID, now: now,
+                                   shown: { WalkingLayer.shown($0, half: half, bun: bun) },
+                                   size: { WalkingLayer.frame($0, island: .zero, bun: bun).size })
+        }
+        if solo { knight = all[0] }
+        let m0 = solo ? 1 : 0
+        mates = Array(all[m0..<(m0 + mates.count)])
+        walkers = Array(all[(m0 + mates.count)...])
+        return says
     }
 
     /// 卡片下面那排多高：照這一頁放的元素（有夥伴就高一點），編輯中下面多一排；房間分頁只剩一顆開視窗的按鈕

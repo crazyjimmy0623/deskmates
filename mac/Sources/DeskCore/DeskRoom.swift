@@ -176,8 +176,14 @@ public final class DeskRoom {
     }
 
     /// Picking a character up, carrying them with the pointer, and letting go (fractions of the picture).
-    public func grab(_ id: String, _ fx: Double, _ fy: Double) { queue.async { [engine] in engine.grab(id, fx, fy) } }
-    public func carry(_ id: String, _ fx: Double, _ fy: Double) { queue.async { [engine] in engine.carry(id, fx, fy) } }
+    public func grab(_ id: String, _ fx: Double, _ fy: Double) {
+        let now = Self.now()
+        queue.async { [engine] in engine.grab(id, fx, fy, now: now) }
+    }
+    public func carry(_ id: String, _ fx: Double, _ fy: Double) {
+        let now = Self.now()
+        queue.async { [engine] in engine.carry(id, fx, fy, now: now) }
+    }
     public func drop(_ id: String, _ fx: Double, _ fy: Double) {
         let now = Self.now()
         queue.async { [engine] in engine.drop(id, fx, fy, now: now) }

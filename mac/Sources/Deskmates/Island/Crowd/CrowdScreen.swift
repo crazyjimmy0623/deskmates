@@ -16,6 +16,15 @@ final class CrowdScreen: NSView {
     private var badges: [Bool: CGImage] = [:]
     private var buns: [Bool: CGImage] = [:]
     private var pull: (m: CGFloat, to: CGPoint)?   // 這一次 update 裡：大家被吸往哪、吸了多少
+    private var tilts: [TiltKey: (src: NSImage, img: NSImage, at: CGPoint)] = [:]   // 歪著畫的每格圖（倒下、掛著晃）
+    private var tints: [ObjectIdentifier: (NSImage, CGImage)] = [:]                 // 殘影：整張塗成角色的主色
+    private var trails: [String: [Ghost]] = [:]
+    private var ghosts: [CALayer] = []
+    private var away: CGFloat = 0                  // 房間視窗開著：大家淡掉（0…1，0.2 秒）
+    private var awayAt: CFTimeInterval = 0
+
+    private struct TiltKey: Hashable { let img: ObjectIdentifier; let flip: Bool; let step, px, py: Int }
+    private struct Ghost { let rect: CGRect; let img: CGImage; let flip: CGFloat; let t: CFTimeInterval }
 
     private final class Part {
         let sprite = CALayer(), badge = CALayer(), bubble = CALayer()
@@ -28,6 +37,7 @@ final class CrowdScreen: NSView {
         layer = root
         wantsLayer = true
         Self.setUp(talk)
+        talk.zPosition = 20
         root.addSublayer(talk)
         s.crowd.screen = self
     }
@@ -46,7 +56,7 @@ final class CrowdScreen: NSView {
         guard let k = window?.backingScaleFactor else { return }
         guard k != scale else { return }
         scale = k
-        outlined = [:]; bubbles = [:]; badges = [:]; buns = [:]
+        outlined = [:]; bubbles = [:]; badges = [:]; buns = [:]; tilts = [:]
         update()
     }
 
@@ -60,14 +70,18 @@ final class CrowdScreen: NSView {
     /// 照現在的角色、島的位置擺一次（IslandController 每拍叫；沒變的不動）
     func update() {
         let g = s.geo
-        let alpha = Float(max(0, 1 - g.open * 4))
+        // 房間視窗開著時島邊沒有人（大家在房間裡）：0.2 秒淡掉，關了再淡回來
+        let tick = CACurrentMediaTime(), gone: CGFloat = s.desk.roomInWindow || !Config.shared.matesOn ? 1 : 0   // 房間開著、夥伴關掉：島邊沒有人
+        if away != gone { away = gone > away ? min(1, away + CGFloat(min(tick - awayAt, 0.1)) / 0.2) : max(0, away - CGFloat(min(tick - awayAt, 0.1)) / 0.2) }
+        awayAt = tick
+        let alpha = Float(max(0, 1 - g.open * 4) * (1 - away))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if root.opacity != alpha { root.opacity = alpha }
         guard alpha > 0 else { return }
         let crowd = s.crowd, art = s.art, now = Date(), t = now.timeIntervalSinceReferenceDate
-        let bun = s.bunSize, resting = art.resting(at: now)
+        let bun = s.bunSize, resting = art.resting(at: now), clock = CACurrentMediaTime()
         let half = max(crowd.half, g.seen.width / 2) + Crowd.cover(g.seen)
         var seen = Set<String>()
         var list = crowd.walkers.filter { seen.insert($0.id).inserted }
@@ -95,6 +109,8 @@ final class CrowdScreen: NSView {
         for c in list {
             guard let p = parts[c.id] else { continue }
             guard WalkingLayer.shown(c, half: half, bun: bun) else { p.all.forEach(hide); continue }
+            let z: CGFloat = c.up ? 10 : 0          // 抓著、在飛的畫在大家前面
+            if p.sprite.zPosition != z { p.sprite.zPosition = z }
             let f = WalkingLayer.frame(c, island: g.seen, bun: bun)
             let o = CGPoint(x: px(f.minX), y: px(f.minY)), dy: CGFloat = c.mode == .startle ? -5 : 0
             var badge: Bool?
@@ -105,7 +121,16 @@ final class CrowdScreen: NSView {
                     let fig = sheet.figure, sz = sheet.size
                     let left = c.dir < 0 ? sz.width - fig.maxX : fig.minX
                     let img = sheet.frame(WalkingLayer.matePose(c), at: t)
-                    put(p.sprite, outline(img), CGRect(x: o.x - left, y: o.y + f.height - fig.maxY - 1 + dy, width: sz.width + 2, height: sz.height + 2), flip: c.dir)
+                    let cell = CGPoint(x: o.x - left, y: o.y + f.height - fig.maxY - 1 + dy)      // 那一格（四邊多 1 點框）的左上角
+                    var pic = img, at = CGRect(x: cell.x, y: cell.y, width: sz.width + 2, height: sz.height + 2), flip = c.dir
+                    // 倒下、掛在手下面晃：整格像素轉好的圖（不旋轉圖層）。身體那格在這張圖的 (15, 8) 起，朝左時是 (21, 8)
+                    if let tl = c.tilt, let turned = tilted(img, flip: c.dir < 0, step: tl.step, px: (c.dir < 0 ? 21 : 15) + tl.px, py: 8 + tl.py) {
+                        pic = turned.img
+                        at = CGRect(x: cell.x + turned.at.x, y: cell.y + turned.at.y, width: pic.size.width + 2, height: pic.size.height + 2)
+                        flip = 1
+                    }
+                    put(p.sprite, outline(pic), at, flip: flip)
+                    leaveTrail(c, pic, at, flip, clock)
                     badge = !c.ai ? nil : c.state == .waiting ? true : c.mode == .cheer ? false : nil
                     badgeAt = { _, _ in CGPoint(x: o.x + (f.width - MateBadge.size.width) / 2, y: o.y + f.height - fig.height - MateBadge.size.height - 2 + dy) }
                 } else {
@@ -132,7 +157,10 @@ final class CrowdScreen: NSView {
             }
             if pull == nil, c.knight || c.id == "mate:user", let b = crowd.bubble { bubble(p.bubble, b, f, g) } else { hide(p.bubble) }
         }
-        if pull == nil, let say = crowd.talk, let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
+        drawTrails(clock, alive: Set(ids))
+        // 小人自己喊的（被甩、落地、撞到）先說，沒有才是 AI 在做什麼
+        let quip = crowd.quip.flatMap { clock < $0.until ? Crowd.Talk(id: $0.id, text: $0.text) : nil }
+        if pull == nil, let say = quip ?? crowd.talk, let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
             bubble(talk, say.text, WalkingLayer.frame(c, island: g.seen, bun: bun), g)
         } else {
             hide(talk)
@@ -150,12 +178,13 @@ final class CrowdScreen: NSView {
             let p = parts[id] ?? {
                 let n = Part()
                 n.all.forEach(Self.setUp)
+                n.bubble.zPosition = 20
                 parts[id] = n
                 return n
             }()
             subs += p.all
         }
-        root.sublayers = subs + [talk]
+        root.sublayers = subs + ghosts + [talk]
         order = ids
     }
 
@@ -171,6 +200,127 @@ final class CrowdScreen: NSView {
     }
 
     private func hide(_ l: CALayer) { if !l.isHidden { l.isHidden = true } }
+
+    // MARK: 歪著畫、殘影（docs/mac-sync.md 第 1、3.6 節）
+
+    /// 一格圖繞 (px, py) 轉 step 度（順時針）。px、py 是那格裡的像素，已經照臉朝的方向（flip＝朝左）。
+    /// 在圖原本的解析度轉，每個像素取最近的原像素，之後才整數倍放大，所以還是一格一格的像素、沒有斜的糊邊
+    /// （Windows 的 Common.drawMiniTilted）。回傳轉好的圖（裁到有東西的範圍）、和它的左上角在原本那格的哪裡
+    private func tilted(_ img: NSImage, flip: Bool, step: Int, px: Int, py: Int) -> (img: NSImage, at: CGPoint)? {
+        let key = TiltKey(img: ObjectIdentifier(img), flip: flip, step: step, px: px, py: py)
+        if let hit = tilts[key] { return (hit.img, hit.at) }
+        let w = Int(img.size.width), h = Int(img.size.height)
+        guard w > 0, h > 0, let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil), let cs = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        // 原圖的像素（第一列是最上面那列）
+        var src = [UInt32](repeating: 0, count: w * h)
+        let drawn = src.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .none
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return nil }
+        // 轉完最遠到哪：支點到四個角最遠的那個
+        let reach = [(0, 0), (w, 0), (0, h), (w, h)].map { hypot(Double($0.0 - px), Double($0.1 - py)) }.max() ?? 0
+        let R = Int(reach.rounded(.up)) + 1, D = R * 2
+        var out = [UInt32](repeating: 0, count: D * D)
+        let th = Double(step) * .pi / 180, co = cos(th), si = sin(th)
+        var x0 = D, y0 = D, x1 = -1, y1 = -1
+        for j in 0..<D {
+            let dy = Double(j - R) + 0.5
+            for i in 0..<D {
+                let dx = Double(i - R) + 0.5
+                let sx = Int((co * dx + si * dy + Double(px)).rounded(.down)), sy = Int((-si * dx + co * dy + Double(py)).rounded(.down))
+                guard sx >= 0, sx < w, sy >= 0, sy < h else { continue }
+                let v = src[sy * w + (flip ? w - 1 - sx : sx)]
+                guard v != 0 else { continue }
+                out[j * D + i] = v
+                x0 = min(x0, i); x1 = max(x1, i); y0 = min(y0, j); y1 = max(y1, j)
+            }
+        }
+        guard x1 >= x0 else { return nil }
+        let cw = x1 - x0 + 1, ch = y1 - y0 + 1
+        var crop = [UInt32](repeating: 0, count: cw * ch)
+        for j in 0..<ch { for i in 0..<cw { crop[j * cw + i] = out[(y0 + j) * D + x0 + i] } }
+        let data = crop.withUnsafeBufferPointer { Data(buffer: $0) }
+        guard let prov = CGDataProvider(data: data as CFData),
+              let res = CGImage(width: cw, height: ch, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cw * 4, space: cs,
+                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: prov,
+                                decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+        let made = NSImage(cgImage: res, size: CGSize(width: cw, height: ch))
+        let at = CGPoint(x: px - R + x0, y: py - R + y0)
+        if tilts.count > 240 { tilts = [:] }
+        tilts[key] = (img, made, at)
+        return (made, at)
+    }
+
+    /// 一張圖整張塗成這隻的主色（殘影用）
+    private func tinted(_ img: NSImage, _ c: Walker) -> CGImage? {
+        let key = ObjectIdentifier(img)
+        if let hit = tints[key] { return hit.1 }
+        let w = Int(img.size.width), h = Int(img.size.height)
+        // 主色跟角色身上那個顏色同一個：look 的第三段是色相（Cast.lookKey）
+        let look = s.desk.mates.first { $0.id == c.mateID }?.look.split(separator: "|", omittingEmptySubsequences: false) ?? []
+        let hue = look.count > 2 ? Int(look[2]) ?? 210 : 210
+        guard w > 0, h > 0, let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil), let cs = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: cs,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .none
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setBlendMode(.sourceIn)
+        ctx.setFillColor(Self.hsl(Double(hue), 0.65, 0.55))
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        guard let done = ctx.makeImage() else { return nil }
+        if tints.count > 240 { tints = [:] }
+        tints[key] = (img, done)
+        return done
+    }
+
+    private static func hsl(_ h: Double, _ s: Double, _ l: Double) -> CGColor {
+        let a = s * min(l, 1 - l)
+        func f(_ n: Double) -> CGFloat {
+            let k = (n + h / 30).truncatingRemainder(dividingBy: 12)
+            return CGFloat(l - a * max(-1, min(k - 3, 9 - k, 1)))
+        }
+        return CGColor(srgbRed: f(0), green: f(8), blue: f(4), alpha: 1)
+    }
+
+    /// 抓著、在飛、在滑、正在倒，而且動得快：每 0.03 秒在原地留一張殘影（at＝含 1 點框的範圍）
+    private func leaveTrail(_ c: Walker, _ pic: NSImage, _ at: CGRect, _ flip: CGFloat, _ now: CFTimeInterval) {
+        var list = trails[c.id] ?? []
+        let fast = hypot(c.vx, c.vy) > 280 || abs(c.slide) > 280 || (c.fall != 0 && abs(c.fallV) > 200) || (c.up && abs(c.angV) > 400)
+        if (c.up || c.fall != 0 || c.slide != 0) && fast && (list.last.map { now - $0.t >= Trail.every } ?? true), let img = tinted(pic, c) {
+            list.append(Ghost(rect: at.insetBy(dx: 1, dy: 1), img: img, flip: flip, t: now))
+            if list.count > Trail.keep { list.removeFirst() }
+        }
+        if !list.isEmpty || trails[c.id] != nil { trails[c.id] = list.isEmpty ? nil : list }
+    }
+
+    /// 殘影：越舊越淡（0.26 秒沒了），畫在站著的人前面、抓著的人後面；最新那張就是本人現在的位置，不畫
+    private func drawTrails(_ now: CFTimeInterval, alive: Set<String>) {
+        guard !trails.isEmpty || ghosts.contains(where: { !$0.isHidden }) else { return }
+        var n = 0
+        for id in Array(trails.keys) {
+            let list = alive.contains(id) && pull == nil ? (trails[id] ?? []).filter { now - $0.t <= Trail.life } : []
+            trails[id] = list.isEmpty ? nil : list
+            for g in list.dropLast() {
+                let k = 1 - (now - g.t) / Trail.life
+                guard k > 0 else { continue }
+                if n == ghosts.count {
+                    let l = CALayer()
+                    Self.setUp(l)
+                    l.zPosition = 5
+                    root.insertSublayer(l, below: talk)
+                    ghosts.append(l)
+                }
+                put(ghosts[n], g.img, g.rect, flip: g.flip)
+                ghosts[n].opacity = Float(0.5 * k * k)
+                n += 1
+            }
+        }
+        for l in ghosts[n...] { hide(l) }
+    }
 
     /// 擺一張圖（r 是面板座標，y 往下；這層 y 往上）。flip＝-1 左右翻
     /// fade＝被吸走時淡多快（頭上的記號比身體先不見）

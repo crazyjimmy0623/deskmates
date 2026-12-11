@@ -127,6 +127,7 @@ final class IslandController: NSObject {
         ConfigStore.shared.onChange = { [weak self] in   // 設定卡改了：快捷鍵、截圖、剪貼簿跟著開關
             guard let self else { return }
             if !self.state.settingsUI.recording { self.registerHotKey() }
+            if !Config.shared.matesOn, self.state.desk.roomInWindow { RoomWindow.shared.close() }   // 夥伴關掉：房間收回去
             self.shots.start()
             self.state.clips.start()
             if Config.shared.islandStyle != style { style = Config.shared.islandStyle; self.layout() }   // 島的樣子換了

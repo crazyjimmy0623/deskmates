@@ -1,3 +1,4 @@
+import DeskArt
 import SwiftUI
 
 // 島邊的一群：小騎士，每個 Claude、在跑的 GPT／Gemini（codex exec、agy -p）也各一隻小騎士，頭上有記號。
@@ -8,7 +9,7 @@ import SwiftUI
 // 走路的狀態，IslandController 每格算一次（滑鼠碰到也要知道牠在哪）
 struct Walker: Identifiable, Equatable {
     enum Kind: Equatable { case knight, claude, gpt, gemini, mate }   // mate＝Deskmates 的角色（Deskmates.swift）
-    enum Mode: Equatable { case walk, idle, hop, cheer, peek, startle }
+    enum Mode: Equatable { case walk, idle, hop, cheer, peek, startle, held }   // held＝腳離地（抓著、在飛）
 
     let id: String
     let kind: Kind
@@ -27,6 +28,18 @@ struct Walker: Identifiable, Equatable {
     var busy = false                    // 小騎士：Unity 在編譯，站著等
     var leaving = false                 // 結束了：走回島裡就拿掉
     var held = false                    // 被滑鼠抓著拖：腳離地、不自己走
+    // 抓著、甩出去、倒下、滑行（Carry.swift 在算）
+    var dy: CGFloat = 0                 // 離站的位置多遠（往下為正）
+    var vx: CGFloat = 0, vy: CGFloat = 0   // 抓著：手的速度（平滑過）；在飛：自己的速度
+    var air = false                     // 放手了，還沒落地
+    var ang = 0.0, angV = 0.0           // 掛在手下面晃、在空中傾：幾度（順時針為正）、每秒幾度
+    var swing: Swing?
+    var knockUntil = 0.0                // 倒著到什麼時候（0＝沒倒）
+    var fall = 0.0, fallV = 0.0, fallSide = 1.0   // 倒了幾度、每秒幾度、往哪邊
+    var slide: CGFloat = 0              // 沿著島邊滑的速度
+    var thrown = false, dizzy = false   // 被丟出去的；落地會倒
+    var flingDir = 1.0
+    var whoaAt = -100.0, bumpAt = -100.0
 
     static let speed: CGFloat = 22      // 每秒走幾點
     static let knightID = "knight"
@@ -52,6 +65,7 @@ struct Walker: Identifiable, Equatable {
     // 只比畫面用得到的：計時器每格都在變，全比的話站著不動也會每秒重畫 30 次
     static func == (a: Walker, b: Walker) -> Bool {
         a.id == b.id && a.x == b.x && a.dir == b.dir && a.mode == b.mode && a.state == b.state && a.asleep == b.asleep
+            && a.dy == b.dy && a.ang == b.ang && a.fall == b.fall
     }
 
     // 剛做完（15 秒內）才慶祝；Deskmates 剛打開時讀到很久以前做完的就不跳
@@ -83,7 +97,8 @@ struct Walker: Identifiable, Equatable {
     /// sleeping＝深夜，look＝滑鼠在附近時的 x（停著的會轉頭看）。回傳 false＝可以拿掉了
     mutating func step(_ dt: Double, inner: CGFloat, outer: CGFloat, w: CGFloat, slot: Int = 0,
                        sleeping: Bool = false, look: CGFloat? = nil) -> Bool {
-        if held { mode = .startle; goal = nil; return true }      // 被抓起來：提高一點、晃著（x 由拖的人給）
+        if held || air { mode = .held; goal = nil; return true }             // 被抓起來、放手還在飛：Carry.swift 在動它
+        if knockUntil != 0 || slide != 0 { mode = .idle; goal = nil; return true }   // 倒著、在滑：不自己走
         if leaving { return !walk(to: 0, dt, fast: 1.5) }
         if startle > 0 {
             startle -= dt

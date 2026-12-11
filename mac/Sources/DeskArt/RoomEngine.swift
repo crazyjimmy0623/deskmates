@@ -158,14 +158,34 @@ public final class RoomEngine {
         // Picked up with the mouse (room.js drag): hangs from the pointer, at dragX/dragY canvas pixels.
         var dragging = false
         var dragX = 0.0, dragY = 0.0
-        var shout: String? = nil      // what they say on landing
+        var shout: String? = nil      // what they say when picked up, shaken, landing, bumped
         var shoutUntil = 0.0
+        // Carried: a pendulum under the pointer (Swing). Flung: knocked over on landing, sliding on over
+        // the floor (tiles a second), afterimages behind them (room.js grab, dropAt, slideStep, trailOf).
+        var sw: Swing? = nil
+        var sway = 0.0                // degrees, this frame
+        var swSaid = 0.0
+        var hand: [(x: Double, y: Double, t: Double)] = []      // the pointer's last tenth of a second
+        var knock: Knock? = nil
+        var slide: (a: Double, b: Double)? = nil
+        var flung: (a: Double, b: Double)? = nil
+        var bumpAt = 0.0
+        var trail: [TrailShot] = []
         let born: Double
         var leftAt: Double? = nil     // no longer in the list: fading out, then dropped
         init(_ actor: RoomActor, _ c: IsoCell, _ now: Double) {
             id = actor.id; self.actor = actor; cell = c.id; x = D(c.x); y = D(c.y); z = c.z; nextWander = now + 2000; born = now
         }
     }
+
+    /// Knocked over: which way, how far over (degrees) and how fast, and until when they lie there (0: not set yet).
+    struct Knock { var side: Double; var a = 0.0; var v = 0.0; var until = 0.0 }
+    /// Turned when drawn: whole steps of 6 degrees about (px, py), art pixels from the top left of the mini's box.
+    struct Tilt: Equatable { var step: Int; var px: Int; var py: Int }
+    /// One afterimage: where they were drawn (canvas pixels), and how.
+    struct TrailShot { var x: Double, y: Double, t: Double; var pose: String; var frame: Int; var facing: Int; var tilt: Tilt?; var deg: Double }
+    /// Minis drawn turned or flat in one colour, kept by what they show.
+    var turned: [String: (canvas: Ctx2D, ox: Double, oy: Double)] = [:]
 
     public init(roomJSON: String? = nil, maker: CanvasMaker = BitmapMaker()) {
         renderer = IsoRenderer(maker: maker)
@@ -470,9 +490,20 @@ public final class RoomEngine {
             if v.drop == 0 {
                 v.vy = 0
                 if v.fall0 > 0 { v.decideAt = now + 400 }      // landed from the pointer: a moment before heading off
+                if let f = v.flung { v.slide = f; v.flung = nil }      // and on they slide (slideStep)
                 v.fall0 = 0
             }
         }
+        // Flung down: knocked over once landed, about the foot on the way they were going, faster and faster,
+        // a bump on the floor, lying there a moment, then up again (drawView turns them in whole pixels).
+        if var k = v.knock, !v.dragging, !(v.drop > 0) {
+            if k.until == 0 { k.until = now + 1500 }
+            let down = now < k.until
+            (k.a, k.v) = Topple.step(a: k.a, w: k.v, side: k.side, dt: dt, down: down)
+            if !down && k.a == 0 { v.knock = nil; v.decideAt = now + 300 } else { v.knock = k; v.decideAt = max(v.decideAt, now + 400) }
+        }
+        if v.slide != nil && !v.dragging && !(v.drop > 0) { slideStep(v, dt, now) }
+        swingStep(v, dt, now)
         if !v.dragging && v.fall0 == 0 && now >= v.decideAt {      // (not while falling from the pointer)
             decide(v, now)
             v.decideAt = now + 400
@@ -597,6 +628,8 @@ public final class RoomEngine {
     struct Look {
         var pose: String, frame: Int, x: Double, y: Double, fx: Double, fy: Double
         var gx: Double, gy: Double      // the contact shadow: where they stand, or land when falling
+        var tilt: Tilt? = nil
+        var ghosts: [(shot: TrailShot, alpha: Double)] = []      // afterimages, oldest first
         var helperFrame: Int
         var key: String
         var alpha = 1.0
@@ -621,8 +654,21 @@ public final class RoomEngine {
         let fy = f.y - v.drop
         let air = v.dragging || (v.fall0 > 0 && v.drop > 0)      // drawn over everything (onTop)
         let alpha = fade(v, now)
-        let key = "\(alpha)|\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
-        return Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: fy, gx: g.x, gy: g.y, helperFrame: hf, key: key, alpha: alpha)
+        var key = "\(alpha)|\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
+        var L = Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: fy, gx: g.x, gy: g.y, helperFrame: hf, key: key, alpha: alpha)
+        // Turned: knocked over about a foot, or swinging from the head; the afterimages turned as they were.
+        let fall = v.knock?.a ?? 0
+        let deg = fall != 0 ? fall : abs(v.sway) >= 3 ? v.sway : 0
+        if tiltStep(deg) != 0 { L.tilt = fall != 0 ? Tilt(step: tiltStep(deg), px: 14 + (fall > 0 ? 7 : -7), py: M.H * 2) : Tilt(step: tiltStep(deg), px: 14, py: 10) }
+        trailOf(v, x, y, pose, frame, now, L.tilt, deg)
+        for s in v.trail {
+            let k = 1 - (now - s.t) / TrailRule.ms
+            if k > 0 { L.ghosts.append((s, 0.5 * k * k)) }
+        }
+        if let t = L.tilt { key += "|t\(t.step),\(t.px)" }
+        if !L.ghosts.isEmpty { key += "|g\(now)" }      // fading: a new picture every frame
+        L.key = key
+        return L
     }
 
     /// Let go of in the air: how far they still are from the landing on the way down (fine pixels).
@@ -652,15 +698,197 @@ public final class RoomEngine {
             RoomEngine.drawMini(ctx, u, L.x + off, L.y + 2 * z, a, "command", (L.helperFrame + i) % 2, side > 0 ? -1 : 1)
             if L.alpha < 1 { ctx.globalAlpha = base * L.alpha }
         }
-        RoomEngine.drawMini(ctx, u, L.x, L.y, a, L.pose, L.frame, v.facing)
+        // Carried or falling fast (or swinging fast under a still hand): afterimages in their colour behind them.
+        if !L.ghosts.isEmpty {
+            let tint = (a.hue.map { ActorColors.hue($0) } ?? ActorColors.of(a.id)).main
+            for g in L.ghosts {
+                ctx.globalAlpha = g.alpha * base * L.alpha
+                drawTurned(ctx, u, g.shot.x, g.shot.y, a, g.shot.pose, g.shot.frame, g.shot.facing, g.shot.tilt, tint: tint)
+            }
+            ctx.globalAlpha = base * L.alpha
+        }
+        if let t = L.tilt { drawTurned(ctx, u, L.x, L.y, a, L.pose, L.frame, v.facing, t, tint: nil) }
+        else { RoomEngine.drawMini(ctx, u, L.x, L.y, a, L.pose, L.frame, v.facing) }
         ctx.globalAlpha = 1
+    }
+
+    /// A mini turned by whole pixels about a point of its art (Common.drawMiniTilted), or flat in one colour
+    /// (drawMiniTinted), or both: drawn at the art's own size, every pixel taken whole from the nearest one,
+    /// then blown up square, so it stays pixel art. Kept by what it shows.
+    func drawTurned(_ ctx: Ctx2D, _ unit: Double, _ x: Double, _ y: Double, _ a: RoomActor, _ pose: String, _ frame: Int, _ facing: Int, _ tilt: Tilt?, tint: String?) {
+        let M = RoomEngine.M, P = 12, w = M.W * 2 + 2 * P, h = M.H * 2 + P
+        let key = "\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(facing)|\(tilt?.step ?? 0),\(tilt?.px ?? 0),\(tilt?.py ?? 0)|\(tint ?? "")"
+        var hit = turned[key]
+        if hit == nil {
+            let A = renderer.maker.make(w, h)
+            A.imageSmoothingEnabled = false
+            RoomEngine.drawMini(A, 2, D(P), D(P), a, pose, frame, facing)
+            if let tint {
+                A.globalCompositeOperation = "source-in"
+                A.fillStyle = .color(tint)
+                A.fillRect(0, 0, D(w), D(h))
+            }
+            if let t = tilt {
+                // Turned about (px, py): each pixel of the result from the nearest one of the art, then cut
+                // down to what is drawn (ox, oy: where that starts, from the pivot).
+                let src = A.getImageData(0, 0, w, h)
+                let cx = D(t.px + P), cy = D(t.py + P)
+                let reach = [(0.0, 0.0), (D(w), 0.0), (0.0, D(h)), (D(w), D(h))].map { (($0.0 - cx) * ($0.0 - cx) + ($0.1 - cy) * ($0.1 - cy)).squareRoot() }.max()!
+                let Rr = Int(jsCeil(reach)) + 1, Dd = Rr * 2
+                var out = CanvasImageData(Dd, Dd)
+                let th = D(t.step) * PI / 180, co = cos(th), si = sin(th)
+                var x0 = Dd, y0 = Dd, x1 = -1, y1 = -1
+                for j in 0..<Dd {
+                    let dy = D(j - Rr) + 0.5
+                    for i in 0..<Dd {
+                        let dx = D(i - Rr) + 0.5
+                        let sx = Int(jsFloor(co * dx + si * dy + cx)), sy = Int(jsFloor(-si * dx + co * dy + cy))
+                        guard sx >= 0, sx < w, sy >= 0, sy < h else { continue }
+                        let k = (sy * w + sx) * 4
+                        guard src.data[k + 3] != 0 else { continue }
+                        let o = (j * Dd + i) * 4
+                        out.data[o] = src.data[k]; out.data[o + 1] = src.data[k + 1]; out.data[o + 2] = src.data[k + 2]; out.data[o + 3] = src.data[k + 3]
+                        x0 = min(x0, i); x1 = max(x1, i); y0 = min(y0, j); y1 = max(y1, j)
+                    }
+                }
+                if x1 < x0 { x0 = 0; x1 = 0; y0 = 0; y1 = 0 }
+                var cut = CanvasImageData(x1 - x0 + 1, y1 - y0 + 1)
+                for j in 0..<cut.height {
+                    for i in 0..<cut.width {
+                        let s = ((y0 + j) * Dd + x0 + i) * 4, o = (j * cut.width + i) * 4
+                        cut.data[o] = out.data[s]; cut.data[o + 1] = out.data[s + 1]; cut.data[o + 2] = out.data[s + 2]; cut.data[o + 3] = out.data[s + 3]
+                    }
+                }
+                let B = renderer.maker.make(cut.width, cut.height)
+                B.putImageData(cut, 0, 0)
+                hit = (B, D(t.px - Rr + x0), D(t.py - Rr + y0))
+            } else {
+                hit = (A, D(-P), D(-P))
+            }
+            if turned.count > 160 { turned = [:] }
+            turned[key] = hit
+        }
+        guard let pic = hit else { return }
+        let s = unit / 2, was = ctx.imageSmoothingEnabled
+        ctx.imageSmoothingEnabled = false
+        ctx.drawImage(pic.canvas, jsRound(x + pic.ox * s), jsRound(y + pic.oy * s), jsRound(D(pic.canvas.width) * s), jsRound(D(pic.canvas.height) * s))
+        ctx.imageSmoothingEnabled = was
+    }
+
+    /// Afterimages: where they were drawn every 30 ms while carried, falling, sliding or knocked over, and
+    /// moving (or turning); each gone in a quarter of a second.
+    func trailOf(_ v: View, _ x: Double, _ y: Double, _ pose: String, _ frame: Int, _ now: Double, _ tilt: Tilt?, _ deg: Double) {
+        let last = v.trail.last
+        let turning = tilt != nil && last != nil && abs(deg - (last!.tilt != nil ? last!.deg : 0)) > 8
+        let up = v.dragging || (v.fall0 > 0 && v.drop > 0)
+        if up || v.slide != nil || v.knock != nil {
+            let far = last.map { now - $0.t >= TrailRule.every && (RoomEngine.hypot(x - $0.x, y - $0.y, 0) > 3 * D(zoom) || turning) } ?? true
+            if far {
+                v.trail.append(TrailShot(x: x, y: y, t: now, pose: pose, frame: frame, facing: v.facing, tilt: tilt, deg: deg))
+                if v.trail.count > TrailRule.keep { v.trail.removeFirst() }
+            }
+        }
+        while let first = v.trail.first, now - first.t > TrailRule.ms { v.trail.removeFirst() }
+    }
+
+    /// Carried: hung from the head under the pointer, swinging like a pendulum as the hand goes and stops;
+    /// let go, it settles upright in a moment. Shaken about or swung right round, they say so.
+    func swingStep(_ v: View, _ dt: Double, _ now: Double) {
+        guard v.dragging || v.sw != nil else { return }
+        let o = fallOffset(v)
+        let fx = (v.dragging ? v.dragX / D(zoom) : feetOf(v).x) + o.x
+        if v.sw == nil { v.sw = Swing() }
+        v.sway = v.sw!.step(fx, dt, held: v.dragging)
+        if v.dragging && now - v.swSaid > 1600 {
+            let round = abs(v.sw!.a) > 2.6, hard = abs(v.sw!.w) > 7
+            if round || hard {
+                v.swSaid = now
+                let lines = round
+                    ? [Words.t("轉圈圈～！", "Wheeee!"), Words.t("世界在轉…", "The world is spinning…"), Words.t("哇——！", "Whoaaa!")]
+                    : [Words.t("哇啊啊！", "Whoa!"), Words.t("不要搖啦！", "Stop shaking me!"), Words.t("好暈～", "So dizzy~"), Words.t("慢一點！", "Slow down!")]
+                say(v, lines[Int(now) % lines.count], now)
+            }
+        }
+        if !v.dragging && abs(v.sw!.a) < 0.02 && abs(v.sw!.w) < 0.1 { v.sw = nil; v.sway = 0 }
+    }
+
+    /// Flung: once down they slide on over the floor (tiles a second), friction slowing them, more of it
+    /// lying down. What they can't go onto (a wall, furniture, a drop, the edge) bounces them back; another
+    /// character in the way is knocked along like a ball of the same weight, and over if hit hard.
+    func slideStep(_ v: View, _ dt: Double, _ now: Double) {
+        guard var s = v.slide else { return }
+        var sp = (s.a * s.a + s.b * s.b).squareRoot()
+        let fr = (v.knock != nil ? 8.0 : 6.0) * dt
+        if sp <= fr { v.slide = nil; return }
+        s.a *= (sp - fr) / sp; s.b *= (sp - fr) / sp
+        sp -= fr
+        v.path = []
+        v.decideAt = max(v.decideAt, now + 400)
+        let f = cellOf(v.cell)?.f ?? 0
+        func open(_ x: Double, _ y: Double) -> IsoCell? {
+            guard let c = Iso.cellAt(room, Int(jsRound(x)), Int(jsRound(y)), f), walkable(c.id), abs(c.z - v.z) <= 4 else { return nil }
+            return c
+        }
+        var nx = v.x + s.a * dt, ny = v.y + s.b * dt
+        if open(nx, ny) == nil {
+            // Off whichever way is shut: bounce on that axis (both, into a corner).
+            let hitX = open(nx, v.y) == nil, hitY = open(v.x, ny) == nil
+            if hitX || !hitY { s.a = -s.a * 0.45; nx = v.x }
+            if hitY || !hitX { s.b = -s.b * 0.45; ny = v.y }
+            if sp > 3 && now - v.bumpAt > 800 { v.bumpAt = now; say(v, Words.t("咚！", "Bonk!"), now) }
+        }
+        if let c = open(nx, ny) { v.x = nx; v.y = ny; v.cell = c.id; v.z = c.z }
+        // Into someone: equal weights, some of it lost; hard, they go over.
+        for o in views where o !== v && !o.dragging && !(o.drop > 0) && !o.gone && (cellOf(o.cell)?.f ?? 0) == f {
+            let dx = o.x - v.x, dy = o.y - v.y, d = (dx * dx + dy * dy).squareRoot()
+            if d >= 0.6 || d < 1e-6 { continue }
+            let nx1 = dx / d, ny1 = dy / d
+            let os = o.slide ?? (a: 0, b: 0)
+            let rel = (s.a - os.a) * nx1 + (s.b - os.b) * ny1
+            if rel <= 0 { continue }
+            let j = rel * (1 + 0.6) / 2
+            s.a -= j * nx1; s.b -= j * ny1
+            o.slide = (os.a + j * nx1, os.b + j * ny1)
+            o.path = []
+            o.decideAt = max(o.decideAt, now + 400)
+            if rel > 2.5 && o.knock == nil {
+                let sx = screenX(nx1, ny1), side = sx < 0 ? -1.0 : 1.0
+                o.knock = Knock(side: side, a: 0, v: side * 150, until: 0)
+                say(o, Words.t("哎呀！", "Ow!"), now)
+            }
+        }
+        v.slide = s
+    }
+
+    /// Which way a tile step goes across the screen (fine pixels): + is right.
+    func screenX(_ a: Double, _ b: Double) -> Double {
+        renderer.project(room, a * TU, b * TU, 0).x - renderer.project(room, 0, 0, 0).x
+    }
+
+    /// A screen speed (fine pixels a second) as tiles a second on the floor.
+    func floorSpeed(_ sx: Double, _ sy: Double) -> (a: Double, b: Double) {
+        let p0 = renderer.project(room, 0, 0, 0), pa = renderer.project(room, TU, 0, 0), pb = renderer.project(room, 0, TU, 0)
+        let ax = pa.x - p0.x, ay = pa.y - p0.y, bx = pb.x - p0.x, by = pb.y - p0.y
+        let det = ax * by - bx * ay
+        if det == 0 { return (0, 0) }
+        return ((sx * by - bx * sy) / det, (ax * sy - sx * ay) / det)
+    }
+
+    /// A word in their bubble for a moment (room.js say, as the room window shows it).
+    func say(_ v: View, _ text: String, _ now: Double) {
+        v.shout = text
+        v.shoutUntil = now + 1200
     }
 
     /// The box a character's drawing stays inside (canvas pixels), helpers and glow included.
     func lookBox(_ L: Look) -> (Int, Int, Int, Int) {
         let z = D(zoom)
-        return (Int(jsFloor(min(L.x - 48 * z, L.fx * z - 12 * z, L.gx * z - 12 * z))), Int(jsFloor(min(L.y - 10 * z, L.gy * z - 8 * z))),
-                Int(jsCeil(max(L.x + 76 * z, L.fx * z + 12 * z, L.gx * z + 12 * z))), Int(jsCeil(max(L.y + 56 * z, L.fy * z + 8 * z, L.gy * z + 8 * z))))
+        var b = (min(L.x - 48 * z, L.fx * z - 12 * z, L.gx * z - 12 * z), min(L.y - 10 * z, L.gy * z - 8 * z),
+                 max(L.x + 76 * z, L.fx * z + 12 * z, L.gx * z + 12 * z), max(L.y + 56 * z, L.fy * z + 8 * z, L.gy * z + 8 * z))
+        // Turned (swung up over the head, lying on a side) and the afterimages reach further.
+        if L.tilt != nil { b.0 = min(b.0, L.x - 60 * z); b.1 = min(b.1, L.y - 60 * z); b.2 = max(b.2, L.x + 90 * z); b.3 = max(b.3, L.y + 70 * z) }
+        for g in L.ghosts { b.0 = min(b.0, g.shot.x - 60 * z); b.1 = min(b.1, g.shot.y - 60 * z); b.2 = max(b.2, g.shot.x + 90 * z); b.3 = max(b.3, g.shot.y + 70 * z) }
+        return (Int(jsFloor(b.0)), Int(jsFloor(b.1)), Int(jsCeil(b.2)), Int(jsCeil(b.3)))
     }
 
     /// The hour the room shows: the settings can hold it at day, dusk or night, or follow the clock.
@@ -802,19 +1030,29 @@ public final class RoomEngine {
     var onTop: Set<String> { Set(views.filter { $0.dragging || ($0.fall0 > 0 && $0.drop > 0) }.map { "a" + $0.id }) }
 
     /// Pick the character up: they let go of their seat and hang from the pointer (fractions of the picture).
-    public func grab(_ id: String, _ fx: Double, _ fy: Double) {
+    public func grab(_ id: String, _ fx: Double, _ fy: Double, now: Double = 0) {
         guard !editing, let v = view(id), v.leftAt == nil else { return }
         v.dragging = true
         v.path = []
         v.drop = 0; v.vy = 0; v.fall0 = 0      // caught mid-fall: they hang right at the pointer
+        v.knock = nil; v.hand = []; v.slide = nil; v.flung = nil; v.sw = nil; v.sway = 0
+        // Picked up: a word as they go up (then shaking them gets more: swingStep).
+        v.swSaid = now
+        if now > 0 {
+            let up = [Words.t("咦？", "Huh?"), Words.t("要去哪？", "Where to?"), Words.t("哇，好高！", "So high!"), Words.t("放我下來～", "Put me down~")]
+            say(v, up[Int(now) % up.count], now)
+        }
         releaseSpot(v)
-        carry(id, fx, fy)
+        carry(id, fx, fy, now: now)
     }
 
-    public func carry(_ id: String, _ fx: Double, _ fy: Double) {
+    public func carry(_ id: String, _ fx: Double, _ fy: Double, now: Double = 0) {
         guard let v = view(id), v.dragging else { return }
         v.dragX = fx * D(width)
         v.dragY = fy * D(height)
+        // The last tenth of a second of the hand: how fast it was going when let go (drop).
+        v.hand.append((v.dragX, v.dragY, now))
+        while v.hand.count > 2, now - v.hand[0].t > 100 { v.hand.removeFirst() }
     }
 
     /// Let go of: they fall at least this far (fine pixels), so it always reads as a fall.
@@ -874,13 +1112,34 @@ public final class RoomEngine {
         v.fallDX = dx
         v.fallDY = v.drop - gap
         v.nextWander = now + 6000
-        v.shout = [Words.t("唉唷！", "Ouch!"), Words.t("咚！", "Thud!"), Words.t("頭好暈…", "So dizzy…")][Int(now) % 3]
+        // Flung (the hand still going fast when it let go, in fine pixels a second): knocked over on landing.
+        let h = v.hand, z = D(zoom)
+        let span = h.count > 1 ? (h[h.count - 1].t - h[0].t) / 1000 : 0
+        let vx = span > 0.02 ? (h[h.count - 1].x - h[0].x) / z / span : 0, vy = span > 0.02 ? (h[h.count - 1].y - h[0].y) / z / span : 0
+        v.hand = []
+        let fresh = h.last.map { now - $0.t < 120 } ?? false
+        if (vx * vx + vy * vy).squareRoot() > 380 && fresh { v.knock = Knock(side: vx > 0 ? 1 : vx < 0 ? -1 : v.facing < 0 ? -1 : 1) }
+        // Going fast enough when let go: they slide on once down (a fifth of the throw, at most 7 tiles a
+        // second: about 4 tiles at most before friction stops them).
+        let fl = fresh ? floorSpeed(vx * 0.2, vy * 0.2) : (a: 0, b: 0)
+        let fs = (fl.a * fl.a + fl.b * fl.b).squareRoot(), cap = min(1, 7 / (fs == 0 ? 1 : fs))
+        v.flung = fs > 1 ? (fl.a * cap, fl.b * cap) : nil
+        v.shout = [Words.t("唉唷！", "Oof!"), Words.t("咚！", "Bonk!"), Words.t("頭好暈…", "So dizzy…")][Int(now) % 3]
         v.shoutUntil = now + 1600
     }
 
     /// Whoever is still being carried lands where they hang (the window closed or the drag was cut short).
     public func letGo(now: Double) {
         for v in views where v.dragging { drop(v.id, v.dragX / D(max(1, width)), v.dragY / D(max(1, height)), now: now) }
+    }
+
+    /// Knocked over just now (lying down or getting up).
+    public func tumbling(_ id: String) -> Bool { view(id)?.knock != nil }
+
+    /// Standing again with nothing still going on: not knocked over, sliding or swinging, no afterimages left.
+    public func settled(_ id: String) -> Bool {
+        guard let v = view(id) else { return false }
+        return standing(id) && v.knock == nil && v.slide == nil && v.flung == nil && v.sw == nil && v.trail.isEmpty
     }
 
     /// Back on a tile they can stand on, not carried and not falling.

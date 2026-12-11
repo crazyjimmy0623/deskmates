@@ -311,7 +311,7 @@ public final class Cast {
         return all.filter { $0.kind == "user" || $0.kind == "resident" } + Array(all.filter { $0.kind == "ai" }.prefix(8))
     }
 
-    public static let islandPoses: [(pose: String, frames: Int, ms: Double)] = [("rest", 8, 160), ("walk", 4, 110), ("sleep", 2, 1400), ("done", 2, 200), ("wait", 2, 250)]
+    public static let islandPoses: [(pose: String, frames: Int, ms: Double)] = [("rest", 8, 160), ("walk", 4, 110), ("sleep", 2, 1400), ("done", 2, 200), ("wait", 2, 250), ("dangle", 2, 700)]
 
     /// What a look depends on: when this changes the sheet is drawn again.
     public func lookKey(_ a: ActorView) -> String {

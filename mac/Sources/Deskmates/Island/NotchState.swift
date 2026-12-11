@@ -116,7 +116,7 @@ final class NotchState: ObservableObject {
     // ---- 版面（Layout.swift）：哪幾頁、現在在哪一頁 ----
 
     /// 這個元素現在出不出現（夥伴：Deskmates 接手了才有；沒接手時留在設定裡、不畫）
-    func visible(_ e: String) -> Bool { e != "mates" || desk.active }
+    func visible(_ e: String) -> Bool { e != "mates" || (desk.active && config.c.matesOn) }   // 夥伴關掉（只用工具列）也不畫
 
     /// 看得到的頁（每頁只留看得到的元素；整頁都看不到的不算）
     var pagesShown: [LayoutPage] {

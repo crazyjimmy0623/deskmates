@@ -150,6 +150,15 @@ struct SettingsPage: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // 夥伴：關掉＝只用工具列（島邊、時間旁、圓球上不放小人，沒有夥伴頁和房間）。一行就好：這一欄滿了
+                HStack(spacing: 6) {
+                    title("person.2.fill", L("夥伴", "Mates"))
+                    pill(L("顯示", "Show"), store.c.matesOn) { store.update { $0.mates = nil } }
+                    pill(L("只用工具列", "Just the bar"), !store.c.matesOn) { store.update { $0.mates = false } }
+                    Text(store.c.matesOn ? L("島邊走動的小人、夥伴頁和房間", "Mates by the island, the mates page and the room")
+                         : L("島邊、時鐘旁和圓球上都不放小人，也沒有夥伴頁和房間", "No mates by the island, the clock or the ball; no mates page or room"))
+                        .font(.system(size: 11, design: .rounded)).foregroundStyle(Palette.dim).lineLimit(1)
+                }
                 // 版面跟功能分開：哪幾頁、每頁放什麼直接在卡片上排（Layout.swift）
                 title("rectangle.3.group", L("版面", "Layout"))
                 HStack(spacing: 8) {

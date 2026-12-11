@@ -347,6 +347,7 @@ extension IslandController {
 
     /// 站在圓球上的：在等你的 AI，不然在做事的 AI，不然你（Deskmates 沒開：小騎士）
     func orbMate() -> OrbMate? {
+        guard Config.shared.matesOn else { return nil }     // 夥伴關掉：圓球上不站人
         let t = CACurrentMediaTime()
         let desk = state.desk
         if desk.active {

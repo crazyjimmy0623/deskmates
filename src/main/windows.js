@@ -695,6 +695,7 @@ class Windows {
   // requests, so one that arrives late can't undo a newer one.
   toggleIslandRoom(open, seq) {
     if (!this.island || !this.freshSeq(seq)) return;
+    if (this.store.settings.island?.mates === false) open = false; // mates off (只用工具列): no room to come out
     if (this.ownIsland) return this.toggleRoomWindow(open);
     if (open === undefined) open = !this.islandOpen;
     this.islandOpen = open;

@@ -24,6 +24,7 @@ struct Config: Codable, Equatable {
     var theme: String? = nil                  // 主題色：amber（預設）、rose、sky、mint、violet、mono，或自己調的 "#rrggbb"
     var name: String? = nil                   // 你的名字（房間裡你頭上那塊牌子）；不寫＝「你」
     var orbTrigger: String? = nil             // 拖曳模式的圓球怎麼打開卡片：不寫＝滑過去停一下、"click" 點一下
+    var mates: Bool? = nil                    // false＝只用工具列：島邊、時間旁、圓球上不放小人，沒有夥伴頁和房間，升級成就也不說
     var clockMate: String? = nil              // 時間旁邊放誰：不寫＝你的角色、居民的 id、"none" 不放（在時間那格按右鍵選）
 
     // 沒寫時的預設
@@ -31,6 +32,7 @@ struct Config: Codable, Equatable {
     static let defaultClips = 8
     var hotkeySpec: String { hotkey ?? Self.defaultHotkey }
     var shotsToTray: Bool { screenshotsToTray ?? true }
+    var matesOn: Bool { mates ?? true }
     var clipCount: Int { max(0, clipboardHistory ?? Self.defaultClips) }
 
     static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates/config.json")

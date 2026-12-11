@@ -152,7 +152,8 @@ function boot() {
   actors.on('active-minute', (station) => progress.onActiveMinute(station, !!focus.state));
   actors.on('talk', (from, to) => windows.broadcast('fx', { type: 'talk', actorId: from.id, targetId: to.id, duration: 6000 }));
   progress.on('coins', (d) => windows.broadcast('fx', { type: 'coins', ...d }));
-  progress.on('toast', (t) => windows.broadcast('fx', { type: 'toast', ...t }));
+  // Level ups, achievements, check-ins: the mates' game, so not said while the mates are off.
+  progress.on('toast', (t) => { if (store.settings.island?.mates !== false) windows.broadcast('fx', { type: 'toast', ...t }); });
   fx.on('fx', (f) => windows.broadcast('fx', f));
   focus.on('announce', (a) => windows.broadcast('fx', { type: 'announce', ...a }));
   const sendPower = () => windows.broadcast('power', { hasBattery, peripherals });
@@ -282,6 +283,7 @@ function boot() {
       windows.followIsle();
     }
     windows.broadcast('settings', outward(s));
+    if (s.island?.mates === false && windows.rw?.open) windows.toggleIslandRoom(false); // mates off: the room goes back in
     windows.applyMode();
     windows.refreshVisibility();
     if (s.sources.activity || windows.ownIsland) activity.start(); else activity.stop();

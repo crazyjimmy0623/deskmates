@@ -870,10 +870,14 @@ public enum Iso {
             let walls = a.walls.filter { !$0.facade }
             // (JS tests the area's rails list here, which is always truthy.)
             let tall = !walls.isEmpty ? walls.map(\.h).max()! + 3 : 16.0
+            // How far below the ground this area is drawn (as slabSprite draws it): a tank of water
+            // goes down its whole depth and a bed of sand under it, bare earth a little deeper than a plate.
+            let deep = (a.depth ?? 0) == 0 ? 40 : a.depth!
+            let under = a.kind == "water" ? max(SLAB, deep + SLAB - a.z) : a.base == "earth" && !a.thin && !(a.z > 0) ? SLAB + 6 : SLAB
             for r in a.rects {
                 let (x, y, w, d) = (D(r[0]), D(r[1]), D(r[2]), D(r[3]))
                 top = max(top, a.z + tall - ((x + y) * TU) / 2)
-                bottom = max(bottom, ((x + w + y + d) * TU) / 2 + SLAB)
+                bottom = max(bottom, ((x + w + y + d) * TU) / 2 + under)
                 left = max(left, (y + d - x) * TU)
                 right = max(right, (x + w - y) * TU)
             }

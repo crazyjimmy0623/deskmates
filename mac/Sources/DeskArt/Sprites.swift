@@ -291,7 +291,8 @@ public enum Sprites {
     }
 
     static func buildBody(_ skinId: String, _ pose: String, _ step: Int, _ col: ActorColors, _ accessory: String?, _ ox: Int, _ oy: Int) -> [PGroup] {
-        if let d = drawn[skinId] { return drawnBody(d, pose, step, col, ox, oy) }
+        // Drawn as a whole picture: the extra is fitted to its head.
+        if let d = drawn[skinId] { return withAccessory(drawnBody(d, pose, step, col, ox, oy), accessory, col) }
         let sk = skins[skinId] ?? skins["commander"]!
         let c = sk.c
         func cc(_ k: String) -> String { c[k] ?? "" }
@@ -424,33 +425,171 @@ public enum Sprites {
 
         poseProps({ g($0, $1) }, pose, frame, col, B)
 
-        let A = H
-        switch accessory {
-        case "partyhat":
-            g([PRect(13, -9 + A, 2, 2, col.main), PRect(12, -7 + A, 4, 3, col.main), PRect(11, -4 + A, 6, 3, col.main), PRect(10, -1 + A, 8, 2, col.main)],
-              [PRect(11, -3 + A, 6, 1, "#ffffff"), PRect(12, -6 + A, 4, 1, "#ffffff"), PRect(13, -11 + A, 2, 2, "#ffe066")])
-        case "flower":
-            g([PRect(21, 0 + A, 5, 5, "#ff8fb1")], [PRect(22, 1 + A, 3, 3, "#ffe066"), PRect(21, 0 + A, 1, 1, HL2)])
-            g([PRect(19, 3 + A, 3, 2, "#5aa85a")])
-        case "glasses":
-            g([], glassesAt(A, P("line"), true))
-        case "sunglasses":
-            g([], [PRect(5, 11 + A, 7, 4, "#1c1c26"), PRect(19, 11 + A, 7, 4, "#1c1c26"), PRect(12, 12 + A, 7, 1, "#1c1c26"), PRect(2, 12 + A, 3, 1, "#1c1c26"),
-                   PRect(6, 12 + A, 2, 1, "#6a6a7a"), PRect(20, 12 + A, 1, 1, "#6a6a7a")])
-        case "headphones":
-            g([PRect(4, -2 + A, 18, 2, "#3a3a46")], [PRect(6, -2 + A, 14, 1, HL)])
-            g([PRect(1, 6 + A, 5, 8, col.main)], [PRect(1, 6 + A, 1, 8, col.dark), PRect(4, 8 + A, 1, 4, HL2)])
-        case "halo":
-            g([], [PRect(8, -6 + A, 12, 1, glow("#ffe066")), PRect(6, -5 + A, 2, 1, glow("#ffe066")), PRect(20, -5 + A, 2, 1, glow("#ffe066")), PRect(8, -4 + A, 12, 1, glow("#ffe066"))])
-        case "bow":
-            g([PRect(17, -2 + A, 4, 4, "#ff6fa8"), PRect(23, -2 + A, 4, 4, "#ff6fa8"), PRect(21, -1 + A, 2, 2, "#e0508a")], [PRect(18, -1 + A, 1, 1, HL2)])
-        case "vr":
-            g([PRect(1, 11 + A, 6, 3, "#3a3d4c")])
-            g([PRect(4, 9 + A, 23, 7, "#2b2d3a")], [PRect(5, 11 + A, 21, 3, glow("#36f9ff")), PRect(4, 9 + A, 23, 1, HL), PRect(25, 10 + A, 1, 1, glow("#ff3ea5"))])
-        default:
-            break
-        }
+        for part in accessoryParts(accessory, col) { g(part.rects.map { $0.moved(0, H) }, part.details.map { $0.moved(0, H) }) }
         return groups
+    }
+
+    /// One part of an extra: what it hangs on (the top of the head, the eyes, or the back of the head
+    /// at eye height), its shapes and the marks on them.
+    struct AccessoryPart { var at: String; var rects: [PRect]; var details: [PRect] }
+
+    /// An extra, drawn for the stock head (top of the hair at y 0, the bean eyes on row 12, the middle
+    /// at x 14). The same letters as accessoryParts in src/shared/sprites.js.
+    static func accessoryParts(_ acc: String?, _ col: ActorColors) -> [AccessoryPart] {
+        // Letter art: a letter a colour, `s` fine pixels a side (2: the body's own pixel size). With an
+        // edge it is a shape of its own (rects); without, marks on the face (details). `lit` letters
+        // glow, over `under` when given.
+        func pix(_ at: String, _ x0: Int, _ y0: Int, _ rows: [String], _ colours: [Character: String],
+                 s: Int = 2, edge: Bool = true, lit: String = "", under: String? = nil) -> AccessoryPart {
+            var rects: [PRect] = [], details: [PRect] = []
+            for (y, line) in rows.enumerated() {
+                let row = Array(line)
+                var x = 0
+                while x < row.count {
+                    let ch = row[x]
+                    guard let colour = colours[ch] else { x += 1; continue }
+                    var e = x
+                    while e + 1 < row.count, row[e + 1] == ch { e += 1 }
+                    let (rx, ry, rw) = (x0 + x * s, y0 + y * s, (e - x + 1) * s)
+                    if lit.contains(ch) {
+                        if let under { rects.append(PRect(rx, ry, rw, s, under)) }
+                        details.append(PRect(rx, ry, rw, s, glow(colour)))
+                    } else if edge { rects.append(PRect(rx, ry, rw, s, colour)) } else { details.append(PRect(rx, ry, rw, s, colour)) }
+                    x = e + 1
+                }
+            }
+            return AccessoryPart(at: at, rects: rects, details: details)
+        }
+        switch acc {
+        case "partyhat":
+            // A striped cone in your colour, lit from the left, a pompom on its tip, a beaded brim.
+            return [pix("top", 7, -16, [
+                "......yy......",
+                ".....yyyY.....",
+                ".....yYYY.....",
+                "......mM......",
+                "......lM......",
+                ".....wwWW.....",
+                ".....wwWW.....",
+                "....lmmMMM....",
+                "....lmmMMM....",
+                "...wwwwWWWW...",
+                "...wwwwWWWW...",
+                "..lmmmmMMMMM..",
+                "..lmmmmMMMMM..",
+                ".wwwwwwWWWWWW.",
+                ".wwwwwwWWWWWW.",
+                "yYyYyYyYyYyYyY",
+            ], ["m": col.main, "M": col.dark, "l": lite(col.main), "w": "#ffffff", "W": "#d3d8e6", "y": "#ffe066", "Y": "#e0a93a"], s: 1)]
+        case "flower":
+            return [pix("top", 17, -5, [
+                "..pp.pp..",
+                ".pppPppp.",
+                ".ppyyypp.",
+                "..PyYyP..",
+                ".ppyyypp.",
+                "gpppPppp.",
+                "ggpp.pp..",
+                ".gG......",
+            ], ["p": "#ff8fb1", "P": "#e0608c", "y": "#ffe066", "Y": "#f0b54d", "g": "#6cc06a", "G": "#3f8f4a"], s: 1)]
+        case "glasses":
+            // Round frames around the bean eyes, the lenses lightly tinted with a glint.
+            let lens = [".ffff.", "fsttTf", "fsttTf", "fttttf", "fTtttf", ".ffff."]
+            let f = "#4a3340"
+            let c: [Character: String] = ["f": f, "t": "rgba(196,232,255,0.32)", "T": "rgba(150,200,240,0.42)", "s": "rgba(255,255,255,0.85)"]
+            return [pix("eyes", 6, 10, lens, c, s: 1, edge: false), pix("eyes", 20, 10, lens, c, s: 1, edge: false),
+                    AccessoryPart(at: "eyes", rects: [], details: [PRect(12, 12, 8, 1, f), PRect(2, 12, 4, 1, f), PRect(12, 11, 8, 1, "rgba(255,255,255,0.18)")])]
+        case "sunglasses":
+            // Wayfarers: one thick bar over two dark lenses, a streak of light across each.
+            let lens = ["kkkkkkkkk", "ksshkkkkk", "kkshhkkkk", "kkkkkkkkk", ".kkkkkkk.", "..nnnnn.."]
+            let k = "#17161f"
+            let c: [Character: String] = ["k": k, "n": "#2c2440", "s": "#b4b3cc", "h": "#5e5c7a"]
+            return [pix("eyes", 3, 10, lens, c, s: 1, edge: false), pix("eyes", 17, 10, lens, c, s: 1, edge: false),
+                    AccessoryPart(at: "eyes", rects: [], details: [PRect(0, 10, 28, 2, k), PRect(1, 10, 26, 1, "#3a3852")])]
+        case "headphones":
+            // The band over the head, a padded cup in your colour over the ear.
+            return [pix("top", 1, -3, [
+                "....hhhhhhhhhhhhhhhhhh....",
+                "..bbbbbbbbbbbbbbbbbbbbbb..",
+                ".bbb..................bbb.",
+                "bbb....................bbb",
+                "bb......................bb",
+            ], ["b": "#3a3a46", "h": "#6f6f84"], s: 1), pix("back", 0, 5, [
+                ".mmmm.",
+                "mmllmM",
+                "mmlmmM",
+                "mmmmmM",
+                "mmmmmM",
+                "mmmmmM",
+                "mmmmMM",
+                "mMMMMM",
+                ".MMMM.",
+            ], ["m": col.main, "M": col.dark, "l": lite(col.main)], s: 1)]
+        case "halo":
+            // A ring seen from a little above: dimmer round the back, bright in front.
+            return [pix("top", 6, -9, [
+                "...dddddddddd...",
+                ".dd..........dd.",
+                "y..............y",
+                ".yy..........yy.",
+                "...yyyyyyyyyy...",
+            ], ["y": "#ffe680", "d": "#e8a93c"], s: 1, lit: "yd"), AccessoryPart(at: "top", rects: [], details: [PRect(9, -5, 3, 1, "#ffffff")])]
+        case "bow":
+            return [pix("top", 15, -6, [
+                "ll........pp",
+                "lppp....pppp",
+                "pppppprrpppP",
+                "pppPPprrpPPP",
+                "pppppprrpppP",
+                "pppp....pppP",
+                "pp........PP",
+            ], ["p": "#ff6fa8", "P": "#d94a86", "r": "#b8326a", "l": "#ffb3d2"], s: 1)]
+        case "vr":
+            // A visor across the eyes, its screen lit cyan running to magenta, a strap round the back.
+            return [AccessoryPart(at: "back", rects: [PRect(1, 11, 6, 3, "#3a3d4c")], details: [PRect(1, 11, 6, 1, HL)]), pix("eyes", 4, 8, [
+                "hhhhhhhhhhhh",
+                "vcccccccqppv",
+                "vcccccccqppv",
+                "VVVVVVVVVVVV",
+            ], ["h": "#565a70", "v": "#2b2d3a", "V": "#1d1f2a", "c": "#36f9ff", "q": "#8f9bff", "p": "#ff3ea5"], lit: "cqp", under: "#2b2d3a"),
+                    AccessoryPart(at: "eyes", rects: [], details: [PRect(6, 10, 4, 1, "#ffffff")])]
+        default:
+            return []
+        }
+    }
+
+    /// An extra on a character drawn as a whole picture (one drawn by hand, the knight): its head found
+    /// in the picture as it stands in this frame (the top row, the middle of the rows under it, where
+    /// it narrows into the body), and the extra moved there. As withAccessory in sprites.js.
+    static func withAccessory(_ groups: [PGroup], _ acc: String?, _ col: ActorColors) -> [PGroup] {
+        let parts = accessoryParts(acc, col)
+        guard !parts.isEmpty, let first = groups.first else { return groups }
+        var rows: [Int: (lo: Int, hi: Int)] = [:]
+        for r in first.rects + first.details {
+            if let have = rows[r.y] { rows[r.y] = (min(have.lo, r.x), max(have.hi, r.x + r.w)) } else { rows[r.y] = (r.x, r.x + r.w) }
+        }
+        guard let top = rows.keys.min() else { return groups }
+        var mid = 0.0, n = 0.0
+        for y in top..<(top + 4) { if let r = rows[y] { mid += Double(r.lo + r.hi) / 2; n += 1 } }
+        mid = n > 0 ? mid / n : 14
+        // The head ends where the rows narrow by a quarter (a neck), or after 18 rows.
+        var widest = 0, headH = 18
+        for y in top..<(top + 26) {
+            guard let r = rows[y] else { continue }
+            let w = r.hi - r.lo
+            if y - top >= 8 && Double(w) < Double(widest) * 0.75 { headH = y - top; break }
+            widest = max(widest, w)
+        }
+        let eyes = top + Int(jsRound(Double(headH) * 0.68))
+        // (With no row at eye height JS keeps the fraction of mid - 12; a whole pixel here.)
+        let left = rows[eyes]?.lo ?? Int(jsFloor(mid - 12))
+        let dx = Int(jsRound(mid)) - 14
+        var out = groups
+        for p in parts {
+            let (mx, my) = p.at == "top" ? (dx, top + 1) : p.at == "eyes" ? (dx, eyes - 12) : (left - 2, eyes - 12)
+            out.append(PGroup(rects: p.rects.map { $0.moved(mx, my) }, details: p.details.map { $0.moved(mx, my) }))
+        }
+        return out
     }
 
     static func glassesAt(_ A: Int, _ color: String, _ tint: Bool = false) -> [PRect] {

@@ -10,7 +10,10 @@ step() { echo "== $1"; }
 ok() { if [ "$1" -eq 0 ]; then echo "   通過"; else echo "   ✘ 沒過"; FAIL=1; fi; }
 
 step "島的測試"
-swift test >"$OUT/test.log" 2>&1; R=$?; grep -E "✘|Test run" "$OUT/test.log" | tail -5; ok $R
+# 只裝 Command Line Tools（沒有 Xcode）時，swift test 有時不會自己帶上測試巨集的外掛路徑，編到一半說找不到 TestingMacros；直接指給它
+PLUG=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
+TESTARGS=(); [ -d "$PLUG" ] && TESTARGS=(-Xswiftc -plugin-path -Xswiftc "$PLUG")
+swift test ${TESTARGS[@]+"${TESTARGS[@]}"} >"$OUT/test.log" 2>&1; R=$?; grep -E "✘|Test run" "$OUT/test.log" | tail -5; ok $R
 
 swift build -c release --product deskart-check >"$OUT/build.log" 2>&1 || { echo "deskart-check 編不過"; tail -20 "$OUT/build.log"; exit 1; }
 CHECK=$(swift build -c release --product deskart-check --show-bin-path)/deskart-check

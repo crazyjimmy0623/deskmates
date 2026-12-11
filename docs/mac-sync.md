@@ -9,24 +9,25 @@ Windows 先做好、Mac 還沒跟上的行為，寫成兩邊都要一樣的規�
 
 | 節 | 內容 | Windows 出處 | Mac 對應 | Mac |
 |---|---|---|---|---|
-| 1 | 小人倒下時的畫法（整格像素轉） | `src/renderer/common.js` `drawMiniTilted` | `DeskArt/Sprites.swift` | 未做 |
-| 2 | 抓著時的擺盪 | `common.js` `swing` | 新的純計算 | 未做 |
-| 3 | 島邊：甩、倒下、滑行、互撞、殘影 | `src/renderer/isle/isle.js` `carryStep` 起；倒下和殘影的數字在 `common.js` `topple`、`TRAIL` | `Island/Crowd/` | 未做 |
-| 4 | 島邊：頭飾不被切、時鐘旁的小人 | `isle.js` `drawWalker`、`drawMate` | `Island/Crowd/`、`Card/ClockMate.swift` | 未做 |
+| 1 | 小人倒下時的畫法（整格像素轉） | `src/renderer/common.js` `drawMiniTilted` | `Island/Crowd/CrowdScreen.swift` `tilted`、`DeskArt/RoomEngine.swift` `drawTurned` | 已做 |
+| 2 | 抓著時的擺盪 | `common.js` `swing` | `DeskArt/Physics.swift` `Swing`（島邊和房間共用） | 已做 |
+| 3 | 島邊：甩、倒下、滑行、互撞、殘影 | `src/renderer/isle/isle.js` `carryStep` 起；倒下和殘影的數字在 `common.js` `topple`、`TRAIL` | `Island/Crowd/Carry.swift`、`CrowdScreen.swift` | 已做 |
+| 4 | 島邊：頭飾不被切、時鐘旁的小人 | `isle.js` `drawWalker`、`drawMate` | `Island/Crowd/Crowd.swift` `sink` | 已做 |
 | 5 | 島邊泡泡 | `common.js` `setBubble`、`isle.css` `.bub` | `Island/Crowd/CrowdScreen.swift` | 未做 |
 | 6 | HIT IT | `isle.js` `heroOut`、`music.js` `kick` | `Card/` 音樂卡、`Island/` | 未做 |
 | 7 | 收進螢幕上方 | `src/main/windows.js` `dockHint`、`isle.js` | `Island/Orb.swift` | 未做 |
-| 8 | 房間開著時島邊沒有人 | `isle.js` `roomOpen` | `Island/IslandController+Crowd.swift` | 要確認 |
-| 9 | 房間：甩、倒下、滑行、互撞、殘影、台詞 | `src/renderer/room/room.js` | `DeskArt/RoomEngine.swift` | 未做 |
+| 8 | 房間開著時島邊沒有人 | `isle.js` `roomOpen` | `Island/Crowd/CrowdScreen.swift`、`IslandController+Crowd.swift` | 已做 |
+| 9 | 房間：甩、倒下、滑行、互撞、殘影、台詞 | `src/renderer/room/room.js` | `DeskArt/RoomEngine.swift` `swingStep`、`slideStep`、`drop` | 已做 |
 | 10 | 抽夥伴翻牌 | `src/renderer/isle/mates.js` `turnOver`、`Burst` | `Mates/Mates.swift`、`Mates/Cheer.swift` | 未做 |
-| 11 | 配件重畫 | `src/shared/sprites.js` | `DeskArt/Sprites.swift` | 未做 |
+| 11 | 配件重畫 | `src/shared/sprites.js` | `DeskArt/Sprites.swift` | 已做 |
 | 12 | 房間視窗：長出來、貼合、級數、編輯、拉邊 | `src/renderer/room/window.js`、`src/main/windows.js` | `Room/RoomWindow.swift`、`Room/RoomStage.swift` | 部分 |
+| 13 | 夥伴開關（只用工具列） | `isle.js` `matesOn`、`windows.js` `toggleIslandRoom`、`index.js` progress toast | `Core/Config.swift` `matesOn`、`Card/Settings.swift` | 已做 |
 
 Mac 已經有、Windows 這次只是跟上的（不用再做）：房間泡泡一個字一個字彈出（`BubbleLine`）、小人進出房間淡入淡出、視窗貼合房子、換一級大小時平順縮放。
 
 ---
 
-## 1. 倒下的畫法（Mac：未做）
+## 1. 倒下的畫法（Mac：已做）
 
 小人傾斜時不旋轉圖片。做法：
 
@@ -38,7 +39,7 @@ Mac 已經有、Windows 這次只是跟上的（不用再做）：房間泡泡�
 - 支點用角色盒子左上角算起的「美術像素」（盒寬 28、高 `MINI.H * 2`）。
 - 殘影用同一套，整張塗成角色的主色（`colorsFor(...).main`）。
 
-## 2. 抓著時的擺盪（Mac：未做）
+## 2. 抓著時的擺盪（Mac：已做）
 
 抓著頭的小人像單擺掛在手下面。手左右加速或減速會推它，重力把它拉回來，手停了還會晃幾下。
 
@@ -59,7 +60,7 @@ a 超過 ±π 就繞回來（甩得夠用力會整圈轉過去）
 - 輸出角度 = `a * 180 / π`，絕對值 3 度以上才傾斜著畫。
 - 支點：頭上，島邊 (14, 12)，房間 (14, 10)。
 
-## 3. 島邊的物理（Mac：未做）
+## 3. 島邊的物理（Mac：已做）
 
 出處：`isle.js` `carryStep`、`collide`、`knockOver`、`trailOf`、`drawTrails`，放開在 `letGo`。
 
@@ -125,10 +126,12 @@ a 超過 ±π 就繞回來（甩得夠用力會整圈轉過去）
 - 整張塗成角色主色，帶著當時的姿勢、方向和傾斜角度。最新一張不畫（那是本人的位置）。
 - 畫在被抓起來的小人下面。
 
-## 4. 頭飾不被切（Mac：未做）
+## 4. 頭飾不被切（Mac：已做）
 
 - 島邊：量每個造型畫出來的最上面一列。站著時如果超出螢幕上緣 3 pt 以上，整個人往下沉 `ceil(超出量 + 1)` pt。泡泡跟著沉。
 - 時鐘旁的小人：畫布上方多留 8 個角色像素、左右各多 3 個，用負邊距掛在外面，版面寬度不變。
+- Mac 的時鐘旁小人本來就照整張圖有東西的範圍框（含頭飾），不裁切，這一條不用做。
+- Mac 島邊的「最上面一列」用角色圖有東西的範圍（`MateSheet.figure`，含頭飾）算。
 
 ## 5. 島邊泡泡（Mac：未做）
 
@@ -177,12 +180,12 @@ Mac 用 bundle id 做同樣的判斷（Safari、Chrome、Arc 等算瀏覽器；T
 - 小球被丟到上方收進去時，上方的虛線框亮一下（全亮），420 毫秒後熄掉。
 - 收進去的瞬間，你的小人從黑條末端跳出來：位置在來的那一側 `HALF + 身寬 / 2 + 6`，橫向 140 pt/s、往上 420 pt/s，不算丟出去（不會倒）。
 
-## 8. 房間開著時島邊沒有人（Mac：要確認）
+## 8. 房間開著時島邊沒有人（Mac：已做）
 
 - 房間開著：島邊所有小人 0.2 秒淡掉，不能抓。正抓著的先放下。
 - 房間關掉：回來。
 
-## 9. 房間裡的物理（Mac：未做）
+## 9. 房間裡的物理（Mac：已做）
 
 出處：`room.js` `grab`、`carry`、`dropAt`、`slideStep`、`trailOf`、`drawView`。速度單位是格/秒，除非另外寫。
 
@@ -236,12 +239,14 @@ Mac 用 bundle id 做同樣的判斷（Safari、Chrome、Arc 等算瀏覽器；T
 - 碎片：往上的扇形（±171 度），重力 520 pt/s²，每格橫向速度 × 0.97，壽命 520 到 940 毫秒；稀有以上三成是十字星，史詩以上四成是 4 pt 的大塊。
 - 慶祝畫面等整排翻完才出來（多張時再等 250 毫秒）。
 
-## 11. 配件重畫（Mac：未做）
+## 11. 配件重畫（Mac：已做）
 
 `src/shared/sprites.js` 的配件全部重畫（派對帽、花、眼鏡、墨鏡、耳機、光環、蝴蝶結、VR），用「一個字母一個顏色」的像素圖（`pix`）。
 
 - `DeskArt/Sprites.swift` 照搬同一份像素圖。
-- 驗收：`mac/tools/check-all.sh` 的角色圖逐筆對照要過。
+- 驗收：`mac/tools/check-all.sh` 的角色圖逐筆對照要過。（已過：1022 筆全部一樣。）
+- 順便補上先前漏掉的：房間畫面高度算進水池深度（`Iso.bounds` 的 `under`），等角房間 1021 筆對照也過了。
+- 還沒搬：Windows 的 Mia、Bunbun 改用遊戲原圖逐格播放（`src/shared/game-art.js`、`sprites.js` `gameBody`）；Mac 還是一張靜態圖。對照檢查沒涵蓋這兩隻。
 
 ## 12. 房間視窗（Mac：部分）
 
@@ -331,6 +336,19 @@ f    = min((可用寬 - 8) * 螢幕倍率 / 房子細像素寬, (可用高 - 下
 放大到「工作區和最大值取小的」並置中，250 毫秒；再按回到原本的位置和大小。放大時視窗不貼合房子。
 
 ---
+
+## 13. 夥伴開關（Mac：已做）
+
+設定卡左欄一行：「夥伴」＋「顯示｜只用工具列」，旁邊一行小字說關掉會少什麼。存成 `island.mates`（Windows `settings.island.mates`，Mac `config.json` 的 `mates`），`false`＝關，沒寫＝開。關掉時什麼都不刪，打開就回來。
+
+關掉時：
+
+- 島邊沒有人（AI、你、居民、小騎士都不出來；抓著的放下）。Windows 讓大家走回島裡，Mac 用房間開著時同一套淡出（0.2 秒），點不到。
+- 時間旁邊不放角色，右鍵選單也沒有東西可選。
+- 圓球上不站人。
+- 夥伴頁不畫（沒有分頁，版面裡的 `mates` 留著）；要打開夥伴頁的（「換角色…」）改開設定卡。
+- 房間收回去，也開不出來。
+- 引擎的升級、成就、簽到、新角色不說（金幣照算）。番茄鐘、Build、Unity 的照說。Mac 的同步換存檔也走同一條路，所以一起不說；Windows 的會說。
 
 ## 驗收
 

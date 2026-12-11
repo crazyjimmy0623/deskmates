@@ -310,7 +310,8 @@ func checkRoom(_ url: URL) -> Int32 {
         }, fit: {}, icon: { _ in })
     }
     let gpuBad = gpuSweep()
-    let shots = roomShots()
+    var shots = roomShots()
+    for (n, img) in roomFling() { shots[n] = img }
     for (n, img) in shots { CanvasBitmap.writePNG(img, outDir.appendingPathComponent("\(n).png")) }
     print(over == 0 ? "✓ cached pictures: \(compared) frames, the same as drawing from scratch (largest difference \(Int(worst))/255)"
                     : "✗ cached pictures: \(over) values differ by more than 2/255 over \(compared) frames (largest \(Int(worst))/255)")
@@ -386,6 +387,45 @@ private func gpuSweep() -> Int {
                     : "✗ graphics card: \(over) values differ by more than 2/255 over \(frames) frames (largest \(Int(worst))/255)")
     if !s.isEmpty { print("  frame times: median \(String(format: "%.1f", s[s.count / 2])) ms, 90% \(String(format: "%.1f", s[s.count * 9 / 10])) ms") }
     return over
+}
+
+/// Swung about under the pointer and thrown: drawn turned with afterimages, knocked over on landing,
+/// slides, gets up, and stands on a tile again with nothing left going on.
+private func roomFling() -> [String: CGImage] {
+    var out: [String: CGImage] = [:]
+    let e = RoomEngine(roomJSON: Iso.blueprintRoom("shop", 10).json.stringify())
+    var seed: Int64 = 33
+    e.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+    e.timeOfDay = "day"
+    e.weatherSetting = "clear"
+    e.fit(maxW: 900, maxH: 760)
+    var now = 1_700_000_000_000.0
+    e.sync([RoomActor(id: "user", kind: "user", name: "吉米", skin: "commander", accessory: "partyhat", hue: 35),
+            RoomActor(id: "resident:r1", kind: "resident", name: "小貓", skin: "cat")], now: now)
+    for _ in 0..<200 { now += 100; e.step(dt: 0.1, now: now) }
+    e.grab("user", 0.3, 0.3, now: now)
+    // Shaken left and right, fast: the swing goes well past 3 degrees.
+    var fx = 0.3
+    for i in 0..<40 {
+        now += 16; fx += (i / 8) % 2 == 0 ? 0.03 : -0.03
+        e.carry("user", fx, 0.3, now: now)
+        e.step(dt: 0.016, now: now)
+        if i == 20 { out["room-swing"] = e.render(now: now) } else { _ = e.render(now: now) }
+    }
+    let shaken = e.tags(now: now).first { $0.id == "user" }?.bubble != nil
+    // Thrown to the right.
+    for _ in 0..<6 { now += 16; fx += 0.04; e.carry("user", fx, 0.32, now: now); e.step(dt: 0.016, now: now); _ = e.render(now: now) }
+    e.drop("user", fx, 0.32, now: now)
+    var fell = false
+    for i in 0..<400 {
+        now += 16
+        e.step(dt: 0.016, now: now)
+        fell = fell || e.tumbling("user")
+        if i % 4 == 0 { let img = e.render(now: now); if e.tumbling("user") && out["room-knock"] == nil && i > 60 { out["room-knock"] = img } }
+    }
+    print(shaken && fell && e.settled("user") ? "✓ swung, thrown, knocked over: up and standing on a tile again"
+          : "✗ fling: said \(shaken) fell \(fell) settled \(e.settled("user")) \(e.debugLines().first ?? "")")
+    return out
 }
 
 /// Pictures to look at: three characters at their places at night, a piece in hand (the see-through
