@@ -482,20 +482,23 @@ private struct RoomTagLayer: View {
 
     private func bubble(_ l: BubbleLine, _ now: Double) -> some View {
         let w = l.whole(now), still = l.gone == nil && now >= l.settled
-        return words(l, now, still: still)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.black.opacity(0.85))
+        // 沒有框：白字（等你＝黃、做完＝綠）外面一圈 1 點黑邊：黑字往八個方向各偏 1 點墊在底下。島邊（CrowdScreen）、Windows 同一個樣子
+        let base = words(l, now, still: still)
+            .font(.system(size: 12, weight: .bold))
             .lineLimit(1)
             .fixedSize()
-            .frame(width: still ? nil : l.wide(now), alignment: .leading)      // 框在換寬度的時候字靠左，超出去的先被框切掉
+        return ZStack(alignment: .leading) {
+            ForEach(0..<8, id: \.self) { i in
+                let a = Double(i) * .pi / 4
+                base.foregroundStyle(.black).offset(x: cos(a).rounded(), y: sin(a).rounded())
+            }
+            base.foregroundStyle(Self.tint(l.kindFrom))
+            base.foregroundStyle(Self.tint(l.kind)).opacity(l.tintMix(now))     // 換顏色 0.3 秒
+        }
+            .frame(width: still ? nil : l.wide(now), alignment: .leading)      // 換寬度的時候字靠左，超出去的先切掉
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(ZStack {
-                Capsule().fill(Self.tint(l.kindFrom).opacity(0.94))
-                Capsule().fill(Self.tint(l.kind).opacity(0.94)).opacity(l.tintMix(now))
-            })
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+            .clipShape(Rectangle())
             .scaleEffect(w.scale, anchor: .bottom)      // 從頭上長出來
             .opacity(w.alpha)
     }

@@ -405,14 +405,20 @@ final class CrowdScreen: NSView {
 
     private func bubbleImage(_ text: String) -> CGImage? {
         if let hit = bubbles[text] { return hit }
-        let img = render(Text(text)
-            .font(.system(size: 11, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .lineLimit(1)
+        // 沒有框：白字、外面一圈 1 點黑邊（黑字往八個方向各偏 1 點墊在底下）。Windows isle.css .bub 同一個樣子
+        let word = { (c: Color) in
+            Text(text).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(c).lineLimit(1)
+        }
+        let img = render(ZStack {
+            ForEach(0..<8, id: \.self) { i in
+                let a = Double(i) * .pi / 4
+                word(.black).offset(x: (cos(a) * 1).rounded(), y: (sin(a) * 1).rounded())
+            }
+            word(.white)
+        }
             .frame(maxWidth: 146)      // 不超過 160 點寬：靠螢幕邊時換邊才算得準
             .padding(.horizontal, 7)
             .frame(height: 18)
-            .background(Capsule().fill(Critter.dark).overlay(Capsule().stroke(.white.opacity(0.5), lineWidth: 1)))
             .padding(1))
         if bubbles.count > 60 { bubbles = [:] }
         bubbles[text] = img

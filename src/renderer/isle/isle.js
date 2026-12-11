@@ -1614,15 +1614,29 @@
     drawEdit();
   }
 
-  // The recorded tour: this page's elements become `items`, gliding there. Each that stays slides and
-  // stretches from where it was to its new place and width (taken out of the row meanwhile, so none
-  // pushes another); one that goes fades away first, then one that comes rises into its place.
-  function morph(items, ms = 640) {
+  // The recorded tour: this page's elements become `items`, every block seen moving, none switched at
+  // once. Each that stays slides and stretches from where it was to its new place and width (taken out
+  // of the row meanwhile, so none pushes another). One that goes flies up into its page's tab in the
+  // row above (the page it is on too, else this one), shrinking into it: element to page. One that
+  // comes flies out of its page's tab and grows into its place: page to element. 2 beats apart in the
+  // tour (about 1 s), so all of it in 0.88 s.
+  function morph(items, ms = 880) {
     const cur = curPage();
     if (!cur) return false;
     const pageEl = () => bodyEl.querySelector('.page.on');
-    const OUT = Math.round(ms * 0.32);
     const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
+    const GO = Math.round(ms * 0.62), COME = Math.round(ms * 0.68), LATE = ms - COME;
+    // The tab an element goes into or comes out of.
+    const tabOf = (e) => {
+      const other = pagesModel.find((p) => p.id !== cur.id && p.items.includes(e));
+      return tabsEl.querySelector(`.tab[data-p="${other ? other.id : cur.id}"]`)?.getBoundingClientRect();
+    };
+    // From rect r to fit in tab t (top left to top left, as wide as it): the translate and scale.
+    const into = (r, t) => {
+      if (!t) return { x: 0, y: -24, k: 0.6 };
+      const k = Math.max(0.08, Math.min(1, t.width / r.width));
+      return { x: t.left + t.width / 2 - (r.left + (r.width * k) / 2), y: t.top + t.height / 2 - (r.top + (r.height * k) / 2), k };
+    };
     const p0 = pageEl().getBoundingClientRect();
     const was = new Map();
     pageEl().querySelectorAll(':scope > [data-e]').forEach((el) => was.set(el.dataset.e, { el, r: el.getBoundingClientRect() }));
@@ -1634,15 +1648,22 @@
       // A copy of a canvas is blank: what it shows is drawn into the copy.
       const src = w.el.querySelectorAll('canvas');
       g.querySelectorAll('canvas').forEach((c, i) => { try { c.getContext('2d').drawImage(src[i], 0, 0); } catch { /* left blank */ } });
+      const to = into(w.r, tabOf(e));
       Object.assign(g.style, {
         position: 'absolute', left: `${w.r.left - at.left}px`, top: `${w.r.top - at.top}px`, width: `${w.r.width}px`,
-        height: `${w.r.height}px`, margin: '0', pointerEvents: 'none', zIndex: '4',
-        transition: `scale ${OUT}ms ease-in, opacity ${OUT}ms ease-in`,
+        height: `${w.r.height}px`, margin: '0', pointerEvents: 'none', zIndex: '6', transformOrigin: '0 0',
+        transition: `translate ${GO}ms ${EASE}, scale ${GO}ms ${EASE}, opacity ${Math.round(GO * 0.4)}ms ease-in ${Math.round(GO * 0.6)}ms`,
       });
       box.append(g);
-      requestAnimationFrame(() => requestAnimationFrame(() => { g.style.scale = '0.94'; g.style.opacity = '0'; }));
-      setTimeout(() => g.remove(), OUT + 100);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        g.style.translate = `${to.x.toFixed(1)}px ${to.y.toFixed(1)}px`;
+        g.style.scale = to.k.toFixed(3);
+        g.style.opacity = '0';
+      }));
+      setTimeout(() => g.remove(), GO + 100);
     }
+    // Where each comes out of: the tabs as they are now (before the layout changes them).
+    const from = new Map(items.filter((e) => !was.has(e)).map((e) => [e, tabOf(e)]));
     saveLayout(pagesModel.map((p) => (p.id === cur.id ? { ...p, items: [...items] } : p)));
     const pg = pageEl();
     const p1 = pg.getBoundingClientRect();
@@ -1650,24 +1671,30 @@
     const to = els.map((el) => ({ el, r: el.getBoundingClientRect(), width: el.style.width }));
     for (const { el, r } of to) {
       const w = was.get(el.dataset.e);
-      const from = w ? w.r : r;
+      const f = w ? w.r : r;
       Object.assign(el.style, {
         transition: 'none', position: 'absolute', margin: '0', top: `${r.top - p1.top}px`,
-        left: `${from.left - (w ? p0.left : p1.left)}px`, width: `${from.width}px`,
+        left: `${f.left - (w ? p0.left : p1.left)}px`, width: `${f.width}px`,
       });
-      if (!w) { el.style.opacity = '0'; el.style.translate = '0 24px'; }
+      if (!w) {
+        const o = into(r, from.get(el.dataset.e));
+        Object.assign(el.style, { transformOrigin: '0 0', translate: `${o.x.toFixed(1)}px ${o.y.toFixed(1)}px`, scale: o.k.toFixed(3), opacity: '0', zIndex: '5' });
+      }
     }
     void pg.offsetWidth;
     for (const { el, r } of to) {
-      const late = was.has(el.dataset.e) ? 0 : OUT;
-      el.style.transition = `left ${ms}ms ${EASE}, width ${ms}ms ${EASE}, translate ${ms - late}ms ${EASE} ${late}ms, opacity ${Math.round(ms * 0.45)}ms ease-out ${late}ms`;
+      const come = !was.has(el.dataset.e);
+      el.style.transition = come
+        ? `translate ${COME}ms ${EASE} ${LATE}ms, scale ${COME}ms ${EASE} ${LATE}ms, opacity ${Math.round(COME * 0.35)}ms ease-out ${LATE}ms`
+        : `left ${ms}ms ${EASE}, width ${ms}ms ${EASE}`;
       el.style.left = `${r.left - p1.left}px`;
       el.style.width = `${r.width}px`;
       el.style.opacity = '';
       el.style.translate = '';
+      el.style.scale = '';
     }
     setTimeout(() => {
-      for (const { el, width } of to) Object.assign(el.style, { transition: '', position: '', margin: '', top: '', left: '', width });
+      for (const { el, width } of to) Object.assign(el.style, { transition: '', position: '', margin: '', top: '', left: '', width, transformOrigin: '', zIndex: '' });
     }, ms + 80);
     return true;
   }

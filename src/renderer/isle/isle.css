@@ -249,16 +249,17 @@ body.peel-gone .shell, body.peel-gone .lobes, body.peel-gone #walkers { visibili
 body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .walker .pic { transform-origin: 50% 50%; }
 .bub {
-  /* The room window's bubble (window.css .roomwin #overlay .bubble): a white capsule, dark words, a soft
-     shadow; beside the head here (above it is off the screen). */
-  position: absolute; z-index: 1; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: rgba(0, 0, 0, 0.85);
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); font: 500 11px/14px "Round", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+  /* What a mate says beside the island: no box, white words outlined in black (1 px all round), beside
+     the head (above it is off the screen). Popping letter by letter as in the room. */
+  position: absolute; z-index: 1; padding: 4px 9px; color: #fff;
+  text-shadow: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000, 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+  font: 700 12px/15px "Round", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
   white-space: nowrap;
 }
 /* Letter by letter, as in the room (Common.setBubble): the frame as wide as the words (or on its way
    there: what sticks out at the sides cut off), each letter its own box. Never cut top or bottom (a
    tall letter, or one popping a little too big). */
-.bub > i { display: block; font-style: normal; overflow-x: clip; overflow-y: visible; }
+.bub > i { display: block; font-style: normal; overflow-x: clip; overflow-y: visible; overflow-clip-margin: 2px; } /* the outline not cut at the sides */
 .bub > i > b { display: inline-block; font-weight: inherit; white-space: nowrap; vertical-align: top; }
 .bub > i > b > span { display: inline-block; white-space: pre; }
 .badge { position: absolute; left: 0; top: 0; }
@@ -419,8 +420,9 @@ body.compact.line-alert::after {
 @keyframes hero-bob { 0%, 100% { transform: none; } 30% { transform: translateY(-9%) scale(0.96, 1.05); } 55% { transform: scale(1.06, 0.95); } }
 .hero-bub {
   position: absolute; left: 0; bottom: 0; transform-origin: 0 100%; white-space: nowrap;
-  padding: 5px 14px; border-radius: 16px; background: #1C1C1C; border: 2px solid #fff; color: #fff;
-  font-size: 22px; font-weight: 800; line-height: 26px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  padding: 5px 14px; color: #fff; /* no box: white words outlined in black, as the mates' lines */
+  font-size: 24px; font-weight: 800; line-height: 28px;
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0, 0, 0, 0.35);
   animation: hero-bub 0.4s cubic-bezier(.3, 1.6, .5, 1) 0.45s both;
 }
 @keyframes hero-bub { from { opacity: 0; scale: 0.2; } }

@@ -71,12 +71,17 @@
 }
 .roomwin #overlay .nameplate.user { color: #fff; background: rgba(58, 58, 62, 0.42); }
 .roomwin #overlay .nameplate.rw-off { display: none; }
+/* What they say: no box, white words outlined in black (as by the island, isle.css .bub); waiting for
+   you yellow, done green, the colour changing over 0.3 s. */
 .roomwin #overlay .bubble {
-  transform: translate(-50%, -50%); max-width: none; padding: 4px 9px; font: 500 11px/14px var(--rw-font); color: rgba(0, 0, 0, 0.85);
-  background: rgba(255, 255, 255, 0.94); border: none; border-radius: 999px; box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); animation: none; overflow: visible;
+  transform: translate(-50%, -50%); max-width: none; padding: 4px 9px; font: 700 12px/15px var(--rw-font); color: #fff;
+  background: none; border: none; border-radius: 0; box-shadow: none; animation: none; overflow: visible;
+  text-shadow: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000, 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+  transition: color 0.3s ease-in-out;
 }
-.roomwin #overlay .bubble.alert { background: rgba(251, 185, 84, 0.94); }
-.roomwin #overlay .bubble.success { background: rgba(145, 219, 105, 0.94); }
+.roomwin #overlay .bubble.alert { background: none; color: rgb(251, 185, 84); }
+.roomwin #overlay .bubble.success { background: none; color: rgb(145, 219, 105); }
+.roomwin #overlay .bubble > i { overflow-clip-margin: 2px; }
 .roomwin #overlay .bubble::before, .roomwin #overlay .bubble::after { display: none; }
 
 /* Up top: the zoom-out pill (left, when zoomed in) and 「編輯」 (right); building, a hint in the middle.

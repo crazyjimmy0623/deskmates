@@ -82,6 +82,12 @@ html, body {
 /* The frame (as wide as the words, or on its way there), the words on one line, each letter its own box. */
 /* (Cut at the sides as the frame changes width, never at the top or bottom: tall letters, popping ones.) */
 #overlay .bubble { overflow: visible; }
+/* No box: white words outlined in black (yellow waiting for you, green done), no tail. */
+#overlay .bubble { background: none; border: none; box-shadow: none; color: #fff; font-weight: 700; text-shadow: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000, 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; animation: none; transition: color 0.3s ease-in-out; }
+#overlay .bubble.alert { color: rgb(251, 185, 84); }
+#overlay .bubble.success { color: rgb(145, 219, 105); }
+#overlay .bubble::before, #overlay .bubble::after { display: none; }
+#overlay .bubble > i { overflow-clip-margin: 2px; }
 #overlay .bubble > i { display: block; font-style: normal; overflow-x: clip; overflow-y: visible; }
 #overlay .bubble > i > b { display: inline-block; font-weight: inherit; white-space: nowrap; vertical-align: top; }
 #overlay .bubble > i > b > span { display: inline-block; white-space: pre; }
