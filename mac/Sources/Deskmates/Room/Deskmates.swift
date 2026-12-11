@@ -71,6 +71,7 @@ final class DeskmatesLink: ObservableObject {
     @Published private(set) var mates: [MateInfo] = []
     @Published private(set) var build: BuildState?            // 蓋房子：在蓋嗎、手上拿什麼、有哪些零件
     @Published private(set) var roomSize: CGSize?             // 房子的畫面多大（點）
+    private(set) var roomZoom = 2                              // 引擎照那個空間畫一格幾個螢幕像素（最多 4；RoomWindow 再整格放大）
     @Published var roomInWindow = false                       // 房子開在自己的視窗裡（RoomWindow.swift）
     let roomPlayer = RoomPlayer()           // 房子的畫面（RoomStage.swift），不經 Published，島不會跟著重畫
     let roomThumbs = RoomThumbs()
@@ -317,9 +318,10 @@ final class DeskmatesLink: ObservableObject {
         fitAsked += 1
         let mine = fitAsked
         if let done { fitWaiters.append(done) }
-        d.room.fit(maxW: Double(v.width), maxH: Double(v.height), dpr: Double(dpr)) { [weak self] w, h, _ in
+        d.room.fit(maxW: Double(v.width), maxH: Double(v.height), dpr: Double(dpr)) { [weak self] w, h, z in
             guard let self, mine == self.fitAsked else { return }      // 後面又問了一次：等那一次的答案
             self.fitDone = mine
+            self.roomZoom = max(1, z)
             let s = CGSize(width: CGFloat(w) / dpr, height: CGFloat(h) / dpr)
             if self.roomSize != s { self.roomSize = s }
             let waiting = self.fitWaiters

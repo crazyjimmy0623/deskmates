@@ -34,6 +34,7 @@ final class RoomUI: ObservableObject {
     @Published var shelf = "furniture"      // "house"＝土地和藍圖
     @Published var confirm: String?         // 按了哪張藍圖，等第二下「確定」
     @Published var chrome = true            // 房子的視窗看不看得到（滑鼠不在上面時整個透明，只剩房子；RoomWindow.swift）
+    @Published var level = 0                // 房子一格畫幾個螢幕像素（RoomWindow 照視窗大小決定；RoomStage 照這個畫、換級時銜接）
     var hand = false                        // 游標現在是我們換的手（RoomStage）：只有這時才還給箭頭，不蓋掉系統在視窗邊緣給的縮放箭頭
 }
 

@@ -40,6 +40,7 @@ public final class DeskRoom {
         self.progress = progress
         let json = store.room.isNull ? nil : (try? store.room.data(pretty: false)).map { String(decoding: $0, as: UTF8.self) }
         engine = RoomEngine(roomJSON: json)
+        engine.fades = true
         stations = engine.stations
         refresh()
         engine.coins = { [weak self] in self.map { s in s.lock.withLock { s.coinsNow } } ?? 0 }

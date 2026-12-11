@@ -147,7 +147,7 @@ final class RoomPlayer: ObservableObject {
             last = p
             if !ready { ready = true }
         }
-        if f.tags != tags { tags = f.tags; tagBox.list = f.tags }
+        if f.tags != tags { tags = f.tags; tagBox.set(f.tags) }
     }
 }
 
@@ -155,7 +155,7 @@ final class RoomPlayer: ObservableObject {
 /// 四邊淡掉：飄到邊上的光點不會被切成一條直線（房子浮在黑底上，看得到圖的邊就破功）。
 /// 放大時一格還是一格（不糊）。滑鼠不歸它管（穿過去，給 SwiftUI 的手勢）
 final class RoomScreen: NSView {
-    private let inner = CALayer(), pic = CALayer(), old = CALayer()
+    private let zoomer = CALayer(), inner = CALayer(), pic = CALayer(), old = CALayer()      // zoomer：換一級大小時縮放的那一層（step）
     private let fadeX = CAGradientLayer(), fadeY = CAGradientLayer()
     private var surface: IOSurface?        // 現在顯示的那塊：算在用，引擎不會寫它
     private var fading = 0
@@ -172,9 +172,10 @@ final class RoomScreen: NSView {
         fadeY.colors = [clear, solid, solid, clear]             // 從上到下（這裡 y 往上，所以從 1 到 0）
         fadeY.locations = [0, 0.05, 0.98, 1]
         fadeY.startPoint = CGPoint(x: 0.5, y: 1); fadeY.endPoint = CGPoint(x: 0.5, y: 0)
-        root.mask = fadeX
+        zoomer.mask = fadeX
         inner.mask = fadeY
-        root.addSublayer(inner)
+        root.addSublayer(zoomer)
+        zoomer.addSublayer(inner)
         for l in [pic, old] {
             l.contentsGravity = .resize
             l.magnificationFilter = .nearest
@@ -195,8 +196,24 @@ final class RoomScreen: NSView {
     private func place() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        zoomer.bounds = bounds
+        zoomer.position = CGPoint(x: bounds.midX, y: bounds.midY)
         for l in [inner, pic, old, fadeX, fadeY] { l.frame = bounds }
         CATransaction.commit()
+    }
+
+    /// 房子換一級大小：這一層已經是新的大小，先照原本看起來的大小畫（ratio＝原本 ÷ 新的），0.3 秒變到新的，以中間為準。
+    /// 上一段還沒變完就從它現在的樣子接著變。動畫是圖層自己跑的，跟新的大小同一次送出去，不會先跳一下
+    func step(_ ratio: CGFloat) {
+        let now = (zoomer.presentation()?.value(forKeyPath: "transform.scale") as? NSNumber).map { CGFloat($0.doubleValue) } ?? 1
+        let from = now * ratio
+        guard from > 0.2, from < 5, abs(from - 1) > 0.005 else { return }
+        let a = CABasicAnimation(keyPath: "transform.scale")
+        a.fromValue = from
+        a.toValue = 1
+        a.duration = EngineRoomView.stepTime
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)      // EngineRoomView.stepCurve 是同一條（名牌用）
+        zoomer.add(a, forKey: "step")
     }
 
     func show(_ p: RoomPicture) {
@@ -251,7 +268,9 @@ final class RoomScreen: NSView {
 /// RoomScreen 放進 SwiftUI 的畫面裡（SwiftUI 只管它多大、在哪；圖是 RoomPlayer 直接給的，換圖不會讓畫面重排）
 private struct RoomScreenView: NSViewRepresentable {
     let player: RoomPlayer
-    final class Coordinator { weak var player: RoomPlayer? }
+    let unit: CGFloat           // 一格在畫面上幾點：變了＝換一級，這一層自己銜接（RoomScreen.step）
+    let eased: Bool
+    final class Coordinator { weak var player: RoomPlayer?; var unit: CGFloat = 0 }
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> RoomScreen {
         let v = RoomScreen(frame: .zero)
@@ -259,7 +278,11 @@ private struct RoomScreenView: NSViewRepresentable {
         player.attach(v)
         return v
     }
-    func updateNSView(_ v: RoomScreen, context: Context) {}
+    func updateNSView(_ v: RoomScreen, context: Context) {
+        let c = context.coordinator
+        if eased, c.unit > 0, unit > 0, c.unit != unit { v.step(c.unit / unit) }
+        c.unit = unit
+    }
     static func dismantleNSView(_ v: RoomScreen, coordinator: Coordinator) {
         if let p = coordinator.player { p.detach(v) } else { v.clear() }
     }
@@ -267,7 +290,156 @@ private struct RoomScreenView: NSViewRepresentable {
 
 /// 名牌和泡泡的位置（RoomPlayer.tagBox），只有名牌那一層看它
 final class RoomTags: ObservableObject {
-    @Published var list: [RoomTag] = []
+    @Published private(set) var list: [RoomTag] = []
+    /// 有泡泡正在出來、換字或收掉：這段時間名牌那層跟著螢幕更新重畫
+    @Published private(set) var popping = false
+    /// 每個角色頭上那顆泡泡（收掉的會多留一下，淡出去）
+    private(set) var lines: [String: BubbleLine] = [:]
+    private var until = 0.0
+
+    func set(_ tags: [RoomTag]) {
+        let now = CACurrentMediaTime()
+        var keep: [String: BubbleLine] = [:]
+        for t in tags {
+            let old = lines[t.id]
+            if let text = t.bubble {
+                if var l = old, l.gone == nil {
+                    if l.text != text { l.change(text, now) }
+                    if l.kind != t.bubbleKind { l.tint(t.bubbleKind, now) }
+                    keep[t.id] = l
+                } else {
+                    keep[t.id] = BubbleLine(text, kind: t.bubbleKind, now)
+                }
+            } else if var l = old, now - (l.gone ?? now) < BubbleLine.outTime {
+                if l.gone == nil { l.close(now) }
+                keep[t.id] = l
+            }
+        }
+        lines = keep
+        list = tags
+        let end = keep.values.map(\.settled).max() ?? 0
+        guard end > now else { return }
+        until = end
+        if !popping { popping = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (end - now) + 0.05) { [weak self] in
+            guard let self, self.until == end else { return }
+            self.lines = self.lines.filter { $0.value.gone == nil }
+            self.popping = false
+        }
+    }
+}
+
+/// 一顆泡泡：字是什麼、每個字什麼時候彈出來。
+/// 跟《怪物食光》的對話一樣：字一個接一個出來，每個字從小彈到比原本大一點再回來。
+struct BubbleLine {
+    static let charTime = 0.25, stagger = 0.025     // 一個字彈多久、跟下一個字差多久
+    static let popTime = 0.2, lead = 0.06           // 泡泡自己彈多久、字晚泡泡多久出來
+    static let sizeTime = 0.3                       // 框從舊的寬度（和顏色）換到新的要多久
+    static let outTime = 0.3, charOut = 0.12      // 收掉：整顆多久、一個字縮掉多久
+    static let font = NSFont.systemFont(ofSize: 11, weight: .medium)
+
+    private(set) var text: String
+    private(set) var kind: String
+    private(set) var kindFrom: String
+    private(set) var chars: [Character]
+    private(set) var born: [Double]
+    private(set) var width: Double          // 這句話多寬
+    private(set) var widthFrom: Double      // 換句之前框多寬
+    private(set) var sized: Double          // 什麼時候開始換寬度
+    private(set) var tinted: Double         // 什麼時候開始換顏色
+    let shown: Double
+    private(set) var gone: Double?
+
+    init(_ text: String, kind: String, _ now: Double) {
+        self.text = text; self.kind = kind; kindFrom = kind; shown = now
+        chars = Array(text)
+        let step = Self.step(chars.count)
+        born = chars.indices.map { now + Self.lead + Double($0) * step }
+        width = Self.measure(text); widthFrom = 0; sized = now; tinted = now - Self.sizeTime      // 從一顆小圓長到整句寬
+    }
+
+    static func measure(_ text: String) -> Double {
+        Double(ceil((text as NSString).size(withAttributes: [.font: font]).width))
+    }
+
+    /// 換一句：開頭一樣的字留著不動，後面不一樣的才重新彈出來（「思考中.」多一個點只彈那個點）
+    mutating func change(_ new: String, _ now: Double) {
+        let next = Array(new)
+        var same = 0
+        while same < min(chars.count, next.count), chars[same] == next[same] { same += 1 }
+        let step = Self.step(next.count - same)
+        born = Array(born.prefix(same)) + (same..<next.count).map { now + Double($0 - same) * step }
+        widthFrom = wide(now); width = Self.measure(new); sized = now      // 從現在的寬度接過去（上一次還沒換完也不會跳）
+        chars = next; text = new
+    }
+
+    /// 收掉：字從最後一個往前縮掉，框跟著收窄，最後整顆淡出
+    mutating func close(_ now: Double) {
+        gone = now
+        widthFrom = wide(now); width = 0; sized = now
+    }
+
+    /// 收掉時第 i 個字什麼時候開始縮（最後一個字先走，整句在框收完前走完）
+    private func leaves(_ i: Int, _ gone: Double) -> Double {
+        let n = chars.count
+        let step = n > 1 ? min(Self.stagger, (Self.outTime - Self.charOut) * 0.6 / Double(n - 1)) : 0
+        return gone + Double(n - 1 - i) * step
+    }
+
+    /// 換顏色（等你批准是黃的、完成是綠的）
+    mutating func tint(_ new: String, _ now: Double) {
+        kindFrom = kind; kind = new; tinted = now
+    }
+
+    /// 框現在該留多寬給字：很快過去、過頭一點點再回來
+    func wide(_ now: Double) -> Double {
+        let t = min(1, max(0, (now - sized) / Self.sizeTime)), u = t - 1
+        return max(0, widthFrom + (width - widthFrom) * (1 + 2.2 * u * u * u + 1.2 * u * u))
+    }
+
+    /// 新顏色蓋上去幾成
+    func tintMix(_ now: Double) -> Double {
+        let t = min(1, max(0, (now - tinted) / Self.sizeTime))
+        return t * t * (3 - 2 * t)
+    }
+
+    /// 字很多時錯開得密一點，整句最多半秒出完
+    private static func step(_ n: Int) -> Double { n > 1 ? min(stagger, 0.5 / Double(n)) : 0 }
+
+    /// 什麼時候就不用再動了
+    var settled: Double {
+        if let gone { return gone + Self.outTime }
+        return max(shown + Self.popTime, (born.last ?? 0) + Self.charTime, sized + Self.sizeTime, tinted + Self.sizeTime)
+    }
+
+    /// 從 from 倍很快彈到 peak 倍，再慢慢回到 1（怪物食光的 EaseOutElasticScale）
+    static func bounce(_ t: Double, from: Double, peak: Double) -> Double {
+        let t = min(1, max(0, t))
+        if t < 0.4 { return from + (peak - from) * (1 - pow(1 - t / 0.4, 3)) }
+        return peak + (1 - peak) * (1 - pow(1 - (t - 0.4) / 0.6, 2))
+    }
+
+    /// 第 i 個字現在多大、多透明
+    func char(_ i: Int, _ now: Double) -> (scale: Double, alpha: Double) {
+        let t = (now - born[i]) / Self.charTime
+        var s = Self.bounce(t, from: 0.5, peak: 1.3), a = min(1, max(0, t * 3))
+        if let gone {
+            let o = min(1, max(0, (now - leaves(i, gone)) / Self.charOut))
+            s *= 1 - 0.5 * o * o; a *= 1 - o
+        }
+        return (s, a)
+    }
+
+    /// 整顆泡泡現在多大、多透明（出來時彈一下，收掉時縮一點淡出去）
+    func whole(_ now: Double) -> (scale: Double, alpha: Double) {
+        let t = (now - shown) / Self.popTime
+        var s = Self.bounce(t, from: 0.6, peak: 1.1), a = min(1, max(0, t * 3))
+        if let gone {      // 框收窄的時候還在，後半段才縮一點、淡掉
+            let o = min(1, max(0, ((now - gone) / Self.outTime - 0.45) / 0.55))
+            s *= 1 - 0.25 * o * o; a *= 1 - o * o
+        }
+        return (s, a)
+    }
 }
 
 /// 名牌和泡泡那一層：角色走動時只有這層重畫
@@ -278,12 +450,16 @@ private struct RoomTagLayer: View {
     let stageH: CGFloat
 
     var body: some View {
+        TimelineView(.animation(paused: !tags.popping)) { _ in layer(CACurrentMediaTime()) }
+    }
+
+    private func layer(_ now: Double) -> some View {
         ZStack(alignment: .topLeading) {
             ForEach(tags.list, id: \.id) { t in
                 let foot = place(t.x, t.bottom), head = place(t.x, t.top)
                 if foot.x > -40 && foot.x < box.width + 40 && foot.y > 0 && head.y < stageH + 20 {
                     nameTag(t).position(x: foot.x, y: foot.y + 9)
-                    if let b = t.bubble { bubble(b, kind: t.bubbleKind).position(x: head.x, y: head.y - 10) }
+                    if let l = tags.lines[t.id] { bubble(l, now).position(x: head.x, y: head.y - 10) }
                 }
             }
         }
@@ -301,19 +477,45 @@ private struct RoomTagLayer: View {
             .padding(.vertical, 2.5)
             .background(.ultraThinMaterial, in: Capsule())
             .environment(\.colorScheme, .dark)
+            .opacity(t.alpha)       // 跟著角色淡進淡出
     }
 
-    private func bubble(_ text: String, kind: String) -> some View {
-        let tint: Color = kind == "alert" ? Palette.yellow : kind == "success" ? Palette.green : .white
-        return Text(text)
+    private func bubble(_ l: BubbleLine, _ now: Double) -> some View {
+        let w = l.whole(now), still = l.gone == nil && now >= l.settled
+        return words(l, now, still: still)
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.black.opacity(0.85))
             .lineLimit(1)
             .fixedSize()
+            .frame(width: still ? nil : l.wide(now), alignment: .leading)      // 框在換寬度的時候字靠左，超出去的先被框切掉
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(Capsule().fill(tint.opacity(0.94)))
+            .background(ZStack {
+                Capsule().fill(Self.tint(l.kindFrom).opacity(0.94))
+                Capsule().fill(Self.tint(l.kind).opacity(0.94)).opacity(l.tintMix(now))
+            })
+            .clipShape(Capsule())
             .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
+            .scaleEffect(w.scale, anchor: .bottom)      // 從頭上長出來
+            .opacity(w.alpha)
+    }
+
+    private static func tint(_ kind: String) -> Color {
+        kind == "alert" ? Palette.yellow : kind == "success" ? Palette.green : .white
+    }
+
+    /// 泡泡裡的字：還在彈的時候一個字一個字畫，都停了就是平常的一行字
+    @ViewBuilder private func words(_ l: BubbleLine, _ now: Double, still: Bool) -> some View {
+        if still || (l.gone == nil && now >= (l.born.last ?? 0) + BubbleLine.charTime) {
+            Text(l.text)
+        } else {
+            HStack(spacing: 0) {
+                ForEach(Array(l.chars.enumerated()), id: \.offset) { i, ch in
+                    let c = l.char(i, now)
+                    Text(String(ch)).scaleEffect(c.scale).opacity(c.alpha)
+                }
+            }
+        }
     }
 }
 
@@ -330,6 +532,11 @@ final class RoomCamera: ObservableObject {
     var pointer: CGPoint?
     var box: CGSize = .zero
     var monitor: Any?
+    // 換一級大小時名牌的銜接（EngineRoomView.tagGrow）：記住的那一級、這一段從多大開始、什麼時候開始
+    var stepUnit: CGFloat = 0
+    var stepFrom: CGFloat = 1
+    var stepAt = Date.distantPast
+    @Published var stepping = false
 }
 
 /// 零件、藍圖的小圖（引擎畫，一格一像素）
@@ -375,13 +582,42 @@ struct EngineRoomView: View {
     private var pixels: CGSize {
         player.pixels == .zero ? (desk.roomSize.map { CGSize(width: $0.width * dpr, height: $0.height * dpr) } ?? .zero) : player.pixels
     }
-    /// 圖的一個像素在畫面上幾點（鏡頭放大之前）。引擎最多畫到一格 4 個螢幕像素；視窗比那樣還大時，
-    /// 這裡再整格放大到塞得下的最大（一格還是整數個螢幕像素，不糊），房子四周不會空一大圈
-    private var ppx: CGFloat {
-        let z = CGFloat(max(1, player.zoom)), p = pixels
-        guard p.width > 0, p.height > 0, stage.width > 0, stage.height > 0 else { return 1 / dpr }
-        let k = floor(min((stage.width - 8) * dpr / (p.width / z), (stage.height - 8) * dpr / (p.height / z)))
-        return max(z, k) / z / dpr
+    /// 一格畫幾個螢幕像素：RoomWindow 照視窗大小決定（引擎最多畫到 4；視窗比那樣還大時這裡再整格放大，不糊，房子四周不會空一大圈）
+    private var level: CGFloat { CGFloat(ui.level > 0 ? ui.level : max(1, player.zoom)) }
+    /// 圖的一個像素在畫面上幾點（鏡頭放大之前）。引擎的圖可能還是上一級的（晚一兩張才到），照它自己的倍數換算，房子大小只跟著 level 變
+    private var ppx: CGFloat { level / CGFloat(max(1, player.zoom)) / dpr }
+    /// 圖的一格在畫面上幾點（鏡頭放大之前）：只在換級時變
+    private var unit: CGFloat { level / dpr }
+    /// 換級時要不要銜接：從島下面長出來時、第一張還沒畫出來時不做
+    private var stepEased: Bool { player.ready && !RoomWindow.shared.isGrowing }
+    static let stepTime = 0.3
+    /// 換級那 0.3 秒的曲線 cubic-bezier(0.2, 0.9, 0.3, 1)：時間過了幾成 → 變了幾成（房子的圖層動畫 RoomScreen.step 是同一條）
+    static func stepCurve(_ t: Double) -> CGFloat {
+        let t = min(1, max(0, t))
+        func b(_ s: Double, _ p1: Double, _ p2: Double) -> Double { 3 * (1 - s) * (1 - s) * s * p1 + 3 * (1 - s) * s * s * p2 + s * s * s }
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<24 { let m = (lo + hi) / 2; if b(m, 0.2, 0.3) < t { lo = m } else { hi = m } }
+        return CGFloat(b((lo + hi) / 2, 0.9, 1))
+    }
+    /// 名牌這一刻離房子中間的距離要乘多少：換一級後的 0.3 秒從原本的位置變過去，跟房子那張圖一起
+    private func tagGrow(_ now: Date) -> CGFloat {
+        guard stepEased else { return 1 }
+        let t = now.timeIntervalSince(cam.stepAt) / Self.stepTime
+        let running = t < 1 ? 1 + (cam.stepFrom - 1) * (1 - Self.stepCurve(t)) : 1
+        // 這一張才換級、還沒記下來（stepped 晚一步）：先照原本的大小，不會先跳到新的位置
+        if cam.stepUnit > 0, cam.stepUnit != unit { return running * cam.stepUnit / unit }
+        return running
+    }
+    /// 換了一級：記下名牌從多大開始變（上一段還沒變完就接著）
+    private func stepped(to new: CGFloat) {
+        let now = Date()
+        let from = cam.stepUnit > 0 ? tagGrow(now) : 1
+        cam.stepUnit = new
+        guard abs(from - 1) > 0.005 else { return }
+        cam.stepFrom = from
+        cam.stepAt = now
+        cam.stepping = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stepTime + 0.05) { if cam.stepAt == now { cam.stepping = false } }
     }
     /// 房子幾點大（鏡頭放大之前）
     private var pic: CGSize { CGSize(width: pixels.width * ppx, height: pixels.height * ppx) }
@@ -393,7 +629,8 @@ struct EngineRoomView: View {
             let _ = cam.box = geo.size
             ZStack(alignment: .topLeading) {
                 house
-                tagLayer
+                // 換一級：房子那張圖自己銜接（RoomScreen.step）；名牌照同一條曲線跟著，從原本的位置變過去（變的那 0.3 秒每張重算）
+                TimelineView(.animation(paused: !cam.stepping)) { t in tagLayer(grow: tagGrow(t.date)) }
                 controls
                 if let b = desk.build, b.editing {
                     VStack(spacing: 0) {
@@ -412,6 +649,7 @@ struct EngineRoomView: View {
         .clipped()
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: editing)
         .onAppear {
+            cam.stepUnit = unit
             player.appear(room)
             installScrollMonitor()
         }
@@ -421,6 +659,7 @@ struct EngineRoomView: View {
             ui.confirm = nil
         }
         .onReceive(player.tagBox.$list.removeDuplicates()) { tags in followAlong(tags) }
+        .onChange(of: unit) { _, new in stepped(to: new) }
         .onChange(of: editing) { _, on in
             if on { follow = nil }
             settle(animated: true)
@@ -444,7 +683,7 @@ struct EngineRoomView: View {
         let w = pic.width * scale, h = pic.height * scale
         return ZStack {
             // 圖（邊淡掉、換時段的淡出都在 RoomScreen 那一層自己做）
-            RoomScreenView(player: player)
+            RoomScreenView(player: player, unit: unit, eased: stepEased)
                 .frame(width: max(w, 1), height: max(h, 1))
                 .allowsHitTesting(false)
             if !player.ready {
@@ -640,9 +879,9 @@ struct EngineRoomView: View {
 
     // ---- 名牌和泡泡 ----
 
-    private var tagLayer: some View {
+    private func tagLayer(grow: CGFloat) -> some View {
         // 這裡的值（房子在哪、多大）拿到當下的：鏡頭一動整個畫面本來就會重畫，帶新的進去
-        let c = center, k = ppx, p = pic, s = scale
+        let c = center, k = ppx, p = pic, s = scale * grow
         return RoomTagLayer(tags: player.tagBox, place: { x, y in
             CGPoint(x: c.x + (CGFloat(x) * k - p.width / 2) * s, y: c.y + (CGFloat(y) * k - p.height / 2) * s)
         }, box: box, stageH: stage.height)

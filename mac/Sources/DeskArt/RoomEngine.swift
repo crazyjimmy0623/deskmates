@@ -40,10 +40,15 @@ public struct RoomTag: Equatable {
     public var bottom: Double        // the feet (where the name plate hangs)
     public var bubble: String?
     public var bubbleKind: String    // "", alert, success
+    public var alpha: Double = 1     // fading in on arrival, out once gone (fades on)
 }
 
 public final class RoomEngine {
     static let SPEED = 2.5 // tiles per second
+    /// Characters fade in when they arrive and out when they leave the list (the app turns this on;
+    /// room.js has no fades, so the checks keep it off).
+    public var fades = false
+    static let FADE_IN = 450.0, FADE_OUT = 380.0   // ms
     static let M = Sprites.MINI
     static let TOOLBAR_H = 34.0
 
@@ -155,8 +160,10 @@ public final class RoomEngine {
         var dragX = 0.0, dragY = 0.0
         var shout: String? = nil      // what they say on landing
         var shoutUntil = 0.0
+        let born: Double
+        var leftAt: Double? = nil     // no longer in the list: fading out, then dropped
         init(_ actor: RoomActor, _ c: IsoCell, _ now: Double) {
-            id = actor.id; self.actor = actor; cell = c.id; x = D(c.x); y = D(c.y); z = c.z; nextWander = now + 2000
+            id = actor.id; self.actor = actor; cell = c.id; x = D(c.x); y = D(c.y); z = c.z; nextWander = now + 2000; born = now
         }
     }
 
@@ -410,10 +417,15 @@ public final class RoomEngine {
             }
             v!.actor = a
             v!.decideAt = 0
+            v!.leftAt = nil
         }
         for v in views where !seen.contains(v.id) {
             releaseSpot(v)
-            views.removeAll { $0 === v }
+            if fades {
+                if v.leftAt == nil { v.leftAt = now; v.path = [] }
+            } else {
+                views.removeAll { $0 === v }
+            }
         }
     }
 
@@ -502,11 +514,21 @@ public final class RoomEngine {
     /// What the light depends on (the hour the room shows and the weather): when it changes the picture's light jumps.
     public func lightKey(now: Double) -> String { "\(hourOf(now))|\(IsoRenderer.weatherFor(weatherSetting, now) ?? "")" }
 
+    /// How much of a character shows: fading in after arriving, out after leaving (1 without fades).
+    func fade(_ v: View, _ now: Double) -> Double {
+        guard fades else { return 1 }
+        let t = min(1, max(0, (now - v.born) / RoomEngine.FADE_IN))
+        var a = t * t * (3 - 2 * t)
+        if let l = v.leftAt { let o = min(1, max(0, (now - l) / RoomEngine.FADE_OUT)); a *= 1 - o * o }
+        return (a * 20).rounded() / 20      // in twentieths: the fast picture redraws only when it changes
+    }
+
     /// Moves everyone along to `now` (ms since 1970), by at most a quarter second.
     public func advance(now: Double) {
         if assembling != nil { stepAssembly(now: now) }
         let dt = min(0.25, (now - (lastAt ?? now)) / 1000)
-        for v in views { updateView(v, dt, now) }
+        views.removeAll { v in v.leftAt.map { now - $0 >= RoomEngine.FADE_OUT } ?? false }
+        for v in views where v.leftAt == nil { updateView(v, dt, now) }
         lastAt = now
     }
 
@@ -577,6 +599,7 @@ public final class RoomEngine {
         var gx: Double, gy: Double      // the contact shadow: where they stand, or land when falling
         var helperFrame: Int
         var key: String
+        var alpha = 1.0
     }
     func look(_ v: View, _ now: Double) -> Look {
         let a = v.actor
@@ -597,8 +620,9 @@ public final class RoomEngine {
         // Name plate and hit box go with their feet (also on the way down)
         let fy = f.y - v.drop
         let air = v.dragging || (v.fall0 > 0 && v.drop > 0)      // drawn over everything (onTop)
-        let key = "\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
-        return Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: fy, gx: g.x, gy: g.y, helperFrame: hf, key: key)
+        let alpha = fade(v, now)
+        let key = "\(alpha)|\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
+        return Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: fy, gx: g.x, gy: g.y, helperFrame: hf, key: key, alpha: alpha)
     }
 
     /// Let go of in the air: how far they still are from the landing on the way down (fine pixels).
@@ -612,7 +636,8 @@ public final class RoomEngine {
         let a = v.actor
         let z = D(zoom)
         let u = 2 * z
-        if v.gone { ctx.globalAlpha = 0.4 }
+        let base = v.gone ? 0.4 : 1.0
+        if v.gone || L.alpha < 1 { ctx.globalAlpha = base * L.alpha }
         if !v.dragging && !(v.fall0 > 0 && v.drop > 0) {
             // A soft contact shadow (not in the air: carried, or falling from the pointer).
             ctx.fillStyle = .color("rgba(20,10,30,0.28)")
@@ -625,6 +650,7 @@ public final class RoomEngine {
             let side = i % 2 == 1 ? 1.0 : -1.0
             let off = (18 + jsFloor(D(i) / 2) * 14) * z * side
             RoomEngine.drawMini(ctx, u, L.x + off, L.y + 2 * z, a, "command", (L.helperFrame + i) % 2, side > 0 ? -1 : 1)
+            if L.alpha < 1 { ctx.globalAlpha = base * L.alpha }
         }
         RoomEngine.drawMini(ctx, u, L.x, L.y, a, L.pose, L.frame, v.facing)
         ctx.globalAlpha = 1
@@ -763,10 +789,10 @@ public final class RoomEngine {
     public func tags(now: Double) -> [RoomTag] {
         views.compactMap { v in
             guard let p = tagsNow[v.id] else { return nil }
-            var b = editing ? nil : RoomEngine.bubbleFor(v.actor, now: now)
-            if let s = v.shout, now < v.shoutUntil { b = (s, "") }
+            var b = editing || v.leftAt != nil ? nil : RoomEngine.bubbleFor(v.actor, now: now)
+            if let s = v.shout, now < v.shoutUntil, v.leftAt == nil { b = (s, "") }
             return RoomTag(id: v.id, name: v.actor.kind == "user" ? "⭐ \(v.actor.name)" : v.actor.name, user: v.actor.kind == "user",
-                           x: p.x, top: p.top, bottom: p.bottom, bubble: b?.text, bubbleKind: b?.kind ?? "")
+                           x: p.x, top: p.top, bottom: p.bottom, bubble: b?.text, bubbleKind: b?.kind ?? "", alpha: fade(v, now))
         }
     }
 
@@ -777,7 +803,7 @@ public final class RoomEngine {
 
     /// Pick the character up: they let go of their seat and hang from the pointer (fractions of the picture).
     public func grab(_ id: String, _ fx: Double, _ fy: Double) {
-        guard !editing, let v = view(id) else { return }
+        guard !editing, let v = view(id), v.leftAt == nil else { return }
         v.dragging = true
         v.path = []
         v.drop = 0; v.vy = 0; v.fall0 = 0      // caught mid-fall: they hang right at the pointer
