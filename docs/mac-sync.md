@@ -18,14 +18,14 @@ Windows 先做好、Mac 還沒跟上的行為，寫成兩邊都要一樣的規�
 | 7 | 收進螢幕上方 | `src/main/windows.js` `dockHint`、`isle.js` | `Island/Orb.swift` | 未做 |
 | 8 | 房間開著時島邊沒有人 | `isle.js` `roomOpen` | `Island/Crowd/CrowdScreen.swift`、`IslandController+Crowd.swift` | 已做 |
 | 9 | 房間：甩、倒下、滑行、互撞、殘影、台詞 | `src/renderer/room/room.js` | `DeskArt/RoomEngine.swift` `swingStep`、`slideStep`、`drop` | 已做 |
-| 10 | 抽夥伴翻牌 | `src/renderer/isle/mates.js` `turnOver`、`Burst` | `Mates/Mates.swift`、`Mates/Cheer.swift` | 未做 |
+| 10 | 抽夥伴翻牌 | `src/renderer/isle/mates.js` `turnOver`、`Burst` | `Mates/Mates.swift`、`Mates/Cheer.swift` | 已同步發牌與翻牌時間、光效，整頁震動待確認 |
 | 11 | 配件重畫 | `src/shared/sprites.js` | `DeskArt/Sprites.swift` | 已做 |
 | 12 | 房間視窗：長出來、貼合、級數、編輯、拉邊 | `src/renderer/room/window.js`、`src/main/windows.js` | `Room/RoomWindow.swift`、`Room/RoomStage.swift` | 部分 |
 | 13 | 夥伴開關（只用工具列） | `isle.js` `matesOn`、`windows.js` `toggleIslandRoom`、`index.js` progress toast | `Core/Config.swift` `matesOn`、`Card/Settings.swift` | 已做 |
 | 14 | 小人畫在島前面 | `isle.js` `drawWalker`、`isle.css` `#walkers` | `Island/Crowd/CrowdScreen.swift` `inside`、`Island/IslandView.swift` | 已做 |
 | 15 | 卡片上的東西換位置時看得到過程 | `isle.js` `relay`、`saveLayout` | `Card/Layout.swift`、`Card/CardBody+Editing.swift` | 未做 |
-| 16 | 畫布拓寬成 48 × 44 | `sprites.js` `ART`、`encodeArt`、`decodeArt`、`fitArt`；`mates.js` 畫板；`guild/pixels.js` 角色卡 | `DeskArt/Sprites.swift`、`DeskCore/Cast.swift`、`Mates/Drawing.swift` | 未做 |
-| 17 | 抽到好東西的特寫：圖不壓到名字 | `mates.js` `pic`（放大兩倍時框也放大） | `Mates/Mates.swift` 的慶祝畫面 | 未查 |
+| 16 | 畫布拓寬成 48 × 44 | `sprites.js` `ART`、`encodeArt`、`decodeArt`、`fitArt`；`mates.js` 畫板；`guild/pixels.js` 角色卡 | `DeskArt/Sprites.swift`、`DeskCore/Cast.swift`、`Mates/Drawing.swift` | 畫板與存檔已做，好友卡另驗 |
+| 17 | 抽到好東西的特寫：圖不壓到名字 | `mates.js` `pic`（放大兩倍時框也放大） | `Mates/Mates.swift` 的慶祝畫面 | 已查 |
 | 18 | 版面編輯：放開沒改變時滑回原位、分頁換順序 | `isle.js` `release`、`back` | `Card/CardBody+Editing.swift` | 未查 |
 
 Mac 已經有、Windows 這次只是跟上的（不用再做）：房間泡泡一個字一個字彈出（`BubbleLine`）、小人進出房間淡入淡出、視窗貼合房子、換一級大小時平順縮放。
@@ -226,13 +226,13 @@ Mac 用 bundle id 做同樣的判斷（Safari、Chrome、Arc 等算瀏覽器；T
 - 抓著、落下、滑行或倒下時，每 30 毫秒一張，而且要移動超過 3 個細像素或轉超過 8 度。
 - 最多 12 張，260 毫秒淡掉，透明度 `0.5 * k² * 小人本身的淡入淡出`。帶著當時的傾斜角度。
 
-## 10. 抽夥伴翻牌（Mac：未做）
+## 10. 抽夥伴翻牌（Mac：已同步發牌與翻牌時間、光效，整頁震動待確認）
 
 出處：`mates.js` `turnOver`、`Burst`，`mates.css` `.mt-back` 起。
 
 - 牌先蓋著排好：一張一張放下（每張晚 32 毫秒，0.26 秒），整排抖兩下（每下 0.34 秒，左右 1.5 pt），稀有以上的牌背透出它的顏色。
-- 第一張在 620 毫秒後翻（只抽一張是 260）。每張間隔 115 毫秒。
-- 史詩以上：翻之前多等 460 毫秒，牌背的光一閃一閃，翻前 380 毫秒抖 4 下（每下 90 毫秒，左右 3 pt、±3 度）；翻完後多等 120 毫秒才輪下一張，而且整張卡片震一下（0.32 秒）。
+- 第一張在 720 毫秒後翻（只抽一張是 260）。每張間隔 115 毫秒。
+- 史詩以上：翻之前多等 460 毫秒，傳說、秘密再多等 180 毫秒，牌背的光一閃一閃，翻前 380 毫秒抖 4 下（每下 90 毫秒，左右 3 pt、±3 度）；翻完後多等 120 毫秒才輪下一張，而且整張卡片震一下（0.32 秒）。
 - 翻牌：牌背 0.1 秒轉到側面消失，正面晚 90 毫秒從側面轉回來（一般 0.36 秒，史詩以上 0.42 秒，回彈更大）。
 - 每張翻開時噴光，依稀有度（重複、普通、稀有、史詩、傳說、秘密）：
 
@@ -388,7 +388,7 @@ f    = min((可用寬 - 8) * 螢幕倍率 / 房子細像素寬, (可用高 - 下
 
 Windows 的做法是 View Transitions（`document.startViewTransition`）；Mac 用 SwiftUI 的 `matchedGeometryEffect` 或自己算位置都可以，看起來一樣就好。
 
-## 16. 畫布拓寬成 48 × 44（Mac：未做）
+## 16. 畫布拓寬成 48 × 44（Mac：畫板與存檔已做，好友卡另驗）
 
 我們遊戲的角色最寬到 42 格（Barto 33、Aman 34、Bunbun 37–42），原本 32 寬的畫布放不下，所以兩邊的畫布都改成寬 48、高 44（高度不變）。
 
@@ -400,7 +400,7 @@ Windows 的做法是 View Transitions（`document.startViewTransition`）；Mac 
 - 讀的時候：有 `w: 48` 就是 48 寬；沒有就是 32 寬，放在 48 寬畫布的正中間（左邊空 8 欄）。
 - 主程式存檔時要保留 `w`（Windows 是 `src/main/index.js` 的 `saveDrawing`）。
 
-**現在 Mac 還是舊格式：Windows 存了畫到外側的角色，同步到 Mac 會讀錯（整張圖錯位），要先做這一節。** 只畫在中間的角色兩邊都正常。
+Mac 0.1.7 的圖像讀寫和 Windows 相同。同步寬圖前，兩台電腦都需升級。舊圖和畫到兩側的寬圖會在 ArtworkTests 和 deskart-check 分別驗證。
 
 其他要跟著改的：
 
@@ -411,9 +411,9 @@ Windows 的做法是 View Transitions（`document.startViewTransition`）；Mac 
 - 內建的騎士、米亞、邦邦還是 32 寬的資料，讀進來放中間。
 - 好友角色卡：全部姿勢都在中間 32 欄內的，照舊畫原本的卡（680 × 620，條碼第一個位元組 1），舊版 App 讀得懂。畫到外側的出新的卡：780 × 620，大圖一格 6 px、四個小圖一格 4 px（位置 (330, 64)、(540, 64)、(330, 296)、(540, 296)），色票從 x = 752 開始，條碼第一個位元組是 2。讀卡時用圖的長寬比分辨是哪一種。
 
-## 17. 抽到好東西的特寫：圖不壓到名字（Mac：未查）
+## 17. 抽到好東西的特寫：圖不壓到名字（Mac：已查）
 
-Windows 的毛病：特寫裡的角色用兩倍大畫，外框卻還是一倍的大小，圖往下溢出 28 px 壓到名字。改成兩倍大時外框也是兩倍（128 × 112）。Mac 要看一下有沒有一樣的問題。
+Windows 的毛病：特寫裡的角色用兩倍大畫，外框卻還是一倍的大小，圖往下溢出 28 px 壓到名字。改成兩倍大時外框也是兩倍（128 × 112）。Mac 的 CheerView 已預留 112 pt 高度，PixelIcon 的框跟著圖片等比縮放。
 
 ## 18. 版面編輯：放開沒改變時滑回原位（Mac：未查）
 

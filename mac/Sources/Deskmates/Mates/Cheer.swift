@@ -206,9 +206,9 @@ struct PullTile<Content: View>: View {
     private func tile(_ t: Double) -> some View {
         let age = t - delay
         return ZStack {
-            if age < 0 { back(t, age) }
-            front(age).opacity(age < 0 ? 0 : 1)
-            if age >= 0 && age < 0.55 { burst(age / 0.55) }
+            if age < 0.1 { back(t, age) }
+            front(age - 0.09).opacity(age < 0.09 ? 0 : 1)
+            if age >= 0 && age < 0.94 { burst(age) }
         }
         .frame(width: 80, height: 76)
         .accessibilityElement(children: age < 0 ? .ignore : .combine)
@@ -218,42 +218,82 @@ struct PullTile<Content: View>: View {
         let travel = (t - Double(index) * 0.032) / 0.26
         let deal = Ease.bezier(0.2, 1.5, 0.4, 1, travel)
         let charge = breathes ? Ease.out(1 + age / 0.38) : 0
-        let turn = Ease.out(1 + age / 0.09)
+        let turn = pow(min(1.0, max(0.0, age / 0.1)), 2)
+        let glow = glows ? Ease.out((t - 0.3) / 0.5) * 0.6 : 0
+        let focus = breathes ? Ease.out(1 + age / 0.44) : 0
+        let gather = t > 0.28 && t < 0.96 ? 1.5 * sin((t - 0.28) * 2 * .pi / 0.34) : 0
         let ink = Color.white.opacity(0.4 + 0.55 * charge)
         let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        return shape.fill(Color(hex: "#302955"))
+        return shape.fill(LinearGradient(colors: [Color(hex: "#676caa"), Color(hex: "#353766"), Color(hex: "#202140")],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay(shape.stroke(ink, lineWidth: 1.5))
-            .overlay(Image(systemName: "sparkle").font(.title).foregroundStyle(ink))
-            .background(shape.fill(color).blur(radius: 9).opacity(charge))
-            .frame(width: 59, height: 72)
+            .overlay(Image(systemName: "sparkle").font(.title).foregroundStyle(ink)
+                .scaleEffect(1 + 0.65 * focus).rotationEffect(.degrees(90 * focus)))
+            .background(shape.fill(color).blur(radius: 9).opacity(max(glow, charge)))
+            .frame(width: 56, height: 66)
             .scaleEffect(0.5 + 0.5 * deal + 0.08 * charge)
             .rotation3DEffect(.degrees(-90 * turn), axis: (x: 0, y: 1, z: 0))
             .rotationEffect(.degrees(-15 * (1 - deal) + 5 * charge * sin(age * 85)))
-            .offset(x: -55 * (1 - deal), y: 26 * (1 - deal))
+            .offset(x: -55 * (1 - deal) + gather + 3 * charge * sin(age * 70), y: 26 * (1 - deal))
             .opacity(min(1, max(0, travel * 3)))
     }
 
-    private func burst(_ progress: Double) -> some View {
-        let size = breathes ? 62.0 : (glows ? 45.0 : 31.0)
-        let count = breathes ? 14 : (glows ? 9 : 5)
-        let spread = size * Ease.out(progress)
-        let tint = rank == "dup" ? Color.white.opacity(0.4) : color
-        return ZStack {
-            Circle().stroke(tint, lineWidth: 2).frame(width: spread * 1.5, height: spread * 1.5)
-            ForEach(0..<count, id: \.self) { i in
-                Rectangle().fill(i.isMultiple(of: 3) ? .white : tint)
-                    .frame(width: 3, height: breathes ? 8 : 5)
-                    .offset(y: -spread)
-                    .rotationEffect(.degrees(360 * Double(i) / Double(count)))
+    // Derive every frame from elapsed time, so the spread is stable at both 60 and 120 Hz.
+    private func burst(_ age: Double) -> some View {
+        let level = ["dup": 0, "common": 1, "rare": 2, "epic": 3, "legend": 4, "secret": 4][rank] ?? 1
+        let count = [5, 7, 14, 24, 40][level]
+        let speed = [140.0, 160, 230, 300, 380][level]
+        return Canvas { ctx, size in
+            ctx.translateBy(x: size.width / 2, y: size.height / 2 - 10)
+            func disc(_ radius: Double) -> Path {
+                Path(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
+            }
+            if level >= 2 {
+                let k = Ease.out(age / (level >= 3 ? 0.52 : 0.40))
+                let radius = [0.0, 0, 42, 64, 90][level] * k
+                ctx.stroke(disc(radius), with: .color(color.opacity(0.9 * (1 - k))), lineWidth: 2)
+            }
+            if level >= 3 && age < 0.36 {
+                let radius = level == 4 ? 110.0 : 70.0
+                let flash = Gradient(colors: [.white.opacity(0.85), color.opacity(0.45), .clear])
+                var glow = ctx
+                glow.opacity = 1 - Ease.out(age / 0.36)
+                glow.fill(disc(radius), with: .radialGradient(flash, center: .zero, startRadius: 0, endRadius: radius))
+            }
+            if level == 4 && age >= 0.09 {
+                let p = Ease.out((age - 0.09) / 0.60)
+                ctx.stroke(disc(140 * p), with: .color(.white.opacity(0.6 * (1 - p))), lineWidth: 2)
+            }
+            var rng = SeededRandom(state: UInt64(index + 1))
+            let drag = (1 - pow(0.97, age * 60)) / (60 * 0.03)
+            for _ in 0..<count {
+                let angle = (rng.next() - 0.5) * 1.9 * Double.pi
+                let v = speed * (0.45 + 0.7 * rng.next())
+                let life = 0.52 + 0.42 * rng.next()
+                let tone = rng.next()
+                let big = level >= 3 && rng.next() < 0.4
+                let r = big ? 4.0 : 2 + floor(2 * rng.next())
+                let star = level >= 2 && rng.next() < 0.3
+                guard age < life else { continue }
+                let x = (sin(angle) * v * drag).rounded()
+                let y = (260 * age * age - cos(angle) * v * age).rounded()
+                var tint: Color = level < 2 || tone < 0.25 ? .white : color
+                if level == 4 && tone > 0.75 { tint = Color(hex: "#fff2a8") }
+                let shade = GraphicsContext.Shading.color(tint.opacity(min(1, (life - age) * 5)))
+                ctx.fill(Path(CGRect(x: x, y: y, width: r, height: r)), with: shade)
+                if star {
+                    ctx.fill(Path(CGRect(x: x - r, y: y, width: r * 3, height: r)), with: shade)
+                    ctx.fill(Path(CGRect(x: x, y: y - r, width: r, height: r * 3)), with: shade)
+                }
             }
         }
+        .frame(width: 340, height: 340)
         .frame(width: 80, height: 76)
-        .opacity(1 - progress)
         .allowsHitTesting(false)
     }
 
     private func front(_ t: Double) -> some View {
-        let e = Ease.bezier(0.2, 1.4, 0.4, 1, t / 0.5)
+        let e = Ease.bezier(0.2, breathes ? 1.6 : 1.4, 0.4, 1, t / (breathes ? 0.42 : 0.36))
         let shake = rank == "epic" || rank == "legend" ? Ease.shake((t - 0.5) / 0.45) : 0
         let k = breathes ? PullGlow.level(t) : 1
         return content()
