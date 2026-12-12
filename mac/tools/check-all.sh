@@ -28,7 +28,7 @@ for kind in sprites core iso room; do
     D="$OUT/$kind"; mkdir -p "$D"
     node tools/deskart/$JS "$REPO" "$D" >"$D/record.log" 2>&1 || { echo "   ✘ $JS 跑不起來"; tail -5 "$D/record.log"; FAIL=1; continue; }
     if [ $kind = sprites ]; then "$CHECK" "$D" >"$D/check.log" 2>&1; else "$CHECK" $kind "$D" >"$D/check.log" 2>&1; fi
-    R=$?; tail -3 "$D/check.log"; ok $R
+    R=$?; if [ "$R" -eq 0 ]; then tail -3 "$D/check.log"; else tail -25 "$D/check.log"; fi; ok $R
 done
 
 echo

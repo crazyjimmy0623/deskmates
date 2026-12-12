@@ -599,7 +599,8 @@
       widest = Math.max(widest, w);
     }
     const eyes = top + Math.round(headH * 0.68);
-    const left = (span(eyes) || [mid - 12])[0];
+    // A sparse drawing can have no eye row. Snap the strap to the same pixel as DeskArt.
+    const left = span(eyes)?.[0] ?? Math.floor(mid - 12);
     const dx = Math.round(mid) - 14;
     const move = (at) => (at === 'top' ? [dx, top + 1] : at === 'eyes' ? [dx, eyes - 12] : [left - 2, eyes - 12]);
     const out = [...groups];

@@ -581,7 +581,7 @@ public enum Sprites {
             widest = max(widest, w)
         }
         let eyes = top + Int(jsRound(Double(headH) * 0.68))
-        // (With no row at eye height JS keeps the fraction of mid - 12; a whole pixel here.)
+        // Sparse drawings may have no row at eye height. Snap the strap to the same pixel as JS.
         let left = rows[eyes]?.lo ?? Int(jsFloor(mid - 12))
         let dx = Int(jsRound(mid)) - 14
         var out = groups
