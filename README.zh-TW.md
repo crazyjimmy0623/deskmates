@@ -226,6 +226,12 @@ Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的�
 
 有想法、抓到 bug，歡迎開 [Issue](https://github.com/crazyjimmy0623/deskmates/issues)。
 
+## 美術與 AI 使用說明
+
+隙陽遊戲負責美術方向、檢視和調整。我們沒有使用 AI 生圖工具製作 Deskmates 的像素美術。米亞和邦邦來自《怪物食光》的 Aseprite 原檔，部分角色、配件和場景由程式按照座標、形狀與色票繪製。開發時使用 AI 協助撰寫程式，包括繪圖與動畫程式，因此我們不把所有像素稱為手工逐點繪製。
+
+預告片配樂《Deskmates Music Box》以 Suno Pro 生成。影片經過剪輯，招募結果是為展示效果而安排的範例，並不代表一般抽取機率。App 製作動態桌布時，可在本機用模型估算景深。這個功能不負責生成角色圖像。
+
 ## 授權
 
 程式碼用 MIT，詳見 [LICENSE](LICENSE)。以下不適用 MIT，版權屬於隙陽遊戲股份有限公司，保留一切權利：

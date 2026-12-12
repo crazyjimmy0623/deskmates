@@ -1,5 +1,6 @@
 NaikaiFont (內海字體 / 内海フォント) Bold, version 1.89, as used in Monster Meal Time.
-site/fonts/Naikai.woff2 is a cut of it holding only the characters of the studio block.
+DeskCamp Bold is a modified subset by Sunscar Games for the studio block.
+It remains licensed under SIL OFL 1.1. The original font is credited above.
 
 Copyright (c) 2020, Chun yu Yao, with Reserved Font Name NaikaiFont.
 
