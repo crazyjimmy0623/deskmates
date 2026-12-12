@@ -68,44 +68,52 @@
 
 <section class="desk" id="house">
   <div class="intro">
-    <a class="byline" href="{{studio}}"><strong>{{credit}}</strong><span>sunscargames.com ↗</span></a>
-    <h1>{{h1}}</h1>
+    <a class="byline" href="{{studio}}"><strong>{{credit}}</strong><span aria-hidden="true"> ↗</span></a>
+    <h1>Deskmates</h1>
+    <p class="purpose">{{h1}}</p>
     <p class="lede">{{lede}}</p>
+    <a class="watch" href="#trailer" id="watch">
+      <span class="sample"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="play-icon" aria-hidden="true"></span>{{watch}} <span class="length">0:51</span></span>
+      <canvas id="sampleMate" width="64" height="56" aria-hidden="true"></canvas>
+    </a>
     <p class="dl-row">
       <a class="pill dark" data-dl="win" href="{{releases}}">{{mark_windows}}{{dlWin}}</a>
       <a class="pill dark" data-dl="mac" href="{{releases}}">{{mark_apple}}{{dlMac}}</a>
     </p>
     <p class="fine">{{dlNote}}</p>
-    <form class="widget" id="controls" onsubmit="return false">
-      <p class="hint">{{houseHint}}</p>
-      <fieldset class="set" id="houses">
-        <legend>{{houseLabel}}</legend>
-        <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
-        <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
-        <label><input type="radio" name="house" value="lake"><span class="tab">{{house_lake}}</span></label>
-        <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
-        <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
-      </fieldset>
-      <div class="set time">
-        <label for="hour">{{timeLabel}}</label>
-        <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
-        <output id="hourOut" for="hour"></output>
-      </div>
-      <fieldset class="set" id="weathers">
-        <legend>{{weatherLabel}}</legend>
-        <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
-        <label><input type="radio" name="weather" value="rain"><span class="tab">{{w_rain}}</span></label>
-        <label><input type="radio" name="weather" value="snow"><span class="tab">{{w_snow}}</span></label>
-        <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
-        <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
-      </fieldset>
-    </form>
   </div>
 
   <div class="house">
     <div class="house-stage">
       <canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas>
     </div>
+    <details class="house-tools">
+      <summary>{{customize}}</summary>
+      <form class="widget" id="controls" onsubmit="return false">
+        <p class="hint">{{houseHint}}</p>
+        <fieldset class="set" id="houses">
+          <legend>{{houseLabel}}</legend>
+          <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
+          <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
+          <label><input type="radio" name="house" value="lake"><span class="tab">{{house_lake}}</span></label>
+          <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
+          <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
+        </fieldset>
+        <div class="set time">
+          <label for="hour">{{timeLabel}}</label>
+          <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
+          <output id="hourOut" for="hour"></output>
+        </div>
+        <fieldset class="set" id="weathers">
+          <legend>{{weatherLabel}}</legend>
+          <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
+          <label><input type="radio" name="weather" value="rain"><span class="tab">{{w_rain}}</span></label>
+          <label><input type="radio" name="weather" value="snow"><span class="tab">{{w_snow}}</span></label>
+          <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
+          <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
+        </fieldset>
+      </form>
+    </details>
   </div>
 </section>
 
@@ -288,10 +296,10 @@
      the studio's site, with two of the game's characters standing among them. -->
 <div class="clearing" id="clearing">
 <canvas class="scene" id="sceneBack" data-src="{{base}}media/meadow/" aria-hidden="true"></canvas>
-<span class="camp-mates" id="campMates">
+<button class="camp-mates" id="campMates" type="button" aria-label="{{greet}}">
   <canvas id="mia" width="64" height="56" aria-hidden="true"></canvas>
   <canvas id="bunbun" width="64" height="56" aria-hidden="true"></canvas>
-</span>
+</button>
 <section class="camp" id="studio">
   <div class="camp-in">
     <h2 class="camp-logo"><a href="{{studio}}"><canvas class="sunscar" id="sunscar" width="487" height="226" data-src="{{base}}media/sunscar.png" aria-hidden="true"></canvas><span class="sr">{{studioH}}</span></a></h2>

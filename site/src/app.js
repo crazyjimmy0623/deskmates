@@ -197,7 +197,7 @@
     if (roomCanvas.width !== w || roomCanvas.height !== h) { roomCanvas.width = w; roomCanvas.height = h; }
     // Fit the visible extent across all five scenes, without rounding a 1.99x fit down to 1x.
     const box = roomCanvas.parentElement.getBoundingClientRect();
-    const maxH = Math.max(330, Math.min(window.innerHeight * 0.86, 960));
+    const maxH = Math.max(330, Math.min(window.innerHeight * 0.78, 960));
     const all = houseSpan();
     const scale = Math.min(box.width / (all.w * Z), maxH / (all.h * Z));
     roomCanvas.style.width = Math.round(w * scale) + 'px';
@@ -430,15 +430,82 @@
     requestAnimationFrame(fallLoop);
   }
 
+  // Small reactions on the original game scenery. Do not cover playback controls.
+  const clearing = $('clearing');
+  const campMates = $('campMates');
+  const watch = $('watch');
+  const trailer = document.querySelector('#trailer video');
+  if (trailer) watch.addEventListener('click', e => {
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) trailer.play().catch(() => {});
+  });
+  let helloUntil = 0;
+  const sayHello = () => {
+    if (still) return;
+    helloUntil = Date.now() + 1300;
+    drawMates(Date.now());
+    [...campMates.querySelectorAll('canvas')].forEach((c, i) => {
+      c.animate([{ transform: 'none' }, { transform: 'translateY(-16px)', offset: .42 }, { transform: 'none' }],
+        { duration: 440, delay: i * 120, easing: 'ease-out' });
+    });
+  };
+  campMates.addEventListener('click', sayHello);
+  if (!still) {
+    // Keep the canopy in motion without covering the sign, video or text.
+    for (let i = 0; i < 12; i++) {
+      const leaf = document.createElement('i');
+      leaf.className = 'canopy-leaf';
+      leaf.style.cssText = 'left:' + (4 + i * 8) + '%;--life:' + (6 + (i * 7 % 5)) +
+        's;--delay:-' + (i * 3.2) + 's;--wind:' + (i % 2 ? -18 : 18) + 'px';
+      clearing.append(leaf);
+    }
+    const setDrift = (x, y) => {
+      clearing.style.setProperty('--drift-x', Math.round(x * 5) + 'px');
+      clearing.style.setProperty('--drift-y', Math.round(y * 3) + 'px');
+    };
+    clearing.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') setDrift(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
+    }, { passive: true });
+    clearing.addEventListener('pointerleave', () => setDrift(0, 0));
+    clearing.addEventListener('click', e => {
+      if (e.target.closest('a, video, .camp-pic, .camp-say > p:not(.camp-go)')) return;
+      const rect = clearing.getBoundingClientRect();
+      const buddy = campMates.getBoundingClientRect();
+      const x = (e.detail ? e.clientX : buddy.left + buddy.width / 2) - rect.left;
+      const y = (e.detail ? e.clientY : buddy.top + buddy.height / 2) - rect.top;
+      const colors = e.target.closest('button, .board') ? ['#ffce52','#fff1a0','#fff'] : ['#87cc63','#c8d963','#ffe788'];
+      for (let i = 0; i < 9; i++) {
+        const el = document.createElement('i');
+        el.className = 'fleck';
+        el.style.setProperty('--gold', colors[i % colors.length]);
+        el.style.left = x + 'px'; el.style.top = y + 'px';
+        clearing.append(el);
+        const dx = Math.max(4 - x, Math.min(rect.width - x - 8, (i - 4) * 11));
+        const anim = el.animate([{ transform: 'translate(0,0)' },
+          { transform: 'translate(' + dx * .6 + 'px, -' + (17 + i % 4 * 8) + 'px)', opacity: 1, offset: .37 },
+          { transform: 'translate(' + dx + 'px, 26px)', opacity: 0 }],
+          { duration: 540 + i % 3 * 90, easing: 'steps(15)' });
+        anim.onfinish = () => el.remove();
+      }
+    });
+    for (let i = 0; i < 6; i++) {
+      const spark = document.createElement('i');
+      spark.className = 'ember';
+      spark.style.cssText = 'left:calc(50% + ' + (i * 3 - 9) + 'px);bottom:24%;--wind:' + (i % 2 ? i * 4 : -i * 5) +
+        'px;--life:' + (1.7 + i * .17) + 's;--delay:-' + (i * .75) + 's';
+      campMates.append(spark);
+    }
+  }
+
   // ---- Buddies: two beside the island, one on the stage ---------------------------------
   const ACTS = { code: 'type', art: 'paint', music: 'dance', read: 'read', break: 'rest', away: 'sleep' };
   const mates = [
     { canvas: $('mateLeft'), skin: 'office', facing: 1, col: null, pose: () => ACTS[picked('act')] || 'type' },
     { canvas: $('mateRight'), skin: 'cat', facing: -1, col: null, pose: () => 'rest' },
+    { canvas: $('sampleMate'), skin: 'office', facing: -1, col: null, pose: () => watch.matches(':hover, :focus-visible') ? 'dance' : 'type' },
     { canvas: $('actor'), skin: 'office', facing: 1, col: null, pose: () => ACTS[picked('act')] || 'type' },
     // Guests from our game, at the studio's card, standing as the game draws them.
-    { canvas: $('mia'), skin: 'mia', facing: 1, col: null, pose: () => 'idle' },
-    { canvas: $('bunbun'), skin: 'bunbun', facing: -1, col: null, pose: () => 'idle' },
+    { canvas: $('mia'), skin: 'mia', facing: 1, col: null, pose: t => t < helloUntil ? 'done' : 'idle' },
+    { canvas: $('bunbun'), skin: 'bunbun', facing: -1, col: null, pose: t => t < helloUntil ? 'dance' : 'idle' },
   ];
   let cheering = false;
   function drawMates(now) {
@@ -538,12 +605,11 @@
   // clearing a camp (a tent, a fire, Mia and Bunbun, a sign). Everything stands on the same ground and is
   // drawn back to front; what stands below the board is drawn in front of it. The pieces are that site's
   // (media/meadow/, art from Monster Meal Time). Lit for the hour the page shows, the fire too.
-  const clearing = $('clearing');
   if (clearing) {
     const back = $('sceneBack');
     const front = $('sceneFront');
     const board = $('studio');
-    const matesBox = $('campMates');
+    const matesBox = campMates;
     const note = $('campNote');
     const NAMES = ['tree', 'pine', 'bush', 'bushDim', 'blob1', 'blob2', 'blob3', 'blob4', 'tuft1', 'tuft2', 'tuft3', 'tuft4', 'tuft5',
       'flowerK', 'flowerP', 'flowerY', 'shroom', 'stone1', 'stone2', 'stone3', 'stone4', 'stone5', 'tent'];
@@ -693,7 +759,7 @@
       const cw = 64; const ch = 56; const feet = 53;
       matesBox.style.left = `${(fireX - 26 - cw / 2) * u + cr.left - cr.left}px`;
       matesBox.style.top = `${(gy + 1 - feet) * u}px`;
-      [...matesBox.children].forEach((m, k) => { m.style.width = `${cw * u}px`; m.style.height = `${ch * u}px`; m.style.marginLeft = k ? `${(52 - cw) * u}px` : '0'; });
+      [...matesBox.querySelectorAll('canvas')].forEach((m, k) => { m.style.width = `${cw * u}px`; m.style.height = `${ch * u}px`; m.style.marginLeft = k ? `${(52 - cw) * u}px` : '0'; });
       matesBox.style.filter = L.night > 0.2 ? `brightness(${(1 - 0.32 * L.night).toFixed(2)}) sepia(${(0.25 * L.night).toFixed(2)})` : '';
       // The sign beside them, its post down to the camp's ground.
       if (wide) {
