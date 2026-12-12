@@ -542,6 +542,9 @@
   }
 
   // ---- The loop: ten frames a second, only while the tab is showing ---------------------
+  let paintClearing = null;
+  let clearingShowing = false;
+  if (!still) new IntersectionObserver(([e]) => { clearingShowing = e.isIntersecting; }).observe(clearing);
   let heroShowing = true;
   new IntersectionObserver(([e]) => { heroShowing = e.isIntersecting; }).observe(roomCanvas);
   let last = 0;
@@ -550,6 +553,7 @@
       last = t;
       const now = Date.now();
       if (heroShowing) drawRoom(now);
+      if (clearingShowing) paintClearing?.(t);
       drawMates(now);
     }
     requestAnimationFrame(loop);
@@ -638,6 +642,50 @@
       const c = [1, 1, 1].map((v, i) => v + ([1, 0.8, 0.66][i] - v) * dusk * 0.7).map((v, i) => v + ([0.52, 0.58, 0.86][i] - v) * night);
       return { c, night: Math.max(night, dusk * 0.4) };
     };
+    // Keep the roots on the ground. Each bend is a small, reusable pixel-art pose.
+    function bend(a, dx) {
+      if (!dx) return a;
+      const out = document.createElement('canvas');
+      const pad = Math.abs(dx);
+      out.width = a.width + 2 * pad;
+      out.height = a.height;
+      const g = out.getContext('2d');
+      for (let y = 0; y < a.height; y++) {
+        const x = pad + Math.round(dx * (1 - y / a.height) ** 1.4);
+        g.drawImage(a, 0, y, a.width, 1, x, y, a.width, 1);
+      }
+      return out;
+    }
+
+    let rustle = null;
+    if (!still) {
+      const stir = (e, press) => {
+        if (e.target.closest('a, button, video, #studio')) return;
+        const rect = back.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        rustle = {
+          x: (e.clientX - rect.left) * back.width / rect.width,
+          y: (e.clientY - rect.top) * back.height / rect.height,
+          start: performance.now(), press
+        };
+      };
+      clearing.addEventListener('pointermove', e => {
+        if (e.pointerType === 'mouse' && (!rustle?.press || performance.now() - rustle.start > 600)) stir(e, false);
+      }, { passive: true });
+      clearing.addEventListener('click', e => stir(e, true));
+    }
+    function breeze(ms, x, y, phase) {
+      // A slow lean with shorter gusts travelling across neighbouring clumps.
+      const wave = ms * .0019 - x * .047 - y * .021;
+      let wind = .75 * Math.sin(wave + phase) + .32 * Math.sin(wave * 1.72 + phase * 2);
+      if (rustle) {
+        const age = (ms - rustle.start) / (rustle.press ? 750 : 420);
+        const reach = Math.max(0, 1 - Math.hypot(x - rustle.x, y - rustle.y) / 55);
+        wind += (x < rustle.x ? -1 : 1) * reach * (1 - age) *
+          (rustle.press ? 3.5 * Math.sin(age * Math.PI * 3) : 1.8);
+      }
+      return wind;
+    }
     function draw() {
       if (left) return;
       const dpr = window.devicePixelRatio || 1;
@@ -672,8 +720,19 @@
       const groundEnd = (x) => H - 2 - Math.round(vn(x, 77, 9) * 6);
 
       // The ground: grass, worn to earth round the board and the camp, the edge between them dithered.
-      const bg = back.getContext('2d');
-      const img = bg.createImageData(W, H); const d = img.data;
+      const fireY = gy - 4;
+      // Cache the terrain and the lighting once per hour/size change.
+      const ground = document.createElement('canvas');
+      ground.width = W; ground.height = H;
+      const groundCtx = ground.getContext('2d');
+      const img = groundCtx.createImageData(W, H); const d = img.data;
+      const light = (px, i, x, y) => {
+        const r = Math.hypot(x - fireX, (y - fireY) * 1.7);
+        const glow = L.night * Math.max(0, 1 - r / 90) ** 2 * 1.3;
+        px[i] *= L.c[0] + glow;
+        px[i + 1] *= L.c[1] + glow * .66;
+        px[i + 2] *= L.c[2] + glow * .3;
+      };
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           if (y < groundTop(x) || y > groundEnd(x)) continue;
@@ -683,19 +742,18 @@
           const col = (earth ? EARTH : GRASS)[n > 0.64 ? 0 : n < 0.3 ? 1 : 2];
           const o = (y * W + x) * 4;
           d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+          if (L.night) light(d, o, x, y);
         }
       }
-      // Blades of grass.
+      groundCtx.putImageData(img, 0, 0);
+      const blades = [];
       let sd = 11;
       const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
       for (let k = 0; k < W * H / 60; k++) {
         const x = Math.floor(R() * W); const y = Math.floor(R() * H);
         if (y < groundTop(x) + 1 || y > groundEnd(x) - 2 || fromEarth(x, y) < 4) continue;
-        for (const [px, py] of [[x, y], [x, y + 1], [x + 2, y], [x + 2, y + 1], [x + 1, y - 1], [x + 1, y]]) {
-          const o = (py * W + px) * 4; if (px < W && d[o + 3]) { d[o] = 140; d[o + 1] = 192; d[o + 2] = 92; }
-        }
+        blades.push({ x, y, phase: hash(x, y) * .9 });
       }
-      bg.putImageData(img, 0, 0);
 
       // What grows on it.
       const BIG = ['tree', 'pine', 'bush', 'bushDim', 'pine', 'tree', 'blob1', 'blob3', 'pine'];
@@ -732,33 +790,83 @@
         const t = (k / 8) * Math.PI * 2 + 0.2; const st = k % 2 ? art.stone5 : art.stone2;
         behind.push({ a: st, x: fireX + Math.cos(t) * 13, y: gy - 3 + Math.sin(t) * 5 + st.height / 2 });
       }
-      behind.sort((p, q) => p.y - q.y);
-      for (const p of behind) {
-        put(bg, p);
-        if (p.a === art.stone2 && !p.logs) { bg.fillStyle = '#5a3a22'; bg.fillRect(fireX - 7, gy - 5, 14, 3); bg.fillStyle = '#7a5230'; bg.fillRect(fireX - 4, gy - 7, 8, 3); }
-      }
-      const fg = front.getContext('2d');
-      fg.clearRect(0, 0, W, H);
-      ahead.sort((p, q) => p.y - q.y).forEach((p) => put(fg, p));
-
-      // The light for the hour, and the fire's glow on the ground round it.
-      const fireY = gy - 4;
-      for (const [c, g] of [[back, bg], [front, fg]]) {
-        const im = g.getImageData(0, 0, W, H); const px = im.data;
-        for (let y = 0; y < H; y++) {
-          for (let x = 0; x < W; x++) {
-            const o = (y * W + x) * 4; if (!px[o + 3]) continue;
-            const r = Math.hypot(x - fireX, (y - fireY) * 1.7);
-            const glow = L.night * Math.max(0, 1 - r / 90) ** 2 * 1.3;
-            px[o] = Math.min(255, px[o] * (L.c[0] + glow));
-            px[o + 1] = Math.min(255, px[o + 1] * (L.c[1] + glow * 0.66));
-            px[o + 2] = Math.min(255, px[o + 2] * (L.c[2] + glow * 0.3));
-          }
+      const shaded = new Map();
+      const poses = new Map();
+      const fixed = new Set([art.tent, art.shroom, art.stone1, art.stone2, art.stone3, art.stone4, art.stone5]);
+      function prepare(p) {
+        const { a, x, y } = p;
+        p.sway = fixed.has(a) ? 0 : a.height > 38 ? 2.5 : 1.4;
+        p.phase = hash(Math.round(x), Math.round(y)) * 1.35;
+        if (!L.night) return;
+        const near = Math.abs(x - fireX) < 90 + a.width / 2 && Math.abs(y - fireY) < 54 + a.height;
+        if (!near && shaded.has(a)) { p.a = shaded.get(a); return; }
+        const lit = document.createElement('canvas');
+        lit.width = a.width; lit.height = a.height;
+        const g = lit.getContext('2d');
+        g.drawImage(a, 0, 0);
+        const im = g.getImageData(0, 0, a.width, a.height);
+        for (let i = 0; i < im.data.length; i += 4) {
+          if (im.data[i + 3]) light(im.data, i, x - (a.width >> 1) + (i / 4) % a.width, y - a.height + Math.floor(i / 4 / a.width));
         }
         g.putImageData(im, 0, 0);
-        void c;
+        if (!near) shaded.set(a, lit);
+        p.a = lit;
       }
-      flame(bg, fireX, gy - 7);
+      for (const layer of [behind, ahead]) {
+        layer.sort((p, q) => p.y - q.y);
+        layer.forEach(prepare);
+      }
+      const paint = (g, layer, ms) => {
+        for (const p of layer) {
+          const { a, x, y } = p;
+          const dx = still || !p.sway ? 0 : Math.round(Math.max(-4, Math.min(4,
+            p.sway * breeze(ms, x, y - a.height / 2, p.phase))));
+          if (!dx) { put(g, p); continue; }
+          if (!poses.has(a)) poses.set(a, new Map());
+          const bank = poses.get(a);
+          if (!bank.has(dx)) bank.set(dx, bend(a, dx));
+          put(g, { a: bank.get(dx), x, y });
+        }
+      };
+      const flies = [];
+      if (L.night && !still) {
+        for (let i = 0; i < W * H / 3200; i++) {
+          const x = R() * W; const y = top + R() * (H - top - 6);
+          if (fromEarth(x, y) > 5) flies.push({ x, y, phase: R() * 9 });
+        }
+      }
+      const bg = back.getContext('2d'); const fg = front.getContext('2d');
+      const bladeColor = 'rgb(' + [140, 192, 92].map((c, i) => Math.round(c * L.c[i])).join(',') + ')';
+      paintClearing = ms => {
+        if (rustle && ms - rustle.start > (rustle.press ? 750 : 420)) rustle = null;
+        bg.clearRect(0, 0, W, H);
+        bg.drawImage(ground, 0, 0);
+        bg.fillStyle = bladeColor;
+        for (const { x, y, phase } of blades) {
+          const dx = still ? 0 : Math.round(breeze(ms, x, y, phase));
+          bg.fillRect(x, y, 1, 2); bg.fillRect(x + 2, y, 1, 2);
+          bg.fillRect(x + 1, y - 1, 1, 2);
+          bg.fillRect(x + 1 + dx, y - 2, 1, 1);
+          bg.fillRect(x + 2 + dx, y - 1, 1, 1);
+        }
+        paint(bg, behind, ms);
+        bg.fillStyle = '#5a3a22'; bg.fillRect(fireX - 7, gy - 5, 14, 3);
+        bg.fillStyle = '#7a5230'; bg.fillRect(fireX - 4, gy - 7, 8, 3);
+        flame(bg, fireX, gy - 7, still ? 0 : ms);
+        fg.clearRect(0, 0, W, H);
+        paint(fg, ahead, ms);
+        for (const f of flies) {
+          const alpha = .5 + .5 * Math.sin(ms * .0017 + f.phase);
+          if (alpha < .3) continue;
+          const x = Math.round(f.x + 16 * Math.sin(ms * .00035 + f.phase));
+          const y = Math.round(f.y + 6 * Math.sin(ms * .0008 + f.phase));
+          fg.globalAlpha = alpha * L.night;
+          fg.fillStyle = '#ffec96'; fg.fillRect(x, y, 2, 2);
+          fg.fillStyle = '#ffdd6233'; fg.fillRect(x - 2, y - 2, 6, 6);
+        }
+        fg.globalAlpha = 1;
+      };
+      paintClearing(performance.now());
 
       // Mia and Bunbun either side of the fire, facing it, at the size of everything else here.
       const cw = 64; const ch = 56; const feet = 53;
@@ -775,10 +883,15 @@
       } else { note.style.left = ''; note.style.bottom = ''; }
     }
     // The fire: three tongues of flame over the logs.
-    function flame(g, x, y) {
+    function flame(g, x, y, ms) {
       const F = [[0, -9, 1, 1, 2], [-1, -8, 3, 1, 1], [-2, -7, 5, 2, 1], [-3, -5, 7, 4, 1], [-1, -6, 3, 4, 2], [0, -4, 1, 2, 3], [-1, -3, 3, 2, 3]];
       const C = ['#c0650a', '#f39a12', '#ffd27a', '#fff1c4'];
-      for (const [dx, dy, w, h, k] of F) { g.fillStyle = C[k - 1 + 0]; g.fillRect(x + dx, y + dy + 3, w, h); }
+      const tip = Math.round(Math.sin(ms * .013));
+      const lift = Math.round(Math.sin(ms * .017));
+      for (const [dx, dy, w, h, k] of F) {
+        g.fillStyle = C[k - 1];
+        g.fillRect(x + dx + (dy < -6 ? tip : 0), y + dy + 3 - (dy < -6 ? lift : 0), w, h + (dy === -8 ? lift : 0));
+      }
     }
     let timer = 0;
     sceneLater = () => { clearTimeout(timer); timer = setTimeout(draw, 160); };
