@@ -1,93 +1,91 @@
 <div align="center">
 
-<a href="https://sunscargames.com/deskmates/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates · Sunscar Games"></a>
+<a href="https://sunscargames.com/deskmates/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates"></a>
 
 # Deskmates
 
 **Pixel buddies for your desktop**
 
-When you type, they type. Put on a song and they dance.<br>
-Move your mouse to the top of the screen to skip a track, start a timer or check in on the house you built.
+Made in Taiwan by [Sunscar Games](https://sunscargames.com).<br>Free for Windows 10+ and macOS 14+.
+
+[**Download for Windows and Mac**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Watch the trailer](https://sunscargames.com/deskmates/#trailer) · [Website](https://sunscargames.com/deskmates/) · [繁體中文](README.zh-TW.md)
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![Code under MIT](https://img.shields.io/badge/code-MIT-1f1f24)](LICENSE)
 
-**[Artwork © Sunscar Games](#license)** · The MIT licence covers code only. Do not extract, redistribute or sell the art, including art drawn by code. See the [fan creation guidelines](#fan-creations).
-
-[Watch the trailer on the official site](https://sunscargames.com/deskmates/#trailer)
-
-Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan<br>
-Look out for Mia and Bunbun from our game [Monster Meal Time](https://store.steampowered.com/app/5542590).
-
-[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
-
-<img src="docs/images/open.gif" width="720" alt="Starting a song from the island">
+[MIT licence for code](LICENSE) · [Art © Sunscar Games](#license). Do not extract, resell or redistribute artwork without permission.
 
 </div>
 
-The island fits around the notch on a Mac. On other displays it sits at the top of the screen. Hover over it to open the card.
+## Your buddy follows along
 
-The screenshots show the Traditional Chinese interface; the app also comes in English (it follows your system language, or pick one in settings).
+Open a code editor and your buddy starts typing. Switch to a drawing app and out comes an easel. Step away for a while and your buddy nods off. Turn on Computer activity to use these animations without connecting an AI tool.
 
-## 1. Keeps an eye on your AI
+<p align="center"><img src="docs/images/swing.gif" width="760" alt="Drag a buddy and let go to toss them"></p>
 
-Every Claude Code, Codex or Antigravity session gets its own buddy beside the island, acting out what it is doing: typing while it codes, jumping up and waving when it needs your OK, and coming out to tell you when it is done.
+## Build a home for your buddies
 
-<p align="center"><img src="docs/images/done.gif" width="720" alt="An AI finishes its task: its character hops out beside the island saying it is done, and the card lists it"><br><b>Tells you when the AI is done</b>　The AI works behind the island; when it finishes it hops out and says so. Open the card to see which project</p>
+Start with a patch of grass, plant a tree and build a bedroom upstairs. Both platforms include five blueprints and room for up to six residents. [Try different houses, times and weather on the website](https://sunscargames.com/deskmates/#house).
 
-## 2. A little house you build
+<p align="center"><img src="docs/images/room.gif" width="760" alt="Building a cabin in the room editor"></p>
 
-Plant a tree, build a cabin and put a lamp in the attic. On Windows and Mac you can build from scratch or pick a blueprint. Try setting the clock to night and turning on the snow.
+## Collect and design characters
 
-<p align="center"><img src="docs/images/room.gif" width="720" alt="Building a cabin, from the first tree to the attic light."><br>Building a cabin, from the first tree to the attic light.</p>
+Earn coins as you work and use them to recruit buddies or collect accessories and furniture. To make your own character, draw the front. Deskmates handles walking, jumping and napping.
 
-## 3. Pixel buddies
-
-You and every AI are each a little person acting out what you are doing. Using your computer earns coins for drawing characters, accessories and furniture.
-
-No AI needed: turn on "Computer activity" and your person follows the app you are using, or invite up to 6 residents into the room.
-
-<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="Draw the front, press Done and meet your new buddy on the lawn."><br>Draw the front, press Done and meet your new buddy on the lawn.</p>
+<p align="center"><img src="docs/images/draw-to-island.gif" width="760" alt="Custom characters on the lawn"></p>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/cheer.gif" alt="Recruit"><br><b>Recruit</b>　Save coins by using your computer, then draw new characters, accessories and furniture</td>
-<td width="50%" valign="top"><img src="docs/images/studio.gif" alt="Character maker"><br><b>Character maker</b>　Put parts together, or draw one pixel by pixel</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/images/wardrobe.gif" alt="Wardrobe"><br><b>Wardrobe</b>　You and every AI are each a pixel character</td>
-<td width="50%" valign="top"><img src="docs/images/achievements.png" alt="Achievements"><br><b>Achievements</b>　They unlock slowly while it keeps you company</td>
+<td width="50%" valign="top"><img src="docs/images/cheer.gif" width="100%" alt="Recruit"><br><b>Recruit</b><br>Spend coins on one draw or ten.</td>
+<td width="50%" valign="top"><img src="docs/images/studio.gif" width="100%" alt="Character editor"><br><b>Character editor</b><br>Mix parts or draw your own.</td>
 </tr>
 </table>
 
-## 4. The island
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/wardrobe.gif" width="100%" alt="Wardrobe"><br><b>Wardrobe</b><br>Try hats, halos and sunglasses.</td>
+<td width="50%" valign="top"><img src="docs/images/achievements.png" width="100%" alt="Achievements"><br><b>Achievements</b><br>Check your progress on each goal.</td>
+</tr>
+</table>
 
-Music, the clock, the tray and the rest of what you use often live in an island at the top of the screen. Most of the time it is a small black capsule; touch it and it opens into a card.
+## AI task notifications
 
-- **Music**: cover art and playback keys; click the cover to jump to the playing tab
-- **Clock, battery, pomodoro**
-- **Tray**: screenshots and clipboard history, drag in and out
-- **Wallpapers**: live and video wallpapers
-- **Git**: the state of each of your projects
-- **AI status**: what Claude Code, Codex and Antigravity are doing, and whether they are waiting for you
-- **Theme and sync**: six theme colours; a sync code shares settings and saves across computers
+Each Claude Code, Codex or Antigravity session gets a buddy. When a task needs approval or finishes, your buddy lets you know. Open the panel to see which project it belongs to.
 
-<p align="center"><img src="docs/images/orb.gif" width="720" alt="On Windows, move the ball anywhere on your desktop. Toss it up to dock it again."><br>On Windows, move the ball anywhere on your desktop. Toss it up to dock it again.</p>
+<p align="center"><img src="docs/images/done.gif" width="760" alt="Checking which project finished"></p>
 
-<p align="center"><img src="docs/images/swing.gif" width="720" alt="Give a buddy a toss and watch it tumble."><br>Give a buddy a toss and watch it tumble.</p>
+## Tools at the top of your screen
 
-<p align="center"><img src="docs/images/switch.gif" width="720" alt="Swap the clock and music player, then make room for a timer."><br>Swap the clock and music player, then make room for a timer.</p>
+Hover over the island to skip a song, set a focus timer or check your battery and Git projects. The tray holds your screenshots and recent clipboard entries.
+
+<p align="center"><img src="docs/images/open.gif" width="760" alt="Playing music from the island"></p>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="Pomodoro"><br><b>Pomodoro</b>　Counts down while you focus; on breaks your person goes for coffee</td>
-<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="Theme colour"><br><b>Theme colour</b>　Six ready-made ones, or mix your own</td>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" width="100%" alt="Focus timer"><br><b>Focus timer</b><br>Set focus and break lengths.</td>
+<td width="50%" valign="top"><img src="docs/images/switch.gif" width="100%" alt="Layout"><br><b>Layout</b><br>Rearrange the clock, player and timer.</td>
+</tr>
+</table>
+
+## Customise your desktop
+
+On Windows, pull the island down to turn it into a floating ball. Hover over the ball to open the panel and toss it up to dock it again.
+
+<p align="center"><img src="docs/images/orb.gif" width="760" alt="Opening the floating panel and docking it again"></p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" width="100%" alt="Theme colour"><br><b>Theme colour</b><br>Pick a preset or mix your own.</td>
+<td width="50%" valign="top"><img src="docs/images/wallpaper.gif" width="100%" alt="Wallpaper"><br><b>Wallpaper</b><br>Switch from Neon City to the Monster Meal Time campfire.</td>
 </tr>
 </table>
 
 ## Download
+
+[Windows and Mac installers](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · Coming soon to Steam
 
 - **Mac**: get `Deskmates-<version>-mac.zip` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), unzip it and drag `Deskmates.app` into Applications. How to get past the system warning on first launch, and how to set it up, is in the [Mac guide](mac/README.md#install).
 - **Windows**: get `Deskmates-Setup-<version>.exe` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases) and double-click it. It installs and opens by itself, no admin rights needed. The installer is not signed by Microsoft, so Windows may say "Windows protected your PC": press "More info → Run anyway".
@@ -219,16 +217,11 @@ Windows (Electron, `src/`) and the macOS island (Swift, `mac/`) are two codebase
 
 All the art is drawn by code; there are no external assets. Everything is drawn on a double-resolution grid (characters 64x56, floor tiles 32x32 fine cells) with no black outlines: each part is edged with a darker step of its own colour. Characters are two heads tall: big head, flat face, dot eyes.
 
-## About us
+## About Sunscar Games
 
-Deskmates is made by [**Sunscar Games**](https://sunscargames.com) (隙陽遊戲), an indie game studio from Taiwan. We're working on Monster Meal Time.
+We’re a team of three in Taiwan. Mia and Bunbun in Deskmates come from our game Monster Meal Time. To help Mia find her way home, Bunbun takes the entire kitchen along on the back of a giant crab.
 
-If you like these little people, come and see our game too:
-
-- **Monster Meal Time**: run a walking giant-crab food cart through a 2.5D monster world. Catch monster ingredients, cook outlandish dishes to pay your way, and chase a wandering giant beast to bring a lost human girl home.
-  [**Wishlist on Steam**](https://store.steampowered.com/app/5542590) · [Website](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
-
-Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmates/issues).
+[Watch Monster Meal Time](https://sunscargames.com/deskmates/#studio) · [Wishlist on Steam](https://store.steampowered.com/app/5542590) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Issues](https://github.com/crazyjimmy0623/deskmates/issues)
 
 ## Artwork and AI use
 

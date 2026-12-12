@@ -21,7 +21,7 @@ const ORIGIN = process.env.DESKMATES_SITE_ORIGIN || 'https://sunscargames.com/de
 const GAME = ['catalog.js', 'game-art.js', 'sprites.js', 'iso.js'];
 
 // ---- Recordings: the README's GIFs as small looping videos -------------------------------
-const CLIPS = { wardrobe: 'wardrobe.gif', swing: 'swing.gif', room: 'room.gif', draw: 'draw-to-island.gif', cheer: 'cheer.gif', studio: 'studio.gif', done: 'done.gif', open: 'open.gif',
+const CLIPS = { wallpaper: 'wallpaper.gif', wardrobe: 'wardrobe.gif', swing: 'swing.gif', room: 'room.gif', draw: 'draw-to-island.gif', cheer: 'cheer.gif', studio: 'studio.gif', done: 'done.gif', open: 'open.gif',
   orb: 'orb.gif', theme: 'theme.gif', switch: 'switch.gif' };
 const STILL_AT = { done: 3, room: 8, wardrobe: 3.6, swing: 1.8, open: 2, draw: 2, orb: 6, theme: 3, switch: 3 };
 const STILLS = { achievements: 'achievements.png', pomodoro: 'pomodoro.png' }; // pictures, not recordings
@@ -56,6 +56,9 @@ for (const f of GAME) fs.copyFileSync(path.join(root, 'src/shared', f), path.joi
 
 const hash = createHash('sha1');
 for (const f of ['style.css', 'app.js', ...GAME.map((g) => `app/shared/${g}`)]) hash.update(fs.readFileSync(path.join(dist, f)));
+for (const f of fs.readdirSync(media).filter((name) => /\.(?:jpg|mp4|png)$/.test(name)).sort()) {
+  hash.update(f).update(fs.readFileSync(path.join(media, f)));
+}
 const v = hash.digest('hex').slice(0, 8);
 
 // ---- Pictures beside the words (src/marks.mjs) ----------------------------------------------

@@ -1,91 +1,91 @@
 <div align="center">
 
-<a href="https://sunscargames.com/deskmates/zh/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates · Sunscar Games"></a>
+<a href="https://sunscargames.com/deskmates/zh/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates"></a>
 
 # Deskmates
 
 **陪你工作的像素夥伴**
 
-你打字，小人跟著敲鍵盤。你放音樂，他就跳起舞來。<br>
-滑鼠移到螢幕上方，就能切歌、開番茄鐘，或回去看看你蓋的小屋。
+由台灣獨立遊戲工作室 [隙陽遊戲 Sunscar Games](https://sunscargames.com) 製作。<br>免費下載，支援 Windows 10 和 macOS 14 以上版本。
+
+[**下載 Windows 和 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [看預告片](https://sunscargames.com/deskmates/zh/#trailer) · [官網](https://sunscargames.com/deskmates/zh/) · [English](README.md)
 
 [![最新版](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
 [![程式碼採 MIT 授權](https://img.shields.io/badge/code-MIT-1f1f24)](LICENSE)
 
-**[美術 © 隙陽遊戲](#授權)** · MIT 僅適用於程式碼。未經授權請勿擷取、轉售或重新散布美術，包含程式繪製的圖像。詳見[粉絲創作規範](#粉絲創作)。
-
-[到官網看預告片](https://sunscargames.com/deskmates/zh/#trailer)
-
-由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作<br>
-米亞和邦邦也搬進來了。他們來自我們的遊戲[《怪物食光》](https://store.steampowered.com/app/5542590)。
-
-[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac 版說明](mac/README.zh-TW.md) · [English](README.md)
-
-<img src="docs/images/open.gif" width="720" alt="展開小島，按下播放">
+程式碼採 [MIT 授權](LICENSE) · [像素美術 © 隙陽遊戲](#授權)，未經許可請勿擷取、轉售或散布。
 
 </div>
 
-Mac 有瀏海，小島就住在瀏海旁邊。沒有瀏海的螢幕和 Windows 上，小島會停在螢幕頂端。滑鼠移過去，卡片就展開了。
+## 你做什麼，小人跟著做
 
-## 一、替你盯著 AI
+你寫程式，他也敲鍵盤。打開繪圖軟體，他就搬出畫架。離開座位一陣子，他會打起瞌睡。開啟「電腦活動」就能用這些功能，不需要連接 AI。
 
-Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥伴，把它在做的事演出來：寫程式就打字，等你點頭就跳起來揮手，做完了跑出來跟你說。
+<p align="center"><img src="docs/images/swing.gif" width="760" alt="拖曳小人後放開，把他甩出去"></p>
 
-<p align="center"><img src="docs/images/done.gif" width="720" alt="AI 做完事，它的小人從島旁邊跳出來說做完了，卡片上也列著"><br><b>AI 做完了會跟你說</b>　AI 在島後面做事，做完就跑出來跳一下說「做完了」；展開卡片看是哪個專案</p>
+## 替夥伴蓋一間小屋
 
-## 二、自己蓋的小房子
+從一塊草地開始，種樹、擺書桌，再往上蓋一間臥室。Windows 和 Mac 都有五張藍圖可選，最多可以邀 6 位居民一起住。[在官網試換房子、時間和天氣](https://sunscargames.com/deskmates/zh/#house)。
 
-先種一棵樹，蓋間小屋，再替閣樓加盞燈。Windows 和 Mac 都能自己蓋，也可以直接挑一張藍圖。試試把時間拉到晚上，再下場雪。
+<p align="center"><img src="docs/images/room.gif" width="760" alt="在房間編輯器裡蓋小屋"></p>
 
-<p align="center"><img src="docs/images/room.gif" width="720" alt="從種下第一棵樹到點亮閣樓。"><br>從種下第一棵樹到點亮閣樓。</p>
+## 收集和設計角色
 
-## 三、像素夥伴
+平常用電腦就能存金幣，拿來抽夥伴、配件和家具。想自己畫角色，只要畫出正面，走路、跳躍和睡覺的動作就交給 Deskmates。
 
-你和每個 AI 都是一個小人，把你們在做的事演出來。用電腦存金幣，抽角色、配件和家具。
-
-不用 AI 也能養：打開「電腦活動」，小人會跟著你用的程式換動作；也能邀最多 6 個居民住進房間。
-
-<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="只要畫正面。按下完成，剛才畫的小人就走到草地上了。"><br>只要畫正面。按下完成，剛才畫的小人就走到草地上了。</p>
+<p align="center"><img src="docs/images/draw-to-island.gif" width="760" alt="自己畫的夥伴在草地上走動"></p>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/cheer.gif" alt="招募"><br><b>招募</b>　用電腦存金幣，抽新角色、配件、家具</td>
-<td width="50%" valign="top"><img src="docs/images/studio.gif" alt="創角"><br><b>創角</b>　拼零件，或自己一格一格畫</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="docs/images/wardrobe.gif" alt="換裝"><br><b>換裝</b>　你和每個 AI 都是一個像素角色</td>
-<td width="50%" valign="top"><img src="docs/images/achievements.png" alt="成就"><br><b>成就</b>　陪你工作，一邊慢慢解開</td>
+<td width="50%" valign="top"><img src="docs/images/cheer.gif" width="100%" alt="招募"><br><b>招募</b><br>用金幣單抽或十連抽。</td>
+<td width="50%" valign="top"><img src="docs/images/studio.gif" width="100%" alt="角色編輯器"><br><b>角色編輯器</b><br>組合現成的零件，或自己畫。</td>
 </tr>
 </table>
 
-## 四、功能島
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/wardrobe.gif" width="100%" alt="換裝"><br><b>換裝</b><br>替角色試戴帽子、光環和墨鏡。</td>
+<td width="50%" valign="top"><img src="docs/images/achievements.png" width="100%" alt="成就"><br><b>成就</b><br>查看各個目標的進度。</td>
+</tr>
+</table>
 
-音樂、時鐘、托盤這些常用的東西都收在螢幕上方的島，平常只是一條黑膠囊，碰到才展開成卡片。
+## AI 任務完成通知
 
-- **音樂**：封面、播放鍵，點封面跳回播歌的分頁
-- **時鐘、電量、番茄鐘**
-- **托盤**：截圖、剪貼簿紀錄，拖進拖出
-- **桌布**：動態、影片桌布
-- **Git**：列出每個專案的狀態
-- **AI 狀態**：Claude Code、Codex、Antigravity 在做什麼、是不是在等你
-- **主題色、同步**：六種主題色；一組同步碼讓幾台電腦共用設定和存檔
+Claude Code、Codex 和 Antigravity 的每個對話都有一位小人。需要你確認或任務完成時，小人會跳出來提醒你。打開面板就能看到是哪個專案。
 
-<p align="center"><img src="docs/images/orb.gif" width="720" alt="在 Windows 上，拖著小球到處跑，往上一甩就回到螢幕頂端。"><br>在 Windows 上，拖著小球到處跑，往上一甩就回到螢幕頂端。</p>
+<p align="center"><img src="docs/images/done.gif" width="760" alt="小人提示工作已完成，展開面板查看專案"></p>
 
-<p align="center"><img src="docs/images/swing.gif" width="720" alt="把小人甩出去，跌倒再爬起來。"><br>把小人甩出去，跌倒再爬起來。</p>
+## 螢幕頂端的工具
 
-<p align="center"><img src="docs/images/switch.gif" width="720" alt="把時鐘跟播放器對調，旁邊再放個番茄鐘。"><br>把時鐘跟播放器對調，旁邊再放個番茄鐘。</p>
+滑鼠移到小島上，就能切歌、開番茄鐘、查看電量和 Git 專案狀態。剛截的圖和最近複製的文字都收在托盤裡。
+
+<p align="center"><img src="docs/images/open.gif" width="760" alt="展開面板播放音樂"></p>
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/pomodoro.png" alt="番茄鐘"><br><b>番茄鐘</b>　專注時倒數，休息時小人去喝咖啡</td>
-<td width="50%" valign="top"><img src="docs/images/theme.gif" alt="主題色"><br><b>主題色</b>　六個現成的，也能自己調</td>
+<td width="50%" valign="top"><img src="docs/images/pomodoro.png" width="100%" alt="番茄鐘"><br><b>番茄鐘</b><br>設定專注和休息時間。</td>
+<td width="50%" valign="top"><img src="docs/images/switch.gif" width="100%" alt="面板配置"><br><b>面板配置</b><br>調整時鐘、播放器和番茄鐘的位置。</td>
+</tr>
+</table>
+
+## 調整桌面
+
+在 Windows 上，把島拉下來就能變成一顆小球。滑鼠移到球上會展開面板，往上一甩就回到螢幕頂端。
+
+<p align="center"><img src="docs/images/orb.gif" width="760" alt="從桌面小球開啟面板，再甩回頂端"></p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/theme.gif" width="100%" alt="主題色"><br><b>主題色</b><br>有六種主題色，也能自己調色。</td>
+<td width="50%" valign="top"><img src="docs/images/wallpaper.gif" width="100%" alt="切換桌布"><br><b>切換桌布</b><br>從 Neon City 換到《怪物食光》的營火。</td>
 </tr>
 </table>
 
 ## 下載
+
+[Windows 和 Mac 安裝檔](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · Steam 即將推出
 
 - **Mac**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.zip`，解開，把 `Deskmates.app` 拖進「應用程式」。第一次打開怎麼過系統那一關、怎麼設定，看 [Mac 版說明](mac/README.zh-TW.md#裝起來)。
 - **Windows**：到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-Setup-<版本>.exe`，雙擊就裝好並自動打開，不用管理員權限。這個安裝檔沒有微軟的簽名，Windows 可能跳出「Windows 已保護您的電腦」：按「其他資訊 → 仍要執行」。
@@ -217,16 +217,11 @@ Windows（Electron，`src/`）和 macOS 的島（Swift，`mac/`）是同一個�
 
 美術全部用程式畫，沒有外部素材。圖都畫在兩倍細的網格上（角色 64x56、地磚 32x32 細格），不描黑邊，每個部位用自己顏色深一階收邊。角色是兩頭身：大頭、扁臉、豆豆眼。
 
-## 關於我們
+## 關於隙陽遊戲
 
-Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的。我們是台灣的獨立遊戲工作室，正在做《怪物食光》。
+我們是台灣的三人工作室。Deskmates 裡的米亞和邦邦，來自我們開發的《怪物食光》。為了陪米亞找回家的路，邦邦把整間店搬上了巨蟹的背。
 
-喜歡這些小人的話，也來看看我們的遊戲：
-
-- **《怪物食光》**：經營一隻會走路的巨蟹餐車，在 2.5D 怪物世界裡抓怪物當食材、煮奇葩料理，一路追著移動的巨獸，送迷路的人類女孩回家。
-  [**在 Steam 加入願望清單**](https://store.steampowered.com/app/5542590) · [官網](https://sunscargames.com) · [Discord](https://discord.gg/Jk2nzcXU4P)
-
-有想法、抓到 bug，歡迎開 [Issue](https://github.com/crazyjimmy0623/deskmates/issues)。
+[看《怪物食光》遊戲片段](https://sunscargames.com/deskmates/zh/#studio) · [Steam 願望清單](https://store.steampowered.com/app/5542590) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Issues](https://github.com/crazyjimmy0623/deskmates/issues)
 
 ## 美術與 AI 使用說明
 
