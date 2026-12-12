@@ -32,6 +32,9 @@
       "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
     ],
+    "extraResources": [
+      { "from": "build/ThirdPartyNotices.txt", "to": "ThirdPartyNotices.txt" }
+    ],
     "asarUnpack": [
       "src/main/foreground.ps1",
       "src/main/foreground-mac.js",
