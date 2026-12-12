@@ -36,7 +36,7 @@ enum Element {
         Spec(id: "wallpaper", icon: "photo.on.rectangle", title: { L("桌布", "Wallpaper") }, min: 250, pref: 300),
         Spec(id: "pomodoro", icon: "timer", title: { L("番茄鐘", "Pomodoro") }, min: 190, pref: 190),
         Spec(id: "git", icon: "arrow.triangle.branch", title: { "Git" }, min: 300, pref: 340, grows: true),
-        Spec(id: "mates", icon: "person.2.fill", title: { L("夥伴", "Mates") }, min: 520, pref: 520, grows: true),
+        Spec(id: "mates", icon: "person.2.fill", title: { L("夥伴", "Mates") }, min: 600, pref: 600, grows: true),
     ]
     private static let byID = Dictionary(uniqueKeysWithValues: specs.map { ($0.id, $0) })
     static func spec(_ n: String) -> Spec { byID[n] ?? byID["clock"]! }

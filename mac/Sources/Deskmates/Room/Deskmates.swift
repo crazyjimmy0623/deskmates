@@ -490,7 +490,7 @@ final class DeskmatesLink: ObservableObject {
         return r
     }
 
-    /// 畫畫板的起點：某個角色變成 32×44 的格子（自己畫的那張回原圖和它的 id，可以接著改）
+    /// 畫畫板的起點：某個角色變成 48×44 的格子（自己畫的那張回原圖和它的 id，可以接著改）
     func art(skin: String, done: @escaping (_ px: [String?]?, _ id: String?) -> Void) {
         guard let d = engine else { return done(nil, nil) }
         let a = d.cast.art(skin: skin)

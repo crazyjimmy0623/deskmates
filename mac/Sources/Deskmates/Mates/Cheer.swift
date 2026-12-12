@@ -181,9 +181,10 @@ enum PullGlow {
     }
 }
 
-/// 招募出來的一格：十連抽一張一張翻開（每張晚 0.09 秒），稀有以上後面有光，史詩以上的光會呼吸、翻開後晃兩下，重複的暗一點
+/// 招募出來的一格：十連抽依稀有度依序翻開，稀有以上後面有光，史詩以上的光會呼吸、翻開後晃兩下，重複的暗一點
 struct PullTile<Content: View>: View {
     let index: Int
+    let delay: TimeInterval
     let rank: String            // 稀有度的 id，重複的是 "dup"
     let color: Color
     let since: Date             // 這一批什麼時候出來的
@@ -198,14 +199,62 @@ struct PullTile<Content: View>: View {
         if flipping || (breathing && breathes) {
             TimelineView(.animation(minimumInterval: flipping ? 1.0 / 60 : 1.0 / 30)) { ctx in tile(ctx.date.timeIntervalSince(since)) }
         } else {
-            tile(PullGlow.lasts)
+            tile(delay + PullGlow.lasts)
         }
     }
 
     private func tile(_ t: Double) -> some View {
-        let delay = Double(index) * 0.09
-        let e = Ease.bezier(0.2, 1.4, 0.4, 1, (t - delay) / 0.5)
-        let shake = rank == "epic" || rank == "legend" ? Ease.shake((t - delay - 0.5) / 0.45) : 0
+        let age = t - delay
+        return ZStack {
+            if age < 0 { back(t, age) }
+            front(age).opacity(age < 0 ? 0 : 1)
+            if age >= 0 && age < 0.55 { burst(age / 0.55) }
+        }
+        .frame(width: 80, height: 76)
+        .accessibilityElement(children: age < 0 ? .ignore : .combine)
+    }
+
+    private func back(_ t: Double, _ age: Double) -> some View {
+        let travel = (t - Double(index) * 0.032) / 0.26
+        let deal = Ease.bezier(0.2, 1.5, 0.4, 1, travel)
+        let charge = breathes ? Ease.out(1 + age / 0.38) : 0
+        let turn = Ease.out(1 + age / 0.09)
+        let ink = Color.white.opacity(0.4 + 0.55 * charge)
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        return shape.fill(Color(hex: "#302955"))
+            .overlay(shape.stroke(ink, lineWidth: 1.5))
+            .overlay(Image(systemName: "sparkle").font(.title).foregroundStyle(ink))
+            .background(shape.fill(color).blur(radius: 9).opacity(charge))
+            .frame(width: 59, height: 72)
+            .scaleEffect(0.5 + 0.5 * deal + 0.08 * charge)
+            .rotation3DEffect(.degrees(-90 * turn), axis: (x: 0, y: 1, z: 0))
+            .rotationEffect(.degrees(-15 * (1 - deal) + 5 * charge * sin(age * 85)))
+            .offset(x: -55 * (1 - deal), y: 26 * (1 - deal))
+            .opacity(min(1, max(0, travel * 3)))
+    }
+
+    private func burst(_ progress: Double) -> some View {
+        let size = breathes ? 62.0 : (glows ? 45.0 : 31.0)
+        let count = breathes ? 14 : (glows ? 9 : 5)
+        let spread = size * Ease.out(progress)
+        let tint = rank == "dup" ? Color.white.opacity(0.4) : color
+        return ZStack {
+            Circle().stroke(tint, lineWidth: 2).frame(width: spread * 1.5, height: spread * 1.5)
+            ForEach(0..<count, id: \.self) { i in
+                Rectangle().fill(i.isMultiple(of: 3) ? .white : tint)
+                    .frame(width: 3, height: breathes ? 8 : 5)
+                    .offset(y: -spread)
+                    .rotationEffect(.degrees(360 * Double(i) / Double(count)))
+            }
+        }
+        .frame(width: 80, height: 76)
+        .opacity(1 - progress)
+        .allowsHitTesting(false)
+    }
+
+    private func front(_ t: Double) -> some View {
+        let e = Ease.bezier(0.2, 1.4, 0.4, 1, t / 0.5)
+        let shake = rank == "epic" || rank == "legend" ? Ease.shake((t - 0.5) / 0.45) : 0
         let k = breathes ? PullGlow.level(t) : 1
         return content()
             .background(alignment: .top) {

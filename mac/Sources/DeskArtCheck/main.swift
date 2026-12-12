@@ -55,14 +55,14 @@ struct Recipe: Decodable {
     let id: String
     let recipe: R
 }
-struct Drawn: Decodable { let pal: [String]; let px: String }
+struct Drawn: Decodable { let pal: [String]; let px: String; let w: Int? }
 struct File: Decodable { let cases: [Case]; let recipes: [Recipe]; let drawn: [String: Drawn] }
 
 let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url.appendingPathComponent("cases.json")))
 for r in file.recipes {
     Sprites.skins["mix:\(r.id)"] = Sprites.skinFor(head: r.recipe.head, hat: r.recipe.hat, body: r.recipe.body, extra: r.recipe.extra, colors: r.recipe.colors ?? [:])
 }
-for (id, a) in file.drawn { Sprites.drawn["draw:\(id)"] = Sprites.makeDrawn(["base": Sprites.decodeArt(pal: a.pal, px: a.px)]) }
+for (id, a) in file.drawn { Sprites.drawn["draw:\(id)"] = Sprites.makeDrawn(["base": Sprites.decodeArt(pal: a.pal, px: a.px, width: a.w ?? 32)]) }
 
 func num(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d) }
 

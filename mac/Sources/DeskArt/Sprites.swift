@@ -648,7 +648,8 @@ public enum Sprites {
     }
 
     // ---- Drawn characters --------------------------------------------------------
-    public static let ART = (W: 32, H: 44)
+    public static let ART = (W: 48, H: 44)
+    public static let legacyWidth = 32
     static let ART_POSES = ["base", "walk", "work", "sleep", "happy"]
     static let ART_KEYS = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
@@ -668,7 +669,10 @@ public enum Sprites {
         "bunbun": makeDrawn(["base": decodeArt(pal: ["#26252d", "#706f79", "#9b9aa8", "#3a3944", "#c9ced8", "#f2f2f2", "#f0a640", "#4f4e58", "#e8e8ee"], px: "72.a15.a15.a15.a14.3a13.3a13.3a13.3a13.bca13.acb13.b2ca12.b2ca11.a3ca11.a3ca11.a3ca2.6a3.a3ca11.a3c11a.a3ca10.2a2c2a3d9a3c2a9.abc2ad13ac2ba11.18a13.20a12.e19a11.ae20a10.ae20a8.3ae3a2f8a2f6a6.a.2ae3a2f8a2f6a7.3ae21a8.2ae21a8.2ae21a.a6.2ae5afafafaf9a2.a5.2ae4a10f7a.a6.2ae3af10af6a8.2ae2af12af5a8.2ae21a7.3ae21a3b3.a.e3ge3a8c7a3cb5.e3ge2a10c6a3cb5.5ea12c5a3cb7.4a12c4a.b2cb7.4a12c4a.b2cb8.3a12c3a2.2bcb9.3a10c3a5.2h10.3a8c3a20.2a6c2a20.15a17.6a3.6a17.6a3.6a17.6a3.6a17.6a3.6a17.i.i.i4.i.i.i9.")]),
     ]
 
-    public static func decodeArt(pal: [String], px: String) -> [String?] {
+    public static func decodeArt(pal: [String], px: String, width: Int = 32) -> [String?] {
+        // RLE runs can cross source rows. Center each decoded row independently.
+        let stride = width == ART.W ? ART.W : legacyWidth
+        let inset = (ART.W - stride) / 2
         var out = [String?](repeating: nil, count: ART.W * ART.H)
         var i = 0
         var num = ""
@@ -680,7 +684,11 @@ public enum Sprites {
             var c: String? = nil
             if ch != ".", let k = ART_KEYS.firstIndex(of: ch), k < pal.count { c = pal[k] }
             var j = 0
-            while j < max(n, 1) && i < out.count { out[i] = c; i += 1; j += 1 }
+            while j < max(n, 1) && i < stride * ART.H {
+                out[(i / stride) * ART.W + inset + i % stride] = c
+                i += 1
+                j += 1
+            }
         }
         return out
     }
@@ -796,7 +804,7 @@ public enum Sprites {
     }
 
     /// The little knight of Number Dungeon, as his author drew him for this (art/knight.aseprite, layer knight-edit-here):
-    /// white helm with rounded corners, off-centre black T. One string per row, ART.W cells wide.
+    /// white helm with rounded corners, off-centre black T. One string per row, 32 cells wide.
     static func knightArt() -> [String?] {
         let rows = [
             "................................",
@@ -846,8 +854,8 @@ public enum Sprites {
         ]
         let colors: [Character: String] = ["a": "#ffffff", "b": "#fffeff", "c": "#000000"]
         var px = [String?](repeating: nil, count: ART.W * ART.H)
-        for (y, row) in rows.enumerated() where y < ART.H { for (x, ch) in row.enumerated() where x < ART.W {
-            if let c = colors[ch] { px[y * ART.W + x] = c }
+        for (y, row) in rows.enumerated() where y < ART.H { for (x, ch) in row.enumerated() where x < legacyWidth {
+            if let c = colors[ch] { px[y * ART.W + (ART.W - legacyWidth) / 2 + x] = c }
         } }
         return px
     }

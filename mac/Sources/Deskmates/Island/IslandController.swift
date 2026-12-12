@@ -211,10 +211,11 @@ final class IslandController: NSObject {
                     // 每種稀有度挑幾個湊十個，第二個當重複的
                     let picks = ["common", "rare", "epic", "legend"].flatMap { r in c.items.filter { $0.rarity == r }.prefix(3) }.prefix(10)
                     state.matesUI.pulled = picks.enumerated().map { PullResult(id: $1.id, duplicate: $0 == 1) }
-                    state.matesUI.reveal(picks.count)
+                    state.matesUI.reveal(c)
+                    let batch = state.matesUI.revealAt
                     let best = picks.last { $0.rarity == "legend" } ?? picks.last
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-                        guard let best else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + state.matesUI.plan.celebration) {
+                        guard state.matesUI.revealAt == batch, state.matesUI.page == .gacha, let best else { return }
                         state.matesUI.celebrate(Cheer(icon: best.id, title: best.name, sub: L("傳說・新夥伴！", "Legendary · new!"),
                                                       color: Color(hex: c.rarity[best.rarity]?.color ?? "#ffffff"), big: true))
                     }

@@ -106,6 +106,24 @@
 .mt-big b { font-size: 15px; font-weight: 700; }
 .mt-big small { font-size: 11px; opacity: 0.6; }
 .mt-gl > span { font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+.mt-gl [data-pull="10"] {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: linear-gradient(115deg, #fff4dc, #ffcf72);
+  box-shadow: inset 0 1px 0 #fff9, inset 0 -3px 0 #ac681750, 0 3px 12px #ffb54633;
+}
+.mt-gl [data-pull="10"]::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 34%, #fff9 48%, transparent 62%);
+  transform: translateX(-100%);
+}
+.mt-gl [data-pull="10"]:hover::before { animation: mt-sheen 0.55s ease-out forwards; }
+.mt-gl [data-pull="10"]:active { transform: translateY(2px) scale(0.94); transition-duration: 70ms; }
+.mt-gacha:has(.mt-res.flip > :nth-child(10)) [data-pull="10"] { animation: mt-release 0.36s ease-out; }
+@keyframes mt-sheen { to { transform: translateX(100%); } }
+@keyframes mt-release {
+  from { transform: scale(0.94); }
+  35% { transform: scale(1.035); box-shadow: 0 0 18px #ffd379bb, inset 0 0 0 2px #fff; }
+}
 .mt-book { font-size: 22px; font-weight: 700; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
 .mt-res { display: grid; grid-template-columns: repeat(5, 80px); gap: 8px; }
 .mt-res > div { width: 80px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
@@ -182,11 +200,21 @@
 /* The back: a little card with a star, laid down one after another, shaking as it gathers. */
 .mt-back {
   position: absolute; left: 12px; top: -2px; width: 56px; height: 66px; border-radius: 10px; z-index: 2; pointer-events: none;
-  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.22) 0 9px, transparent 10px), linear-gradient(155deg, #4b4f86, #23264a 70%);
+  background: linear-gradient(145deg, #676caa, #353766 53%, #202140);
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.28), 0 3px 10px rgba(0, 0, 0, 0.35);
   animation: mt-back-in 0.26s cubic-bezier(0.2, 1.5, 0.4, 1) backwards calc(var(--a) + var(--i) * 32ms),
     mt-gather 0.34s ease-in-out calc(var(--a) + 280ms) 2,
     mt-back-out 0.1s ease-in forwards var(--d);
+}
+.mt-back::before {
+  content: ''; position: absolute; inset: 16px 11px; background: linear-gradient(#fff, #abaee8);
+  clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
+}
+.mt-back.tease::before { animation: mt-focus 0.44s ease-in both calc(var(--d) - 440ms); }
+@keyframes mt-focus {
+  from { transform: scale(1); }
+  55% { transform: scale(0.62) rotate(45deg); background: var(--rc); }
+  to { transform: scale(1.85) rotate(90deg); background: white; }
 }
 .mt-back::after {
   content: ''; position: absolute; inset: -6px; border-radius: 14px; opacity: 0;
@@ -194,7 +222,14 @@
 }
 .mt-res > .r-common .mt-back::after, .mt-res > .r-dup .mt-back::after { display: none; }
 /* A good one: glowing harder and harder, its colour leaking out, a rattle just before it turns. */
-.mt-back.tease::after { animation: mt-rise-glow 0.5s ease-out forwards calc(var(--a) + 300ms), mt-leak 0.36s ease-in-out infinite alternate calc(var(--a) + 800ms); }
+.mt-back.tease::after {
+  animation: mt-rise-glow 0.5s ease-out forwards calc(var(--a) + 300ms), mt-leak 0.36s ease-in-out infinite alternate calc(var(--a) + 800ms),
+    mt-ignite 0.44s ease-in forwards calc(var(--d) - 440ms);
+}
+@keyframes mt-ignite {
+  from { opacity: 0.7; }
+  to { opacity: 1; transform: scale(0.95); box-shadow: 0 0 24px 7px var(--rc), inset 0 0 26px var(--rc), inset 0 0 0 2px white; }
+}
 .mt-back.tease { animation: mt-back-in 0.26s cubic-bezier(0.2, 1.5, 0.4, 1) backwards calc(var(--a) + var(--i) * 32ms),
     mt-gather 0.34s ease-in-out calc(var(--a) + 280ms) 2, mt-rattle 0.09s linear calc(var(--d) - 380ms) 4,
     mt-back-out 0.1s ease-in forwards var(--d); }
@@ -204,7 +239,12 @@
 }
 .mt-burst { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 60; }
 .mt-body.mt-jolt { animation: mt-jolt 0.32s ease-out; }
-@keyframes mt-back-in { from { transform: translateY(10px) scale(0.6); opacity: 0; } }
+/* Bring each card from the edge of the ten-pull button, one grid pitch per column and row. */
+.mt-res:has(> :nth-child(10)) .mt-back {
+  --deal-x: calc(-58px - var(--col) * 88px);
+  --deal-y: calc(58px - var(--row) * 80px);
+}
+@keyframes mt-back-in { from { transform: translate(var(--deal-x, 0px), var(--deal-y, 10px)) scale(0.42) rotate(-16deg); opacity: 0; } }
 @keyframes mt-gather { 25% { translate: -1.5px 0; } 75% { translate: 1.5px 0; } }
 @keyframes mt-rattle { 25% { translate: -3px 0; rotate: -3deg; } 75% { translate: 3px 0; rotate: 3deg; } }
 @keyframes mt-back-out { to { transform: perspective(300px) rotateY(90deg) scale(1.1); opacity: 0; } }
@@ -212,6 +252,13 @@
 @keyframes mt-rise-glow { to { opacity: 0.7; } }
 @keyframes mt-leak { from { opacity: 0.7; transform: scale(1); } to { opacity: 1; transform: scale(1.12); } }
 @keyframes mt-jolt { 20% { translate: -4px 2px; } 45% { translate: 3px -2px; } 70% { translate: -2px 1px; } }
+@media (prefers-reduced-motion: reduce) {
+  .mt-body.mt-jolt, .mt-gl [data-pull="10"], .mt-gl [data-pull="10"]::before, .mt-back.tease::before { animation: none !important; }
+  .mt-res.flip .mt-back { animation: mt-hide-back 1ms forwards var(--d); }
+  .mt-res.flip .mt-face { animation: mt-show-face 1ms backwards var(--d); }
+}
+@keyframes mt-hide-back { to { opacity: 0; } }
+@keyframes mt-show-face { from { opacity: 0; } }
 
 /* Your own characters (HomemadeTile): a cross top-right while the pointer is on it; the cross turns
    the tile into a red 刪掉？ for 3 s, and that deletes it. */

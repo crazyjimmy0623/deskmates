@@ -14,6 +14,7 @@ step "島的測試"
 PLUG=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 TESTARGS=(); [ -d "$PLUG" ] && TESTARGS=(-Xswiftc -plugin-path -Xswiftc "$PLUG")
 swift test ${TESTARGS[@]+"${TESTARGS[@]}"} >"$OUT/test.log" 2>&1; R=$?; grep -E "✘|Test run" "$OUT/test.log" | tail -5; ok $R
+if [ "$R" -ne 0 ]; then grep -E 'error:|Expectation failed' "$OUT/test.log" | sort -u | head -40; fi
 
 swift build -c release --product deskart-check >"$OUT/build.log" 2>&1 || { echo "deskart-check 編不過"; tail -20 "$OUT/build.log"; exit 1; }
 CHECK=$(swift build -c release --product deskart-check --show-bin-path)/deskart-check

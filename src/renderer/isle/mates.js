@@ -594,7 +594,8 @@
               const color = r.duplicate ? 'rgba(255,255,255,0.45)' : Catalog.RARITY[item?.rarity]?.color || '#ffffff';
               const rank = r.duplicate ? 'dup' : item?.rarity || 'common';
               const c = plan?.cards[i];
-              return `<div class="r-${rank}" style="--d:${(c ? c.at : 0) - age}ms;--i:${i};--rc:${color}">`
+              const cell = `--col:${i % 5};--row:${Math.floor(i / 5)}`;
+              return `<div class="r-${rank}" style="--d:${(c ? c.at : 0) - age}ms;--i:${i};--rc:${color};${cell}">`
                 + (c ? `<i class="mt-back${c.tease ? ' tease' : ''}"></i>` : '')
                 + `<span class="mt-face">${pic(r.id)}<b style="color:${color}">${esc(r.duplicate ? L(`重複 +${m.refund}`, `Duplicate +${m.refund}`) : item?.name || r.id)}</b></span></div>`;
             }).join('')}</div>`;
@@ -610,6 +611,13 @@
           ui.revealAt = Date.now();
           const m = collection(kit);
           ui.plan = m && ui.pulled.length ? turnOver(m, ui.pulled) : null;
+          if (ui.page === 'gacha' && ui.plan && n === 10) {
+            const button = el.querySelector('[data-pull="10"]');
+            if (button) {
+              const r = button.getBoundingClientRect();
+              Burst.at(r.right - 24, r.top + r.height / 2, '#ffdb84', 2);
+            }
+          }
           if (m && ui.pulled.length) showPull(m, ui.pulled);
         }
       });
@@ -619,7 +627,7 @@
     // Face down first, gathering (a shake, a glow rising); then one card after another flips with a burst
     // in its rarity's colour. An Epic or better waits a moment first, its back glowing its colour
     // (gold for a Legend), shakes, and goes over with a bigger burst and a jolt of the whole card.
-    const CHARGE = 620; // ms face down before the first turns (one pull: less)
+    const CHARGE = 720; // wait until all ten cards have landed
     const STEP = 115; // between two cards
     const TEASE = 460; // the wait before a good one
     function turnOver(m, results) {
@@ -627,7 +635,7 @@
       const cards = results.map((r) => {
         const rank = r.duplicate ? 0 : RANK[rarityOf(m, r)] || 0;
         const tease = rank >= 3;
-        if (tease) t += TEASE;
+        if (tease) t += TEASE + (rank >= 4 ? 180 : 0);
         const card = { at: t, rank, tease, color: r.duplicate ? '#ffffff' : Catalog.RARITY[rarityOf(m, r)]?.color || '#ffffff' };
         t += tease ? STEP + 120 : STEP;
         return card;
@@ -719,9 +727,13 @@
       const r = best || results[0];
       const item = m.item(r.id);
       const rar = Catalog.RARITY[item?.rarity] || {};
-      setTimeout(() => celebrate(r.duplicate
-        ? { id: r.id, title: L(`重複了，退 ${m.refund} 金幣`, `Duplicate, ${m.refund} coins back`), sub: item?.name || '', color: 'rgba(255,255,255,0.6)' }
-        : { id: r.id, title: item?.name || r.id, sub: L(`${rar.name || ''}・新夥伴！`, `${NAMES[rar.name] || ''} · new!`), color: rar.color || '#ffffff', big: RANK[item?.rarity] >= 3 }), wait);
+      const plan = ui.plan;
+      setTimeout(() => {
+        if (ui.plan !== plan || ui.page !== 'gacha' || !el.isConnected) return;
+        celebrate(r.duplicate
+          ? { id: r.id, title: L(`重複了，退 ${m.refund} 金幣`, `Duplicate, ${m.refund} coins back`), sub: item?.name || '', color: 'rgba(255,255,255,0.6)' }
+          : { id: r.id, title: item?.name || r.id, sub: L(`${rar.name || ''}・新夥伴！`, `${NAMES[rar.name] || ''} · new!`), color: rar.color || '#ffffff', big: RANK[item?.rarity] >= 3 });
+      }, wait);
     }
     // 完成 in the studio. A secret name first: it brings its character instead of making one.
     async function trySecret(m, target) {
@@ -878,7 +890,7 @@
         const drawing = m && ui.page === 'studio' && ui.drawMode;
         const who = drawing ? person(m)?.target : null;
         if (who !== appeared) { appeared = who; if (who) appearDraw(m); }
-        const bk = m ? [ui.page, ui.drawMode, m.keys[ui.page], ui.target, ui.deleting, ui.page === 'gacha' ? JSON.stringify(ui.pulled) : '',
+        const bk = m ? [ui.page, ui.drawMode, m.keys[ui.page], ui.target, ui.deleting, ui.page === 'gacha' ? ui.revealAt : '',
           ui.page === 'studio' ? JSON.stringify([ui.recipe, ui.colors]) : '', lang, dpr, looksRev].join('|') : `none|${lang}`;
         const typing = document.activeElement?.classList?.contains('mt-name') && el.contains(document.activeElement);
         if (bk !== bodyKey && !typing) { bodyKey = bk; drawBody(m); }

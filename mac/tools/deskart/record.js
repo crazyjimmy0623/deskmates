@@ -36,7 +36,12 @@ const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) for (let i = x
 rect(10, 14, 12, 10, '#f6cfa6'); rect(13, 18, 2, 2, '#2b2233'); rect(18, 18, 2, 2, '#2b2233');
 rect(9, 24, 14, 12, '#5aa7ff'); rect(10, 36, 4, 8, '#3b4256'); rect(18, 36, 4, 8, '#3b4256');
 const drawnArt = Sprites.encodeArt(figure);
-Sprites.useDrawings([{ id: 't', art: { base: drawnArt } }]);
+// Both legacy and wide RLE are used when the same drawing syncs across platforms.
+const wide = figure.slice();
+wide[0] = wide[wide.length - 1] = '#5aa7ff';
+const wideArt = Sprites.encodeArt(wide);
+if (drawnArt.w != null || wideArt.w !== 48) throw new Error('Unexpected sprite width');
+Sprites.useDrawings([{ id: 't', art: { base: drawnArt } }, { id: 'wide', art: { base: wideArt } }]);
 
 const recipes = [
   { id: 'r1', recipe: { head: 'cat', hat: 'none', body: 'fur', extra: 'tail', colors: { skin: '#9a9aa6', body: '#5aa7ff' } } },
@@ -45,7 +50,7 @@ const recipes = [
 ];
 Sprites.useCustoms(recipes);
 
-const skins = [...Object.keys(Sprites.SKINS).filter((k) => !k.includes(':')), 'knight', 'draw:t', ...recipes.map((r) => `mix:${r.id}`)];
+const skins = [...Object.keys(Sprites.SKINS).filter((k) => !k.includes(':')), 'knight', 'draw:t', 'draw:wide', ...recipes.map((r) => `mix:${r.id}`)];
 const poses = ['rest', 'walk', 'type', 'command', 'game', 'read', 'paint', 'wait', 'done', 'sleep', 'dangle', 'dance'];
 const accessories = ['partyhat', 'flower', 'glasses', 'sunglasses', 'headphones', 'halo', 'bow', 'vr'];
 const cases = [];
@@ -68,6 +73,6 @@ for (const c of cases) {
   else Sprites.drawCharacterAt(ctx, c.unit, 3, 5, c.skin, c.pose, c.frame, col, c.facing, { accessory: c.accessory, prop: c.prop });
   lines.push(`# ${JSON.stringify(c)}`, ...ctx.ops);
 }
-fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ cases, recipes, drawn: { t: drawnArt } }, null, 1));
+fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ cases, recipes, drawn: { t: drawnArt, wide: wideArt } }, null, 1));
 fs.writeFileSync(path.join(out, 'js.txt'), `${lines.join('\n')}\n`);
 console.log(`${cases.length} cases, ${lines.length - cases.length} fills -> ${out}`);

@@ -1,11 +1,11 @@
 import SwiftUI
 
-// 夥伴 → 創角 → 自己畫：在卡片裡一格一格畫角色（32×44 格，跟 Deskmates 畫畫板同一張圖）。
+// 夥伴 → 創角 → 自己畫：在卡片裡一格一格畫角色（48×44 格，跟 Deskmates 畫畫板同一張圖）。
 // 筆、橡皮擦、油漆桶、左右對稱、復原；可以從空白或「現在的樣子」開始。
 // 按完成存起來並穿上；只畫正面，走路、工作、睡覺引擎會自己動
 final class Drawing: ObservableObject {
     enum Tool { case pen, erase, fill }
-    static let w = 32, h = 44, count = 32 * 44
+    static let w = 48, h = 44, count = w * h
     static let colors = [
         "#f6cfa6", "#e8b48a", "#c98e64", "#8d5a3c", "#ffffff", "#f4f4f6", "#c9ced8",
         "#8a91a3", "#4a4f5e", "#2a2b33", "#e2564a", "#b8323a", "#ff8fb1", "#f5a3a3",

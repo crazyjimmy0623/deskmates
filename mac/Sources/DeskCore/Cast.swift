@@ -33,7 +33,7 @@ public final class Cast {
                         colors: (recipe["colors"].object ?? [:]).compactMapValues(\.string))
     }
 
-    static func pixels(_ art: JSON) -> [String?] { Sprites.decodeArt(pal: art["pal"].array?.compactMap(\.string) ?? [], px: art["px"].string ?? "") }
+    static func pixels(_ art: JSON) -> [String?] { Sprites.decodeArt(pal: art["pal"].array?.compactMap(\.string) ?? [], px: art["px"].string ?? "", width: art["w"].double == 48 ? 48 : 32) }
 
     /// Home-made and drawn characters become skins the sprites know ('mix:<id>', 'draw:<id>').
     public func syncLooks() {
@@ -222,7 +222,12 @@ public final class Cast {
     /// Deskmates' ids: the time in base 36.
     static func newId() -> String { String(Int(Date().timeIntervalSince1970 * 1000), radix: 36) }
 
-    static func encodeArt(_ px: [String?]) -> JSON {
+    static func encodeArt(_ canvas: [String?]) -> JSON {
+        let width = Sprites.ART.W
+        let inset = (width - Sprites.legacyWidth) / 2
+        let center = inset..<(width - inset)
+        let wide = canvas.enumerated().contains { $0.element != nil && !center.contains($0.offset % width) }
+        let px = wide ? canvas : canvas.enumerated().filter { center.contains($0.offset % width) }.map(\.element)
         let keys = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
         var pal: [String] = []
         func key(_ c: String?) -> Character {
@@ -241,7 +246,9 @@ public final class Cast {
             out += (n > 1 ? String(n) : "") + String(k)
             i += n
         }
-        return .object(["pal": .array(pal.map { .string($0) }), "px": .string(out)])
+        var art: [String: JSON] = ["pal": .array(pal.map { .string($0) }), "px": .string(out)]
+        if wide { art["w"] = .number(Double(width)) }
+        return .object(art)
     }
 
     // ---- Pictures ----------------------------------------------------------------------------------
@@ -276,13 +283,13 @@ public final class Cast {
         return Self.characterImage("mix:__island", prop: false)
     }
 
-    /// A character as a 32x44 drawing to start from (a drawn one comes back as it was, with its id).
+    /// A character as a 48x44 drawing to start from (a drawn one comes back as it was, with its id).
     public func art(skin: String) -> (px: [String?], id: String?) {
         if skin.hasPrefix("draw:"), let d = (store.settings["characters"]["drawings"].array ?? []).first(where: { "draw:\($0["id"].string ?? "")" == skin }),
            !d["art"]["base"].isNull {
             return (Self.pixels(d["art"]["base"]), d["id"].string)
         }
-        // Drawn standing still, then the drawing box is cut out over the body (13, 10), like the guild book.
+        // Drawn standing still, then the drawing box is cut out over the body (5, 10), like the guild book.
         let W = Sprites.W * Sprites.RES, H = Sprites.H * Sprites.RES
         guard let ctx = Painter.context(W, H) else { return ([String?](repeating: nil, count: Sprites.ART.W * Sprites.ART.H), nil) }
         let g = Sprites.buildCharacter(skin, "rest", 0, .hue(210), prop: false)
@@ -292,7 +299,7 @@ public final class Cast {
             let row = ctx.bytesPerRow
             let b = data.bindMemory(to: UInt8.self, capacity: row * H)
             for y in 0..<Sprites.ART.H { for x in 0..<Sprites.ART.W {
-                let o = (y + 10) * row + (x + 13) * 4
+                let o = (y + 10) * row + (x + 5) * 4
                 let a = Int(b[o + 3])
                 guard a > 128 else { continue }
                 // Premultiplied: back to straight colour.

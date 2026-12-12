@@ -28,6 +28,22 @@ struct DeskCollection: Decodable, Equatable {
 
 struct PullResult: Decodable, Equatable { let id: String; let duplicate: Bool }
 
+struct RevealPlan {
+    let times: [TimeInterval]
+    let celebration: TimeInterval
+
+    // Match turnOver and showPull in src/renderer/isle/mates.js, in integer ms.
+    init(ranks: [Int]) {
+        var t = ranks.count > 1 ? 720 : 260
+        times = ranks.map { rank in
+            if rank >= 3 { t += rank >= 4 ? 640 : 460 }
+            defer { t += rank >= 3 ? 235 : 115 }
+            return Double(t) / 1000
+        }
+        celebration = Double(t + 260 + (ranks.count > 1 ? 250 : 0)) / 1000
+    }
+}
+
 // 夥伴分頁的狀態（只裝命令列工具時不能用 @State，放這裡）
 final class MatesUI: ObservableObject {
     enum Page: CaseIterable {
@@ -91,14 +107,20 @@ final class MatesUI: ObservableObject {
     @Published var flipping = false
     @Published var breathing = false                // 史詩以上後面的光還在呼吸（幾秒就停，不一直畫）
     private var flipTimers: [Timer] = []
-    func reveal(_ count: Int) {
+    private(set) var plan = RevealPlan(ranks: [])
+    func reveal(_ collection: DeskCollection?) {
+        let levels = ["starter": 0, "common": 1, "rare": 2, "epic": 3, "legend": 4, "secret": 5]
+        plan = RevealPlan(ranks: pulled.map { r in
+            r.duplicate ? 0 : (levels[collection?.item(r.id)?.rarity ?? "common"] ?? 1)
+        })
+        let last = plan.times.last ?? 0
         flipTimers.forEach { $0.invalidate() }
         revealAt = Date()
         flipping = true
         breathing = true
         flipTimers = [
-            Timer(timeInterval: Double(count) * 0.09 + 1.1, repeats: false) { [weak self] _ in self?.flipping = false },
-            Timer(timeInterval: PullGlow.lasts, repeats: false) { [weak self] _ in self?.breathing = false },
+            Timer(timeInterval: last + 1.1, repeats: false) { [weak self] _ in self?.flipping = false },
+            Timer(timeInterval: last + PullGlow.lasts, repeats: false) { [weak self] _ in self?.breathing = false },
         ]
         flipTimers.forEach { RunLoop.main.add($0, forMode: .common) }
     }
@@ -464,7 +486,7 @@ struct MatesView: View {
         HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 big(L("招募 1 次", "Recruit ×1"), sub: L("\(c.pullCost) 金幣", "\(c.pullCost) coins")) { pull(1) }
-                big(L("招募 10 次", "Recruit ×10"), sub: L("\(c.pullCost * 10) 金幣・至少一個稀有", "\(c.pullCost * 10) coins · at least one Rare")) { pull(10) }
+                big(L("招募 10 次", "Recruit ×10"), sub: L("\(c.pullCost * 10) 金幣・至少一個稀有", "\(c.pullCost * 10) coins · at least one Rare"), premium: true) { pull(10) }
                 Text(L("抽到重複的退 \(c.refund) 金幣", "Duplicates give \(c.refund) coins back")).font(.system(size: 11, design: .rounded)).foregroundStyle(.white.opacity(0.45))
             }
             .frame(width: 210)
@@ -477,7 +499,7 @@ struct MatesView: View {
                         let item = c.item(r.id)
                         let rank = r.duplicate ? "dup" : (item?.rarity ?? "common")
                         let color = Color(hex: c.rarity[item?.rarity ?? ""]?.color ?? "#ffffff")
-                        PullTile(index: i, rank: rank, color: color, since: ui.revealAt, flipping: ui.flipping, breathing: ui.breathing) {
+                        PullTile(index: i, delay: ui.plan.times.indices.contains(i) ? ui.plan.times[i] : 0, rank: rank, color: color, since: ui.revealAt, flipping: ui.flipping, breathing: ui.breathing) {
                             VStack(spacing: 2) {
                                 PixelIcon(icons: icons, id: r.id).frame(width: 64, height: 56)
                                 Text(r.duplicate ? L("重複 +\(c.refund)", "Duplicate +\(c.refund)") : (item?.name ?? r.id))
@@ -497,7 +519,7 @@ struct MatesView: View {
         desk.pull(n) { results, error in
             if let error { ui.note = error; return }
             ui.pulled = results
-            ui.reveal(results.count)
+            ui.reveal(desk.collection)
             if let c = desk.collection, !results.isEmpty { showPull(c, results) }
         }
     }
@@ -516,7 +538,7 @@ struct MatesView: View {
             : Cheer(icon: r.id, title: item?.name ?? r.id, sub: L("\(rarity?.name ?? "")・新夥伴！", "\(Words.name(rarity?.name ?? "")) · new!"),
                     color: Color(hex: rarity?.color ?? "#ffffff"), big: rank(r) >= 3)
         let batch = ui.revealAt
-        DispatchQueue.main.asyncAfter(deadline: .now() + (results.count > 1 ? Double(results.count) * 0.09 + 0.5 : 0.38)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + ui.plan.celebration) {
             // 這段時間又抽了一次、或走到別頁了：不跳
             guard ui.revealAt == batch, ui.page == .gacha else { return }
             var c = cheer
@@ -582,7 +604,7 @@ struct MatesView: View {
         .disabled(locked)
     }
 
-    private func big(_ title: String, sub: String, _ action: @escaping () -> Void) -> some View {
+    private func big(_ title: String, sub: String, premium: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 15, weight: .bold, design: .rounded))
@@ -591,10 +613,11 @@ struct MatesView: View {
             .foregroundStyle(.black)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.9)))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(premium ? Color(hex: "#ffcc56") : Color.white.opacity(0.9)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressScale(to: 0.975))
+        .buttonStyle(PressScale(to: 0.94))
     }
 
     private func tile<C: View>(on: Bool, locked: Bool = false, _ action: @escaping () -> Void, @ViewBuilder content: () -> C) -> some View {

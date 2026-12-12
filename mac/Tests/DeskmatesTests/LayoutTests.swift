@@ -8,9 +8,9 @@ import Testing
 @Suite struct ElementTests {
     @Test func minAndPref() {
         let min: [String: CGFloat] = ["music": 300, "clock": 240, "battery": 180, "ai": 250, "tray": 240,
-                                      "shot": 250, "wallpaper": 250, "pomodoro": 190, "git": 300, "mates": 520]
+                                      "shot": 250, "wallpaper": 250, "pomodoro": 190, "git": 300, "mates": 600]
         let pref: [String: CGFloat] = ["music": 300, "clock": 240, "battery": 180, "ai": 280, "tray": 320,
-                                       "shot": 260, "wallpaper": 300, "pomodoro": 190, "git": 340, "mates": 520]
+                                       "shot": 260, "wallpaper": 300, "pomodoro": 190, "git": 340, "mates": 600]
         for e in Config.allElements {
             #expect(Element.min(e) == min[e], "\(e) min")
             #expect(Element.pref(e) == pref[e], "\(e) pref")
@@ -45,12 +45,13 @@ import Testing
 
     @Test func tooNarrowKeepsMin() {
         let w = Element.widths(["mates", "git"], 500)
-        #expect(w["mates"] == 520)
+        #expect(w["mates"] == 600)
         #expect(w["git"] == 300)
     }
 
     @Test func fittingDropsFromTheEnd() {
-        #expect(Element.fitting(["mates", "git", "music"], 900) == ["mates", "git"])
+        #expect(Element.fitting(["mates", "git", "music"], 912) == ["mates", "git"])
+        #expect(Element.fitting(["mates", "git"], 911) == ["mates"])
         #expect(Element.fitting(["mates"], 100) == ["mates"])      // 至少留一個
     }
 
