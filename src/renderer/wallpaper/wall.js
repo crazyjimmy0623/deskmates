@@ -139,7 +139,23 @@
     // Someone else's page: scripts yes, but no popups, no taking over this window, no forms.
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     f.setAttribute('allow', 'autoplay');
-    const ready = loaded(f, 'load');
+    const origin = new URL(spec.url).origin;
+    let finish;
+    const painted = new Promise(resolve => { finish = resolve; });
+    const onPaint = e => {
+      if (e.source === f.contentWindow && e.origin === origin && e.data === 'deskmates-wall-painted') finish();
+    };
+    window.addEventListener('message', onPaint);
+    let timer;
+    const ready = loaded(f, 'load').then(() => {
+      timer = setTimeout(finish, 5000); // fallback for a page with its own restrictive script policy
+      return painted;
+    }).finally(() => {
+      clearTimeout(timer);
+      window.removeEventListener('message', onPaint);
+    });
+    // Give the iframe its actual viewport before scripts initialise their WebGL buffers.
+    el.getBoundingClientRect();
     f.src = spec.url;
     el.append(f);
     return {
@@ -147,7 +163,7 @@
       // Hidden, Chromium stops drawing it (the Mac hides the WKWebView and suspends its media).
       pause: () => { f.style.visibility = 'hidden'; },
       resume: () => { f.style.visibility = ''; },
-      destroy() { f.src = 'about:blank'; },
+      destroy() { finish(); window.removeEventListener('message', onPaint); f.src = 'about:blank'; },
     };
   }
 
@@ -181,7 +197,10 @@
     const el = document.createElement('div');
     el.className = 'layer';
     const make = spec.kind === 'video' ? (spec.depth && window.Live ? liveOrVideo : videoLayer) : spec.kind === 'web' ? webLayer : pixelLayer;
-    const layer = make(spec, el);
+    stage.prepend(el);
+    let layer;
+    try { layer = make(spec, el); }
+    catch (error) { el.remove(); throw error; }
     layer.el = el;
     return layer;
   }
@@ -214,7 +233,6 @@
     cancelPending();
     if (current?.spec.key === spec.key) return 'same';
     const layer = makeLayer(spec);
-    stage.prepend(layer.el);
     let cancel;
     const cancelled = new Promise(resolve => { cancel = () => resolve(false); });
     const job = { spec, layer, cancel };

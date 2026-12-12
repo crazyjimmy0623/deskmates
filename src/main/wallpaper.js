@@ -95,7 +95,30 @@ const MIME = {
   '.wav': 'audio/wav', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
 };
 // The same thrift as the Mac's WebWallpaper: at most 30 frames a second, drawn at 1x.
-const THROTTLE = `<script>Object.defineProperty(window,'devicePixelRatio',{get:()=>1});(()=>{const raf=window.requestAnimationFrame.bind(window);let last=0;window.requestAnimationFrame=cb=>raf(function loop(t){if(t!==last&&t-last<1000/30-2)return raf(loop);last=t;cb(t);});})();</script>`;
+const THROTTLE = `<script>
+Object.defineProperty(window,'devicePixelRatio',{get:()=>1});
+(() => {
+  const raf = window.requestAnimationFrame.bind(window);
+  let last = 0, needsSize = !innerWidth || !innerHeight;
+  window.requestAnimationFrame = cb => raf(function loop(t) {
+    if (!innerWidth || !innerHeight) { needsSize = true; return raf(loop); }
+    if (t !== last && t - last < 1000/30 - 2) return raf(loop);
+    // An iframe created at 0 x 0 may receive its first RAF before the first resize event.
+    if (needsSize) { needsSize = false; window.dispatchEvent(new Event('resize')); }
+    last = t;
+    cb(t);
+  });
+  // The parent can finish loading before this frame's WebGL shaders and textures are ready.
+  addEventListener('load', () => {
+    let frames = 0;
+    function painted() {
+      if (++frames < 4) window.requestAnimationFrame(painted);
+      else parent.postMessage('deskmates-wall-painted', '*');
+    }
+    window.requestAnimationFrame(painted);
+  }, {once:true});
+})();
+</script>`;
 
 class FolderServer {
   constructor() {
@@ -400,8 +423,20 @@ function setup(ctx) {
     }
     rec.attached = true;
     // Whatever is current now (it may have changed while this window was being made).
-    const now = await specOf(itemOf(state.current)).catch(() => spec);
-    await js(win, `wall.show(${JSON.stringify(now)}, { instant: true })`).catch(() => {});
+    let now, result, selected;
+    do {
+      selected = state.current;
+      now = await specOf(itemOf(selected)).catch(() => spec);
+      if (unwanted()) return;
+      result = await js(win, `wall.show(${JSON.stringify(now)}, { instant: true })`).catch(() => 'failed');
+      if (unwanted()) return;
+    } while (selected !== state.current);
+    if (result === 'failed') {
+      rec.closing = true;
+      win.destroy();
+      note('wallpaper first frame unavailable; keeping the system desktop');
+      return;
+    }
     rec.loaded = true;
     liveSpec = now.depth ? now : null;
     if (!win.isDestroyed()) win.showInactive();
