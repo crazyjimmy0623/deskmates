@@ -1,0 +1,29 @@
+name: Mac compatibility
+
+on:
+  push:
+    branches: ['verify/mac-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test Swift and compare with Windows artwork
+        run: bash mac/tools/check-all.sh
+      - name: Build universal app
+        run: bash mac/tools/release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-candidate
+          path: mac/build/release/Deskmates-*-mac.zip
+          if-no-files-found: error
+          retention-days: 7
