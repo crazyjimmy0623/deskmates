@@ -228,6 +228,12 @@ If you like these little people, come and see our game too:
 
 Ideas or bugs are welcome in [Issues](https://github.com/crazyjimmy0623/deskmates/issues).
 
+## Artwork and AI use
+
+Sunscar Games directs, reviews and revises the art. We did not use AI image generators to make the pixel art in Deskmates. Mia and Bunbun come from the original Monster Meal Time Aseprite files. Code draws some characters, accessories and scenery from shapes, coordinates and palettes. We used AI coding tools, including for drawing and animation routines. We do not describe every pixel as hand-placed.
+
+We generated the trailer music, *Deskmates Music Box*, with Suno Pro. The trailer is edited and uses scripted recruitment results to demonstrate the effects. Those results do not represent typical odds. The app can also estimate depth locally for live wallpapers. That model does not generate character art.
+
 ## License
 
 The code is MIT. See [LICENSE](LICENSE). The MIT license does not cover the following, which are copyright Sunscar Games Co., Ltd., all rights reserved:

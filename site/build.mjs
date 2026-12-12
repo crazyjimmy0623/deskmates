@@ -148,14 +148,18 @@ if (fs.existsSync(naikaiFull)) {
   const words = [...text.matchAll(/<section class="camp"[\s\S]*?<\/section>/g)]
     .map((m) => m[0].replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;|&#\d+;/g, (e) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" })[e] || ' '))
     .join('') + 'Sunscar Games 隙陽遊戲';
+  const inputCut = path.join(dist, 'fonts', 'studio-tmp.woff2');
   const listFile = path.join(dist, 'fonts', 'naikai.txt');
   fs.writeFileSync(listFile, [...new Set(words)].filter((c) => c > ' ').sort().join(''));
   try {
     execFileSync('uv', ['run', '--quiet', '--with', 'fonttools', '--with', 'brotli', 'pyftsubset', naikaiFull, `--text-file=${listFile}`,
-      '--flavor=woff2', `--output-file=${naikaiCut}`, '--layout-features=*'], { stdio: ['ignore', 'ignore', 'pipe'] });
+      '--flavor=woff2', `--output-file=${inputCut}`, '--layout-features=*'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    execFileSync('uv', ['run', '--quiet', '--with', 'fonttools', '--with', 'brotli', 'python',
+      path.join(here, 'name-subset.py'), inputCut, naikaiCut], { stdio: ['ignore', 'ignore', 'pipe'] });
   } catch (e) {
     console.warn(`fonts: could not cut NaikaiFont (${String(e.stderr || e.message).trim().split('\n').pop()}); keeping the last cut`);
   }
+  fs.rmSync(inputCut, { force: true });
   fs.rmSync(listFile);
 } else if (fs.existsSync(naikaiCut)) {
   console.warn('fonts: the game repo is not beside this one, so the studio font was not cut again; new words in that block may fall back');
