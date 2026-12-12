@@ -7,7 +7,7 @@
   const stage = document.getElementById('stage');
   let current = null; // { spec, layer }
   let covered = false;
-  const FADE = 1200; // WallpaperTransition.duration
+  const FADE = 260; // compositor-only dissolve, in ms
 
   // ---- The pixel campfire ----------------------------------------------------------------------
 
@@ -72,6 +72,7 @@
       timer = covered || !anim ? null : setInterval(tick, 100);
     };
     const ready = artFor(spec, window.innerWidth, window.innerHeight).then((art) => {
+      if (!el.isConnected) return;
       anim = new Campfire.Campfire(art);
       back.width = anim.W;
       back.height = anim.H;
@@ -96,6 +97,22 @@
     for (const e of events) target.addEventListener(e, done, { once: true });
   });
 
+  // Timeout and decode errors must never promote an empty layer over the last good frame.
+  function loaded(target, event) {
+    return new Promise((resolve, reject) => {
+      const done = (e) => {
+        clearTimeout(timer);
+        target.removeEventListener(event, done);
+        target.removeEventListener('error', done);
+        if (e?.type === event) resolve();
+        else reject(new Error('wallpaper load failed'));
+      };
+      const timer = setTimeout(done, 15000);
+      target.addEventListener(event, done);
+      target.addEventListener('error', done);
+    });
+  }
+
   function videoLayer(spec, el) {
     const v = document.createElement('video');
     v.muted = true;
@@ -103,13 +120,14 @@
     v.playsInline = true;
     v.preload = 'auto';
     v.disablePictureInPicture = true;
+    const ready = loaded(v, 'loadeddata');
     v.src = spec.url;
     el.append(v);
     const play = () => { if (!covered) v.play().catch(() => {}); };
     play();
     return {
       // The first frame is there before the change-over starts, so it fades in from the picture, not black.
-      ready: settle(v, ['loadeddata', 'error'], 2500),
+      ready,
       pause: () => v.pause(),
       resume: play,
       destroy() { v.pause(); v.removeAttribute('src'); v.load(); },
@@ -121,10 +139,11 @@
     // Someone else's page: scripts yes, but no popups, no taking over this window, no forms.
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     f.setAttribute('allow', 'autoplay');
+    const ready = loaded(f, 'load');
     f.src = spec.url;
     el.append(f);
     return {
-      ready: settle(f, ['load'], 4000),
+      ready,
       // Hidden, Chromium stops drawing it (the Mac hides the WKWebView and suspends its media).
       pause: () => { f.style.visibility = 'hidden'; },
       resume: () => { f.style.visibility = ''; },
@@ -143,6 +162,7 @@
     }
     const outer = {
       ready: inner.ready.catch(() => {
+        if (!el.isConnected) return;
         inner.destroy();
         el.replaceChildren();
         inner = videoLayer(spec, el);
@@ -166,42 +186,71 @@
     return layer;
   }
 
-  let seq = 0;
-  // Change to spec. The new one opens underneath; the old one on top blurs out and fades while the
-  // new one comes into focus (WallpaperTransition.run). opts.instant: no change-over (first show).
+  let pending = null;
+  let outgoing = null;
+  function dispose(layer) {
+    if (!layer || layer.disposed) return;
+    layer.disposed = true;
+    layer.el.remove();
+    layer.destroy();
+  }
+  function finishFade() {
+    if (!outgoing) return;
+    clearTimeout(outgoing.timer);
+    dispose(outgoing.layer);
+    outgoing = null;
+  }
+  function cancelPending() {
+    if (!pending) return;
+    pending.cancel();
+    dispose(pending.layer);
+    pending = null;
+  }
+
+  // Keep the last committed frame above the incoming layer until its decoder and compositor
+  // have both produced a frame. An interrupted A -> B -> A never promotes or destroys B twice.
   async function show(spec, opts = {}) {
-    const my = ++seq;
-    if (current && current.spec.key === spec.key) return 'same';
+    if (pending?.spec.key === spec.key) return pending.promise;
+    cancelPending();
+    if (current?.spec.key === spec.key) return 'same';
     const layer = makeLayer(spec);
-    const old = current;
-    current = { spec, layer };
-    const fade = !!old && !opts.instant;
-    if (fade) layer.el.classList.add('in-start');
-    stage.prepend(layer.el); // under the old one
-    await layer.ready.catch(() => {});
-    if (my !== seq) {
-      // A newer change came while this one loaded: it fades this one out; the one before goes now.
-      if (old) { old.layer.destroy(); old.layer.el.remove(); }
-      return 'superseded';
-    }
-    if (!old) return 'shown';
-    if (!fade) {
-      old.layer.destroy();
-      old.layer.el.remove();
-      return 'shown';
-    }
-    // Two frames so the starting blur is painted before the transition begins.
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    old.layer.el.classList.add('out');
-    layer.el.classList.add('in');
-    layer.el.classList.remove('in-start');
-    setTimeout(() => {
-      old.layer.destroy();
-      old.layer.el.remove();
-      // In focus: drop the filter so nothing keeps working on it.
-      if (layer.el.isConnected) layer.el.classList.remove('in');
-    }, FADE + 60);
-    return 'faded';
+    stage.prepend(layer.el);
+    let cancel;
+    const cancelled = new Promise(resolve => { cancel = () => resolve(false); });
+    const job = { spec, layer, cancel };
+    pending = job;
+    const ready = layer.ready.then(async () => {
+      if (!opts.instant) {
+        // WebGL wallpapers start drawing in the animation frame after their load event.
+        for (let i = 0; i < 3 && pending === job; i++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+      }
+      return true;
+    });
+    job.promise = Promise.race([ready, cancelled]).then(ok => {
+      if (!ok || pending !== job) return 'superseded';
+      pending = null;
+      finishFade();
+      const old = current;
+      current = { spec, layer };
+      if (covered) layer.pause();
+      if (!old || opts.instant || covered) {
+        dispose(old?.layer);
+        return 'shown';
+      }
+      // Fade only the top layer. No fullscreen filter, scaling, or gap between frames.
+      old.layer.el.animate([{ opacity: 1 }, { opacity: 0 }],
+        { duration: FADE, easing: 'ease-in-out', fill: 'forwards' });
+      outgoing = { layer: old.layer, timer: setTimeout(finishFade, FADE + 32) };
+      return 'faded';
+    }, () => {
+      if (pending !== job) return 'superseded';
+      pending = null;
+      dispose(layer);
+      return 'failed';
+    });
+    return job.promise;
   }
 
   // A window covers this whole display: stop the video, the campfire, the web page.
@@ -331,9 +380,9 @@
     current: () => current?.spec.key || null,
     // Nothing on screen (wallpapers turned off while the window is still fading away).
     clear() {
-      seq++;
-      for (const el of [...stage.children]) el.remove();
-      current?.layer.destroy();
+      cancelPending();
+      finishFade();
+      dispose(current?.layer);
       current = null;
     },
   };

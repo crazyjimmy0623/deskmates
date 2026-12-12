@@ -309,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let old = wallpaper
         wallpaper = LiveWallpaper() ?? VideoWallpaper() ?? WebWallpaper() ?? Wallpaper()
         wallpaper?.start()
-        if let old { WallpaperTransition.run(old: old, new: wallpaper) }   // 糊掉淡出換過去
+        if let old { WallpaperTransition.run(old: old, new: wallpaper) }   // 新桌布準備好再淡出舊桌布
         WallpaperLibrary.shared.syncSystemWallpaper()
     }
 }

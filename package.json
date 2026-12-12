@@ -27,6 +27,7 @@
     "appId": "com.crazyjimmy0623.deskmates",
     "files": [
       "src/**/*",
+      "LICENSE",
       "package.json",
       "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"

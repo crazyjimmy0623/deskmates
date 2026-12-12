@@ -84,7 +84,7 @@ final class WallpaperLibrary: ObservableObject {
     /// 圖存在 ~/.deskmates/system-wallpaper/（wallpaper/ 外面，清單不會掃到）
     func syncSystemWallpaper() {
         let path = WallpaperChoice.path ?? "pixel"
-        guard path != "pixel" else { return }
+        guard path != "pixel", !path.lowercased().hasSuffix(".html") else { return }  // Never reuse cached web thumbnails as system wallpaper.
         let dir = Art.dir.appendingPathComponent("system-wallpaper")
         guard let url = Self.still(for: path, in: dir) else { return }   // 桌布檔不見了
         if FileManager.default.fileExists(atPath: url.path) { setSystem(url); return }
@@ -118,19 +118,10 @@ final class WallpaperLibrary: ObservableObject {
                 }
             }
         }
-        if path.lowercased().hasSuffix(".html") {
-            let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
-            queue.async {
-                let img = ["preview.jpg", "preview.png", "preview.gif"].lazy
-                    .compactMap { NSImage(contentsOf: folder.appendingPathComponent($0)) }.first
-                apply(img?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-            }
-        } else {
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
-            gen.appliesPreferredTrackTransform = true
-            gen.generateCGImageAsynchronously(for: CMTime(seconds: 3, preferredTimescale: 600)) { cg, _, _ in
-                withExtendedLifetime(gen) { apply(cg) }
-            }
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
+        gen.appliesPreferredTrackTransform = true
+        gen.generateCGImageAsynchronously(for: CMTime(seconds: 3, preferredTimescale: 600)) { cg, _, _ in
+            withExtendedLifetime(gen) { apply(cg) }
         }
     }
 

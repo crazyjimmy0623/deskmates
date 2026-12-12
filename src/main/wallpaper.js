@@ -1,7 +1,7 @@
 // Desktop wallpapers on Windows, a copy of the Mac's (mac/Sources/Deskmates/Wallpaper: Wallpaper.swift,
 // VideoWallpaper.swift, WallpaperPicker.swift). One borderless window per display sits behind the
 // desktop icons (the WorkerW trick, done by wallpaper-host.ps1) and shows the pixel campfire, a
-// looping muted video, or a web wallpaper (a folder with index.html); changing blurs one into the
+// looping muted video, or a web wallpaper (a folder with index.html); changing crossfades one into the
 // other. The island's 桌布 page picks, rotates and adds them. Off until the user turns it on.
 // A video with <name>.depth.png beside it is a live wallpaper (LiveWallpaper.swift): parallax with the
 // mouse, ripples where the desktop is clicked (renderer/wallpaper/live.js). Videos added here get
@@ -531,7 +531,9 @@ function setup(ctx) {
 
   // ---- Choosing ----
   async function apply() {
-    const spec = await specOf(itemOf(state.current));
+    const selected = state.current;
+    const spec = await specOf(itemOf(selected));
+    if (stopping || !state.enabled || selected !== state.current) return;
     // Detached for a moment (system wallpaper change) still counts: the page keeps running.
     for (const rec of wins.values()) if (rec.loaded) js(rec.win, `wall.show(${JSON.stringify(spec)})`).catch(() => {});
     liveSpec = spec.depth ? spec : null;
@@ -589,10 +591,13 @@ function setup(ctx) {
   // ---- Carousel (setCarousel / restartCarousel): not while the screen is locked or asleep ----
   let carouselTimer = null;
   let asleep = false;
-  const onLock = () => { asleep = true; };
-  const onUnlock = () => { asleep = false; };
+  // Changing the OS image recreates WorkerW on Windows 11. Never detach a visible desktop.
+  let locked = false;
+  const onLock = () => { asleep = true; locked = true; syncSoon(); };
+  const onSuspend = () => { asleep = true; };
+  const onUnlock = () => { asleep = false; locked = false; clearTimeout(syncTimer); };
   powerMonitor.on('lock-screen', onLock);
-  powerMonitor.on('suspend', onLock);
+  powerMonitor.on('suspend', onSuspend);
   powerMonitor.on('unlock-screen', onUnlock);
   powerMonitor.on('resume', onUnlock);
   function restartCarousel() {
@@ -618,7 +623,7 @@ function setup(ctx) {
   let syncing = false;
   function syncSoon() {
     clearTimeout(syncTimer);
-    // Not on every arrow press or carousel step in a row: once it has settled.
+    if (!locked || stopping || !state.enabled) return;
     syncTimer = setTimeout(() => {
       if (syncing) return syncSoon(); // one at a time; this one comes after
       syncSystem().catch((e) => note(`wallpaper sync: ${e.message}`));
@@ -626,11 +631,12 @@ function setup(ctx) {
   }
   const mtimeOf = (id) => { try { return fs.statSync(id).mtimeMs; } catch { return 0; } };
   async function syncSystem() {
-    if (!win32 || !state.enabled || syncing) return;
+    if (!win32 || !state.enabled || syncing || !locked || stopping) return;
     syncing = true;
     try {
       const item = itemOf(state.current);
-      if (!item) return;
+      // A web preview is a picker thumbnail, never a full-resolution desktop.
+      if (!item || item.kind === 'web') return;
       const prim = screen.getPrimaryDisplay();
       const phys = screen.dipToScreenRect(null, prim.bounds);
       // Named by what it shows (path + modified time + size): the same name never changes content.
@@ -645,7 +651,7 @@ function setup(ctx) {
         pruneStills(file);
       }
       // Changed again meanwhile, or turned off: the next round (already asked for) does it.
-      if (!state.enabled || state.current !== item.id) return;
+      if (!locked || stopping || !state.enabled || state.current !== item.id) return;
       const now = await host.call('getwall').catch(() => null);
       if (now && path.resolve(now.path || '') === path.resolve(file)) return;
       // The first time: remember the user's own (not one of ours from an earlier run).
@@ -662,6 +668,7 @@ function setup(ctx) {
         }
         save();
       }
+      if (!locked || stopping || !state.enabled || state.current !== item.id) return;
       await setWallKeeping(`setwall 10 0 ${file}`);
     } finally {
       syncing = false;
@@ -996,7 +1003,7 @@ function setup(ctx) {
     host.stop();
     folders.stop();
     powerMonitor.removeListener('lock-screen', onLock);
-    powerMonitor.removeListener('suspend', onLock);
+    powerMonitor.removeListener('suspend', onSuspend);
     powerMonitor.removeListener('unlock-screen', onUnlock);
     powerMonitor.removeListener('resume', onUnlock);
   }

@@ -149,6 +149,7 @@ final class LiveWallpaper: DesktopWallpaper {
     }
 
     var desktopWindows: [NSWindow] { windows.map(\.win) }
+    var frameReady: Bool { !windows.isEmpty && windows.allSatisfy { $0.r.hasDrawn } }
 
     private lazy var gate = OcclusionGate { [weak self] in self?.checkVisible() }
     private func checkVisible() {
@@ -276,6 +277,7 @@ final class LiveRenderer: NSObject, MTKViewDelegate {
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
+    private(set) var hasDrawn = false
     func draw(in view: MTKView) {
         if LiveWallpaper.debug, Int(CACurrentMediaTime() * 30) % 60 == 0 {
             FileHandle.standardError.write("draw tex=\(owner?.frame() != nil) drawable=\(view.drawableSize)\n".data(using: .utf8)!)
@@ -330,5 +332,6 @@ final class LiveRenderer: NSObject, MTKViewDelegate {
         cmd.present(drawable)
         cmd.addCompletedHandler { _ in withExtendedLifetime(fr) {} }   // 顯示卡畫完才放掉這格影片
         cmd.commit()
+        hasDrawn = true
     }
 }

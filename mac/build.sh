@@ -15,6 +15,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Deskmates"
 mkdir -p "$APP/Contents/Resources"
+cp LICENSE "$APP/Contents/Resources/LICENSE-Mac.txt"
+cp ../LICENSE "$APP/Contents/Resources/LICENSE-Deskmates.txt"
 cp tools/claude-hooks/claude-status.sh "$APP/Contents/Resources/"   # 設定卡幫 Claude Code 裝 hook 時指到這支
 mkdir -p "$APP/Contents/Resources/wallpaper-tools"
 cp tools/wallpaper/*.py "$APP/Contents/Resources/wallpaper-tools/"   # 桌布分頁的 Wallpaper Engine 鍵：拆場景、轉影片

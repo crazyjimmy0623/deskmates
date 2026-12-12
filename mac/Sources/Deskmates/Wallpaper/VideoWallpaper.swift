@@ -9,44 +9,42 @@ protocol DesktopWallpaper: AnyObject {
     func buildWindows()
     func stop()
     var desktopWindows: [NSWindow] { get }
+    var frameReady: Bool { get }
 }
 
-// 換桌布的過場：新的先開在下面，舊的蓋在上面邊糊掉邊淡出，新的同時從糊的變清楚（手動換、輪播都走這裡）
+extension DesktopWallpaper {
+    var frameReady: Bool { true }
+}
+
+// Keep the last ready wallpaper above the incoming one, even when the user skips several items.
 enum WallpaperTransition {
-    static let duration = 1.2
+    static let duration = 0.26
+    private static var waiting: DesktopWallpaper?
+    private static var ticket = 0
 
     static func run(old: DesktopWallpaper, new: DesktopWallpaper?) {
-        let olds = old.desktopWindows
-        guard !olds.isEmpty else { old.stop(); return }
-        let above = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)   // 還在桌面圖示下面
+        ticket += 1
+        let token = ticket
+        if waiting != nil { old.stop() } else { waiting = old }
+        guard let previous = waiting else { return }
+        let olds = previous.desktopWindows
+        let above = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
         for w in olds { w.level = above; w.isOpaque = false; w.orderFront(nil) }
-        let news = new?.desktopWindows ?? []
-        olds.forEach { blur($0, from: 0, to: 28) }
-        news.forEach { blur($0, from: 22, to: 0) }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = duration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            olds.forEach { $0.animator().alphaValue = 0 }
-        }, completionHandler: {
-            old.stop()
-            // 清楚了就拿掉，不要一直算（又被下一次換桌布拿去淡出的不動）
-            let base = Int(CGWindowLevelForKey(.desktopWindow)) + 1
-            news.filter { $0.level.rawValue == base }.forEach { $0.contentView?.contentFilters = [] }
-        })
-    }
-
-    private static func blur(_ w: NSWindow, from: Double, to: Double) {
-        guard let v = w.contentView, let f = CIFilter(name: "CIGaussianBlur") else { return }
-        v.layerUsesCoreImageFilters = true
-        f.name = "blur"
-        f.setValue(to, forKey: kCIInputRadiusKey)
-        v.contentFilters = [f]
-        let a = CABasicAnimation(keyPath: "filters.blur.inputRadius")
-        a.fromValue = from
-        a.toValue = to
-        a.duration = duration
-        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        v.layer?.add(a, forKey: "blur")
+        let until = Date().addingTimeInterval(8)
+        func begin() {
+            guard token == ticket else { return }
+            if let new, !new.frameReady, Date() < until {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { begin() }
+                return
+            }
+            waiting = nil
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = duration
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                olds.forEach { $0.animator().alphaValue = 0 }
+            }, completionHandler: { previous.stop() })
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { begin() }
     }
 }
 
@@ -156,6 +154,7 @@ final class VideoWallpaper: DesktopWallpaper {
     }
 
     var desktopWindows: [NSWindow] { windows }
+    var frameReady: Bool { !layers.isEmpty && layers.allSatisfy { $0.video.isReadyForDisplay } }
 
     /// 比例跟螢幕一樣：不墊糊的那層（省電）。不一樣：影片的邊淡掉，跟後面糊開的那層順順接起來
     private func fit() {
@@ -279,6 +278,13 @@ final class WebWallpaper: DesktopWallpaper {
     }
 
     var desktopWindows: [NSWindow] { windows }
+
+    var frameReady: Bool {
+        windows.allSatisfy { window in
+            guard let web = window.contentView?.subviews.compactMap({ $0 as? WKWebView }).first else { return false }
+            return web.url != nil && !web.isLoading
+        }
+    }
 
     // 看得到的螢幕才跑網頁
     private lazy var gate = OcclusionGate { [weak self] in self?.checkVisible() }

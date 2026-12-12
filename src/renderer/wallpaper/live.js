@@ -237,6 +237,7 @@
         v.addEventListener('error', () => fail(new Error('video')), { once: true });
       }),
       loadImage(spec.depth).then((img) => {
+        if (dead) return;
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, dtex);
         // The grey values as they are in the file (no colour management on a depth map).
@@ -245,6 +246,7 @@
         gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
       }),
     ]).then(() => {
+      if (dead) return;
       haveFrame = true;
       fresh = true;
       draw(); // the first frame is there before the change-over starts
