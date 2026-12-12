@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://sunscargames.com/deskmates/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates"></a>
+<a href="https://sunscargames.com/deskmates/#trailer"><img src="docs/images/social-preview.png" width="880" alt="Watch the Deskmates trailer featuring Mia, Bunbun, Aman and Barto at home"></a>
 
 # Deskmates
 
@@ -8,7 +8,7 @@
 
 Made in Taiwan by [Sunscar Games](https://sunscargames.com).<br>Free for Windows 10+ and macOS 14+.
 
-[**Download for Windows and Mac**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Watch the trailer](https://sunscargames.com/deskmates/#trailer) · [Website](https://sunscargames.com/deskmates/) · [繁體中文](README.zh-TW.md)
+[**Download for Windows and Mac**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [▶ Watch the trailer (0:51)](https://sunscargames.com/deskmates/#trailer) · [MP4 · 1080p](https://sunscargames.com/deskmates/media/trailer.mp4?v=52d3db11) · [Website](https://sunscargames.com/deskmates/) · [繁體中文](README.zh-TW.md)
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)

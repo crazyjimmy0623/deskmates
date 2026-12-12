@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://sunscargames.com/deskmates/zh/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates"></a>
+<a href="https://sunscargames.com/deskmates/zh/#trailer"><img src="docs/images/social-preview.png" width="880" alt="Deskmates 預告片，米亞、邦邦、阿曼和巴托在小屋裡"></a>
 
 # Deskmates
 
@@ -8,7 +8,7 @@
 
 由台灣獨立遊戲工作室 [隙陽遊戲 Sunscar Games](https://sunscargames.com) 製作。<br>免費下載，支援 Windows 10 和 macOS 14 以上版本。
 
-[**下載 Windows 和 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [看預告片](https://sunscargames.com/deskmates/zh/#trailer) · [官網](https://sunscargames.com/deskmates/zh/) · [English](README.md)
+[**下載 Windows 和 Mac 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [▶ 看預告片（0:51）](https://sunscargames.com/deskmates/zh/#trailer) · [MP4 · 1080p](https://sunscargames.com/deskmates/media/trailer.mp4?v=52d3db11) · [官網](https://sunscargames.com/deskmates/zh/) · [English](README.md)
 
 [![最新版](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
