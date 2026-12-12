@@ -245,12 +245,16 @@ main > .sheet { width: calc(100% - 2 * var(--gutter)); }
 
 .shot video, .shot img { transition: transform 0.35s var(--open), box-shadow 0.25s; }
 .shot figcaption { transition: color 0.2s; }
-/* The trailer's place: sixteen by nine, whether or not the film is in it yet. */
+#trailer { grid-template-columns: minmax(0, 1fr); }
+#trailer > h2 { display: flex; align-items: center; gap: 12px; position: static; }
+#trailer > h2 .px-icon { margin-bottom: 0; }
+#trailer .body { width: min(100%, 1152px); justify-self: center; }
+#trailer .trailer-notes { max-width: none; }
 .trailer { width: 100%; aspect-ratio: 16 / 9; margin: 0; border-radius: 22px; overflow: hidden; background: #000; }
 .trailer-notes { max-width: 76ch; margin-top: 12px; }
 .trailer-notes p + p { margin-top: 6px; }
 .trailer-notes a { color: inherit; text-underline-offset: 3px; }
-.trailer video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.trailer video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .trailer.soon { display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--ink); font-size: 0.9rem; font-weight: 600; color: rgba(255, 255, 255, 0.6); }
 .trailer.soon::before {
   content: ""; width: 0; height: 0; margin-left: 6px;
@@ -342,7 +346,7 @@ a.board:active { --lift: calc(var(--u) * -1); transition-duration: 0.08s; }
   box-shadow: 0 0 0 var(--u) #14211a, 0 0 0 calc(var(--u) + var(--fw)) #7a4f2c, 0 0 0 var(--fo) #3a2414, 0 calc(var(--u) * 3) 0 var(--fo) rgba(6, 8, 20, 0.3);
 }
 .camp-pic video { display: block; width: 100%; height: auto; transition: transform 0.6s var(--open); }
-.camp-pic:hover video { transform: scale(1.03); }
+
 
 /* By the camp, a sign on a post (app.js stands it on the camp's ground). */
 .board.post { position: absolute; z-index: 1; left: 0; bottom: 100%; max-width: 24em;
@@ -411,7 +415,7 @@ a.board:active { --lift: calc(var(--u) * -1); transition-duration: 0.08s; }
   .pill.light:hover { box-shadow: inset 0 0 0 1px var(--line), 0 12px 24px -14px rgba(40, 28, 10, 0.4); }
   .pill.accent:hover { box-shadow: 0 12px 26px -10px rgba(214, 140, 30, 0.6); }
   .pill:hover .mark { transform: scale(1.12); }
-  .shot:hover video, .shot:hover img { transform: translateY(-3px); box-shadow: 0 26px 44px -24px rgba(40, 28, 10, 0.6); }
+  .shot:hover img { transform: translateY(-3px); box-shadow: 0 26px 44px -24px rgba(40, 28, 10, 0.6); }
   .shot:hover figcaption { color: var(--soft); }
   .holds li:hover .px-icon { color: var(--accent-ink); transform: translateX(2px); }
   .tab:hover { transform: translateY(-1px); }

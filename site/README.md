@@ -30,7 +30,7 @@
 | `build.mjs` | 打包到 `dist/` |
 
 1. 改 `src/` 裡的檔案。
-2. `node site/build.mjs` 打包到 `site/dist/`。字型只留頁面上用到的字（要有 `uv`，沒有的話會整個字型檔複製過去，大約 1.3 MB 一個）。
+2. `node site/build.mjs` 會將 MP4 分成 4 MiB 的靜態檔，搭配 Pages Worker 處理進度拖曳與分段讀取。若使用一般靜態伺服器在本機預覽，請改用 `node site/build.mjs --static`。預設打包到 `site/dist/`。字型只留頁面上用到的字（要有 `uv`，沒有的話會整個字型檔複製過去，大約 1.3 MB 一個）。
 3. 本機看：`cd site/dist && python3 -m http.server 8765`，開 http://127.0.0.1:8765/ 和 http://127.0.0.1:8765/zh/。
 4. 宣傳短片由核准的 1080p 成片直接擷取，預設建置沿用 media/。--media 會從較低解析度的 GIF 重建並覆蓋短片，僅供沒有原始影片時使用。
 

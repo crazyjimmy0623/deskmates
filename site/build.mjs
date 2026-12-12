@@ -48,7 +48,32 @@ if (process.argv.includes('--media')) {
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(path.join(dist, 'zh'), { recursive: true });
 fs.mkdirSync(path.join(dist, 'fonts'), { recursive: true });
-fs.cpSync(media, path.join(dist, 'media'), { recursive: true });
+// Keep source MP4s intact locally. Pages serves the same bytes via bounded parts.
+const forPages = !process.argv.includes('--static');
+fs.cpSync(media, path.join(dist, 'media'), { recursive: true, filter: f => !forPages || !f.endsWith('.mp4') });
+const itch = path.join(dist, 'media', 'itch');
+fs.mkdirSync(itch, { recursive: true });
+for (const gif of ['orb', 'room', 'draw-to-island', 'done']) {
+  fs.copyFileSync(path.join(root, 'docs/images', gif + '.gif'), path.join(itch, gif + '.gif'));
+}
+if (forPages) {
+  const videos = {};
+  const step = 4 * 1024 * 1024;
+  for (const name of fs.readdirSync(media).filter(f => f.endsWith('.mp4'))) {
+    const buf = fs.readFileSync(path.join(media, name));
+    const hash = createHash('sha256').update(buf).digest('hex');
+    const parts = [];
+    for (let i = 0; i < buf.length; i += step) {
+      const file = '/media/' + hash.slice(0, 16) + '-' + parts.length + '.bin';
+      fs.writeFileSync(path.join(dist, file), buf.subarray(i, i + step));
+      parts.push(file);
+    }
+    videos['/media/' + name] = { parts, size: buf.length, tag: '"' + hash + '"', step };
+  }
+  fs.writeFileSync(path.join(dist, '_worker.js'), 'const videos=' + JSON.stringify(videos) + ';\n' +
+    fs.readFileSync(path.join(src, 'video-worker.js'), 'utf8'));
+  fs.writeFileSync(path.join(dist, '_routes.json'), JSON.stringify({ version: 1, include: Object.keys(videos), exclude: [] }));
+}
 for (const f of ['style.css', 'app.js']) fs.copyFileSync(path.join(src, f), path.join(dist, f));
 const app = path.join(dist, 'app');
 fs.mkdirSync(path.join(app, 'shared'), { recursive: true });
@@ -101,7 +126,7 @@ for (const [lang, page] of Object.entries(pages)) {
   };
   // The trailer's place. Put trailer.mp4 (and trailer.jpg, its still) in site/media and it plays here.
   const trailerSlot = hasTrailer
-    ? `<figure class="trailer"><video src="${page.base}media/trailer.mp4"${hasTrailerStill ? ` poster="${page.base}media/trailer.jpg?v=${v}"` : ''} controls playsinline preload="none" data-own aria-label="${esc(S.trailerLabel)}"></video></figure>`
+    ? `<figure class="trailer"><video src="${page.base}media/trailer.mp4?v=${v}"${hasTrailerStill ? ` poster="${page.base}media/trailer.jpg?v=${v}"` : ''} controls playsinline preload="metadata" data-own aria-label="${esc(S.trailerLabel)}"></video></figure>`
     : `<figure class="trailer soon"><figcaption>${esc(S.trailerSoon)}</figcaption></figure>`;
   const clientJson = JSON.stringify({ repo: LINKS.repo.replace('https://github.com/', ''), say }).replace(/</g, '\\u003c');
   const html = template.replace(/\{\{(\w+)\}\}/g, (m, k) => {
