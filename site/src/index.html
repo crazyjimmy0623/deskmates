@@ -87,33 +87,29 @@
     <div class="house-stage">
       <canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas>
     </div>
-    <details class="house-tools">
-      <summary>{{customize}}</summary>
-      <form class="widget" id="controls" onsubmit="return false">
-        <p class="hint">{{houseHint}}</p>
-        <fieldset class="set" id="houses">
-          <legend>{{houseLabel}}</legend>
-          <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
-          <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
-          <label><input type="radio" name="house" value="lake"><span class="tab">{{house_lake}}</span></label>
-          <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
-          <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
-        </fieldset>
-        <div class="set time">
-          <label for="hour">{{timeLabel}}</label>
-          <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
-          <output id="hourOut" for="hour"></output>
-        </div>
-        <fieldset class="set" id="weathers">
-          <legend>{{weatherLabel}}</legend>
-          <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
-          <label><input type="radio" name="weather" value="rain"><span class="tab">{{w_rain}}</span></label>
-          <label><input type="radio" name="weather" value="snow"><span class="tab">{{w_snow}}</span></label>
-          <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
-          <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
-        </fieldset>
-      </form>
-    </details>
+    <form class="widget" id="controls" aria-label="{{customize}}" onsubmit="return false">
+      <fieldset class="set" id="houses">
+        <legend>{{houseLabel}}</legend>
+        <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
+        <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
+        <label><input type="radio" name="house" value="lake"><span class="tab">{{house_lake}}</span></label>
+        <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
+        <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
+      </fieldset>
+      <div class="set time">
+        <label for="hour">{{timeLabel}}</label>
+        <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
+        <output id="hourOut" for="hour"></output>
+      </div>
+      <fieldset class="set" id="weathers">
+        <legend>{{weatherLabel}}</legend>
+        <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
+        <label><input type="radio" name="weather" value="rain"><span class="tab">{{w_rain}}</span></label>
+        <label><input type="radio" name="weather" value="snow"><span class="tab">{{w_snow}}</span></label>
+        <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
+        <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
+      </fieldset>
+    </form>
   </div>
 </section>
 
@@ -177,7 +173,7 @@
           <figcaption>{{collectB}}</figcaption>
         </figure>
         <figure class="shot">
-          <video src="{{base}}media/studio.mp4?v={{v}}" poster="{{base}}media/studio.jpg?v={{v}}" width="1440" height="762" controls muted loop playsinline preload="none"></video>
+          <video src="{{base}}media/studio.mp4?v={{v}}" poster="{{base}}media/studio.jpg?v={{v}}" width="1512" height="800" controls muted loop playsinline preload="none"></video>
           <figcaption>{{collectC}}</figcaption>
         </figure>
       </div>
@@ -237,7 +233,7 @@
       </figure>
       <div class="pair">
         <figure class="shot">
-          <video src="{{base}}media/theme.mp4?v={{v}}" poster="{{base}}media/theme.jpg?v={{v}}" width="1440" height="570" controls muted loop playsinline preload="none"></video>
+          <video src="{{base}}media/theme.mp4?v={{v}}" poster="{{base}}media/theme.jpg?v={{v}}" width="1710" height="678" controls muted loop playsinline preload="none"></video>
           <figcaption>{{moreB}}</figcaption>
         </figure>
         <figure class="shot">
@@ -246,7 +242,7 @@
         </figure>
       </div>
       <figure class="shot">
-        <video src="{{base}}media/wallpaper.mp4?v={{v}}" poster="{{base}}media/wallpaper.jpg?v={{v}}" width="1440" height="666" controls muted loop playsinline preload="none"></video>
+        <video src="{{base}}media/wallpaper.mp4?v={{v}}" poster="{{base}}media/wallpaper.jpg?v={{v}}" width="1584" height="810" controls muted loop playsinline preload="none"></video>
         <figcaption>{{wallA}}</figcaption>
       </figure>
     </div>

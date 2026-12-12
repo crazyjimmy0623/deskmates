@@ -197,9 +197,13 @@
     if (roomCanvas.width !== w || roomCanvas.height !== h) { roomCanvas.width = w; roomCanvas.height = h; }
     // Fit the visible extent across all five scenes, without rounding a 1.99x fit down to 1x.
     const box = roomCanvas.parentElement.getBoundingClientRect();
-    const maxH = Math.max(330, Math.min(window.innerHeight * 0.78, 960));
+    const controls = getComputedStyle($('controls').parentElement).display === 'grid' ? 0 : $('controls').offsetHeight;
+    const available = window.innerHeight - controls - (innerWidth > 860 ? 112 : 90);
+    const maxH = Math.max(330, Math.min(available, window.innerHeight * 0.78, 960));
     const all = houseSpan();
-    const scale = Math.min(box.width / (all.w * Z), maxH / (all.h * Z));
+    const scale = Math.min(box.width / (all.w * Z), maxH / ((all.h + 16) * Z));
+    // Reserve the tallest canvas, so swapping houses never shifts the controls under the cursor.
+    roomCanvas.parentElement.style.height = Math.ceil((all.h + 16) * Z * scale) + 'px';
     roomCanvas.style.width = Math.round(w * scale) + 'px';
     roomCanvas.style.height = Math.round(h * scale) + 'px';
     const farScale = Math.min(scale, 0.82);
@@ -552,6 +556,7 @@
   }
 
   $('controls').addEventListener('input', changed);
+  new ResizeObserver(fitRoom).observe($('controls'));
   let resizeTimer = 0;
   addEventListener('resize', () => {
     clearTimeout(resizeTimer);
