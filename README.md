@@ -12,7 +12,11 @@ You write code, your buddy types. When Claude needs your OK, your buddy jumps up
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
-[![MIT](https://img.shields.io/badge/license-MIT-1f1f24)](LICENSE)
+[![Code under MIT](https://img.shields.io/badge/code-MIT-1f1f24)](LICENSE)
+
+**[Artwork © Sunscar Games](#license)** · The MIT licence covers code only. Do not extract, redistribute or sell the art, including art drawn by code. See the [fan creation guidelines](#fan-creations).
+
+[Watch the trailer on the official site](https://deskmates-c3m.pages.dev/#trailer)
 
 Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan<br>
 We're also making **Monster Meal Time**, a game about cooking monsters on a walking crab food cart: [**Wishlist on Steam**](https://store.steampowered.com/app/5542590)

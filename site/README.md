@@ -1,6 +1,6 @@
 # Deskmates 官網
 
-正式網址（還沒上線）：https://deskmates.sunscargames.com（Cloudflare Pages，專案名 `deskmates`）。
+官網已上線 [英文版](https://deskmates-c3m.pages.dev/) 和 [中文版](https://deskmates-c3m.pages.dev/zh/)（Cloudflare Pages，專案名 `deskmates`）。
 英文版在 `/`，中文版在 `/zh/`，兩頁用 hreflang 互相標成中英文版。第一次進 `/` 而瀏覽器語言是中文的人會被帶到 `/zh/`；自己點過語言連結之後就記住，不再自動帶（記在 localStorage 的 `deskmates-lang`）。
 
 小島在頁面最上面時，寬螢幕（941px 以上）會在進頁面後自己展開成一排分頁，分頁一個接一個跳出來；往下滑離開第一屏就收起來，時鐘換成正在看的那一區的名字，滑鼠移上去或點一下再展開。窄螢幕放不下那一排，在最上面也是收著的。點分頁跳過去時先標被點的那一區，因為最後幾區捲不到視窗最上面。
@@ -42,7 +42,7 @@
 
 1. `npx wrangler login`，用公司的 Cloudflare 帳號。
 2. `npx wrangler pages project create deskmates --production-branch main`
-3. Cloudflare 後台 → Workers & Pages → `deskmates` → Custom domains，加上 `deskmates.sunscargames.com`（sunscargames.com 已經在同一個帳號，DNS 會自己設好）。
+3. Pages 已登記 `deskmates.sunscargames.com`。在 sunscargames.com 的 DNS 確認 CNAME `deskmates` 指向 `deskmates-c3m.pages.dev`。等 HTTPS 可用後，將建置環境變數 `DESKMATES_SITE_ORIGIN` 設為 `https://deskmates.sunscargames.com` 再部署，並更新 README 的連結。
 
 之後每次：
 

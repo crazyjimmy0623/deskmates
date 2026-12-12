@@ -12,7 +12,11 @@
 [![最新版](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-1f1f24)
-[![MIT](https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-MIT-1f1f24)](LICENSE)
+[![程式碼採 MIT 授權](https://img.shields.io/badge/code-MIT-1f1f24)](LICENSE)
+
+**[美術 © 隙陽遊戲](#授權)** · MIT 僅適用於程式碼。未經授權請勿擷取、轉售或重新散布美術，包含程式繪製的圖像。詳見[粉絲創作規範](#粉絲創作)。
+
+[到官網看預告片](https://deskmates-c3m.pages.dev/zh/#trailer)
 
 由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作<br>
 我們也在做《怪物食光》，開著會走路的巨蟹餐車煮怪物料理：[**在 Steam 加入願望清單**](https://store.steampowered.com/app/5542590)

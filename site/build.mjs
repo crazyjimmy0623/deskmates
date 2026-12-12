@@ -16,7 +16,7 @@ const root = path.join(here, '..');
 const src = path.join(here, 'src');
 const media = path.join(here, 'media');
 const dist = path.join(here, 'dist');
-const ORIGIN = 'https://deskmates.sunscargames.com';
+const ORIGIN = process.env.DESKMATES_SITE_ORIGIN || 'https://deskmates-c3m.pages.dev';
 // game-art.js is Mia and Bunbun as Monster Meal Time draws them (not under the MIT licence), for the studio's card.
 const GAME = ['catalog.js', 'game-art.js', 'sprites.js', 'iso.js'];
 
