@@ -544,11 +544,15 @@ button.camp-mates { pointer-events: auto; cursor: pointer; background: transpare
 }
 
 @media (min-width: 1760px) and (min-aspect-ratio: 21/10) {
-  .desk { max-width: 1950px; grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); }
-  .house { display: grid; grid-template-columns: minmax(0,1fr) 320px; gap: 28px; align-items: center; }
-  .widget { width: 100%; margin: 0; padding: 20px; gap: 19px; }
+  .desk { max-width: 1950px; grid-template-columns: minmax(0, 34fr) minmax(0, 66fr); }
+  .house {
+    display: grid; grid-template-columns: minmax(0, min(78vh, 860px)) 268px; gap: 12px;
+    align-items: center; justify-content: center;
+    padding-inline-end: clamp(72px, 5vw, 100px);
+  }
+  .widget { width: 100%; margin: 0; padding: 16px; gap: 16px; }
   .widget .set legend, html:lang(zh) .widget .set legend { width: 100%; float: none; margin-bottom: 7px; }
-  .widget .tab { min-height: 36px; }
+  .widget .tab { min-height: 36px; padding-inline: 5px; }
   .widget #houses label { flex-basis: 42%; }
   .widget #weathers label { flex-basis: 28%; }
   .widget .set { gap: 6px; }
