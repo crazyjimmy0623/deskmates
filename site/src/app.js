@@ -195,21 +195,15 @@
     const w = size.w * Z;
     const h = size.h * Z;
     if (roomCanvas.width !== w || roomCanvas.height !== h) { roomCanvas.width = w; roomCanvas.height = h; }
-    // Whole device pixels per canvas pixel, as many as fit.
-    const dpr = window.devicePixelRatio || 1;
+    // Fit the visible extent across all five scenes, without rounding a 1.99x fit down to 1x.
     const box = roomCanvas.parentElement.getBoundingClientRect();
-    const maxH = Math.max(300, Math.min(window.innerHeight - 150, 900));
+    const maxH = Math.max(330, Math.min(window.innerHeight * 0.86, 960));
     const all = houseSpan();
-    const fit = Math.min((box.width * dpr) / (all.w * Z), (maxH * dpr) / (all.h * Z));
-    // Whole steps where they look right; on high-density screens half steps too (a 1.5x pixel is three
-    // device pixels by two, too small to see), so a laptop window just short of 2x is not cut to 1x.
-    // Too big even at one device pixel each (a phone): shrink to fit, a little soft.
-    const step = dpr >= 2 ? 0.5 : 1;
-    const m = fit >= 1 ? Math.max(1, Math.floor(fit / step) * step) : fit;
-    roomCanvas.style.width = `${(w * m) / dpr}px`;
-    roomCanvas.style.height = `${(h * m) / dpr}px`;
-    // The houses in the background are shown at this same size.
-    if (roomScale !== m / dpr) { roomScale = m / dpr; sizeFar(); }
+    const scale = Math.min(box.width / (all.w * Z), maxH / (all.h * Z));
+    roomCanvas.style.width = Math.round(w * scale) + 'px';
+    roomCanvas.style.height = Math.round(h * scale) + 'px';
+    const farScale = Math.min(scale, 0.82);
+    if (roomScale !== farScale) { roomScale = farScale; sizeFar(); }
   }
 
   function drawRoom(now) {

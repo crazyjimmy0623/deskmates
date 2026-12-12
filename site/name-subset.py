@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 source, dest = map(Path, sys.argv[1:])
-font = TTFont(source)
+font = TTFont(source, recalcTimestamp=False)
 names = font["name"]
 labels = {1: "DeskCamp", 2: "Bold", 3: "DeskCamp-Bold-1.89-subset",
           4: "DeskCamp Bold", 6: "DeskCamp-Bold", 16: "DeskCamp",

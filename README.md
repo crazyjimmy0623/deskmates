@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="build/icon.png" width="88" alt="Deskmates">
+<a href="https://sunscargames.com/deskmates/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates · Sunscar Games"></a>
 
 # Deskmates
 
-**A feature island at the top of your screen, with pixel buddies who work alongside you**
+**Pixel buddies for your desktop**
 
-Everything you reach for lives in the island, one touch away.<br>
-You write code, your buddy types. When Claude needs your OK, your buddy jumps up and waves at you.
+When you type, they type. Put on a song and they dance.<br>
+Move your mouse to the top of the screen to skip a track, start a timer or check in on the house you built.
 
 [![Latest](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=latest&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
@@ -16,18 +16,18 @@ You write code, your buddy types. When Claude needs your OK, your buddy jumps up
 
 **[Artwork © Sunscar Games](#license)** · The MIT licence covers code only. Do not extract, redistribute or sell the art, including art drawn by code. See the [fan creation guidelines](#fan-creations).
 
-[Watch the trailer on the official site](https://deskmates-c3m.pages.dev/#trailer)
+[Watch the trailer on the official site](https://sunscargames.com/deskmates/#trailer)
 
 Made by [**Sunscar Games**](https://sunscargames.com), an indie game studio from Taiwan<br>
-We're also making **Monster Meal Time**, a game about cooking monsters on a walking crab food cart: [**Wishlist on Steam**](https://store.steampowered.com/app/5542590)
+Look out for Mia and Bunbun from our game [Monster Meal Time](https://store.steampowered.com/app/5542590).
 
-[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
+[**Download for Mac / Windows**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac guide](mac/README.md) · [繁體中文](README.zh-TW.md)
 
-<img src="docs/images/open.gif" width="880" alt="Touch the island with the mouse and it grows into a card">
+<img src="docs/images/open.gif" width="720" alt="Starting a song from the island">
 
 </div>
 
-On a Mac with a Dynamic Island it hangs below the system's island; on a Mac with a notch it grows out of the notch; on screens without a notch and on Windows it draws its own island (on Windows you can also pull it down into a ball). Touch it and it opens into a card. Pixel buddies live on both sides and keep an eye on your AI.
+The island fits around the notch on a Mac. On other displays it sits at the top of the screen. Hover over it to open the card.
 
 The screenshots show the Traditional Chinese interface; the app also comes in English (it follows your system language, or pick one in settings).
 
@@ -39,9 +39,9 @@ Every Claude Code, Codex or Antigravity session gets its own buddy beside the is
 
 ## 2. A little house you build
 
-Everyone builds their own little house. Change the house, the time and the weather any time, and the light and sky follow. Here are the five ready-made houses. On Windows you can also build your own: blocks, stairs, floors and walls, piece by piece, each one landing with a puff of sparks.
+Plant a tree, build a cabin and put a lamp in the attic. On Windows and Mac you can build from scratch or pick a blueprint. Try setting the clock to night and turning on the snow.
 
-<p align="center"><img src="docs/images/room.gif" width="520" alt="The room opens from the island and house after house snaps together on an empty plot as the time and weather change"><br><b>Piece by piece (Windows)</b>　Pick a blueprint and the house puts itself together, from the ground up to the furniture; drag the time and the lights come on, pick the weather and it snows</p>
+<p align="center"><img src="docs/images/room.gif" width="720" alt="Building a cabin, from the first tree to the attic light."><br>Building a cabin, from the first tree to the attic light.</p>
 
 ## 3. Pixel buddies
 
@@ -49,7 +49,7 @@ You and every AI are each a little person acting out what you are doing. Using y
 
 No AI needed: turn on "Computer activity" and your person follows the app you are using, or invite up to 6 residents into the room.
 
-<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="Draw a character and it walks out beside the island"><br><b>Draw your own</b>　Draw just the front, press Done, and it walks out beside the island</p>
+<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="Draw the front, press Done and meet your new buddy on the lawn."><br>Draw the front, press Done and meet your new buddy on the lawn.</p>
 
 <table>
 <tr>
@@ -57,7 +57,7 @@ No AI needed: turn on "Computer activity" and your person follows the app you ar
 <td width="50%" valign="top"><img src="docs/images/studio.gif" alt="Character maker"><br><b>Character maker</b>　Put parts together, or draw one pixel by pixel</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/wardrobe.png" alt="Wardrobe"><br><b>Wardrobe</b>　You and every AI are each a pixel character</td>
+<td width="50%" valign="top"><img src="docs/images/wardrobe.gif" alt="Wardrobe"><br><b>Wardrobe</b>　You and every AI are each a pixel character</td>
 <td width="50%" valign="top"><img src="docs/images/achievements.png" alt="Achievements"><br><b>Achievements</b>　They unlock slowly while it keeps you company</td>
 </tr>
 </table>
@@ -74,9 +74,11 @@ Music, the clock, the tray and the rest of what you use often live in an island 
 - **AI status**: what Claude Code, Codex and Antigravity are doing, and whether they are waiting for you
 - **Theme and sync**: six theme colours; a sync code shares settings and saves across computers
 
-<p align="center"><img src="docs/images/orb.gif" width="600" alt="Pull the island off the top into a drop, set it down anywhere, toss it back up"><br><b>Take it with you (Windows)</b>　Pull the island off the top of the screen and it becomes a drop you can set down anywhere; point at it to open, toss it back up and it is the island again</p>
+<p align="center"><img src="docs/images/orb.gif" width="720" alt="On Windows, move the ball anywhere on your desktop. Toss it up to dock it again."><br>On Windows, move the ball anywhere on your desktop. Toss it up to dock it again.</p>
 
-<p align="center"><img src="docs/images/switch.gif" width="640" alt="Switching wallpaper"><br><b>Wallpapers</b>　The card is clear glass over the wallpaper (the wallpapers are from our game, Monster Meal Time)</p>
+<p align="center"><img src="docs/images/swing.gif" width="720" alt="Give a buddy a toss and watch it tumble."><br>Give a buddy a toss and watch it tumble.</p>
+
+<p align="center"><img src="docs/images/switch.gif" width="720" alt="Swap the clock and music player, then make room for a timer."><br>Swap the clock and music player, then make room for a timer.</p>
 
 <table>
 <tr>
@@ -219,7 +221,7 @@ All the art is drawn by code; there are no external assets. Everything is drawn 
 
 ## About us
 
-Deskmates is made by [**Sunscar Games**](https://sunscargames.com) (隙陽遊戲), an indie game studio from Taiwan. We're working on Monster Meal Time (the wallpaper in the picture above is from it).
+Deskmates is made by [**Sunscar Games**](https://sunscargames.com) (隙陽遊戲), an indie game studio from Taiwan. We're working on Monster Meal Time.
 
 If you like these little people, come and see our game too:
 

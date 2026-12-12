@@ -183,11 +183,14 @@ input:focus-visible + .tab { outline: 2px solid var(--accent-ink); outline-offse
 
 /* ---- First screen: the words on the page, the house on a small desktop beside them ---------- */
 .desk {
-  max-width: calc(var(--wrap) + 2 * var(--gutter)); margin: 0 auto; padding: 100px var(--gutter) clamp(48px, 7vw, 96px);
+  max-width: calc(1520px + 2 * var(--gutter)); margin: 0 auto; padding: 84px var(--gutter) clamp(48px, 7vw, 96px);
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 64px); align-items: start;
   color: var(--on-sky);
 }
-.intro { padding-top: clamp(0px, 3vh, 36px); }
+.intro { align-self: center; }
+.byline { display: inline-flex; width: fit-content; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 1rem; margin-bottom: 16px; color: inherit; text-decoration: none; }
+.byline span { font-size: 0.91rem; color: var(--on-sky-dim); text-decoration: underline; text-underline-offset: 4px; }
+.byline:hover span { color: inherit; }
 /* Latin words run long: a smaller headline, so it stays at three lines. */
 html[lang="en"] h1 { font-size: clamp(2.2rem, 1.3rem + 2.6vw, 3.3rem); letter-spacing: -0.025em; }
 .lede { margin-top: 22px; font-size: 1.15rem; max-width: 30em; color: var(--on-sky-dim); }
@@ -196,7 +199,7 @@ html[lang="en"] h1 { font-size: clamp(2.2rem, 1.3rem + 2.6vw, 3.3rem); letter-sp
 
 .house { min-width: 0; }
 .house-stage { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 260px; overflow: hidden; }
-.house-stage canvas { display: block; max-width: none; }
+.house-stage canvas { image-rendering: pixelated; display: block; max-width: none; }
 .widget {
   margin-top: 30px; padding: 16px 18px 18px; border-radius: 24px; color: var(--text);
   background: var(--card); box-shadow: 0 0 0 1px var(--line), var(--lift);
@@ -239,7 +242,7 @@ main > .sheet { width: calc(100% - 2 * var(--gutter)); }
 .shot { width: 100%; }
 .shot video, .shot img { display: block; width: 100%; height: auto; border-radius: 20px; background: #000; box-shadow: 0 18px 36px -24px rgba(40, 28, 10, 0.5); }
 .shot figcaption { margin-top: 10px; font-size: 0.9rem; line-height: 1.5; color: var(--dim); }
-.shot.tall { max-width: 400px; }
+
 .shot.narrow { max-width: 440px; }
 .shot video, .shot img { transition: transform 0.35s var(--open), box-shadow 0.25s; }
 .shot figcaption { transition: color 0.2s; }
@@ -361,9 +364,12 @@ a.board:active { --lift: calc(var(--u) * -1); transition-duration: 0.08s; }
 
 /* ---- Narrow screens -------------------------------------------------------------------------- */
 @media (max-width: 860px) {
-  .desk { grid-template-columns: minmax(0, 1fr); padding-top: 92px; gap: 24px; }
+  .desk { grid-template-columns: minmax(0, 1fr); padding-top: 74px; gap: 12px; }
   /* On one column: the words, the house, then its options. */
   .intro { display: contents; }
+  .byline, .lede, .dl-row, .intro > .fine { margin: 0; }
+  .byline { gap: 0 8px; font-size: 0.9rem; }
+  .byline span { font-size: 0.8rem; }
   .house { order: 1; }
   .desk > .intro > .widget { order: 2; margin-top: 0; }
   .row { grid-template-columns: minmax(0, 1fr); }

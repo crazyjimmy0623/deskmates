@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="build/icon.png" width="88" alt="Deskmates">
+<a href="https://sunscargames.com/deskmates/zh/"><img src="docs/images/social-preview.png" width="880" alt="Deskmates · Sunscar Games"></a>
 
 # Deskmates
 
-**螢幕上方的功能島，住著陪你工作的像素夥伴**
+**陪你工作的像素夥伴**
 
-常用的東西都收在島上，滑鼠碰一下就展開。<br>
-你寫程式，小人就打字；Claude 在等你點頭，他就跳起來揮手叫你。
+你打字，小人跟著敲鍵盤。你放音樂，他就跳起舞來。<br>
+滑鼠移到螢幕上方，就能切歌、開番茄鐘，或回去看看你蓋的小屋。
 
 [![最新版](https://img.shields.io/github/v/release/crazyjimmy0623/deskmates?include_prereleases&label=%E6%9C%80%E6%96%B0%E7%89%88&color=fbb954)](https://github.com/crazyjimmy0623/deskmates/releases)
 ![macOS 14 以上](https://img.shields.io/badge/macOS-14%2B-1f1f24?logo=apple&logoColor=white)
@@ -16,18 +16,18 @@
 
 **[美術 © 隙陽遊戲](#授權)** · MIT 僅適用於程式碼。未經授權請勿擷取、轉售或重新散布美術，包含程式繪製的圖像。詳見[粉絲創作規範](#粉絲創作)。
 
-[到官網看預告片](https://deskmates-c3m.pages.dev/zh/#trailer)
+[到官網看預告片](https://sunscargames.com/deskmates/zh/#trailer)
 
 由台灣獨立遊戲工作室 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 製作<br>
-我們也在做《怪物食光》，開著會走路的巨蟹餐車煮怪物料理：[**在 Steam 加入願望清單**](https://store.steampowered.com/app/5542590)
+米亞和邦邦也搬進來了。他們來自我們的遊戲[《怪物食光》](https://store.steampowered.com/app/5542590)。
 
-[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [itch.io](https://sunscargames.itch.io/deskmates) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac 版說明](mac/README.zh-TW.md) · [English](README.md)
+[**下載 Mac／Windows 版**](https://github.com/crazyjimmy0623/deskmates/releases/latest) · [Discord](https://discord.gg/Jk2nzcXU4P) · [Mac 版說明](mac/README.zh-TW.md) · [English](README.md)
 
-<img src="docs/images/open.gif" width="880" alt="滑鼠碰到島，島就長成卡片">
+<img src="docs/images/open.gif" width="720" alt="展開小島，按下播放">
 
 </div>
 
-有動態島的 Mac，它接在系統的島下面；只有瀏海的，從瀏海長出來；沒有瀏海的螢幕和 Windows，它自己畫一座島（Windows 上還能拉下來變成一顆球）。滑鼠碰到就展開成卡片，兩邊住著像素夥伴，替你盯著 AI。
+Mac 有瀏海，小島就住在瀏海旁邊。沒有瀏海的螢幕和 Windows 上，小島會停在螢幕頂端。滑鼠移過去，卡片就展開了。
 
 ## 一、替你盯著 AI
 
@@ -37,9 +37,9 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 
 ## 二、自己蓋的小房子
 
-每個人都有一間自己蓋的小房子。房子、時間、天氣隨時換，燈光和天空跟著走；下面是五間現成的房子。Windows 版也能自己蓋：方塊、樓梯、地板、牆面一塊一塊放，放下去會冒出粒子。
+先種一棵樹，蓋間小屋，再替閣樓加盞燈。Windows 和 Mac 都能自己蓋，也可以直接挑一張藍圖。試試把時間拉到晚上，再下場雪。
 
-<p align="center"><img src="docs/images/room.gif" width="520" alt="從島打開房間，空地上一間間房子自己拼起來，時間和天氣跟著換"><br><b>一塊一塊拼起來（Windows）</b>　點藍圖，房子自己從地基一路拼到家具；拉時間燈就亮、點天氣就下雪</p>
+<p align="center"><img src="docs/images/room.gif" width="720" alt="從種下第一棵樹到點亮閣樓。"><br>從種下第一棵樹到點亮閣樓。</p>
 
 ## 三、像素夥伴
 
@@ -47,7 +47,7 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 
 不用 AI 也能養：打開「電腦活動」，小人會跟著你用的程式換動作；也能邀最多 6 個居民住進房間。
 
-<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="自己畫一個角色，它就走到島旁邊"><br><b>自己畫</b>　只畫正面，按完成，它就走到島旁邊</p>
+<p align="center"><img src="docs/images/draw-to-island.gif" width="720" alt="只要畫正面。按下完成，剛才畫的小人就走到草地上了。"><br>只要畫正面。按下完成，剛才畫的小人就走到草地上了。</p>
 
 <table>
 <tr>
@@ -55,7 +55,7 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 <td width="50%" valign="top"><img src="docs/images/studio.gif" alt="創角"><br><b>創角</b>　拼零件，或自己一格一格畫</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/wardrobe.png" alt="換裝"><br><b>換裝</b>　你和每個 AI 都是一個像素角色</td>
+<td width="50%" valign="top"><img src="docs/images/wardrobe.gif" alt="換裝"><br><b>換裝</b>　你和每個 AI 都是一個像素角色</td>
 <td width="50%" valign="top"><img src="docs/images/achievements.png" alt="成就"><br><b>成就</b>　陪你工作，一邊慢慢解開</td>
 </tr>
 </table>
@@ -72,9 +72,11 @@ Claude Code、Codex、Antigravity 每開一個對話，島旁邊就多一位夥�
 - **AI 狀態**：Claude Code、Codex、Antigravity 在做什麼、是不是在等你
 - **主題色、同步**：六種主題色；一組同步碼讓幾台電腦共用設定和存檔
 
-<p align="center"><img src="docs/images/orb.gif" width="600" alt="把島從頂部拉下來變成水滴，放哪都行，丟回頂部又變回島"><br><b>拉下來帶著走（Windows）</b>　島可以從頂部拉下來，變成一顆水滴放在螢幕任何地方；滑過去就展開，丟回頂部又變回島</p>
+<p align="center"><img src="docs/images/orb.gif" width="720" alt="在 Windows 上，拖著小球到處跑，往上一甩就回到螢幕頂端。"><br>在 Windows 上，拖著小球到處跑，往上一甩就回到螢幕頂端。</p>
 
-<p align="center"><img src="docs/images/switch.gif" width="640" alt="換桌布"><br><b>換桌布</b>　卡片是透明的玻璃，看得到後面的桌布（圖上的桌布是我們的遊戲《怪物食光》）</p>
+<p align="center"><img src="docs/images/swing.gif" width="720" alt="把小人甩出去，跌倒再爬起來。"><br>把小人甩出去，跌倒再爬起來。</p>
+
+<p align="center"><img src="docs/images/switch.gif" width="720" alt="把時鐘跟播放器對調，旁邊再放個番茄鐘。"><br>把時鐘跟播放器對調，旁邊再放個番茄鐘。</p>
 
 <table>
 <tr>
@@ -217,7 +219,7 @@ Windows（Electron，`src/`）和 macOS 的島（Swift，`mac/`）是同一個�
 
 ## 關於我們
 
-Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的。我們是台灣的獨立遊戲工作室，正在做《怪物食光》（上面換桌布那張圖就是它）。
+Deskmates 是 [**隙陽遊戲 Sunscar Games**](https://sunscargames.com) 做的。我們是台灣的獨立遊戲工作室，正在做《怪物食光》。
 
 喜歡這些小人的話，也來看看我們的遊戲：
 

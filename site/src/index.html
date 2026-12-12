@@ -23,7 +23,7 @@
 <meta property="og:title" content="{{title}}">
 <meta property="og:description" content="{{description}}">
 <meta property="og:url" content="{{canonical}}">
-<meta property="og:image" content="{{origin}}/media/social.png">
+<meta property="og:image" content="{{origin}}/media/social.png?v={{v}}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f3eee5">
 <meta name="color-scheme" content="light">
@@ -68,6 +68,7 @@
 
 <section class="desk" id="house">
   <div class="intro">
+    <a class="byline" href="{{studio}}"><strong>{{credit}}</strong><span>sunscargames.com ↗</span></a>
     <h1>{{h1}}</h1>
     <p class="lede">{{lede}}</p>
     <p class="dl-row">
@@ -136,6 +137,10 @@
         <canvas id="actor" width="64" height="56" aria-hidden="true"></canvas>
         <figcaption id="actSay" aria-live="polite">{{say_code}}</figcaption>
       </figure>
+      <figure class="shot">
+        <video src="{{base}}media/swing.mp4" poster="{{base}}media/swing.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
+        <figcaption>{{swingA}}</figcaption>
+      </figure>
     </div>
   </section>
 
@@ -144,8 +149,8 @@
     <div class="body">
       <p>{{buildP}}</p>
       <p class="fine">{{buildNote}}</p>
-      <figure class="shot tall">
-        <video src="{{base}}media/room.mp4" poster="{{base}}media/room.jpg" width="520" height="620" muted loop playsinline preload="none"></video>
+      <figure class="shot">
+        <video src="{{base}}media/room.mp4" poster="{{base}}media/room.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
       </figure>
     </div>
   </section>
@@ -155,12 +160,12 @@
     <div class="body">
       <p>{{collectP}}</p>
       <figure class="shot">
-        <video src="{{base}}media/draw.mp4" poster="{{base}}media/draw.jpg" width="720" height="404" muted loop playsinline preload="none"></video>
+        <video src="{{base}}media/draw.mp4" poster="{{base}}media/draw.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
         <figcaption>{{collectA}}</figcaption>
       </figure>
       <div class="pair">
         <figure class="shot">
-          <video src="{{base}}media/cheer.mp4" poster="{{base}}media/cheer.jpg" width="900" height="346" muted loop playsinline preload="none"></video>
+          <video src="{{base}}media/cheer.mp4" poster="{{base}}media/cheer.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
           <figcaption>{{collectB}}</figcaption>
         </figure>
         <figure class="shot">
@@ -170,7 +175,7 @@
       </div>
       <div class="pair">
         <figure class="shot">
-          <img src="{{base}}media/wardrobe.jpg" width="1200" height="464" loading="lazy" alt="">
+          <video src="{{base}}media/wardrobe.mp4" poster="{{base}}media/wardrobe.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
           <figcaption>{{wardrobeA}}</figcaption>
         </figure>
         <figure class="shot">
@@ -197,7 +202,7 @@
     <div class="body">
       <p>{{islandP}}</p>
       <figure class="shot">
-        <video src="{{base}}media/open.mp4" poster="{{base}}media/open.jpg" width="960" height="236" muted loop playsinline preload="none"></video>
+        <video src="{{base}}media/open.mp4" poster="{{base}}media/open.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
       </figure>
       <ul class="holds">
         <li>{{icon_note}}<span>{{isl1}}</span></li>
@@ -219,7 +224,7 @@
     <div class="body">
       <p>{{moreP}}</p>
       <figure class="shot narrow">
-        <video src="{{base}}media/orb.mp4" poster="{{base}}media/orb.jpg" width="600" height="408" muted loop playsinline preload="none"></video>
+        <video src="{{base}}media/orb.mp4" poster="{{base}}media/orb.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
         <figcaption>{{moreA}}</figcaption>
       </figure>
       <div class="pair">
@@ -228,7 +233,7 @@
           <figcaption>{{moreB}}</figcaption>
         </figure>
         <figure class="shot">
-          <video src="{{base}}media/switch.mp4" poster="{{base}}media/switch.jpg" width="720" height="468" muted loop playsinline preload="none"></video>
+          <video src="{{base}}media/switch.mp4" poster="{{base}}media/switch.jpg" width="1280" height="720" muted loop playsinline preload="none"></video>
           <figcaption>{{moreC}}</figcaption>
         </figure>
       </div>
@@ -266,7 +271,6 @@
       <ul class="links">
         <li><a href="{{repo}}"><b>{{mark_github}}GitHub</b><span>{{link_repo}}</span></a></li>
         <li><a href="{{discord}}"><b>{{mark_discord}}Discord</b><span>{{link_discord}}</span></a></li>
-        <li><a href="{{itch}}"><b>{{mark_itch}}itch.io</b><span>{{link_itch}}</span></a></li>
         <li><a href="{{mmt}}"><b>{{mark_steam}}Steam</b><span>{{link_steam}}</span></a></li>
       </ul>
     </div>

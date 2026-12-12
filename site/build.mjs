@@ -16,15 +16,15 @@ const root = path.join(here, '..');
 const src = path.join(here, 'src');
 const media = path.join(here, 'media');
 const dist = path.join(here, 'dist');
-const ORIGIN = process.env.DESKMATES_SITE_ORIGIN || 'https://deskmates-c3m.pages.dev';
+const ORIGIN = process.env.DESKMATES_SITE_ORIGIN || 'https://sunscargames.com/deskmates';
 // game-art.js is Mia and Bunbun as Monster Meal Time draws them (not under the MIT licence), for the studio's card.
 const GAME = ['catalog.js', 'game-art.js', 'sprites.js', 'iso.js'];
 
 // ---- Recordings: the README's GIFs as small looping videos -------------------------------
-const CLIPS = { room: 'room.gif', draw: 'draw-to-island.gif', cheer: 'cheer.gif', studio: 'studio.gif', done: 'done.gif', open: 'open.gif',
+const CLIPS = { wardrobe: 'wardrobe.gif', swing: 'swing.gif', room: 'room.gif', draw: 'draw-to-island.gif', cheer: 'cheer.gif', studio: 'studio.gif', done: 'done.gif', open: 'open.gif',
   orb: 'orb.gif', theme: 'theme.gif', switch: 'switch.gif' };
-const STILL_AT = { done: 3, room: 20, open: 2, draw: 2, orb: 6, theme: 3, switch: 3 };
-const STILLS = { wardrobe: 'wardrobe.png', achievements: 'achievements.png', pomodoro: 'pomodoro.png' }; // pictures, not recordings
+const STILL_AT = { done: 3, room: 8, wardrobe: 3.6, swing: 1.8, open: 2, draw: 2, orb: 6, theme: 3, switch: 3 };
+const STILLS = { achievements: 'achievements.png', pomodoro: 'pomodoro.png' }; // pictures, not recordings
 if (process.argv.includes('--media')) {
   fs.mkdirSync(media, { recursive: true });
   for (const [name, gif] of Object.entries(CLIPS)) {
@@ -98,7 +98,7 @@ for (const [lang, page] of Object.entries(pages)) {
   };
   // The trailer's place. Put trailer.mp4 (and trailer.jpg, its still) in site/media and it plays here.
   const trailerSlot = hasTrailer
-    ? `<figure class="trailer"><video src="${page.base}media/trailer.mp4"${hasTrailerStill ? ` poster="${page.base}media/trailer.jpg"` : ''} controls playsinline preload="none" data-own aria-label="${esc(S.trailerLabel)}"></video></figure>`
+    ? `<figure class="trailer"><video src="${page.base}media/trailer.mp4"${hasTrailerStill ? ` poster="${page.base}media/trailer.jpg?v=${v}"` : ''} controls playsinline preload="none" data-own aria-label="${esc(S.trailerLabel)}"></video></figure>`
     : `<figure class="trailer soon"><figcaption>${esc(S.trailerSoon)}</figcaption></figure>`;
   const clientJson = JSON.stringify({ repo: LINKS.repo.replace('https://github.com/', ''), say }).replace(/</g, '\\u003c');
   const html = template.replace(/\{\{(\w+)\}\}/g, (m, k) => {

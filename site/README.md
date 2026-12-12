@@ -1,6 +1,6 @@
 # Deskmates 官網
 
-官網已上線 [英文版](https://deskmates-c3m.pages.dev/) 和 [中文版](https://deskmates-c3m.pages.dev/zh/)（Cloudflare Pages，專案名 `deskmates`）。
+官網已上線 [英文版](https://sunscargames.com/deskmates/) 和 [中文版](https://sunscargames.com/deskmates/zh/)（Cloudflare Pages，專案名 `deskmates`）。
 英文版在 `/`，中文版在 `/zh/`，兩頁用 hreflang 互相標成中英文版。第一次進 `/` 而瀏覽器語言是中文的人會被帶到 `/zh/`；自己點過語言連結之後就記住，不再自動帶（記在 localStorage 的 `deskmates-lang`）。
 
 小島在頁面最上面時，寬螢幕（941px 以上）會在進頁面後自己展開成一排分頁，分頁一個接一個跳出來；往下滑離開第一屏就收起來，時鐘換成正在看的那一區的名字，滑鼠移上去或點一下再展開。窄螢幕放不下那一排，在最上面也是收著的。點分頁跳過去時先標被點的那一區，因為最後幾區捲不到視窗最上面。
@@ -32,7 +32,7 @@
 1. 改 `src/` 裡的檔案。
 2. `node site/build.mjs` 打包到 `site/dist/`。字型只留頁面上用到的字（要有 `uv`，沒有的話會整個字型檔複製過去，大約 1.3 MB 一個）。
 3. 本機看：`cd site/dist && python3 -m http.server 8765`，開 http://127.0.0.1:8765/ 和 http://127.0.0.1:8765/zh/。
-4. `docs/images` 的 GIF 或 PNG 換了的話：`node site/build.mjs --media` 重新轉影片（要有 `ffmpeg`，大約五分鐘）。
+4. 宣傳短片由核准的 1080p 成片直接擷取，預設建置沿用 media/。--media 會從較低解析度的 GIF 重建並覆蓋短片，僅供沒有原始影片時使用。
 
 下載按鈕會在頁面打開時問 GitHub 最新版的檔案，直接連到 Windows 的 `.exe` 和 Mac 的 `.zip`；問不到的話就連到 Releases 頁面。Mac 的人看到的第一個按鈕是 Mac 版。
 
@@ -42,7 +42,7 @@
 
 1. `npx wrangler login`，用公司的 Cloudflare 帳號。
 2. `npx wrangler pages project create deskmates --production-branch main`
-3. Pages 已登記 `deskmates.sunscargames.com`。在 sunscargames.com 的 DNS 確認 CNAME `deskmates` 指向 `deskmates-c3m.pages.dev`。等 HTTPS 可用後，將建置環境變數 `DESKMATES_SITE_ORIGIN` 設為 `https://deskmates.sunscargames.com` 再部署，並更新 README 的連結。
+3. 工作室網域由獨立的 Worker 轉送到 Pages。只在路由或 Worker 異動時執行 npx wrangler deploy --config site/studio-route/wrangler.toml。路由只涵蓋 /deskmates 和 /deskmates/*。
 
 之後每次：
 
