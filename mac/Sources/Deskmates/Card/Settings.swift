@@ -140,6 +140,7 @@ enum SettingsSection: CaseIterable {
 struct SettingsPage: View {
     @ObservedObject var store: ConfigStore
     @ObservedObject var ui: SettingsUI
+    @ObservedObject private var updates = UpdateCheck.shared   // 有新版本（App/UpdateCheck.swift）
     var orb = false
 
     var body: some View {
@@ -155,6 +156,9 @@ struct SettingsPage: View {
                             Image(systemName: section.icon).frame(width: 20)
                             Text(section.title)
                             Spacer()
+                            if section == .data, updates.newer != nil {
+                                Circle().fill(Palette.accent).frame(width: 7, height: 7)   // 有新版本
+                            }
                         }
                         .foregroundStyle(selected ? Palette.accent : Palette.label2)
                         .padding(.horizontal, 12).frame(height: 34)
@@ -402,6 +406,15 @@ struct SettingsPage: View {
     }
 
     @ViewBuilder private var data: some View {
+        if let r = updates.newer {
+            row("arrow.down.circle", L("有新版本 \(r.version)", "Version \(r.version) is out")) {
+                pill(L("下載", "Download"), true) { NSWorkspace.shared.open(r.dmg) }
+                pill(L("更新內容", "What's new"), false) { NSWorkspace.shared.open(r.page) }
+            }
+            note(L("打開下載好的 dmg，先結束 Deskmates，再把新的拖進「應用程式」取代舊的。新版第一次打開時，可能要再允許一次權限。",
+                   "Open the downloaded dmg, quit Deskmates, then drag the new one into Applications to replace the old one. The first time it opens, it may ask for its permissions again."))
+            Divider()
+        }
         row("folder", L("在 Finder 顯示", "Reveal in Finder")) {
             pill("Deskmates.app", false) { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
             pill("config.json", false) {

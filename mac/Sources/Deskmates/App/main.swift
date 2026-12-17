@@ -300,6 +300,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: .deskToast, object: nil, queue: .main) { [weak self] note in
             if let t = note.object as? String, !t.isEmpty, Config.shared.matesOn { self?.island.say(t) }   // 夥伴關掉：升級、成就不說
         }
+        // 有新版本：島上說一次（夥伴關掉也說），設定 › 資料管理 有下載鍵（App/UpdateCheck.swift）
+        if !(SelfTest.testing || SelfTest.demo || SelfTest.flight) {
+            UpdateCheck.shared.start { [weak self] version in
+                self?.island.say(L("Deskmates \(version) 出來了！到設定 › 資料管理 下載", "Deskmates \(version) is out! Get it in Settings › Data"))
+            }
+        }
     }
 
     // 系統說「螢幕變了」：等它說完（0.4 秒內沒有再說；一直說個不停最多等 2 秒），桌布的視窗真的跟螢幕對不上才重蓋。
