@@ -1,0 +1,44 @@
+/* The one set of sizes, colours, shapes and motion for the card and the room window. The Mac's copy is
+   mac/Sources/Deskmates/Core/Tokens.swift: keep the numbers the same on both.
+   Pixel art (mates, furniture, rooms) has its own palette in sprites.js; this is only for the chrome. */
+@font-face { font-family: "Round"; src: url("fonts/GenSenRounded-R.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Round"; src: url("fonts/GenSenRounded-M.woff2") format("woff2"); font-weight: 500; }
+@font-face { font-family: "Round"; src: url("fonts/GenSenRounded-B.woff2") format("woff2"); font-weight: 600 900; }
+:root {
+  --ui-font: "Round", "Segoe UI", "Microsoft JhengHei UI", system-ui, sans-serif;
+
+  /* Type: six sizes, regular or semibold. */
+  --fs-hero: 44px;   /* the clock, the timer */
+  --fs-title: 28px;  /* a big moment: HIT IT, recruited */
+  --fs-head: 20px;   /* a line that is the whole element */
+  --fs-sub: 15px;    /* a heading in an element, the first line of a row */
+  --fs-body: 13px;   /* everything else */
+  --fs-small: 11px;  /* hints, counts, labels under pictures */
+  --fw: 400; --fw-strong: 600;
+
+  /* Colour: white at seven strengths, the theme colour, and status colours. */
+  --label: #fff;
+  --label-2: rgba(255, 255, 255, 0.6);   /* secondary words */
+  --label-3: rgba(255, 255, 255, 0.35);  /* hints, things not reached yet */
+  --sep: rgba(255, 255, 255, 0.08);    /* rims, empty tiles, tracks */
+  --fill: rgba(255, 255, 255, 0.12);    /* a button */
+  --fill-hi: rgba(255, 255, 255, 0.2);  /* a button under the pointer */
+  --on: rgba(255, 255, 255, 0.92);      /* what is chosen, with black words */
+  --on-text: #000;
+  /* The theme colour (Common.applyTheme sets them): primary buttons, progress, where you are. */
+  --accent: #FBB954; --accent-deep: #E6904E;
+  /* Status only, never "chosen": good, busy, waiting, wrong. Coins are yellow. */
+  --green: #91DB69; --orange: #E6904E; --yellow: #FBB954; --red: #E83B3B;
+
+  /* Shape: capsules (two heights) and four corner radii. Outer = inner + the gap between them. */
+  --h-pill: 26px; --h-pill-sm: 20px;
+  --r-thumb: 8px; --r-tile: 14px; --r-plate: 22px; --r-card: 40px;
+
+  /* Motion: a press, opening (a small bounce), closing (no bounce), and fades (ease-in-out). */
+  --press: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --open: cubic-bezier(0.32, 1.32, 0.5, 1);
+  --close: cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --press: ease-in-out; --open: ease-in-out; --close: ease-in-out; }
+}

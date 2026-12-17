@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<!-- How to open Deskmates on a Mac the first time, acted out: the DMG, the "not opened" alert, Privacy &
+     Security and the last "Open Anyway". One file with no other files, so the same page plays on the
+     site (in an iframe, ?embed) and inside the DMG (opened from Finder, so nothing to download).
+     build.mjs (and make-dmg.sh) put the icon in where the script says so and writes dist/mac-install.html. The language is ?lang=zh|en,
+     else English. The windows are drawn after macOS 15's, simplified; the words are macOS's own. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deskmates · Mac</title>
+<style>
+  :root {
+    --page: #f3eee5; --card: #fffdf9; --ink: #17140f; --dim: rgba(23, 20, 15, 0.6); --soft: rgba(23, 20, 15, 0.8);
+    --accent: #fbb954; --accent-ink: #b66a00; --blue: #0a7aff;
+    --open: cubic-bezier(0.32, 1.32, 0.5, 1); --ease: cubic-bezier(0.45, 0, 0.2, 1);
+    --mac: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: var(--mac); color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; }
+  body.embed { background: transparent; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 40px; }
+  body.embed .wrap { padding: 0; max-width: none; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  header img { width: 52px; height: 52px; }
+  header h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; color: var(--dim); font-size: 0.95rem; }
+  .langs { margin-left: auto; display: flex; gap: 4px; padding: 3px; border-radius: 16px; background: rgba(23, 20, 15, 0.06); align-self: flex-start; }
+  .langs a { padding: 3px 11px; border-radius: 13px; font-size: 0.85rem; font-weight: 600; color: var(--dim); text-decoration: none; }
+  .langs a.on { background: #000; color: #fff; }
+  body.embed header, body.embed .after { display: none; }
+
+  /* ---- The screen ------------------------------------------------------------------------- */
+  .screen { position: relative; width: 100%; aspect-ratio: 720 / 430; border-radius: 16px; overflow: hidden;
+    background: #10142e; box-shadow: 0 1px 2px rgba(60, 40, 10, 0.06), 0 24px 48px -28px rgba(60, 40, 10, 0.4); }
+  .stage { position: absolute; left: 0; top: 0; width: 720px; height: 430px; transform-origin: 0 0; overflow: hidden;
+    background: linear-gradient(180deg, #2b2f63 0%, #6b5b8e 52%, #e8a57c 100%); font-size: 13px; }
+  .menubar { position: absolute; inset: 0 0 auto; height: 24px; background: rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; justify-content: flex-end; padding: 0 14px; gap: 14px; }
+  .hills { position: absolute; inset: auto 0 0; height: 90px;
+    background: radial-gradient(120% 100% at 30% 100%, #4a3b5e 60%, transparent 61%), radial-gradient(90% 80% at 85% 100%, #3a2f4f 60%, transparent 61%); }
+
+  /* ---- Windows, the macOS way, simplified --------------------------------------------------- */
+  .win { position: absolute; background: #fbfbfa; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.25), 0 22px 50px -10px rgba(0, 0, 0, 0.55);
+    opacity: 0; transform: scale(0.94); transition: opacity 0.28s, transform 0.4s var(--open); pointer-events: none; }
+  .win.on { opacity: 1; transform: none; }
+  .bar { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #f1f0ee;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08); font-size: 12.5px; font-weight: 600; color: #3a3a3a; }
+  .dots { display: flex; gap: 7px; margin-right: 8px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; }
+  .dots i:nth-child(2) { background: #febc2e; } .dots i:nth-child(3) { background: #28c840; }
+
+  .icon { position: absolute; width: 96px; display: grid; justify-items: center; gap: 6px; font-size: 12px; color: #222; text-align: center; }
+  .icon .pic { width: 76px; height: 76px; border-radius: 12px; display: grid; place-items: center; transition: background 0.15s, transform 0.2s var(--open); }
+  .icon .pic img { width: 76px; height: 76px; }
+  .icon.sel .pic { background: rgba(0, 0, 0, 0.1); }
+  .icon.sel span { background: var(--blue); color: #fff; border-radius: 4px; padding: 0 5px; }
+  .icon.hot .pic { background: rgba(10, 122, 255, 0.18); transform: scale(1.06); }
+  .folder { width: 70px; height: 56px; position: relative; }
+  .folder::before { content: ""; position: absolute; left: 0; top: 0; width: 30px; height: 12px; border-radius: 4px 4px 0 0; background: #4aa3f0; }
+  .folder::after { content: "A"; position: absolute; inset: 7px 0 0; border-radius: 4px 6px 6px 6px; background: linear-gradient(#7cc3fb, #4ea6f2);
+    color: rgba(20, 70, 140, 0.55); font: 700 24px/49px var(--mac); text-align: center; }
+
+  /* The DMG, as make-dmg.sh lays it out */
+  #dmg { left: 150px; top: 62px; width: 420px; height: 286px; }
+  #dmg .body { position: absolute; inset: 30px 0 0; background: var(--page); }
+  #dmg .arrow { position: absolute; left: 160px; top: 86px; width: 100px; height: 3px; background: rgba(23, 20, 15, 0.35); border-radius: 2px; }
+  #dmg .arrow::after { content: ""; position: absolute; right: -2px; top: -6px; border: 7.5px solid transparent; border-left: 11px solid rgba(23, 20, 15, 0.35); border-right: 0; }
+  #dmg .hint { position: absolute; left: 24px; right: 24px; bottom: 18px; font-size: 11.5px; color: var(--dim); line-height: 1.5; border-top: 1px solid rgba(23, 20, 15, 0.1); padding-top: 10px; }
+
+  /* Applications */
+  #apps { left: 120px; top: 56px; width: 480px; height: 300px; }
+  #apps .side { position: absolute; left: 0; top: 30px; bottom: 0; width: 120px; background: #efeeec; padding: 12px 8px; font-size: 11.5px; color: #555; }
+  #apps .side div { padding: 3px 8px; border-radius: 6px; }
+  #apps .side .cur { background: rgba(0, 0, 0, 0.08); color: #111; }
+  .gray { width: 60px; height: 60px; border-radius: 14px; }
+
+  /* The alert macOS 15 shows */
+  .alert { left: 250px; top: 78px; width: 220px; padding: 20px 16px 14px; border-radius: 14px; background: #f6f5f3; text-align: center; overflow: visible; }
+  .alert img { width: 56px; height: 56px; }
+  .alert h3 { margin: 8px 0 6px; font-size: 13px; font-weight: 700; }
+  .alert p { margin: 0 0 14px; font-size: 11px; line-height: 1.4; color: #333; }
+  .btn { display: block; position: relative; width: 100%; padding: 5px 8px; margin-top: 7px; border-radius: 7px; font-size: 12px; font-weight: 500;
+    background: #e3e2e0; color: #111; transition: background 0.15s, transform 0.12s; }
+  .btn.main { background: var(--blue); color: #fff; }
+  .btn.down { transform: scale(0.96); filter: brightness(0.9); }
+  .nope { position: absolute; right: -96px; top: 50%; translate: 0 -50%; white-space: nowrap; padding: 3px 9px; border-radius: 10px; background: #d93b30;
+    color: #fff; font-size: 11px; font-weight: 700; opacity: 0; transform: translateX(-6px); transition: opacity 0.25s, transform 0.35s var(--open); }
+  .nope.on { opacity: 1; transform: none; }
+  .nope::before { content: ""; position: absolute; left: -5px; top: 50%; margin-top: -5px; border: 5px solid transparent; border-right-color: #d93b30; border-left: 0; }
+
+  /* System Settings */
+  #set { left: 96px; top: 46px; width: 528px; height: 330px; }
+  #set .side { position: absolute; left: 0; top: 0; bottom: 0; width: 160px; background: #ecebea; padding: 40px 8px 8px; font-size: 11.5px; color: #333; }
+  #set .side div { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: 6px; }
+  #set .side b { width: 16px; height: 16px; border-radius: 4px; background: #9aa3ad; flex: none; }
+  #set .side .cur { background: var(--blue); color: #fff; }
+  #set .side .cur b { background: #fff; opacity: 0.9; }
+  #set .main { position: absolute; left: 160px; right: 0; top: 0; bottom: 0; overflow: hidden; }
+  #set .head { position: absolute; inset: 0 0 auto; height: 40px; display: flex; align-items: center; padding: 0 16px; font-weight: 700; font-size: 13px;
+    background: rgba(251, 251, 250, 0.94); z-index: 1; border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
+  #set .scroll { padding: 52px 16px 20px; transition: transform 1.6s var(--ease); }
+  #set h4 { margin: 14px 4px 6px; font-size: 11.5px; color: #333; }
+  .group { background: #fff; border-radius: 9px; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+  .row { display: flex; align-items: center; gap: 9px; padding: 8px 10px; font-size: 11.5px; min-height: 34px; }
+  .row + .row { border-top: 1px solid rgba(0, 0, 0, 0.06); }
+  .row b { width: 18px; height: 18px; border-radius: 5px; background: #8e99a6; flex: none; }
+  .row .r { margin-left: auto; color: #999; }
+  .row.blocked { transition: box-shadow 0.3s; border-radius: 9px; }
+  .row.blocked.glow { box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px rgba(251, 185, 84, 0.3); }
+  .row .pill { margin-left: auto; padding: 3px 10px; border-radius: 6px; background: #e3e2e0; font-size: 11.5px; white-space: nowrap; transition: background 0.15s, transform 0.12s; }
+  .row .pill.down { transform: scale(0.95); background: #cfcdca; }
+
+  /* The password */
+  #pw { left: 250px; top: 90px; width: 220px; }
+  #pw .lock { width: 44px; height: 44px; margin: 0 auto; border-radius: 50%; background: #e7e5e2; display: grid; place-items: center; font-size: 22px; }
+  .field { display: flex; gap: 5px; align-items: center; height: 26px; padding: 0 9px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15), 0 0 0 3.5px rgba(10, 122, 255, 0.35); margin-bottom: 4px; }
+  .field i { width: 6px; height: 6px; border-radius: 50%; background: #111; }
+
+  /* The island, once it opens */
+  .isle { position: absolute; left: 50%; top: 30px; height: 40px; width: 120px; translate: -50% 0; border-radius: 22px; background: #000; color: #fff;
+    display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden;
+    opacity: 0; transform: translateY(-24px) scale(0.6); transition: opacity 0.3s, transform 0.55s var(--open), width 0.6s var(--open); }
+  .isle img { width: 26px; height: 26px; border-radius: 7px; flex: none; }
+  .isle.on { opacity: 1; transform: none; }
+  .isle.wide { width: 280px; }
+  .isle span { opacity: 0; transition: opacity 0.3s 0.2s; } .isle.wide span { opacity: 1; }
+
+  /* The pointer, and what it is carrying */
+  .cursor { position: absolute; left: 0; top: 0; width: 22px; height: 22px; z-index: 9; transition-property: transform; transition-timing-function: var(--ease); }
+  .cursor svg { display: block; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.4)); transition: transform 0.1s; }
+  .cursor.down svg { transform: scale(0.85); }
+  .ring { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2.5px solid var(--accent); z-index: 8;
+    animation: ring 0.5s ease-out forwards; pointer-events: none; }
+  @keyframes ring { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+  .ghost { position: absolute; left: 0; top: 0; width: 76px; height: 76px; margin: -30px 0 0 -38px; z-index: 8; opacity: 0.75; transition-property: transform, opacity; transition-timing-function: var(--ease); }
+  .ghost img { width: 76px; height: 76px; transition: transform 0.3s; }
+  .ghost.gone img { transform: scale(0.2); }
+
+  /* ---- The steps under the screen ----------------------------------------------------------- */
+  .steps { display: flex; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
+  .steps button { all: unset; cursor: pointer; flex: 1; height: 5px; border-radius: 3px; background: rgba(23, 20, 15, 0.12); position: relative; overflow: hidden; }
+  .steps button::after { content: ""; position: absolute; inset: 0; background: var(--accent-ink); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; }
+  .steps button:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+  .say { display: flex; gap: 12px; align-items: baseline; margin-top: 12px; min-height: 3.2em; }
+  .say .n { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #000; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; translate: 0 2px; }
+  .say p { margin: 0; font-size: 1.02rem; line-height: 1.55; font-weight: 600; }
+  .say p small { display: block; font-weight: 400; color: var(--dim); font-size: 0.88rem; margin-top: 2px; }
+
+  .after { margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(23, 20, 15, 0.1); color: var(--soft); font-size: 0.92rem; line-height: 1.65; }
+  .after summary { cursor: pointer; font-weight: bold; color: var(--accent-ink); }
+  .after a { color: var(--accent-ink); }
+  .after .go { display: inline-block; margin: 4px 0 10px; padding: 7px 16px; border-radius: 18px; background: #000; color: #fff; text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img class="di" alt=""><div><h1 data-t="title"></h1><p data-t="lede"></p></div>
+    <nav class="langs"><a href="?lang=en" data-l="en">EN</a><a href="?lang=zh" data-l="zh">中文</a></nav></header>
+
+  <div class="screen" aria-hidden="true">
+    <div class="stage" id="stage">
+      <div class="menubar"><span data-t="clock"></span></div>
+      <div class="hills"></div>
+
+      <div class="win" id="dmg">
+        <div class="bar"><div class="dots"><i></i><i></i><i></i></div>Deskmates</div>
+        <div class="body">
+          <div class="icon" id="dmgApp" style="left:42px;top:40px"><div class="pic"><img class="di" alt=""></div><span>Deskmates</span></div>
+          <div class="arrow"></div>
+          <div class="icon" id="dmgApps" style="left:282px;top:40px"><div class="pic"><div class="folder"></div></div><span data-t="apps"></span></div>
+          <div class="hint" data-t="dmgHint"></div>
+        </div>
+      </div>
+
+      <div class="win" id="apps">
+        <div class="bar"><div class="dots"><i></i><i></i><i></i></div><span data-t="apps"></span></div>
+        <div class="side"><div data-t="recents"></div><div class="cur" data-t="apps"></div><div data-t="desktop"></div><div data-t="downloads"></div></div>
+        <div class="icon" style="left:140px;top:52px"><div class="pic"><div class="gray" style="background:linear-gradient(#ffd36b,#f39b2f)"></div></div><span data-t="appA"></span></div>
+        <div class="icon" id="appsApp" style="left:250px;top:52px"><div class="pic"><img class="di" alt=""></div><span>Deskmates</span></div>
+        <div class="icon" style="left:360px;top:52px"><div class="pic"><div class="gray" style="background:linear-gradient(#8fd7ff,#3c8ef0)"></div></div><span data-t="appB"></span></div>
+        <div class="icon" style="left:140px;top:162px"><div class="pic"><div class="gray" style="background:linear-gradient(#b7f08a,#45b549)"></div></div><span data-t="appC"></span></div>
+        <div class="icon" style="left:250px;top:162px"><div class="pic"><div class="gray" style="background:linear-gradient(#d0d0d4,#8d8d94)"></div></div><span data-t="appD"></span></div>
+      </div>
+
+      <div class="win alert" id="block">
+        <img class="di" alt="">
+        <h3 data-t="blockH"></h3>
+        <p data-t="blockP"></p>
+        <div class="btn main" id="blockDone" data-t="done"></div>
+        <div class="btn" id="blockTrash"><span data-t="trash"></span><span class="nope" id="nope" data-t="nope"></span></div>
+      </div>
+
+      <div class="win" id="set">
+        <div class="side">
+          <div><b></b>Wi‑Fi</div><div><b></b><span data-t="bt"></span></div><div><b></b><span data-t="general"></span></div>
+          <div><b></b><span data-t="look"></span></div><div><b></b><span data-t="notif"></span></div><div class="cur"><b></b><span data-t="privacy"></span></div>
+          <div><b></b><span data-t="desktopDock"></span></div><div><b></b><span data-t="display"></span></div>
+        </div>
+        <div class="main">
+          <div class="head"><span data-t="privacy"></span></div>
+          <div class="scroll" id="setScroll">
+            <div class="group">
+              <div class="row"><b style="background:#3c8ef0"></b><span data-t="loc"></span><span class="r">›</span></div>
+              <div class="row"><b style="background:#e6893a"></b><span data-t="contacts"></span><span class="r">›</span></div>
+              <div class="row"><b style="background:#e05252"></b><span data-t="cal"></span><span class="r">›</span></div>
+              <div class="row"><b style="background:#e9b83c"></b><span data-t="photos"></span><span class="r">›</span></div>
+              <div class="row"><b style="background:#3c8ef0"></b><span data-t="ax"></span><span class="r">›</span></div>
+              <div class="row"><b style="background:#8e99a6"></b><span data-t="files"></span><span class="r">›</span></div>
+            </div>
+            <h4 data-t="security"></h4>
+            <div class="group">
+              <div class="row"><span data-t="allow"></span><span class="r" data-t="allowV"></span></div>
+              <div class="row blocked" id="blockedRow"><span data-t="blocked"></span><span class="pill" id="openAnyway" data-t="anyway"></span></div>
+            </div>
+            <h4 data-t="others"></h4>
+            <div class="group"><div class="row"><span data-t="filevault"></span><span class="r">›</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="win alert" id="pw">
+        <div class="lock">🔒</div>
+        <h3 data-t="pwH"></h3>
+        <p data-t="pwP"></p>
+        <div class="field" id="field"></div>
+        <div class="btn main" id="pwOk" data-t="pwOk"></div>
+      </div>
+
+      <div class="win alert" id="last">
+        <img class="di" alt="">
+        <h3 data-t="lastH"></h3>
+        <p data-t="lastP"></p>
+        <div class="btn main" id="lastOpen" data-t="anyway"></div>
+        <div class="btn" data-t="done"></div>
+      </div>
+
+      <div class="isle" id="isle"><img class="di" alt=""><span data-t="hello"></span></div>
+      <div class="ghost" id="ghost"><img class="di" alt=""></div>
+      <div class="cursor" id="cursor"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M4 2 L4 18 L8.2 14.2 L11 20.4 L13.8 19.2 L11.1 13.2 L16.8 13.2 Z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg></div>
+    </div>
+  </div>
+
+  <div class="steps" id="steps"></div>
+  <div class="say" aria-live="polite"><span class="n" id="n">1</span><p id="say"></p></div>
+
+  <div class="after">
+    <p data-t="afterWhy"></p>
+    <a class="go" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension" data-t="goSettings"></a>
+    <p data-t="afterMissing"></p>
+    <details id="uninstall">
+      <summary data-t="removeH"></summary>
+      <ol>
+        <li data-t="removeStart"></li>
+        <li data-t="removeKeep"></li>
+        <li data-t="removeManual"></li>
+        <li data-t="removeFinish"></li>
+      </ol>
+    </details>
+    <p><a href="https://sunscargames.com/deskmates/#mac" data-t="site"></a></p>
+  </div>
+</div>
+
+<script>
+'use strict';
+const T = {
+  en: {
+    title: 'Opening Deskmates for the first time', lede: 'macOS blocks it once. Here is the way past, about a minute.',
+    clock: 'Mon 9:41', apps: 'Applications', recents: 'Recents', desktop: 'Desktop', downloads: 'Downloads',
+    appA: 'Notes', appB: 'Safari', appC: 'Numbers', appD: 'Utilities',
+    dmgHint: 'Drag Deskmates onto Applications, then open it from there.',
+    blockH: '“Deskmates” Not Opened', blockP: 'Apple could not verify “Deskmates” is free of malware that may harm your Mac or compromise your privacy.',
+    done: 'Done', trash: 'Move to Trash', nope: 'Not this one',
+    bt: 'Bluetooth', general: 'General', look: 'Appearance', notif: 'Notifications', privacy: 'Privacy & Security', desktopDock: 'Desktop & Dock', display: 'Displays',
+    loc: 'Location Services', contacts: 'Contacts', cal: 'Calendars', photos: 'Photos', ax: 'Accessibility', files: 'Files & Folders',
+    security: 'Security', allow: 'Allow applications from', allowV: 'App Store & Known Developers',
+    blocked: '“Deskmates” was blocked to protect your Mac.', anyway: 'Open Anyway', others: 'Others', filevault: 'FileVault',
+    pwH: 'Privacy & Security', pwP: 'Enter your Mac password to allow this.', pwOk: 'Modify Settings',
+    lastH: 'Open “Deskmates”?', lastP: 'Open it only if you are sure it comes from a source you trust.',
+    hello: 'Hi! Deskmates is up here.',
+    s: [
+      ['Drag Deskmates onto Applications.', 'In the window that opens with the DMG.'],
+      ['Open Applications and double-click Deskmates.', 'macOS stops it: click “Done”, not “Move to Trash”.'],
+      ['Open System Settings → Privacy & Security, scroll down.', 'Click “Open Anyway” next to Deskmates, then enter your Mac password.'],
+      ['Click “Open Anyway” once more.', 'That is the last time macOS asks.'],
+      ['Done. Deskmates opens at the top of your screen.', 'From now on it opens like any other app.'],
+    ],
+    removeH: 'Uninstall Deskmates on Mac',
+    removeStart: 'Open Deskmates from Applications. Click the gear, then Data → Uninstall Deskmates. If you already deleted the app, reinstall it to use the guide.',
+    removeKeep: 'Characters, rooms, game progress, settings and wallpapers are kept by default. Turn off items you want removed.',
+    removeManual: 'Reset permissions and removal of automatic launch are selected by default. Uncheck either to keep it. Remove manual login items separately.',
+    removeFinish: 'Click Continue and review the list. Check the confirmation box and click Move to Trash and quit. Sync and AI connections stop on this Mac. Cloud saves stay intact.',
+    afterWhy: 'Deskmates has no paid Apple developer signature, so macOS blocks it the first time. That is expected, and its code is open on GitHub. This button opens Privacy & Security:',
+    goSettings: 'Open Privacy & Security',
+    afterMissing: 'No “Open Anyway”? It only shows for about an hour after the block: double-click Deskmates in Applications again, then do step 3.',
+    site: 'The same steps on sunscargames.com',
+  },
+  zh: {
+    title: '第一次打開 Deskmates', lede: 'macOS 第一次會擋一下，照著做大概一分鐘。',
+    clock: '週一 上午9:41', apps: '應用程式', recents: '最近項目', desktop: '桌面', downloads: '下載項目',
+    appA: '備忘錄', appB: 'Safari', appC: 'Numbers', appD: '工具程式',
+    dmgHint: '把 Deskmates 拖進「應用程式」，再從那裡打開。',
+    blockH: '無法打開“Deskmates”', blockP: 'Apple 無法驗證“Deskmates”是否不含可能危害 Mac 或洩漏隱私的惡意軟體。',
+    done: '完成', trash: '移到垃圾桶', nope: '不要按這個',
+    bt: '藍牙', general: '一般', look: '外觀', notif: '通知', privacy: '隱私權與安全性', desktopDock: '桌面與 Dock', display: '顯示器',
+    loc: '定位服務', contacts: '聯絡人', cal: '行事曆', photos: '照片', ax: '輔助使用', files: '檔案與檔案夾',
+    security: '安全性', allow: '允許從以下來源取得的應用程式', allowV: 'App Store 與已識別的開發者',
+    blocked: '已阻擋“Deskmates”以保護你的 Mac。', anyway: '強制打開', others: '其他', filevault: 'FileVault',
+    pwH: '隱私權與安全性', pwP: '輸入你的 Mac 密碼來允許這個動作。', pwOk: '修改設定',
+    lastH: '要打開“Deskmates”嗎？', lastP: '請確定它來自你信任的來源再打開。',
+    hello: '嗨！Deskmates 在這裡。',
+    s: [
+      ['把 Deskmates 拖進「應用程式」。', '在打開 DMG 時跳出的視窗裡拖。'],
+      ['打開「應用程式」，雙擊 Deskmates。', 'macOS 會擋下來：按「完成」，不要按「移到垃圾桶」。'],
+      ['打開「系統設定」→「隱私權與安全性」，往下捲。', '在 Deskmates 那一行按「強制打開」，輸入開機密碼。'],
+      ['再按一次「強制打開」。', '這是 macOS 最後一次問。'],
+      ['完成！Deskmates 出現在螢幕最上方。', '之後就跟其他 App 一樣，直接打開。'],
+    ],
+    removeH: '如何在 Mac 解除安裝 Deskmates',
+    removeStart: '從「應用程式」打開 Deskmates，點齒輪 →「資料管理」→「解除安裝 Deskmates」。如果已經刪除 App，可先重新安裝，再使用引導。',
+    removeKeep: '預設保留角色、房間、遊戲進度、個人設定與桌布。關閉不想保留的項目。',
+    removeManual: '預設清除 Deskmates 的系統權限，並移除 App 建立的自動啟動項目。想保留可取消勾選。手動加入的登入項目請另行移除。',
+    removeFinish: '按「下一步」核對清單，勾選確認後按「移到垃圾桶並結束」。這台 Mac 會停止同步並中斷 AI 連接，雲端存檔會保留。',
+    afterWhy: 'Deskmates 沒有付費的 Apple 開發者簽名，所以 macOS 第一次會擋下來，這是正常的，程式碼都公開在 GitHub。這個按鈕會直接打開「隱私權與安全性」：',
+    goSettings: '打開「隱私權與安全性」',
+    afterMissing: '沒看到「強制打開」？它只在被擋後大約一小時內出現：回「應用程式」再雙擊一次 Deskmates，再做第 3 步。',
+    site: '官網上的同一份步驟',
+  },
+};
+for (const img of document.querySelectorAll('img.di')) img.src = '__ICON__';
+const q = new URLSearchParams(location.search);
+const lang = q.get('lang') || 'en';      // English unless asked (the site passes its own; the switch at the top)
+const L = T[lang] || T.en;
+document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+if (q.has('embed')) {
+  // On the site it sits in an iframe: tell the page how tall it is (app.js sizes the frame).
+  document.body.classList.add('embed');
+  new ResizeObserver(() => parent.postMessage({ deskmatesMacGuide: document.body.scrollHeight }, '*')).observe(document.body);
+}
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = L[el.dataset.t];
+if (lang === 'zh') document.querySelector('.after a[href^="https"]').href = 'https://sunscargames.com/deskmates/zh/#mac';
+document.title = L.title + ' · Deskmates';
+for (const a of document.querySelectorAll('.langs a')) a.classList.toggle('on', a.dataset.l === (T[lang] ? lang : 'en'));
+
+// ---- Fit the 720×430 stage to the screen's width ----------------------------------------------
+const $ = (id) => document.getElementById(id);
+const stage = $('stage'), screen = stage.parentElement;
+let scale = 1;
+new ResizeObserver(() => { scale = screen.clientWidth / 720; stage.style.transform = `scale(${scale})`; }).observe(screen);
+
+// ---- The play: steps 0-4, each starts from a clean screen so a step can be picked -----------
+const cursor = $('cursor'), ghost = $('ghost');
+let run = 0;                                     // bumped to stop the play that is running
+const wait = (ms, id) => new Promise((ok, no) => setTimeout(() => (id === run ? ok() : no('stop')), ms));
+const at = (el, dx = 0, dy = 0) => {             // the middle of an element, in stage pixels
+  const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return [(r.left + r.width / 2 - s.left) / scale + dx, (r.top + r.height / 2 - s.top) / scale + dy];
+};
+let pos = [600, 380];
+const put = (el, [x, y], ms) => { el.style.transitionDuration = ms + 'ms'; el.style.transform = `translate(${x}px, ${y}px)`; };
+const move = async (id, target, ms = 700) => { put(cursor, target, ms); if (ghost.classList.contains('held')) put(ghost, target, ms); pos = target; await wait(ms, id); };
+const press = async (id, el) => {
+  cursor.classList.add('down'); el && el.classList.add('down');
+  const r = document.createElement('div'); r.className = 'ring'; r.style.left = pos[0] + 'px'; r.style.top = pos[1] + 'px'; stage.append(r); setTimeout(() => r.remove(), 600);
+  await wait(130, id); cursor.classList.remove('down'); el && el.classList.remove('down');
+};
+const show = (...ids) => { for (const w of stage.querySelectorAll('.win')) w.classList.toggle('on', ids.includes(w.id)); };
+const clean = () => {
+  show();
+  for (const el of stage.querySelectorAll('.sel, .hot, .glow, .on, .wide')) el.classList.remove('sel', 'hot', 'glow', 'on', 'wide');
+  ghost.classList.remove('held', 'gone'); ghost.style.opacity = 0;
+  $('setScroll').style.transitionDuration = '0ms'; $('setScroll').style.transform = '';
+  $('field').textContent = '';
+};
+
+const STEPS = [
+  async (id) => {                                // 1. drag to Applications
+    show('dmg'); await wait(700, id);
+    await move(id, at($('dmgApp').firstElementChild, 4, 6), 900);
+    $('dmgApp').classList.add('sel'); await press(id);
+    put(ghost, pos, 0); ghost.style.opacity = 0.75; ghost.classList.add('held'); await wait(200, id);
+    await move(id, at($('dmgApps').firstElementChild, 4, 6), 1200);
+    $('dmgApps').classList.add('hot'); await wait(350, id);
+    await press(id); ghost.classList.remove('held'); ghost.classList.add('gone'); ghost.style.transitionDuration = '300ms'; ghost.style.opacity = 0;
+    $('dmgApps').classList.remove('hot'); $('dmgApp').classList.remove('sel');
+    await wait(1300, id);
+  },
+  async (id) => {                                // 2. double-click, then Done
+    show('apps'); await wait(600, id);
+    await move(id, at($('appsApp').firstElementChild, 4, 6), 900);
+    $('appsApp').classList.add('sel'); await press(id); await wait(90, id); await press(id);
+    await wait(700, id);
+    show('apps', 'block'); await wait(1100, id);
+    await move(id, at($('blockTrash'), 30, 2), 800);
+    $('nope').classList.add('on'); await wait(1300, id);
+    await move(id, at($('blockDone'), 30, 2), 500); await wait(300, id);
+    await press(id, $('blockDone')); show('apps');
+    await wait(1100, id);
+  },
+  async (id) => {                                // 3. Privacy & Security → Open Anyway → password
+    show('set'); await wait(800, id);
+    await move(id, at($('set').querySelector('.main'), 40, 20), 700);
+    const sc = $('setScroll'); sc.style.transitionDuration = '1600ms'; sc.style.transform = 'translateY(-150px)';
+    await wait(1700, id);
+    $('blockedRow').classList.add('glow'); await wait(500, id);
+    await move(id, at($('openAnyway'), 8, 4), 800); await wait(250, id);
+    await press(id, $('openAnyway')); $('blockedRow').classList.remove('glow');
+    await wait(400, id);
+    show('set', 'pw'); await wait(700, id);
+    for (let i = 0; i < 6; i++) { $('field').append(document.createElement('i')); await wait(150, id); }
+    await move(id, at($('pwOk'), 26, 3), 600); await wait(200, id);
+    await press(id, $('pwOk')); show('set');
+    await wait(900, id);
+  },
+  async (id) => {                                // 4. the last Open Anyway
+    show('last'); await wait(1000, id);
+    await move(id, at($('lastOpen'), 30, 3), 800); await wait(400, id);
+    await press(id, $('lastOpen')); show();
+    await wait(900, id);
+  },
+  async (id) => {                                // done: the island
+    await move(id, [560, 330], 600);
+    $('isle').classList.add('on'); await wait(500, id);
+    $('isle').classList.add('wide'); await wait(3200, id);
+  },
+];
+
+// The bars under the screen: one per step, filling as the step plays; click one to watch it.
+const bars = STEPS.slice(0, 4).map((_, i) => {
+  const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `${i + 1}. ${L.s[i][0]}`);
+  b.addEventListener('click', () => play(i)); $('steps').append(b); return b;
+});
+const sayStep = (i) => {
+  $('n').textContent = i < 4 ? i + 1 : '✓';
+  $('say').innerHTML = '';
+  $('say').append(L.s[i][0], Object.assign(document.createElement('small'), { textContent: L.s[i][1] }));
+  bars.forEach((b, j) => { b.style.transition = 'none'; b.style.setProperty('--p', j < i ? 1 : 0); });
+  if (bars[i]) requestAnimationFrame(() => { bars[i].style.transition = ''; });
+};
+
+async function play(from = 0) {
+  const id = ++run;
+  clean();
+  try {
+    for (let i = from; ; i = (i + 1) % STEPS.length) {
+      if (i === 0) clean();
+      sayStep(i);
+      const t0 = performance.now(), bar = bars[i];
+      const tick = () => { if (id !== run || !bar) return; bar.style.setProperty('--p', Math.min(1, (performance.now() - t0) / LEN[i])); if (performance.now() - t0 < LEN[i]) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+      await STEPS[i](id);
+    }
+  } catch (e) { if (e !== 'stop') throw e; }
+}
+// How long each step takes, for the bars (measured once, by the waits above).
+const LEN = [5900, 9200, 10300, 3100, 4300];
+put(cursor, pos, 0);
+play(0);
+// Start over from step 1 whenever it comes back into view, so nobody walks in halfway.
+let seen = true;
+new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen) play(0); seen = e.isIntersecting; }).observe(screen);
+</script>
+</body>
+</html>

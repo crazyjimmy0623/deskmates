@@ -1,0 +1,89 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; font-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Deskmates · 匯入角色</title>
+<link rel="stylesheet" href="editor.css">
+<script defer src="../shared/png.js"></script>
+<script defer src="../shared/art.js"></script>
+<script defer src="../shared/sprites.js"></script>
+<script defer src="../shared/iso.js"></script>
+<script defer src="model.js"></script>
+<script defer src="editor.js"></script>
+</head>
+<body>
+<header>
+  <canvas id="buddy" width="64" height="56" aria-hidden="true"></canvas>
+  <h1 data-en="Import character">匯入角色</h1>
+  <span id="target"></span>
+  <button id="template"><svg viewBox="0 0 24 24"><path d="M3 8h18v12H3zM8 8v12m8-12v12M3 4h18"/></svg><span data-en="Aseprite template">Aseprite 範本</span></button>
+  <button id="bundle"><svg viewBox="0 0 24 24"><path d="M5 12H3v9h18v-9h-2M12 15V3M7 8l5-5 5 5"/></svg><span data-en="Export .deskmate">匯出角色包</span></button>
+</header>
+<main>
+  <aside>
+    <div id="stage" class="desktop">
+      <div id="scenes">
+        <button value="desktop" data-en="Desktop">桌面</button>
+        <button value="island" data-en="Island">動態島</button>
+        <button value="room" data-en="Room">房間</button>
+      </div>
+      <div class="scene">
+        <div id="setting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b>9:41</b></div>
+        <canvas id="room" width="296" height="264" hidden></canvas>
+        <canvas id="preview" width="64" height="56"></canvas>
+      </div>
+      <span id="caption"></span>
+    </div>
+    <div class="identity">
+      <label for="name" data-en="Character name">角色名稱</label>
+      <input id="name" maxlength="12" placeholder="我的角色" data-en="My character" autocomplete="off">
+    </div>
+    <button id="save" class="primary" disabled>
+      <svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
+      <span data-en="Save a copy & wear">另存並穿戴</span>
+    </button>
+  </aside>
+  <section>
+    <div class="tools">
+      <h2 data-en="Actions">角色動作</h2>
+      <span id="progress"></span>
+      <button id="undo" disabled><svg viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M4 10h10a6 6 0 0 1 6 6v2"/></svg><span data-en="Undo">復原</span></button>
+    </div>
+    <nav id="actions"></nav>
+    <div class="source">
+      <div class="tools">
+        <strong id="action"></strong>
+        <label class="toggle"><input id="sheet" type="checkbox"><span data-en="Sprite sheet">等格圖集</span></label>
+        <div id="dimensions" hidden>
+          <input id="w" aria-label="寬 / Width" type="number" value="48" min="1"> ×
+          <input id="h" aria-label="高 / Height" type="number" value="44" min="1"> px
+        </div>
+      </div>
+      <input type="file" id="files" multiple hidden accept=".png,.json,.deskmate">
+      <button class="drop" id="browse">
+        <svg viewBox="0 0 24 24"><path d="M3 15v5h18v-5M12 15V3M7 10l5 5 5-5"/></svg>
+        <span><b id="choose"></b><small data-en="PNG sequence · PNG + JSON · .deskmate">逐格 PNG、PNG 搭配 JSON、.deskmate 角色包</small></span>
+        <span class="pick" data-en="Browse">選擇檔案</span>
+      </button>
+    </div>
+    <div id="timeline">
+      <div class="tools transport">
+        <button id="play" aria-label="播放 / Play"></button>
+        <strong id="position"></strong>
+        <select id="mode" aria-label="循環 / Loop"><option value="loop" data-en="Loop">循環</option><option value="pingpong" data-en="Ping-pong">來回</option><option value="once" data-en="Once">單次</option></select>
+        <button id="duplicate" data-en="Duplicate">複製格</button><button id="remove" data-en="Delete">刪除格</button>
+        <button id="png" data-en="Export PNG">匯出 PNG</button>
+      </div>
+      <div id="frames"></div>
+      <div class="tools adjustments">
+        <label><span data-en="Duration">每格</span> <input id="ms" type="number" min="1" max="60000"> ms</label>
+        <button id="speed" data-en="Apply to all">套用整段</button>
+        <span data-en="Offset">位置</span><button id="left">←</button><button id="right">→</button><button id="up">↑</button><button id="down">↓</button>
+      </div>
+    </div>
+    <div id="empty"><canvas id="ghost" width="64" height="56"></canvas><p></p></div>
+    <p role="status" id="notice"></p>
+  </section>
+</main>
+</body></html>

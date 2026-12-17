@@ -1,0 +1,41 @@
+/* The Git card (Extras.swift GitPage): a header line, then 28-high rows on small plates, 6 apart,
+   in one or two columns 10 apart. */
+.plate.git { display: flex; flex-direction: column; gap: 8px; }
+.git-head { flex: none; display: flex; align-items: center; gap: 6px; height: 17px; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; }
+.git-head > svg.ic { color: var(--label-2); width: 14px; height: 14px; }
+.git-head .git-sum { overflow: hidden; text-overflow: ellipsis; }
+.git-head .sp { flex: 1; }
+/* A bare symbol button (PressScale): white 0.7, shrinks a little when pressed. */
+.git-re { flex: none; display: grid; place-items: center; color: var(--label-2); transition: transform 0.2s var(--press), opacity 0.2s; }
+.git-re svg.ic { width: 14px; height: 14px; }
+.git-re:active { transform: scale(0.94); opacity: 0.8; }
+
+.git-list {
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; align-content: start;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 6px 10px;
+}
+.git-list::-webkit-scrollbar { display: none; }
+.git-list.empty { display: flex; align-items: center; justify-content: center; }
+.git-none { font-size: var(--fs-sub); color: var(--label-2); text-align: start; }
+
+/* One repo: Plate(radius: 9); hover lays white 0.09 over it (hoverGlow), a press shrinks it to 0.985. */
+.git-row {
+  position: relative; height: 28px; padding: 0 10px; border-radius: var(--r-thumb); display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: var(--fs-body); font-weight: var(--fw); white-space: nowrap; transition: transform 0.2s var(--press), opacity 0.2s;
+}
+.git-row::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-thumb); background: #fff; opacity: 0; transition: opacity 0.18s ease-in-out; pointer-events: none; }
+.git-row:hover::after { opacity: 0.09; }
+.git-row:active { transform: scale(0.985); opacity: 0.8; }
+.git-row i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.git-row i.ahead { background: var(--orange); }
+.git-row i.changed { background: var(--yellow); }
+.git-row i.clean { background: rgba(145, 219, 105, 0.6); }
+.git-row b, .git-row .br { font-weight: var(--fw); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.git-row b { color: var(--label-2); }
+.git-row.dirty b { color: var(--label); }
+.git-row .br { color: var(--label-2); }
+.git-row .sp { flex: 1 0 4px; }
+.git-row .ch, .git-row .up, .git-row .dn { flex: none; font-variant-numeric: tabular-nums; }
+.git-row .ch { color: var(--yellow); }
+.git-row .up { color: var(--orange); }
+.git-row .dn { color: var(--label-2); }

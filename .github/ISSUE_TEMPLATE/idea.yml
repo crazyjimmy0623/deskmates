@@ -1,0 +1,29 @@
+name: 功能建議 Feature idea
+description: 想要新角色、新功能或改進 / A new character, feature or improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        歡迎任何想法！中文、英文都可以。
+        Any idea is welcome. Chinese or English are both fine.
+  - type: textarea
+    id: idea
+    attributes:
+      label: 想要什麼 / The idea
+      description: 想要它做什麼？/ What should it do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 為什麼想要 / Why
+      description: 什麼時候會用到、現在哪裡不方便 / When would you use it, what is awkward now
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 哪一版 / Platform
+      multiple: true
+      options:
+        - Mac
+        - Windows

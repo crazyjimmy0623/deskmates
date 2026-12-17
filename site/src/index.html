@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{canonical}}">
+<script>
+// A first visit to the English page from a Chinese browser goes to the Chinese page, before anything
+// is drawn. A language picked by hand (app.js keeps it) is never overridden.
+(function () {
+  try {
+    if (document.documentElement.lang !== 'en' || localStorage.getItem('deskmates-lang')) return;
+    if (/^zh\b/i.test(navigator.language || '')) location.replace('{{otherUrl}}' + location.search + location.hash);
+  } catch (e) { /* no storage: stay here */ }
+})();
+</script>
+<link rel="alternate" hreflang="en" href="{{urlEn}}">
+<link rel="alternate" hreflang="zh-Hant" href="{{urlZh}}">
+<link rel="alternate" hreflang="x-default" href="{{urlEn}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{canonical}}">
+<meta property="og:image" content="{{origin}}/media/social.png?v={{v}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f3eee5">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="{{base}}media/icon.png">
+<link rel="preload" href="{{base}}fonts/GenSenRounded-M.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{base}}style.css?v={{v}}">
+</head>
+<body>
+
+<!-- The page's own sky: it follows the hour and the weather picked for the house. -->
+<div class="sky" id="sky" aria-hidden="true">
+  <div class="stars" id="stars"></div>
+  <div class="disc" id="disc"></div>
+</div>
+<!-- The other houses, far off beside the page, and the weather falling across it. -->
+<div class="far" id="far" aria-hidden="true"></div>
+<canvas class="fall" id="fall" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <canvas class="mate" id="mateLeft" width="64" height="56" aria-hidden="true"></canvas>
+  <nav class="island" id="island" aria-label="Deskmates">
+    <button class="lobes" id="islandToggle" aria-expanded="false" aria-controls="tabs" aria-label="{{islandOpen}}">
+      <span class="name"><img src="{{base}}media/icon.png" alt="" width="20" height="20">Deskmates</span>
+      <span class="right">
+        <time class="clock" id="clock" aria-label="{{clockAria}}"></time>
+        <span class="here" id="here" aria-hidden="true"></span>
+      </span>
+    </button>
+    <div class="tabs" id="tabs">
+      <a class="tab sel" href="#get">{{navDownload}}</a>
+      <a class="tab" href="#house">{{navHouse}}</a>
+      <a class="tab" href="#features">{{navFeatures}}</a>
+      <a class="tab" href="#links">{{navLinks}}</a>
+      <a class="tab" href="#studio">{{navStudio}}</a>
+      <a class="tab lang" href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a>
+    </div>
+  </nav>
+  <canvas class="mate" id="mateRight" width="64" height="56" aria-hidden="true"></canvas>
+</header>
+
+<main>
+
+<section class="desk" id="house">
+  <div class="intro">
+    <a class="byline" href="{{studio}}"><strong>{{credit}}</strong><span aria-hidden="true"> ↗</span></a>
+    <h1>Deskmates</h1>
+    <p class="purpose">{{h1}}</p>
+    <p class="lede">{{lede}}</p>
+    <a class="watch" href="#trailer" id="watch">
+      <span class="sample"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="play-icon" aria-hidden="true"></span>{{watch}} <span class="length">0:51</span></span>
+      <canvas id="sampleMate" width="64" height="56" aria-hidden="true"></canvas>
+    </a>
+    <p class="dl-row">
+      <a class="pill dark" data-dl="win" href="{{releases}}">{{mark_windows}}{{dlWin}}</a>
+      <a class="pill dark" data-dl="mac" href="{{macDownload}}">{{mark_apple}}{{dlMac}}</a>
+    </p>
+    <p class="fine">{{dlNote}}</p>
+  </div>
+
+  <div class="house">
+    <div class="house-stage">
+      <canvas id="room" role="img" aria-label="{{houseLabel}}"></canvas>
+    </div>
+    <form class="widget" id="controls" aria-label="{{customize}}" onsubmit="return false">
+      <fieldset class="set" id="houses">
+        <legend>{{houseLabel}}</legend>
+        <label><input type="radio" name="house" value="cabin" checked><span class="tab">{{house_cabin}}</span></label>
+        <label><input type="radio" name="house" value="shop"><span class="tab">{{house_shop}}</span></label>
+        <label><input type="radio" name="house" value="lake"><span class="tab">{{house_lake}}</span></label>
+        <label><input type="radio" name="house" value="beach"><span class="tab">{{house_beach}}</span></label>
+        <label><input type="radio" name="house" value="cyber"><span class="tab">{{house_cyber}}</span></label>
+      </fieldset>
+      <div class="set time">
+        <label for="hour">{{timeLabel}}</label>
+        <input type="range" id="hour" min="0" max="23.75" step="0.25" value="21">
+        <output id="hourOut" for="hour"></output>
+      </div>
+      <fieldset class="set" id="weathers">
+        <legend>{{weatherLabel}}</legend>
+        <label><input type="radio" name="weather" value="clear" checked><span class="tab">{{w_clear}}</span></label>
+        <label><input type="radio" name="weather" value="rain"><span class="tab">{{w_rain}}</span></label>
+        <label><input type="radio" name="weather" value="snow"><span class="tab">{{w_snow}}</span></label>
+        <label><input type="radio" name="weather" value="petals"><span class="tab">{{w_petals}}</span></label>
+        <label><input type="radio" name="weather" value="leaves"><span class="tab">{{w_leaves}}</span></label>
+      </fieldset>
+    </form>
+  </div>
+</section>
+
+<!-- The features, on one card. -->
+<div class="sheet" id="features">
+
+  <section class="row" id="trailer">
+    <h2>{{icon_film}}{{trailerH}}</h2>
+    <div class="body">
+      {{trailerSlot}}
+      <div class="fine trailer-notes"><p>{{trailerNotice}}</p><p>{{artNotice}} <a href="{{processURL}}">{{processLabel}}</a></p></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_person}}{{actH}}</h2>
+    <div class="body">
+      <p>{{actP}}</p>
+      <fieldset class="set acts" id="acts">
+        <legend class="sr">{{actH}}</legend>
+        <label><input type="radio" name="act" value="code" checked><span class="tab">{{act_code}}</span></label>
+        <label><input type="radio" name="act" value="art"><span class="tab">{{act_art}}</span></label>
+        <label><input type="radio" name="act" value="music"><span class="tab">{{act_music}}</span></label>
+        <label><input type="radio" name="act" value="read"><span class="tab">{{act_read}}</span></label>
+        <label><input type="radio" name="act" value="break"><span class="tab">{{act_break}}</span></label>
+        <label><input type="radio" name="act" value="away"><span class="tab">{{act_away}}</span></label>
+      </fieldset>
+      <figure class="plate stage">
+        <canvas id="actor" width="64" height="56" aria-hidden="true"></canvas>
+        <figcaption id="actSay" aria-live="polite">{{say_code}}</figcaption>
+      </figure>
+      <figure class="shot">
+        <video src="{{base}}media/swing.mp4?v={{v}}" poster="{{base}}media/swing.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+        <figcaption>{{swingA}}</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_bricks}}{{buildH}}</h2>
+    <div class="body">
+      <p>{{buildP}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/room.mp4?v={{v}}" poster="{{base}}media/room.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+      </figure>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_capsule}}{{collectH}}</h2>
+    <div class="body">
+      <p>{{collectP}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/draw.mp4?v={{v}}" poster="{{base}}media/draw.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+        <figcaption>{{collectA}}</figcaption>
+      </figure>
+      <div class="pair">
+        <figure class="shot">
+          <video src="{{base}}media/cheer.mp4?v={{v}}" poster="{{base}}media/cheer.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+          <figcaption>{{collectB}}</figcaption>
+        </figure>
+        <figure class="shot">
+          <video src="{{base}}media/studio{{mediaSuffix}}.mp4?v={{v}}" poster="{{base}}media/studio{{mediaSuffix}}.jpg?v={{v}}" width="1512" height="800" controls muted loop playsinline preload="none"></video>
+          <figcaption>{{collectC}}</figcaption>
+        </figure>
+      </div>
+      <div class="pair">
+        <figure class="shot">
+          <video src="{{base}}media/wardrobe.mp4?v={{v}}" poster="{{base}}media/wardrobe.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+          <figcaption>{{wardrobeA}}</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="{{base}}media/achievements{{mediaSuffix}}.jpg?v={{v}}" width="1512" height="800" loading="lazy" alt="">
+          <figcaption>{{achieveA}}</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_robot}}{{aiH}}</h2>
+    <div class="body">
+      <p>{{aiP}}</p>
+      <p class="fine">{{aiNote}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/done{{mediaSuffix}}.mp4?v={{v}}" poster="{{base}}media/done{{mediaSuffix}}.jpg?v={{v}}" width="1512" height="660" controls muted loop playsinline preload="none"></video>
+      </figure>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_island}}{{islandH}}</h2>
+    <div class="body">
+      <p>{{islandP}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/open.mp4?v={{v}}" poster="{{base}}media/open.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+      </figure>
+      <ul class="holds">
+        <li>{{icon_note}}<span>{{isl1}}</span></li>
+        <li>{{icon_clock}}<span>{{isl2}}</span></li>
+        <li>{{icon_photo}}<span>{{isl3}}</span></li>
+        <li>{{icon_frame}}<span>{{isl4}}</span></li>
+        <li>{{icon_branch}}<span>{{isl5}}</span></li>
+        <li>{{icon_robot}}<span>{{isl6}}</span></li>
+      </ul>
+      <figure class="shot">
+        <img src="{{base}}media/pomodoro{{mediaSuffix}}.jpg?v={{v}}" width="1512" height="576" loading="lazy" alt="">
+        <figcaption>{{pomodoroA}}</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_gear}}{{moreH}}</h2>
+    <div class="body">
+      <p>{{moreP}}</p>
+      <figure class="shot">
+        <video src="{{base}}media/orb{{mediaSuffix}}.mp4?v={{v}}" poster="{{base}}media/orb{{mediaSuffix}}.jpg?v={{v}}" width="1440" height="724" controls muted loop playsinline preload="none"></video>
+        <figcaption>{{moreA}}</figcaption>
+      </figure>
+      <div class="pair">
+        <figure class="shot">
+          <video src="{{base}}media/theme{{mediaSuffix}}.mp4?v={{v}}" poster="{{base}}media/theme{{mediaSuffix}}.jpg?v={{v}}" width="1710" height="678" controls muted loop playsinline preload="none"></video>
+          <figcaption>{{moreB}}</figcaption>
+        </figure>
+        <figure class="shot">
+          <video src="{{base}}media/switch.mp4?v={{v}}" poster="{{base}}media/switch.jpg?v={{v}}" width="1920" height="1080" controls muted loop playsinline preload="none"></video>
+          <figcaption>{{moreC}}</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="row" id="wallpaper">
+    <h2>{{icon_frame}}{{wallH}}</h2>
+    <div class="body">
+      <p>{{wallA}}</p>
+      <figure class="shot">
+        <video aria-label="{{wallCaption}}" src="{{base}}media/wallpaper{{mediaSuffix}}.mp4?v={{v}}" poster="{{base}}media/wallpaper{{mediaSuffix}}.jpg?v={{v}}" width="1584" height="810" controls muted loop playsinline preload="none"></video>
+      </figure>
+      <details class="wall-guide">
+        <summary>{{wallGuide}}</summary>
+        <ol>
+          <li>{{wallStep1}}</li>
+          <li>{{wallStep2}}</li>
+          <li>{{wallStep3}}</li>
+          <li>{{wallStep4}}</li>
+          <li>{{wallStep5}}</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <section class="row">
+    <h2>{{icon_lock}}{{privH}}</h2>
+    <div class="body">
+      <p>{{privP}}</p>
+      <p><a href="{{privacy}}">{{privLink}}</a></p>
+    </div>
+  </section>
+
+  <section class="row" id="get">
+    <h2>{{icon_inbox}}{{getH}}</h2>
+    <div class="body">
+      <p>{{getP}} <span id="version" data-prefix="{{versionPrefix}}">{{versionPrefix}} 0.1.13</span></p>
+      <div class="get-cols">
+        <div>
+          <a class="pill dark" data-dl="win" href="{{releases}}">{{mark_windows}}{{dlWin}}</a>
+          <p class="fine">{{getWinNote}}</p>
+        </div>
+        <div>
+          <a class="pill dark" data-dl="mac" href="{{macDownload}}">{{mark_apple}}{{dlMac}}</a>
+          <p class="fine">{{getMacNote}} <a href="#mac">{{getMacGuide}}</a></p>
+        </div>
+      </div>
+      <!-- The first launch on a Mac, step by step: Deskmates has no paid Apple signature, so macOS blocks it once.
+           Screenshots are optional: put media/mac-<lang>-<step>.png (zh or en, steps 1-4) in and they show under the steps. -->
+      <details class="wall-guide mac-guide" id="mac">
+        <summary>{{macH}}</summary>
+        <p class="why">{{macWhy}}</p>
+        <iframe class="mac-anim" src="{{base}}mac-install.html?embed&amp;lang={{macLang}}&amp;v={{v}}" title="{{macH}}" loading="lazy"></iframe>
+        <ol>
+          <li>{{macStep1}}{{macShot1}}</li>
+          <li>{{macStep2}}{{macShot2}}</li>
+          <li>{{macStep3}}<a class="pill light" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension">{{macOpenSettings}}</a>{{macShot3}}</li>
+          <li>{{macStep4}}{{macShot4}}</li>
+        </ol>
+        <p class="fine">{{macMissing}}</p>
+        <p class="fine">{{macUpdate}}</p>
+      </details>
+      <details class="wall-guide mac-guide" id="uninstall">
+        <summary>{{removeH}}</summary>
+        <ol>
+          <li>{{removeStart}}</li>
+          <li>{{removeKeep}}</li>
+          <li>{{removeManual}}</li>
+          <li>{{removeFinish}}</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <section class="row" id="links">
+    <h2>{{icon_out}}{{linksH}}</h2>
+    <div class="body">
+      <ul class="links">
+        <li><a href="{{repo}}"><b>{{mark_github}}GitHub</b><span>{{link_repo}}</span></a></li>
+        <li><a href="{{discord}}"><b>{{mark_discord}}Discord</b><span>{{link_discord}}</span></a></li>
+        <li><a href="{{itch}}"><b>{{mark_itch}}itch.io</b><span>{{link_itch}}</span></a></li>
+        <li><div class="store-status"><b>{{mark_steam}}Steam</b><span>{{link_steam}}</span></div></li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+
+<!-- The studio, dressed the way sunscargames.com is: a cream board with a pixel edge, the studio's
+     logo in the middle, a picture in a wooden frame, wooden buttons, and trees, bushes and flowers along the bottom from
+     the studio's site, with two of the game's characters standing among them. -->
+<div class="clearing" id="clearing">
+<canvas class="scene" id="sceneBack" data-src="{{base}}media/meadow/" aria-hidden="true"></canvas>
+<button class="camp-mates" id="campMates" type="button" aria-label="{{greet}}">
+  <canvas id="mia" width="64" height="56" aria-hidden="true"></canvas>
+  <canvas id="bunbun" width="64" height="56" aria-hidden="true"></canvas>
+</button>
+<section class="camp" id="studio">
+  <div class="camp-in">
+    <div class="camp-feature">
+      <h2 class="camp-logo"><a href="{{studio}}"><canvas class="sunscar" id="sunscar" width="487" height="226" data-src="{{base}}media/sunscar.png" aria-hidden="true"></canvas><span class="sr">{{studioH}}</span></a></h2>
+      <div class="camp-pic">
+        <video poster="{{mmtPoster}}" width="1280" height="720" controls muted playsinline loop preload="none" aria-label="{{mmtAlt}}">
+          <source media="(max-width: 600px) and (max-resolution: 1.5dppx)" src="{{mmtSmall}}" type="video/mp4">
+          <source src="{{mmtVideo}}" type="video/mp4">
+        </video>
+      </div>
+      <p>{{studioP}}</p>
+    </div>
+    <div class="camp-say">
+      <p>{{studioArrival}}</p>
+      <div class="camp-dialogue">
+        <p>
+          <canvas data-portrait="mia" role="img" aria-label="{{miyaName}}"></canvas>
+          <span>{{miyaWish}}</span>
+        </p>
+        <p class="answer">
+          <canvas data-portrait="bunbun" role="img" aria-label="{{bunbunName}}"></canvas>
+          <span>{{bunbunQuestion}}</span>
+        </p>
+        <p>
+          <canvas data-portrait="mia" role="img" aria-label="{{miyaName}}"></canvas>
+          <span>{{miyaReply}}</span>
+        </p>
+      </div>
+      <p>{{studioJourney}}</p>
+      <p class="camp-go">
+        <a class="board steam" href="{{mmt}}">{{mark_steam}}<span>{{studioCta}}</span></a>
+        <a class="camp-more" href="{{studio}}">{{studioSite}}</a>
+      </p>
+    </div>
+  </div>
+  <p class="board post" id="campNote">{{mmtMates}}</p>
+</section>
+<canvas class="scene front" id="sceneFront" aria-hidden="true"></canvas>
+</div>
+
+</main>
+
+<footer class="foot">
+  <p class="co">{{company}} <span>{{companyAlt}}</span></p>
+  <p class="contact"><a href="mailto:{{email}}">{{email}}</a><a href="{{pressKit}}">{{pressKitLabel}}</a><a href="{{artPolicy}}">{{artLabel}}</a><a href="{{otherUrl}}" lang="{{otherLangCode}}" hreflang="{{otherLangCode}}">{{otherLang}}</a></p>
+  <p class="legal">{{foot}}</p>
+</footer>
+
+<script>window.DM = {{clientJson}};</script>
+<script src="{{base}}app/shared/catalog.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/png.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/art.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/sprites.js?v={{v}}" defer></script>
+<script src="{{base}}app/shared/iso.js?v={{v}}" defer></script>
+<script src="{{base}}app.js?v={{v}}" defer></script>
+</body>
+</html>

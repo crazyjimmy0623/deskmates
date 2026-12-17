@@ -1,0 +1,405 @@
+/* The card's 夥伴 page (mates.js): a copy of the macOS MatesView (Mates.swift) and its drawing board
+   (Drawing.swift). Sizes, colours and spacing are the Swift ones; keep them in step. */
+.plate.mates { line-height: 1.2; }
+.mates .mt { display: flex; flex-direction: column; gap: 12px; height: 100%; }
+/* Next to other elements the grids wrap into more rows: the page scrolls down, without a bar. Full width,
+   a long wardrobe scrolls too rather than running off the card (the Mac's just runs on). */
+.mates.narrow .mt, .mates .mt-body.scroll { overflow-y: auto; scrollbar-width: none; }
+.mates.narrow .mt::-webkit-scrollbar, .mates .mt-body.scroll::-webkit-scrollbar { display: none; }
+/* Narrow, the whole page scrolls, not the body: the body must not scroll too, or the wardrobe's preview sticks to it and scrolls away. */
+.mates.narrow .mt-body.scroll { overflow-y: visible; }
+.mates .mt-body { min-height: 0; flex: 1; }
+.mates.narrow .mt-body { flex: none; }
+.mates .mt-loading { font-size: var(--fs-body); color: var(--label-2); }
+
+/* Pressed: shrinks a little and dims (PressScale; 0.975 for the big buttons). The drawing tools have none. */
+.mt-sw, .mt-big { transition: transform 0.2s var(--press), opacity 0.2s; }
+.mt-sw:active { transform: scale(0.94); opacity: 0.8; }
+.mt-big:active { transform: scale(0.975); opacity: 0.8; }
+
+/* ---- Top row: capsules, coins, level ---- */
+.mt-head { display: flex; align-items: center; gap: 6px; height: 26px; flex: none; }
+.mt-sp { flex: 1; }
+.mt-note { font-size: var(--fs-body); color: var(--red); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mt-lv { display: flex; align-items: center; gap: 6px; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; }
+/* A level-up's free pull waiting: a dot on 招募. */
+.mt-cap[data-dot] { position: relative; }
+.mt-cap[data-dot]::after { content: ''; position: absolute; top: 3px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+/* How far to the next level (mates.js fillXP sets the width). */
+.mt-xp { width: 36px; height: 4px; }
+.mt-xp > b { width: 0; transition: width 0.6s var(--open); }
+.mt-xp.wide { width: 120px; height: 6px; }
+
+/* ---- Pictures: 64 x 56 boxes, the canvas placed on whole device pixels by mates.js ---- */
+.mt-ic { position: relative; display: block; width: 64px; height: 56px; flex: none; font-style: normal; }
+.mt-ic canvas { position: absolute; }
+.mt-ic.big { width: 128px; height: 112px; }
+.mt-ic.none { display: grid; place-items: center; }
+.mt-ic.none svg.ic { width: 20px; height: 20px; }
+
+/* ---- Wardrobe ---- */
+.mt-ward { display: flex; gap: 14px; align-items: flex-start; }
+.mt-wcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+/* The one being dressed, big, as they look now: a hop when the look or the extra changes. */
+.mt-prev.mt-wprev { flex: none; position: sticky; top: 0; z-index: 1; } /* stays in view while the rows scroll */
+.mt-wprev.hop .mt-ic { animation: mt-hop 0.34s ease-out; }
+@keyframes mt-hop { 0% { transform: scale(0.82); } 55% { transform: translateY(-6px) scale(1.1); } 100% { transform: none; } }
+.mt-people { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.mt-people::-webkit-scrollbar { display: none; }
+.mt-people .mt-tile b { max-width: 64px; overflow: hidden; text-overflow: ellipsis; }
+.mt-people .mt-tile b > svg.ic { display: inline-block; width: 9px; height: 9px; margin-right: 2px; vertical-align: -0.5px; opacity: 0.6; } /* a project's mates (folder.fill) */
+.mt-tile { padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
+.mt-tile.locked { opacity: 0.25; pointer-events: none; }
+.mt-tile b { font-size: var(--fs-small); font-weight: var(--fw-strong); line-height: 13px; white-space: nowrap; }
+/* A labelled row that wraps (never scrolls sideways): 72-wide cells, 6 apart. */
+.mt-row { display: flex; gap: 6px; align-items: flex-start; }
+.mt-row > label, .mt-prow > label { width: 34px; flex: none; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; }
+.mt-row > label { height: 64px; display: flex; align-items: center; }
+.mt-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 72px); gap: 6px; justify-items: center; }
+
+/* ---- Create ---- */
+.mt-studio { display: flex; gap: 18px; align-items: flex-start; }
+.mt-left { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: none; }
+.mt-prev { position: relative; width: 140px; height: 120px; border-radius: var(--r-tile); background: var(--sep); display: grid; place-items: center; }
+.mt-pair, .mt-mode, .mt-pills { display: flex; align-items: center; gap: 6px; }
+.mt-mode > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-small); color: var(--label-3); white-space: nowrap; }
+.mt-right { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.mt-prow { display: flex; align-items: center; gap: 5px; }
+.mt-prow.sw { gap: 6px; }
+/* Swatches: 16 round, the chosen one ringed 2 wide, 3 out. */
+.mt-sw { position: relative; width: 16px; height: 16px; border-radius: 50%; flex: none; }
+.mt-sw.on::after, .mt-pc.on i::after { content: ""; position: absolute; inset: -4px; border: 2px solid #fff; border-radius: 50%; }
+
+/* Drawing: the board (6 px a cell, 48 x 44), tools on the right down to the board's foot. */
+.mt-board { width: 288px; height: 264px; border-radius: var(--r-thumb); flex: none; touch-action: none; }
+.mt-dright { display: flex; flex-direction: column; gap: 10px; height: 264px; min-width: 0; }
+.mt-tools { display: flex; flex-direction: column; gap: 9px; flex: 1; min-height: 0; }
+.mt-pills button.mt-pill { font-family: inherit; border: 0; cursor: pointer; }
+.mt-pal { display: grid; grid-template-columns: repeat(10, 22px); column-gap: 5px; row-gap: 6px; }
+.mt-pc { width: 22px; height: 22px; display: grid; place-items: center; }
+.mt-pc i { position: relative; display: block; width: 18px; height: 18px; border-radius: 50%; }
+.mt-save { display: flex; align-items: center; gap: 8px; margin-top: auto; min-width: 0; }
+.mt-save > span { font-size: var(--fs-small); color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Recruit ---- */
+.mt-gacha { display: flex; gap: 18px; align-items: flex-start; }
+.mt-gl { width: 210px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.mt-big {
+  min-height: 46px; padding: 0 16px; border-radius: var(--r-tile); display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  background: var(--on); color: var(--on-text);
+}
+.mt-big b { font-size: var(--fs-sub); font-weight: var(--fw-strong); }
+.mt-big small { font-size: var(--fs-small); opacity: 0.6; }
+.mt-gl > span { font-size: var(--fs-small); color: var(--label-3); }
+.mt-gl [data-pull="10"] {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: linear-gradient(115deg, #fff4dc, #ffcf72);
+  box-shadow: inset 0 1px 0 #fff9, inset 0 -3px 0 #ac681750, 0 3px 12px #ffb54633;
+}
+.mt-gl [data-pull="10"]::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(110deg, transparent 34%, #fff9 48%, transparent 62%);
+  transform: translateX(-100%);
+}
+.mt-gl [data-pull="10"]:hover::before { animation: mt-sheen 0.55s ease-out forwards; }
+.mt-gl [data-pull="10"]:active { transform: translateY(2px) scale(0.94); transition-duration: 70ms; }
+.mt-gacha:has(.mt-res.flip > :nth-child(10)) [data-pull="10"] { animation: mt-release 0.36s ease-out; }
+@keyframes mt-sheen { to { transform: translateX(100%); } }
+@keyframes mt-release {
+  from { transform: scale(0.94); }
+  35% { transform: scale(1.035); box-shadow: 0 0 18px #ffd379bb, inset 0 0 0 2px #fff; }
+}
+/* A level-up's free pull: the 10-pull's shape, in green. */
+.mt-gl .mt-big.gift { background: linear-gradient(115deg, #eafff2, #8fe0b0); box-shadow: inset 0 1px 0 #fff9, inset 0 -3px 0 #2f8a5050, 0 3px 12px #5fd39233; }
+.mt-gr { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.mates.route .mt-body { display: flex; flex-direction: column; gap: 10px; }
+/* The pity bar: a pip for each duplicate in a row; all lit, the next pull is something new. */
+.mt-pity { display: flex; flex-direction: column; gap: 6px; }
+.mt-pity > div { display: flex; align-items: center; gap: 10px; }
+.mt-pity > div > small { font-variant-numeric: tabular-nums; }
+.mt-pity b { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); }
+.mt-pips { display: flex; gap: 5px; }
+.mt-pips i { width: 24px; height: 8px; border-radius: 999px; background: var(--fill); transition: background 0.28s var(--open); }
+.mt-pips i.on { background: var(--accent); }
+.mt-pity small { font-size: var(--fs-small); color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-pity small.hot { color: var(--accent); }
+/* The odds at this level, each rarity in its colour; the capsule machine on the right. */
+.mt-rates { display: flex; gap: 10px; padding-top: 2px; font-size: var(--fs-body); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mt-rates > span:first-child { color: var(--label-2); }
+.mt-machine { flex: none; margin: 4px 8px 0 0; image-rendering: pixelated; }
+/* Before a pull, the machine's lineup: found / all and the odds, the prizes (rarest first, silhouettes
+   for what isn't found, a dot on the rarer ones), two rows and it scrolls; what the next stop adds. */
+.mt-lineup { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mt-lh { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.mt-lh > b { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); font-variant-numeric: tabular-nums; }
+.mt-lh > small { font-size: var(--fs-small); color: var(--label-2); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mt-lh .mt-rates { padding-top: 0; }
+.mt-line { display: grid; grid-template-columns: repeat(auto-fill, 64px); gap: 6px 8px; max-height: 118px; overflow-y: auto; scrollbar-width: none; }
+.mt-line::-webkit-scrollbar { display: none; }
+.mt-line .mt-si { position: relative; }
+.mt-line .mt-si:not(.have) canvas { filter: brightness(0) invert(1); opacity: 0.14; }
+.mt-line .mt-si[data-r]::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--rc); }
+.mt-tease { align-self: flex-start; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--accent); white-space: nowrap; transition: transform 0.2s var(--press), opacity 0.2s; }
+.mt-tease:active { transform: scale(0.96); opacity: 0.8; }
+/* The route page (RouteView): the plate holds the head and the stops; a waiting gift goes to Recruit. */
+.mates.route .mt { gap: 0; }
+/* Over the route: level, bar, the next stop; the collection count on the right. */
+.mt-rh { display: flex; align-items: center; gap: 8px; height: 22px; min-width: 0; font-size: var(--fs-small); color: var(--label-2); white-space: nowrap; }
+.mt-rh > b { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); }
+.mt-rt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mt-rbook { font-weight: var(--fw-strong); color: var(--label-2); }
+/* The way back to the route from a stop. */
+.mt-lv:active { transform: scale(0.94); opacity: 0.8; }
+/* Narrow (the room window's bar from the top, RoomStage routeBar): one line, then one row that
+   scrolls sideways, as the build bar's tiles. */
+.mates.route.thin .mt-body { gap: 8px; }
+.mates.route.thin .mt-sgrid {
+  display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; max-height: none; scrollbar-width: none; height: 88px; align-items: flex-start;
+}
+.mates.route.thin .mt-sgrid::-webkit-scrollbar { display: none; }
+.mates.route.thin .mt-si { flex: none; width: 76px; height: 84px; border-radius: var(--r-tile); display: grid; place-items: center; }
+/* The route (RouteView route): ten stops in a row. Up top a lane: the road with a dot under each stop,
+   lit as far as you've come (--at, 0...1 along it), your character standing at the end of it; under it
+   each stop's picture as big as its box holds, its name, and how much of it is collected (or its level).
+   Narrow (the room window's bar): smaller, no counts. */
+.mt-road {
+  --cw: 88px; --nw: 72px; --nh: 56px; --lane: 46px; --mw: 34px; --mh: 42px;
+  position: relative; display: grid; grid-template-columns: repeat(var(--n), var(--cw)); flex: none;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.mt-road::-webkit-scrollbar { display: none; }
+.mates.route.thin .mt-road { --cw: 72px; --nw: 60px; --nh: 38px; --lane: 28px; --mw: 24px; --mh: 26px; height: 88px; }
+.mates.route.thin .mt-st small { display: none; }
+.mt-track { position: absolute; left: calc(var(--cw) / 2); width: calc((var(--n) - 1) * var(--cw)); top: calc(var(--lane) - 5px); height: 4px; border-radius: 999px; background: var(--fill); }
+.mt-track > b { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--at) * 100%); border-radius: inherit; background: var(--accent); }
+.mt-me { position: absolute; z-index: 2; pointer-events: none; width: var(--mw); height: var(--mh); top: calc(var(--lane) - 5px - var(--mh)); left: calc(var(--cw) / 2 + var(--at) * (var(--n) - 1) * var(--cw) - var(--mw) / 2); }
+.mt-me .mt-ic { width: var(--mw); height: var(--mh); }
+.mt-st { position: relative; width: var(--cw); padding-top: var(--lane); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mt-dot { position: absolute; top: calc(var(--lane) - 7px); left: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: #3b3a44; box-shadow: inset 0 0 0 1.5px var(--fill-hi); }
+.mt-st.done .mt-dot { background: var(--accent); box-shadow: none; }
+.mt-st.next .mt-dot { background: #2b2a33; box-shadow: inset 0 0 0 2px var(--accent); }
+.mt-sti { position: relative; display: block; margin-top: 4px; width: var(--nw); overflow: hidden; }
+.mt-sti .mt-ic { width: var(--nw); height: var(--nh); }
+.mt-st[data-stage]:active .mt-sti { transform: scale(0.94); }
+.mt-st.done .mt-sti { background: var(--fill); }
+.mt-st.full .mt-sti { box-shadow: inset 0 0 0 1.5px var(--green); }
+.mt-st.next .mt-sti { background: var(--fill); box-shadow: inset 0 0 0 2px var(--accent); }
+.mt-st.sel .mt-sti { box-shadow: inset 0 0 0 2px var(--on); }
+.mt-st.later canvas, .mt-si:not(.have) canvas { filter: brightness(0) invert(1); opacity: 0.14; }
+.mt-st b { max-width: var(--cw); font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-st.later b { color: var(--label-3); }
+.mt-st small { font-size: var(--fs-small); color: var(--label-3); font-variant-numeric: tabular-nums; }
+.mt-st.full small { color: var(--green); }
+.mt-st.next small { color: var(--accent); }
+/* The card's route page: the stop picked (or the next one) under the road, in one row. */
+.mates.route:not(.thin) .mt-stop { gap: 6px; }
+.mates.route:not(.thin) .mt-sgrid { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; max-height: none; height: 50px; }
+.mates.route:not(.thin) .mt-si { flex: none; width: 58px; height: 50px; }
+/* One stop opened: what it holds, six to a row. */
+.mt-stop { display: flex; flex-direction: column; gap: 8px; }
+.mt-sth { display: flex; align-items: baseline; gap: 8px; }
+.mt-sth b { font-size: var(--fs-sub); font-weight: var(--fw-strong); color: var(--label); }
+.mt-sth small { font-size: var(--fs-small); color: var(--label-2); }
+.mt-sgrid { display: grid; grid-template-columns: repeat(6, 64px); gap: 6px 10px; max-height: 180px; overflow-y: auto; scrollbar-width: none; }
+.mt-sgrid::-webkit-scrollbar { display: none; }
+.mt-si { display: block; }
+.mt-si.have { background: var(--fill); }
+.mt-res { display: grid; grid-template-columns: repeat(5, 80px); gap: 8px; }
+.mt-res > div { width: 80px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mt-res b { max-width: 80px; font-size: var(--fs-small); font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- Trophies ---- */
+.mt-ach { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 10px; row-gap: 8px; }
+.mt-a { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mt-a > svg.ic { width: 15px; height: 15px; color: var(--label-3); }
+.mt-a.done > svg.ic { color: var(--green); }
+.mt-a > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mt-a b { font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-a.done b { color: var(--label); }
+.mt-a small { font-size: var(--fs-small); color: var(--label-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-bar { display: block; height: 4px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.mt-bar i { display: block; height: 100%; border-radius: 2px; background: var(--green); }
+
+/* ---- The name box in the studio ---- */
+.mt-name {
+  width: 140px; height: 26px; padding: 0 10px; border: none; outline: none; border-radius: 999px; flex: none;
+  background: var(--fill); color: var(--label); font: var(--fw-strong) var(--fs-body)/26px var(--ui-font); text-align: center;
+  box-shadow: inset 0 0 0 1px var(--sep); transition: box-shadow 0.2s;
+}
+.mt-name::placeholder { color: var(--label-3); }
+.mt-name:focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.mt-save .mt-name { width: 150px; text-align: left; }
+
+/* ---- Celebrations (made, secret, recruited) ---- */
+.mt-fx {
+  position: absolute; inset: 0; z-index: 20; border-radius: inherit; overflow: hidden; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: rgba(8, 8, 12, 0.72); animation: mt-fx-in 0.22s ease-out both;
+}
+.mt-fx.out { animation: mt-fx-out 0.3s ease-in both; }
+.mt-fx canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.mt-glow {
+  position: absolute; left: 50%; top: 42%; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--fx) 55%, transparent), transparent);
+  animation: mt-glow 1.6s ease-in-out infinite alternate;
+}
+.mt-rays {
+  position: absolute; left: 50%; top: 42%; width: 900px; height: 900px; margin: -450px 0 0 -450px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--fx) 28%, transparent) 0 8deg, transparent 8deg 20deg);
+  -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 70%); mask: radial-gradient(closest-side, #000 10%, transparent 70%);
+  animation: mt-spin 9s linear infinite;
+}
+.mt-hero { position: relative; z-index: 2; height: 112px; display: grid; place-items: end center; animation: mt-pop 0.62s var(--press) both 0.05s; }
+.mt-hero .mt-ic { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--fx) 80%, transparent)); animation: mt-bob 1.4s ease-in-out infinite 0.7s; }
+.mt-fx b { position: relative; z-index: 2; font-size: var(--fs-head); font-weight: var(--fw-strong); color: var(--label); text-shadow: 0 0 14px color-mix(in srgb, var(--fx) 90%, transparent); animation: mt-rise 0.4s ease-out both 0.2s; }
+.mt-fx small { position: relative; z-index: 2; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label-2); animation: mt-rise 0.4s ease-out both 0.3s; }
+.mt-fx.big b { font-size: var(--fs-title); }
+.mt-fx.big .mt-hero { animation: mt-pop 0.7s var(--press) both 0.05s, mt-shake 0.5s ease-in-out 0.75s; }
+@keyframes mt-fx-in { from { opacity: 0; } }
+@keyframes mt-fx-out { to { opacity: 0; transform: scale(1.03); } }
+@keyframes mt-glow { from { transform: scale(0.85); opacity: 0.75; } to { transform: scale(1.08); opacity: 1; } }
+@keyframes mt-spin { to { transform: rotate(360deg); } }
+@keyframes mt-pop { 0% { transform: scale(0) rotate(-12deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+@keyframes mt-bob { 50% { transform: translateY(-5px); } }
+@keyframes mt-rise { from { transform: translateY(8px); opacity: 0; } }
+@keyframes mt-shake { 20%, 60% { transform: rotate(-4deg); } 40%, 80% { transform: rotate(4deg); } }
+
+/* ---- Recruit: the row lies face down, gathers, and turns over one by one (mates.js turnOver); the
+   good ones glow ---- */
+.mt-res > div { position: relative; }
+.mt-face { position: relative; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mt-face::before {
+  content: ''; position: absolute; left: 50%; top: 28px; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rc) 45%, transparent), transparent); opacity: 0; pointer-events: none;
+}
+.mt-res > .r-rare .mt-face::before, .mt-res > .r-epic .mt-face::before, .mt-res > .r-legend .mt-face::before, .mt-res > .r-secret .mt-face::before { opacity: 1; }
+.mt-res > .r-epic .mt-face::before, .mt-res > .r-legend .mt-face::before, .mt-res > .r-secret .mt-face::before { animation: mt-glow 1.2s ease-in-out infinite alternate; }
+.mt-face > .mt-ic { position: relative; }
+.mt-res > .r-dup .mt-face { opacity: 0.55; }
+/* The back: a little card with a star, laid down one after another, shaking as it gathers. */
+.mt-back {
+  position: absolute; left: 12px; top: -2px; width: 56px; height: 66px; border-radius: var(--r-thumb); z-index: 2; pointer-events: none;
+  background: linear-gradient(145deg, #676caa, #353766 53%, #202140);
+  box-shadow: inset 0 0 0 1.5px var(--label-3), 0 3px 10px rgba(0, 0, 0, 0.35);
+  animation: mt-back-in 0.26s var(--press) backwards calc(var(--a) + var(--i) * 32ms),
+    mt-gather 0.34s ease-in-out calc(var(--a) + 280ms) 2,
+    mt-back-out 0.1s ease-in forwards var(--d);
+}
+.mt-back::before {
+  content: ''; position: absolute; inset: 16px 11px; background: linear-gradient(#fff, #abaee8);
+  clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
+}
+.mt-back.tease::before { animation: mt-focus 0.44s ease-in both calc(var(--d) - 440ms); }
+@keyframes mt-focus {
+  from { transform: scale(1); }
+  55% { transform: scale(0.62) rotate(45deg); background: var(--rc); }
+  to { transform: scale(1.85) rotate(90deg); background: white; }
+}
+.mt-back::after {
+  content: ''; position: absolute; inset: -6px; border-radius: var(--r-tile); opacity: 0;
+  box-shadow: 0 0 16px 3px var(--rc); animation: mt-rise-glow 0.5s ease-out forwards calc(var(--a) + 300ms);
+}
+.mt-res > .r-common .mt-back::after, .mt-res > .r-dup .mt-back::after { display: none; }
+/* A good one: glowing harder and harder, its colour leaking out, a rattle just before it turns. */
+.mt-back.tease::after {
+  animation: mt-rise-glow 0.5s ease-out forwards calc(var(--a) + 300ms), mt-leak 0.36s ease-in-out infinite alternate calc(var(--a) + 800ms),
+    mt-ignite 0.44s ease-in forwards calc(var(--d) - 440ms);
+}
+@keyframes mt-ignite {
+  from { opacity: 0.7; }
+  to { opacity: 1; transform: scale(0.95); box-shadow: 0 0 24px 7px var(--rc), inset 0 0 26px var(--rc), inset 0 0 0 2px white; }
+}
+.mt-back.tease { animation: mt-back-in 0.26s var(--press) backwards calc(var(--a) + var(--i) * 32ms),
+    mt-gather 0.34s ease-in-out calc(var(--a) + 280ms) 2, mt-rattle 0.09s linear calc(var(--d) - 380ms) 4,
+    mt-back-out 0.1s ease-in forwards var(--d); }
+.mt-res.flip .mt-face { animation: mt-face 0.36s var(--press) both calc(var(--d) + 90ms); }
+.mt-res.flip > .r-epic .mt-face, .mt-res.flip > .r-legend .mt-face, .mt-res.flip > .r-secret .mt-face {
+  animation: mt-face 0.42s var(--press) both calc(var(--d) + 90ms), mt-shake 0.45s ease-in-out calc(var(--d) + 0.5s);
+}
+.mt-burst { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 60; }
+.mt-body.mt-jolt { animation: mt-jolt 0.32s ease-out; }
+/* Bring each card from the edge of the ten-pull button, one grid pitch per column and row. */
+.mt-res:has(> :nth-child(10)) .mt-back {
+  --deal-x: calc(-58px - var(--col) * 88px);
+  --deal-y: calc(58px - var(--row) * 80px);
+}
+@keyframes mt-back-in { from { transform: translate(var(--deal-x, 0px), var(--deal-y, 10px)) scale(0.42) rotate(-16deg); opacity: 0; } }
+@keyframes mt-gather { 25% { translate: -1.5px 0; } 75% { translate: 1.5px 0; } }
+@keyframes mt-rattle { 25% { translate: -3px 0; rotate: -3deg; } 75% { translate: 3px 0; rotate: 3deg; } }
+@keyframes mt-back-out { to { transform: perspective(300px) rotateY(90deg) scale(1.1); opacity: 0; } }
+@keyframes mt-face { 0% { transform: perspective(300px) rotateY(-90deg) scale(1.1); opacity: 0; } 1% { opacity: 1; } 100% { transform: none; } }
+@keyframes mt-rise-glow { to { opacity: 0.7; } }
+@keyframes mt-leak { from { opacity: 0.7; transform: scale(1); } to { opacity: 1; transform: scale(1.12); } }
+@keyframes mt-jolt { 20% { translate: -4px 2px; } 45% { translate: 3px -2px; } 70% { translate: -2px 1px; } }
+@media (prefers-reduced-motion: reduce) {
+  .mt-body.mt-jolt, .mt-gl [data-pull="10"], .mt-gl [data-pull="10"]::before, .mt-back.tease::before { animation: none !important; }
+  .mt-res.flip .mt-back { animation: mt-hide-back 1ms forwards var(--d); }
+  .mt-res.flip .mt-face { animation: mt-show-face 1ms backwards var(--d); }
+}
+@keyframes mt-hide-back { to { opacity: 0; } }
+@keyframes mt-show-face { from { opacity: 0; } }
+
+/* Your own characters (HomemadeTile): a cross top-right while the pointer is on it; the cross turns
+   the tile into a red 刪掉？ for 3 s, and that deletes it. */
+.mt-own { position: relative; flex: none; display: flex; }
+.mt-x {
+  position: absolute; top: 3px; right: 3px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.75); box-shadow: inset 0 0 0 0.5px var(--label-3); color: var(--label); opacity: 0; transition: opacity 0.18s;
+}
+.mt-x svg.ic { width: 8px; height: 8px; }
+.mt-own:hover .mt-x { opacity: 1; }
+.mt-del {
+  position: absolute; inset: 0; border-radius: var(--r-tile); background: color-mix(in srgb, var(--red) 92%, transparent); color: var(--label); display: grid; place-content: center; justify-items: center; gap: 3px;
+  font-size: var(--fs-small); font-weight: var(--fw-strong); animation: mt-del-in 0.18s; transition: transform 0.2s var(--press);
+}
+.mt-del svg.ic { width: 15px; height: 15px; }
+.mt-del:active { transform: scale(0.94); }
+@keyframes mt-del-in { from { opacity: 0; } }
+
+/* The bar over your mate and the gains popping up (common.js earnClock / gainHtml; the island's edge,
+   isle.js, and the room window, room/window.js). The bar: 28 x 4, the computer in use toward its next
+   coin, faint until the mouse is near (the island) or on the window (the room). A gain: "+3", the coin,
+   what it was for; white, outlined in black like the mates' lines; rises 18 and fades in 1.4 s. */
+.earnbar { position: absolute; width: 28px; height: 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); overflow: hidden; pointer-events: none; opacity: 0.55; transition: opacity 0.25s; }
+.earnbar.near, .earnbar.typing { opacity: 1; }
+.earnbar > b { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: #FBB954; }
+/* A press of yours: the bar's end flashes white (isle.js tickBar). */
+.earnbar > b::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 3px; background: #fff; opacity: 0; transition: opacity 0.18s; }
+.earnbar.tick > b::after { opacity: 1; transition: none; }
+.earnbar.hidden { display: none; }
+.gain {
+  position: absolute; display: flex; align-items: center; gap: 3px; white-space: nowrap; pointer-events: none; z-index: 30;
+  font: var(--fw-strong) var(--fs-body)/16px var(--ui-font); color: var(--label);
+  text-shadow: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000, 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000;
+  animation: gain-up 1.4s var(--close) forwards;
+}
+.gain b.xp { color: #91DB69; }
+.gain small { font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label); margin-left: 2px; }
+.gain-coin { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #FBB954; box-shadow: 0 0 0 1px #000; }
+/* Coins hopping into the island (isle.js coinsIn): across on the outer, up and over on the inner. */
+.coin-fly { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; pointer-events: none; z-index: 31; opacity: 0;
+  animation: coin-x 0.52s linear forwards; }
+.coin-fly > i { position: absolute; inset: 0; border-radius: 50%; background: #FBB954; box-shadow: 0 0 0 1px #000, inset -1.5px -1.5px 0 rgba(160, 90, 20, 0.6);
+  animation: coin-y 0.52s cubic-bezier(0.3, 0, 0.6, 1) forwards; }
+@keyframes coin-x { 0% { opacity: 1; transform: translateX(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--dx)); } }
+@keyframes coin-y {
+  0% { transform: translateY(0) scale(0.6); }
+  35% { transform: translateY(calc(min(var(--dy), 0px) - 12px)) scale(1.1); }
+  100% { transform: translateY(var(--dy)) scale(0.7); }
+}
+/* The wallet: a drop of the island under its near end, your coins counting up (isle.js stepWallet). */
+.wallet { position: absolute; width: 64px; height: 24px; margin-left: -32px; overflow: hidden; pointer-events: none; z-index: 29; }
+.wallet > div {
+  position: absolute; left: 50%; top: 0; height: 22px; padding: 0 10px; display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  border-radius: 0 0 11px 11px; background: #000; color: var(--label); font: var(--fw-strong) var(--fs-body)/22px var(--ui-font); font-variant-numeric: tabular-nums;
+  transform: translate(-50%, -100%); transition: transform 0.28s var(--press);
+}
+.wallet.on > div { transform: translate(-50%, 0); }
+@keyframes gain-up {
+  0% { opacity: 0; transform: translate(var(--gx, -50%), 4px) scale(0.6); }
+  14% { opacity: 1; transform: translate(var(--gx, -50%), -4px) scale(1.08); }
+  24% { transform: translate(var(--gx, -50%), -6px) scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--gx, -50%), -18px) scale(1); }
+}
+

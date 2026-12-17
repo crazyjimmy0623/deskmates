@@ -1,0 +1,78 @@
+/* The 桌布 element. Wide: CarouselBar over WallpaperPickerView at k = 1.45 (80x45 tiles x k, radius
+   6k, 8k apart, 10k padding, arrows 24k wide, names 9k); narrow: WallpaperCard (HomeCards.swift). */
+.plate.wall.drop { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* ---- Wide ---- */
+.wall.wide { display: flex; flex-direction: column; justify-content: center; }
+.wall .wbox { display: grid; gap: 6px; }
+.wall .cbar { display: flex; align-items: center; gap: 6px; height: 22px; min-width: 0; }
+.wall .cbar .sp { flex: 1 1 0; min-width: 0; }
+.wall .arrow:active, .wall .tile:active { transform: scale(0.94); opacity: 0.8; }
+.wall .err { font-size: var(--fs-small); color: var(--red); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.wall .busy { color: var(--label-2); gap: 6px; }
+.wall .busy i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--fill-hi); border-top-color: rgba(255, 255, 255, 0.85); animation: wspin 0.8s linear infinite; }
+@keyframes wspin { to { transform: rotate(360deg); } }
+
+/* The strip: 72k high, an arrow each side. */
+.wall .strip { display: flex; align-items: center; height: 104.4px; min-width: 0; }
+.wall .strip .arrow {
+  width: 34.8px; height: 65.25px; flex: none; display: grid; place-items: center; color: var(--label-2);
+  transform: translateY(-10.15px); /* level with the pictures, not the pictures and names together */
+}
+.wall .strip .arrow svg.ic { width: 18.85px; height: 18.85px; }
+.wall.few .strip .arrow { color: var(--label-3); pointer-events: none; }
+.wall .scroller {
+  flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  /* Both ends fade out, so you can see there is more. */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20.3px, #000 calc(100% - 20.3px), transparent 100%);
+}
+.wall .scroller::-webkit-scrollbar { display: none; }
+.wall .tiles { display: inline-flex; gap: 11.6px; padding: 0 14.5px; }
+.wall .tile { display: grid; gap: 5.8px; width: 116px; flex: none; transition: transform 0.2s var(--press), opacity 0.2s; }
+.wall .tile .pic {
+  position: relative; width: 116px; height: 65.25px; border-radius: var(--r-thumb); overflow: hidden; background: var(--sep);
+}
+.wall .tile .pic::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--fill); pointer-events: none;
+}
+/* The current one: a 2k ring in the accent colour. */
+.wall .tile.on .pic { overflow: visible; }
+.wall .tile.on .pic img { border-radius: var(--r-thumb); }
+.wall .tile.on .pic::after { inset: -1.45px; border-radius: 10.15px; box-shadow: inset 0 0 0 2.9px var(--on); }
+.wall .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.wall .pic.px img, .wall .shot img.px { image-rendering: pixelated; }
+.wall .tile .name {
+  width: 116px; text-align: center; font-size: var(--fs-body); line-height: 1.25; color: var(--label-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wall .tile.on .name { color: var(--label); font-weight: var(--fw-strong); }
+.wall .tile:hover:not(.on) .pic::after { box-shadow: inset 0 0 0 1px var(--label-3); }
+
+/* ---- Narrow: the current picture with ‹ ›, its name and the 輪播 toggle under it ---- */
+.wall.narrow { display: flex; align-items: center; justify-content: center; }
+.wall .card { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; height: 100%; }
+.wall .shot {
+  position: relative; width: 100%; max-width: 218px; flex: 1; min-height: 0; border-radius: var(--r-thumb); overflow: hidden; background: rgba(0, 0, 0, 0.3);
+}
+.wall .shot .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--label-2); }
+.wall .shot .none svg.ic { width: 26px; height: 26px; }
+.wall .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease-in-out; }
+.wall .shot img.in { opacity: 1; }
+.wall .shot .arrow {
+  position: absolute; top: 50%; margin-top: -18px; width: 24px; height: 24px; margin-left: 6px; margin-right: 6px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5); color: var(--label); display: grid; place-items: center; z-index: 1;
+  transition: transform 0.2s var(--press), opacity 0.2s;
+}
+.wall .shot .arrow.l { left: 0; }
+.wall .shot .arrow.r { right: 0; }
+.wall .shot .arrow svg.ic { width: 11px; height: 11px; }
+.wall.few .shot .arrow { opacity: 0.3; pointer-events: none; }
+.wall .foot { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 218px; height: 22px; flex: none; }
+.wall .foot .name { font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wall .foot .sp { flex: 1 0 0; }
+.wall .toggle { display: flex; gap: 4px; flex: none; }
+
+/* ---- Working (copying, depth map, Steam): the capsule says what, Cancel beside it for Steam ---- */
+.wall .busy { min-width: 0; flex: 0 1 auto; }
+.wall .busy span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wall .pill.sub { width: var(--h-pill-sm); padding: 0; }

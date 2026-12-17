@@ -1,0 +1,20 @@
+/* The room (room.js) inside the room window: window.css draws the window round it, and gives the
+   name tags and what the characters say the Mac's look. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; font-family: var(--ui-font); }
+.hidden { display: none !important; }
+
+#viewport { position: relative; flex: none; }
+#viewport canvas { display: block; image-rendering: pixelated; }
+#overlay { position: absolute; inset: 0; pointer-events: none; }
+/* Placed by window.js placeTag, centred on their spot. */
+#overlay .tag { position: absolute; top: 0; white-space: nowrap; pointer-events: none; }
+/* What they say pops out of the head (Common.setBubble scales it), letter by letter: the frame as
+   wide as the words (or on its way there), each letter its own box; cut at the sides as the frame
+   changes width, never at the top or bottom (tall letters, popping ones). */
+#overlay .bubble { transform-origin: 50% 100%; }
+#overlay .bubble > i { display: block; font-style: normal; overflow-x: clip; overflow-y: visible; overflow-clip-margin: 2px; }
+#overlay .bubble > i > b { display: inline-block; font-weight: inherit; white-space: nowrap; vertical-align: top; }
+#overlay .bubble > i > b > span { display: inline-block; white-space: pre; }
+/* A parcel to open (room.js chest, placed by window.js placeHit). */
+.chest-hit { position: absolute; pointer-events: auto; cursor: pointer; }

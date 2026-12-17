@@ -1,0 +1,70 @@
+/* The chrome's parts, one definition each, on tokens.css. The Mac's are in Tokens.swift (pill, tile). */
+
+/* Capsule: 26 high, or 20 (small). A button: white 12%, white words. A choice not taken: white 12%,
+   dimmer words. The chosen one: white 92%, black words. The primary one (one a screen at most): the
+   theme colour, black words. Under the pointer a little lighter; pressed, a little smaller and dimmer. */
+.tab, .act, .cap, .uchip, .chip-off, .rec-stop,
+.mt-cap, .mt-pill, .rw-pill, .rw-chip, .rw-done,
+.fchip, .mt-small, .mt-view, .mt-rgift, .wall .pill, .wall .busy, .wall .rot {
+  height: var(--h-pill); padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; flex: none; font-size: var(--fs-body); font-weight: var(--fw-strong); white-space: nowrap;
+  color: var(--label); background: var(--fill);
+  transition: background 0.18s ease-in-out, color 0.18s ease-in-out, box-shadow 0.18s ease-in-out, transform 0.2s var(--press), opacity 0.2s;
+}
+.fchip, .mt-small, .mt-view, .mt-rgift, .wall .pill, .wall .busy, .wall .rot, .term {
+  height: var(--h-pill-sm); padding: 0 8px; gap: 4px; font-size: var(--fs-small);
+}
+.tab svg.ic, .act svg.ic, .cap svg.ic, .uchip svg.ic, .chip-off svg.ic, .mt-cap svg.ic, .mt-pill svg.ic, .rw-pill svg.ic, .rec-stop svg.ic { width: 13px; height: 13px; }
+.fchip svg.ic, .mt-small svg.ic, .mt-view svg.ic, .wall .pill svg.ic, .wall .rot svg.ic, .term svg.ic { width: 11px; height: 11px; }
+/* Choices not taken. */
+.tab, .cap, .fchip, .mt-cap:not(.act), .mt-small, .mt-pill:not(.act), .rw-chip, .wall .rot { color: var(--label-2); }
+/* Chosen. */
+.tab.sel, .cap.sel, .cap.on, .fchip.on, .mt-cap.on, .mt-small.on, .mt-pill.on, .rw-chip.on, .rw-pill.strong,
+.wall .pill.on, .wall .rot.on { background: var(--on); color: var(--on-text); }
+/* Primary. */
+.act.pri, .mt-cap.pri, .mt-pill.pri, .rw-done, .mt-rgift { background: var(--accent); color: var(--on-text); }
+/* Recording: stop is red (status, not a choice). */
+.rec-stop { background: rgba(255, 59, 48, 0.85); }
+/* Not there yet. */
+.mt-small.locked { color: var(--label-3); pointer-events: none; }
+@media (hover: hover) {
+  .tab:hover:not(.sel), .act:hover:not(.pri), .cap:hover:not(.sel):not(.on), .fchip:hover:not(.on),
+  .mt-cap:hover:not(.on):not(.pri), .mt-small:hover:not(.on), .mt-pill:hover:not(.on):not(.pri), .mt-view:hover, .rw-chip:hover:not(.on),
+  .rw-pill:hover:not(.strong), .wall .pill:hover:not(.on), .wall .rot:hover:not(.on) { background: var(--fill-hi); }
+}
+.tab:active, .act:active, .cap:active, .chip-off:active, .rec-stop:active,
+.mt-cap:active, .mt-pill:active, .rw-pill:active, .rw-chip:active, .rw-done:active,
+.fchip:active, .mt-small:active, .mt-view:active, .mt-rgift:active, .wall .pill:active, .wall .rot:active { transform: scale(0.94); opacity: 0.8; }
+
+/* Plate: dark see-through with a thin light rim, so words read on any wallpaper (Theme.swift Plate).
+   The card's elements, the settings box, a Git row, a copied text. */
+.plate, .sbox, .git-row, .clip-row { background: rgba(0, 0, 0, 0.34); box-shadow: inset 0 0 0 1px var(--fill); }
+
+/* The bar to the next level (Mates.swift XPBar): a capsule track, filled green from the left. Each
+   page sets its size. */
+.mt-xp, .rw-xp, .clock .lvgo .xp { position: relative; display: block; border-radius: 999px; background: var(--fill); overflow: hidden; flex: none; }
+.mt-xp > b, .rw-xp > i, .clock .lvgo .xp > b { position: absolute; top: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--green); }
+
+/* Coins: the ring of today's bonus round the coin (Common.coinRing), then the number (CoinLabel). */
+.mt-coin, .rw-lvcoin, .rw-coin { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); font-variant-numeric: tabular-nums; }
+.mt-coin svg, .rw-lvcoin svg, .rw-coin svg { display: block; }
+
+/* Tile: a picture with words under it. Empty white 8%; the chosen one keeps its ground and gets a
+   white ring 2 wide, so the pixel picture in it stays readable. */
+.mt-tile, .rw-tile, .rw-skytile, .mt-si, .mt-sti {
+  border-radius: var(--r-tile); background: var(--sep); color: var(--label);
+  transition: background 0.18s ease-in-out, box-shadow 0.18s ease-in-out, transform 0.2s var(--press), opacity 0.2s;
+}
+.mt-tile.on, .rw-tile.on, .rw-skytile.on { background: var(--fill); box-shadow: inset 0 0 0 2px var(--on); }
+@media (hover: hover) {
+  .mt-tile:hover:not(.on), .rw-tile:hover:not(.on), .rw-skytile:hover:not(.on) { background: var(--fill); }
+}
+.mt-tile:active, .rw-tile:active, .rw-skytile:active { transform: scale(0.94); opacity: 0.8; }
+
+/* The symbol in front of what the characters say (glyphs.js): a letter of its own in the bubble, as
+   tall as the words, outlined in black 1 px all round as they are (four 1 px shadows add up to the
+   eight of their text-shadow). */
+.bub span.g > .gl, .bubble span.g > .gl {
+  display: block; width: 1em; height: 1em; margin: 1px 1px 0 0;
+  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000);
+}

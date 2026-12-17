@@ -1,0 +1,79 @@
+{
+  "name": "deskmates",
+  "productName": "Deskmates",
+  "version": "0.1.13",
+  "private": true,
+  "description": "A Dynamic Island that does more than the built-in one, with pixel buddies who act out what you and your AI agents are doing.",
+  "license": "MIT",
+  "author": "crazyjimmy0623",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "test-mode": "electron . --test-mode",
+    "preview": "electron scripts/preview/capture.js",
+    "install-hooks": "node scripts/install-hooks.js",
+    "uninstall-hooks": "node scripts/install-hooks.js --uninstall",
+    "icon": "node scripts/make-icon.js",
+    "predist": "npm run icon",
+    "dist": "electron-builder --win",
+    "login-item": "node scripts/login-item.js"
+  },
+  "devDependencies": {
+    "electron": "^44.7.2",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "com.crazyjimmy0623.deskmates",
+    "files": [
+      "src/**/*",
+      "LICENSE",
+      "package.json",
+      "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
+    ],
+    "extraResources": [
+      { "from": "build/ThirdPartyNotices.txt", "to": "ThirdPartyNotices.txt" }
+    ],
+    "asarUnpack": [
+      "src/main/foreground.ps1",
+      "src/main/foreground-mac.js",
+      "src/main/wallpaper-host.ps1",
+      "src/main/wallpaper-tools/**",
+      "node_modules/onnxruntime-node/bin/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Deskmates-Setup-${version}.${ext}",
+      "shortcutName": "Deskmates",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "crazyjimmy0623",
+        "repo": "deskmates"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "koffi": "3.4.1",
+    "onnxruntime-node": "1.31.1"
+  }
+}

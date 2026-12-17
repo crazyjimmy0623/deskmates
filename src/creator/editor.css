@@ -1,0 +1,98 @@
+﻿@font-face {font-family:Round;src:url("../renderer/fonts/GenSenRounded-M.woff2")}
+@font-face {font-family:Round;src:url("../renderer/fonts/GenSenRounded-B.woff2");font-weight:bold}
+* {box-sizing:border-box}
+:root {color-scheme:dark; --muted:#b2bbd0; --gold:#ffbf58; --chip:#ffffff14; --edge:#ffffff17}
+body {margin:0; height:100vh; display:flex; flex-direction:column; color:white; font:14px Round,system-ui,sans-serif; user-select:none;
+  background:radial-gradient(ellipse at 15% 95%,#243551,transparent 52%),linear-gradient(120deg,#151c2b,#0c0e16 70%)}
+[hidden] {display:none!important}
+button,input,select {font:inherit; color:inherit; border:0; background:var(--chip); border-radius:40px; padding:6px 13px}
+button,select {cursor:pointer; font-weight:bold; transition:background-color .14s,transform .14s}
+button,header,.tools,.identity,.toggle,header button,#scenes,main,#dimensions {display:flex; align-items:center; gap:8px}
+button {justify-content:center; white-space:nowrap}
+button:hover:enabled,select:hover {background-color:#ffffff28}
+button:active:enabled {transform:scale(.96)}
+button:disabled {opacity:.42; cursor:default}
+button.active,.primary,.pick {background:#f6f7fc; color:#111421}
+button.active:hover:enabled,.primary:hover:enabled {background:white}
+:focus-visible {outline:2px solid var(--gold); outline-offset:2px}
+svg {width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+canvas {image-rendering:pixelated}
+header {padding:10px 19px 10px 10px; flex:none}
+h1,h2,p {margin:0}
+h1 {font-size:20px}
+h2 {font-size:17px}
+#buddy {width:48px}
+#target {min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:auto; color:var(--muted)}
+main {padding:0 16px 16px; flex:1; min-height:0; align-items:stretch; gap:14px}
+aside,section {border-radius:24px; border:1px solid var(--edge); background:#ffffff09; min-width:0}
+aside {width:35%; display:flex;flex-direction:column; padding:10px; gap:12px}
+#stage {position:relative; flex:1; overflow:hidden; border-radius:17px; isolation:isolate;
+  background:radial-gradient(ellipse at 98% 90%,#da814666,transparent 44%),radial-gradient(ellipse at 12% 78%,#0489cc99,transparent 53%),linear-gradient(145deg,#10264e,#514991 60%,#2e2644)}
+#stage:before {content:'';position:absolute;inset:0;z-index:-1;filter:blur(17px);
+ background:radial-gradient(circle at 80% 25%,#fc8ca877 0 6%,transparent 14%),radial-gradient(circle at 25% 45%,#58d4ff88 0 10%,transparent 18%),radial-gradient(circle at 70% 70%,#ffa78799 0 10%,transparent 20%)}
+#scenes {position:relative; z-index:1; margin:14px auto; width:fit-content; padding:4px; border-radius:40px; background:#04071292; gap:1px}
+#scenes button:not(.active) {background:transparent}
+#scenes button:hover:not(.active) {background:var(--chip)}
+.scene {position:absolute;inset:48px 0 36px;display:flex;align-items:center;justify-content:center}
+#preview {width:256px;filter:drop-shadow(0 8px 5px #09122e40)}
+#setting {display:none}
+.island #preview {width:96px; order:-1}
+.island #setting {display:flex;align-items:center;background:black;border-radius:36px;padding:0 18px;gap:4px;height:52px;width:53%}
+#setting i {background:#fa7289;width:4px;height:15px;border-radius:4px}
+#setting i:nth-child(2) {height:25px;background:#ffb657}
+#setting i:nth-child(3) {height:10px}
+#setting i:nth-child(4) {height:21px;background:#c890fb}
+#setting b {margin-left:auto; font-size:17px}
+.room #preview {position:absolute; width:64px;top:50%;left:50%;transform:translate(-50%,-50%);margin-top:16px}
+#caption {position:absolute;bottom:17px;width:100%;text-align:center;text-shadow:0 1px 3px #152038}
+.identity {padding:0 4px; color:var(--muted)}
+#name {flex:1;min-width:0;color:white;background:#0003;padding:9px 13px}
+#save {font-size:16px;padding:11px}
+section {flex:1; padding:16px 20px; overflow:auto; display:flex; flex-direction:column; gap:13px}
+section>* {flex:none}
+#progress,.adjustments,.toggle,#dimensions,#notice,#empty {font-size:13px;color:var(--muted)}
+#undo,#mode,.adjustments span:not(label span),.toggle {margin-left:auto}
+#actions {display:grid;gap:7px; font-size:13px}
+#actions div {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+#actions span {width:40px; color:var(--muted)}
+#actions button {padding:6px 11px;gap:5px}
+#actions .loaded:before {content:'';width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.source {border-top:1px solid var(--edge);padding-top:12px}
+.toggle {gap:5px;cursor:pointer}
+input[type=checkbox] {accent-color:var(--gold);width:16px;height:16px}
+input[type=number] {width:62px;padding:5px 6px;text-align:center;color:white;border-radius:8px}
+.drop {width:100%;border:1px dashed #ffffff47;border-radius:16px;padding:16px;margin-top:10px;text-align:left;background:#ffffff06;gap:12px}
+.drop svg {width:23px;height:23px;color:var(--gold)}
+.drop small {display:block;color:var(--muted);margin-top:4px;font-size:12px;font-weight:normal}
+.pick {border-radius:40px;margin-left:auto;padding:6px 13px}
+.drag .drop {background:#fbb95424;border-color:var(--gold)}
+#empty {flex:1;display:flex;align-items:center;justify-content:center;text-align:center;flex-direction:column;gap:8px}
+#ghost {opacity:.6}
+#timeline {font-size:13px;margin-top:3px}
+#play {width:32px;height:32px;background:white;color:#121421}
+#position {font-variant-numeric:tabular-nums;min-width:52px}
+option {background:#171923}
+#frames {display:flex;gap:7px;overflow-x:auto;padding:4px;margin:8px -4px}
+#frames button {border-radius:12px;padding:6px;background:#ffffff0c}
+#frames .selected {background:#ffffff21;outline:1px solid white}
+#frames .playing {outline:2px solid var(--gold)}
+.adjustments button {color:white;padding:6px 10px}
+.adjustments label {white-space:nowrap}
+#ms {width:72px}
+#notice {margin-top:auto;min-height:20px;color:#ffd58b;user-select:text}
+#notice.error {color:#ff9d98}
+@media (max-width:870px), (max-height:585px) {
+ main {padding:0 10px 10px;gap:9px}
+ header {padding:5px 12px}
+ aside {width:34%;gap:8px;padding:7px}
+ section {padding:12px;gap:9px}
+ button,select,#actions button,.adjustments button {padding:5px 8px}
+ #actions div,.tools {gap:5px}
+ .drop {padding:10px;gap:8px}
+ #scenes,#actions,.tools,.drop {font-size:12px}
+ #frames {margin:5px -4px}
+ #actions span {width:34px}
+ .room .scene {transform:scale(.8)}
+ #setting i {width:3px}
+ .island #setting {padding:0 12px}
+}

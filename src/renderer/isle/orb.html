@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src data:; style-src 'unsafe-inline'">
+  <title>Deskmates</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: transparent; overflow: hidden; }
+    /* The window: 312 x 90. The ball's 48 square sits at 132, 38 (src/main/orb.js PADX, TOP); the
+       capsule beside it, the mate on top. Only those three take the pointer. */
+    button { position: absolute; left: 132px; top: 38px; width: 48px; height: 48px; border: 0; padding: 0; background: transparent;
+      cursor: grab; user-select: none; touch-action: none; }
+    /* A plain black drop. Drawn 44 across and shrunk to 40 at rest, so pointing at it grows it as one
+       GPU layer. .drop takes the drag's stretch and wobble (orb.js), .ball the hover and the press. */
+    .drop { position: absolute; left: 2px; top: 2px; width: 44px; height: 44px; pointer-events: none; will-change: transform; }
+    /* The black of it is drawn in the goo layer (.g-drop) with the bar, so the two are always one
+       body of water; this is only the ring, the glow and the dot on top of it, and what is pointed at. */
+    .ball { position: absolute; inset: 0; border-radius: 50%; background: transparent;
+      transform: scale(.91); will-change: transform; transition: transform 260ms cubic-bezier(.25,.8,.3,1); }
+    button:hover .ball, button:focus-visible .ball { transform: none; transition: transform 180ms cubic-bezier(.3,1.25,.5,1); }
+    button.pressing, button.dragging { cursor: grabbing; }
+    /* Held and moving: back to the resting size, so the stretch (up to 1.17) stays inside the window. */
+    button.dragging .ball { transform: scale(.91); transition: transform 160ms ease; }
+    button.pressing .ball { transform: scale(.95,.88); transition: transform 140ms cubic-bezier(.3,1.2,.5,1); }
+    /* The pomodoro: what is left of it, as a ring along the rim, from twelve o'clock. */
+    .ring { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); opacity: 0; transition: opacity 300ms ease; }
+    .ring circle { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; transition: stroke-dashoffset 1s linear, color 300ms ease;
+      filter: drop-shadow(0 0 1.5px currentColor); }
+    button.timing .ring { opacity: .95; }
+    /* An AI waiting for you (or a nudge from the island): an amber glow just inside the edge (the window ends 2 px past it). */
+    .ball { box-shadow: inset 0 0 0 0 #ffb54700; transition: transform 260ms cubic-bezier(.25,.8,.3,1), box-shadow 240ms ease; }
+    button.wait .ball, button.alert .ball { box-shadow: inset 0 0 0 1.5px #ffb547, inset 0 0 9px 1px #ffb54780; }
+    /* A low battery: a small red dot low on the right. */
+    .low-dot { position: absolute; right: 4px; bottom: 4px; width: 6px; height: 6px; border-radius: 50%; background: #ff5f57;
+      box-shadow: 0 0 0 1px #0c0c10c0; transform: scale(0); transition: transform 240ms cubic-bezier(.3,1.3,.5,1); }
+    button.low .low-dot { transform: none; }
+    /* The lobes: the clock (or the pomodoro's countdown) and, while a song plays, its cover and a
+       little level meter. They are the same black water as the ball: drawn as plain shapes in .goo,
+       blurred and cut back sharp (#goo), so where they meet the ball they run together with a soft
+       waist, and they grow out of it and sink back into it. What they say sits on top, unblurred.
+       orb.js places them: the time left and the song right, or both on the side with room. */
+    .goo { position: absolute; inset: 0; filter: url(#goo); pointer-events: none; }
+    .goo i { position: absolute; display: block; background: #000; }
+    /* .g-drop takes the drag's stretch and wobble (orb.js, the same as .drop), .g-ball inside it the
+       hover, the press and the flattening into the bar. */
+    .goo .g-drop { left: 134px; top: 40px; width: 44px; height: 44px; background: none; will-change: transform; }
+    .g-ball { left: 2px; top: 2px; width: 40px; height: 40px; border-radius: 50%;
+      transition: transform 420ms cubic-bezier(.3,1.25,.5,1), opacity 120ms ease; }
+    body:has(button:hover) .g-ball { transform: scale(1.1); transition: transform 180ms cubic-bezier(.3,1.25,.5,1), opacity 120ms ease; }
+    body:has(button.pressing) .g-ball { transform: scale(1.045,.968); transition: transform 140ms cubic-bezier(.3,1.2,.5,1); }
+    /* Picked up: the bar's water runs back in and the drop pops round, a little past it. */
+    body.dragging .g-ball, body.dragging:has(button:hover) .g-ball, body.dragging:has(button.pressing) .g-ball { transform: none; transition: transform 340ms cubic-bezier(.3,1.7,.5,1); }
+    /* At rest, with its words out: no ball, one flat bar, the ball drawn down to the bar's height.
+       Picked up, the words sink back in and it is a round drop again. */
+    body.flat .ball { transform: scale(.91,.682); }
+    body.flat button:hover .ball { transform: scale(.91,.682); }
+    body.flat button.pressing .ball { transform: scale(.88,.6); }
+    body.flat .ring { opacity: 0 !important; }
+    body.flat .g-ball { transform: scale(1,.75); transition-delay: 150ms; }
+    body.flat:has(button:hover) .g-ball { transform: scale(1,.75); }
+    body.flat:has(button.pressing) .g-ball { transform: scale(.97,.66); }
+    .g-lobe { top: 47px; height: 30px; border-radius: 15px; transform: scaleX(0);
+      transition: transform 260ms cubic-bezier(.6,0,.35,1), left 320ms ease, width 320ms ease; }
+    /* Set down: the water runs out of the drop, past where it stops, thins, and comes back thick. */
+    /* A moment after it lands (the drop slides home and squashes first), then the water runs out. */
+    .g-lobe.on { transform: none; animation: spread 760ms cubic-bezier(.3,.7,.4,1) 150ms both;
+      transition: transform 200ms cubic-bezier(.3,1.4,.5,1), left 320ms ease, width 320ms ease; }
+    @keyframes spread {
+      0% { transform: scale(0, 1.12); }
+      38% { transform: scale(1.1, .78); }
+      62% { transform: scale(.96, 1.08); }
+      82% { transform: scale(1.015, .97); }
+      100% { transform: none; }
+    }
+    /* Carried off the island at the top: it starts as the whole bar, at once, and runs in from there. */
+    .g-lobe.on.instant { animation: none; transition: none; }
+    .lobe.instant { transition: none; }
+    /* Docking at the top: the drop spreads into the shape of the bar it is about to become. */
+    body.docking .g-ball, body.docking:has(button:hover) .g-ball { transform: none;
+      left: calc(22px - var(--dock-w) / 2); top: calc(22px - var(--dock-h) / 2); width: var(--dock-w); height: var(--dock-h);
+      border-radius: calc(var(--dock-h) / 2);
+      transition: transform 300ms cubic-bezier(.3,1.15,.5,1), left 300ms cubic-bezier(.3,1.15,.5,1), width 300ms cubic-bezier(.3,1.15,.5,1),
+        top 300ms cubic-bezier(.3,1.15,.5,1), height 300ms cubic-bezier(.3,1.15,.5,1), border-radius 300ms ease; }
+    body.docking .mate { opacity: 0; }
+    /* ...and fades as the bar comes in over it (windows.js dockIfAtTop: 200 ms up, then the bar). */
+    body.docking .goo { animation: dockfade 60ms ease 400ms forwards; } /* only if the bar never came */
+    @keyframes dockfade { to { opacity: 0; } }
+    body.docking .ring, body.docking .low-dot { opacity: 0; }
+    /* Pressed: the bar gives a little, like the ball did. */
+    body:has(button.pressing) .g-lobe.on { animation: none; transform: scale(.97, .86); }
+    .lobe { position: absolute; top: 47px; height: 30px; justify-content: center; display: flex; align-items: center; gap: 6px;
+      color: #fff; font: 600 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      font-variant-numeric: tabular-nums; letter-spacing: .2px; white-space: nowrap; cursor: default; user-select: none;
+      opacity: 0; pointer-events: none; transition: opacity 90ms ease, left 320ms ease; }
+    .lobe.on { opacity: 1; pointer-events: auto; transition: opacity 220ms ease 300ms, left 320ms ease; }
+    .lobe .in { display: flex; align-items: center; gap: 6px; }
+    .lobe.time.timing { color: var(--pomo, #ffb547); }
+    .art { width: 18px; height: 18px; border-radius: 9px; object-fit: cover; display: none; }
+    .art.has { display: block; }
+    .bars { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+    .bars i { width: 2.5px; height: 100%; border-radius: 1px; background: var(--tint, #fff); opacity: .9; transform-origin: bottom;
+      animation: lvl 900ms ease-in-out infinite alternate; }
+    .bars i:nth-child(2) { animation-duration: 640ms; animation-delay: -200ms; }
+    .bars i:nth-child(3) { animation-duration: 780ms; animation-delay: -420ms; }
+    .bars i:nth-child(4) { animation-duration: 560ms; animation-delay: -90ms; }
+    .lobe:not(.on) .bars i { animation: none; } /* not showing: no frames for it */
+    @keyframes lvl { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+    /* The mate, standing on the ball. It rides the drop: hops when picked up, leans as it is carried. */
+    .mate { position: absolute; left: 156px; top: 0; transform-origin: 50% 100%; cursor: grab; touch-action: none;
+      transition: opacity 220ms ease, margin-top 320ms cubic-bezier(.3,1.3,.5,1); will-change: transform; }
+    body.flat .mate { margin-top: 4px; } /* on the bar, which is lower than the ball's top */
+    .mate img { display: block; image-rendering: pixelated; pointer-events: none; }
+    .mate.flip img { transform: scaleX(-1); }
+    .mate:not(.has), body.away .mate { opacity: 0; pointer-events: none; }
+    /* The card is open: the bar has turned into it (orb-motion.js grows the card out of the bar's own
+       shape, black first), so none of it is left here. Back once the card has shrunk into that shape again. */
+    .goo, button { transition: opacity 70ms ease; }
+    body.away .goo, body.away button { opacity: 0; transition: opacity 110ms ease; }
+    @media (prefers-reduced-motion: reduce) { .ball, .g-ball, .g-lobe { transition: none !important; animation: none !important; } .bars i { animation: none; } }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="goo" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="3.6"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10"/></filter></svg>
+  <div class="goo" aria-hidden="true"><i class="g-drop"><i class="g-ball"></i></i><i class="g-lobe g-time"></i><i class="g-lobe g-song"></i></div>
+  <div class="lobe time" role="button"><span class="in"><span class="clock"></span></span></div>
+  <div class="lobe song" role="button"><span class="in"><img class="art" alt=""><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></div>
+  <div class="mate"><img alt=""></div>
+  <button type="button" aria-label="Deskmates" title="滑入即展開，按住拖曳可移動"><span class="drop" aria-hidden="true"><span class="ball"><svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20.6"/></svg><span class="low-dot"></span></span></span></button>
+  <script src="orb.js"></script>
+</body>
+</html>

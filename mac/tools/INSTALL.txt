@@ -1,0 +1,37 @@
+Deskmates · Mac 安裝說明
+
+1. 將 Deskmates.app 拖到「應用程式」，從那裡打開。如果你正在更新，先結束舊版，再用新版取代它。
+2. 如果 macOS 提示無法驗證開發者，且你確認下載來源可信，請到「系統設定 → 隱私權與安全性」，在 Deskmates 旁按「強制打開」。
+3. 首次開啟會顯示權限設定精靈。若選擇稍後設定，可到齒輪 →「系統權限」→「重新執行」。設定輔助使用和螢幕錄製時，先確認清單中 Deskmates 的開關。清單裡找不到才需要拖入圖示。按「重新檢查」確認，或按「下一步」稍後再處理。
+
+清單裡找不到 Deskmates？按「＋」，按 ⇧⌘G，貼上從引導視窗複製的 App 路徑，按 Return，選「打開」並開啟權限。如果舊項目已開卻仍收到提示，先選取舊項目並按「−」，再加入目前這份。回到島上重試。
+
+重裝後若開關已開啟卻仍無法使用，請先重啟。按「重新檢查」後仍未生效，可按「修復權限」只重設該項。若要重設全部，請到齒輪 →「系統權限」→「重設所有權限」。一般更新不需要重設。
+
+島的齒輪設定會顯示目前的輔助使用狀態。「顯示目前的 App」會在 Finder 選取正在執行的 Deskmates。
+
+如何在 Mac 解除安裝 Deskmates
+
+1. 從「應用程式」打開 Deskmates，點齒輪 →「資料管理」→「解除安裝 Deskmates」。如果已經刪除 App，可先重新安裝，再使用引導。
+2. 預設保留角色、房間、遊戲進度、個人設定與桌布。關閉不想保留的項目。
+3. 預設清除 Deskmates 的系統權限，並移除 App 建立的自動啟動項目。想保留可取消勾選。手動加入的登入項目請另行移除。
+4. 按「下一步」核對清單，勾選確認後按「移到垃圾桶並結束」。這台 Mac 會停止同步並中斷 AI 連接，雲端存檔會保留。
+
+Deskmates · Mac installation
+
+1. Drag Deskmates.app to Applications and open it from there. If you are updating, quit the previous version before replacing it.
+2. If macOS says it cannot verify the developer and you trust the download source, open System Settings → Privacy & Security and choose Open Anyway for Deskmates.
+3. Follow permission setup at first launch. You can return via the gear → Permissions → Run again. For Accessibility and Screen Recording, turn on Deskmates in the list. Drag the app icon in only if missing. Click Check again or Next to continue.
+
+Missing from the list? Click +, press Shift-Command-G, paste the app path copied from the guide, press Return, choose Open and turn on access. If an old entry is already enabled and the prompt persists, select the old entry and click − first. Then add the running copy and try the action again.
+
+If access still fails after restarting, click Check again, then Repair access for that permission. To reset all permissions for Deskmates, use the gear → Permissions → Reset all permissions. Routine updates do not require a reset.
+
+The gear on the island shows the current Accessibility status. “Show this app” selects the running copy in Finder.
+
+Uninstall Deskmates on Mac
+
+1. Open Deskmates from Applications. Click the gear, then Data → Uninstall Deskmates. If you already deleted the app, reinstall it to use the guide.
+2. Characters, rooms, game progress, settings and wallpapers are kept by default. Turn off items you want removed.
+3. Reset permissions and removal of automatic launch are selected by default. Uncheck either to keep it. Remove manual login items separately.
+4. Click Continue and review the list. Check the confirmation box and click Move to Trash and quit. Sync and AI connections stop on this Mac. Cloud saves stay intact.
