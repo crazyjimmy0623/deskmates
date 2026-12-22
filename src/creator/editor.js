@@ -177,6 +177,13 @@ async function init(){
   window.ondrop=e=>{e.preventDefault();document.body.classList.remove('drag');load(e.dataTransfer.files);};
   window.addEventListener('paste',e=>{if(e.clipboardData?.files.length){e.preventDefault();load(e.clipboardData.files);}});
   $('sheet').onchange=e=>{$('dimensions').hidden=!e.target.checked;};
+  // A mouse wheel scrolls the frames sideways.
+  $('frames').addEventListener('wheel',e=>{
+    const row=$('frames');
+    if(row.scrollWidth<=row.clientWidth||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    row.scrollLeft+=e.deltaY;
+    e.preventDefault();
+  },{passive:false});
   $('play').onclick=()=>{
     if(playing){selected=visible;play(false);redraw();}
     else play(true);
