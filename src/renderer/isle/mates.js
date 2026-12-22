@@ -1271,6 +1271,13 @@
     const el = kit.plate(`mates route${narrow ? ' thin' : ''}`, w);
     el.innerHTML = '<div class="mt"><div class="mt-body"></div></div>';
     const body = el.querySelector('.mt-body');
+    // A mouse wheel scrolls the road, and the row of what a stop holds, sideways.
+    el.addEventListener('wheel', (e) => {
+      const row = e.target.closest('.mt-road, .mt-sgrid');
+      if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      row.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
     let key = '';
     let xpKey = '';
     // Over the route: the level and how far to the next stop; a stop open, the way back to the route

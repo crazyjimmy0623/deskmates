@@ -262,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        SidewaysWheel.install()
+        WheelSideways.shared.install()
         if SelfTest.testing || SelfTest.demo || SelfTest.flight || ProcessInfo.processInfo.environment["DESKMATES_PIN"] != nil {
             startFeatures()
         } else {

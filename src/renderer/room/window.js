@@ -1593,13 +1593,6 @@
     if (!refit()) startEd(380);
   }
   btnLevel.addEventListener('click', () => setRoute(!routing));
-  // A mouse wheel scrolls the route's row sideways, as the build bar's tiles.
-  routeBar.addEventListener('wheel', (e) => {
-    const row = e.target.closest('.mt-route, .mt-sgrid');
-    if (!row || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-    e.preventDefault();
-    row.scrollLeft += e.deltaY;
-  }, { passive: false });
   desk.on('settings', applySettings);
   desk.invoke('init').then((init) => {
     sysLang = init.systemLang === 'en' ? 'en' : 'zh';

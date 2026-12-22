@@ -1174,6 +1174,7 @@ struct EngineRoomView: View {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
             guard let p = pointer, p.y > inset else { return e }
+            if WheelSideways.row(under: e) != nil { return e }      // 指著工具列那幾排：滾輪捲它，不縮放
             if e.hasPreciseScrollingDeltas {
                 guard scale > 1 || pic.height > stage.height || pic.width > stage.width else { return e }
                 follow = nil
