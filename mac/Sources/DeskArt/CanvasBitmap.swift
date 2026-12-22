@@ -581,15 +581,6 @@ public final class CanvasBitmap: Ctx2D {
         }
     }
 
-    /// One colour function on one premultiplied pixel.
-    @inline(__always) public static func colorFn(_ name: String, _ arg: Float, _ p: UnsafeMutablePointer<Float>) {
-        switch name {
-        case "saturate": saturate(arg, p)
-        case "contrast": contrast(arg, p)
-        case "brightness": brightness(arg, p)
-        default: return
-        }
-    }
     @inline(__always) public static func saturate(_ s: Float, _ p: UnsafeMutablePointer<Float>) {
         let a = p[3]
         if a <= 0 { return }

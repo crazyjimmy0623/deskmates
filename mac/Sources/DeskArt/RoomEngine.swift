@@ -1195,8 +1195,6 @@ public final class RoomEngine {
 
     // ---- Tags (the DOM name plates and bubbles of room.js) ------------------------------------
 
-    static func mmss(_ ms: Double) -> String { "\(Int(jsFloor(ms / 60000))):\(String(format: "%02d", Int(jsFloor(jsMod(ms, 60000) / 1000))))" }
-
     /// What a character's bubble says, and its look (Common.bubbleFor, without the focus timer).
     public static func bubbleFor(_ a: RoomActor, now: Double) -> (text: String, kind: String)? {
         if let s = a.say, !s.isEmpty { return (s, "") }

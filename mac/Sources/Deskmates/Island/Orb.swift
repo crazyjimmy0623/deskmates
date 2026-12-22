@@ -259,7 +259,6 @@ final class OrbController {
     var dockScreen: () -> NSScreen? = { nil }     // 島在哪個螢幕（吸回去的槽在那台的頂端中間）
     var dockNotch: () -> Bool = { false }         // 吸回去的那條是瀏海的樣子（貼著頂端）：槽也畫成那樣
     var dockSlot: () -> CGRect? = { nil }         // 島原本那條黑的（螢幕座標）：槽畫成它的大小、吸到那裡
-    var cardOpen: () -> Bool = { false }
 
     // 拖：視窗跟著滑鼠走（彈簧），按下的那一點一直在手下
     private var press: (at: CGPoint, offset: CGPoint)?     // 按下去還沒拖（螢幕座標、按在球左上的哪裡）

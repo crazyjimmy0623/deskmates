@@ -215,7 +215,6 @@ public enum Sprites {
     // gameBody). The page shows the frame it is given (sprites.js plays them by the clock).
     static let gamePose: [String: String] = ["walk": "walk", "done": "happy", "dance": "happy", "sleep": "sleep"]
     private static var gameCache: [String: [PRect]] = [:]
-    public static func isGame(_ skinId: String) -> Bool { Art.game(skinId) != nil }
 
     static func gameBody(_ skinId: String, _ pose: String, _ step: Int, _ col: ActorColors, _ ox: Int, _ oy: Int) -> [PGroup]? {
         guard let g = Art.game(skinId) else { return nil }

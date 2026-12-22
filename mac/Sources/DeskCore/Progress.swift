@@ -401,8 +401,6 @@ public final class Progress {
 extension Catalog {
     /// How likely each rarity is to come out of the recruit machine.
     static let weight = Dictionary(uniqueKeysWithValues: rarities.map { ($0.id, $0.weight) })
-    /// The last stop on the unlock route.
-    public static var topLevel: Int { stages.last?.level ?? 1 }
     /// The level an item goes into the recruit machine at (anything not in a stage: Lv1).
     public static func unlockLevel(_ id: String) -> Int { stages.first { $0.items.contains(id) }?.level ?? 1 }
     /// The stage a level opens (nil for levels that open nothing).

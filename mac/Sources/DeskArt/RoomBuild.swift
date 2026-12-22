@@ -268,9 +268,6 @@ extension RoomEngine {
         }
     }
 
-    /// The storey under the mouse (its floor).
-    func storeyAt(_ p: (x: Double, y: Double)) -> Int? { renderer.tileAt(room, p.x, p.y)?.f }
-
     /// Walls go up one tile edge at a time: the edge pointed at gets a wall of the style in hand, or
     /// loses the one standing there if it is the same.
     func wallDown(_ p: (x: Double, y: Double)) {

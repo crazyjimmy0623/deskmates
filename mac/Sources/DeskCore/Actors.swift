@@ -18,7 +18,6 @@ public final class Actor {
     public var prompt = ""
     public var helpers = 0
     public var since = Date()
-    public var startedAt = Date()
     public var lastEvent = Date()
     public var turnStart = Date()
     public var say: (text: String, until: Date)?
@@ -338,7 +337,6 @@ public final class Actors {
     }
 
     public func remove(_ id: String) { if let a = map[id], a.kind != "user" { leave(a) } }
-    public func clearAll() { for a in all where a.kind == "ai" { leave(a) } }
 
     // ---- Claude Code hooks ------------------------------------------------------------
 

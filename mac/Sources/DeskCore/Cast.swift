@@ -233,29 +233,6 @@ public final class Cast {
         if let skin = Catalog.secretSkin(for: name), !progress.owned.contains("skin:\(skin)") { unlockSecret(skin); equip(target: "user", skin: skin) }
     }
 
-    public func addResident(name: String, skin: String = "office") -> (id: String?, error: String?) {
-        var out: (String?, String?) = (nil, nil)
-        // A resident with a secret name arrives as that character.
-        let secret = Catalog.secretSkin(for: name)
-        let skin = secret ?? skin
-        defer { if out.0 != nil, let secret { unlockSecret(secret) } }      // only once the resident is really in
-        editCharacters { chars in
-            var list = chars["residents"].array ?? []
-            if list.count >= Actors.maxResidents { out = (nil, Words.t("房間最多住 \(Actors.maxResidents) 位居民", "The room holds up to \(Actors.maxResidents) residents")); return false }
-            let id = Self.newId()
-            let n = String(name.trimmingCharacters(in: .whitespaces).prefix(12))
-            list.append(.object(["id": .string(id), "name": .string(n.isEmpty ? Words.t("居民 \(list.count + 1)", "Resident \(list.count + 1)") : n), "skin": .string(String(skin.prefix(40))), "accessory": .null]))
-            chars["residents"] = .array(list)
-            out = (id, nil)
-            return true
-        }
-        return out
-    }
-
-    public func removeResident(_ id: String) {
-        editCharacters { chars in chars["residents"] = .array((chars["residents"].array ?? []).filter { $0["id"].string != id }); return true }
-    }
-
     /// Deskmates' ids: the time in base 36.
     static func newId() -> String { String(Int(Date().timeIntervalSince1970 * 1000), radix: 36) }
 
