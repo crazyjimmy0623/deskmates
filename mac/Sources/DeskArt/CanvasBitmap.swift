@@ -140,9 +140,16 @@ public final class CanvasBitmap: Ctx2D {
 
     // ---- Colour --------------------------------------------------------------------------
     typealias RGBA = (Float, Float, Float, Float) // premultiplied
-    static var colorCache: [String: RGBA] = [:]
+    // Colours already read. Kept small: the room fades things by writing colours with ever-changing alpha
+    // ("rgba(…,0.4372)"), and with no limit this grew by half a million strings in a day. Rooms are drawn
+    // on their own queue and pictures on the main thread, so it is locked.
+    private static var colorCache: [String: RGBA] = [:]
+    private static let colorLock = NSLock()
     static func color(_ s: String) -> RGBA {
-        if let c = colorCache[s] { return c }
+        colorLock.lock()
+        let hit = colorCache[s]
+        colorLock.unlock()
+        if let hit { return hit }
         var out: RGBA = (0, 0, 0, 0)
         let t = s.trimmingCharacters(in: .whitespaces).lowercased()
         if t == "transparent" { out = (0, 0, 0, 0) }
@@ -150,7 +157,10 @@ public final class CanvasBitmap: Ctx2D {
             let A = Float(max(0, min(1, a)))
             out = (Float(r / 255) * A, Float(g / 255) * A, Float(b / 255) * A, A)
         }
+        colorLock.lock()
+        if colorCache.count >= 8192 { colorCache.removeAll(keepingCapacity: true) }
         colorCache[s] = out
+        colorLock.unlock()
         return out
     }
 

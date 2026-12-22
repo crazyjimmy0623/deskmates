@@ -31,12 +31,11 @@ final class IslandController: NSObject {
     var open = Spring(0, response: 0.42, damping: 0.72)
     var reveal = Spring(1, response: 0.5, damping: 1)   // 黑條上的字：卡片收回黑條後才淡進來
     var hover = Spring(0, response: 0.14, damping: 0.9)  // 滑鼠在系統的島上：黑條跟著島長大（快長、慢縮）
-    var cardHalf = Spring(CardLayout.width / 2, response: 0.34, damping: 0.86, eps: 0.05)   // 卡片半寬：換頁時跟著那一頁變
+    var cardHalf = Spring(CardLayout.width / 2, response: 0.34, damping: 0.86, eps: 0.05)   // 卡片半寬：平常不變，島旁冒出泡泡時才撐開一點
     var cardBelow = Spring(0, response: 0.34, damping: 0.86)                               // 分頁那排搬到島下面
     var hoverUntil: CFTimeInterval = 0                    // 滑鼠離開島後系統的島還大一下下，黑條留到這時候
     var lastCard = CGRect.zero         // 上一拍的卡片
     var shrinkMouse: CGPoint?          // 卡片從游標底下縮走那時游標在哪：游標沒動就不收（換到窄的那頁不會一點就收掉）
-    var editWide = false               // 編輯版面：長按那一下放開後才撐寬（按著時寬度跳，手上那格會跑掉）
     static let hoverLift: CGFloat = 3.5
     var walkers: [Walker] = []  // 每個 Claude、GPT／Gemini 各一隻小騎士，最多 maxWalkers 隻
     var knight = Walker.makeKnight()
@@ -58,12 +57,15 @@ final class IslandController: NSObject {
     var dragTabbed = false       // 這次拖檔案已經切到托盤了
     var lastRawHalf: CGFloat = 0
     var dragID: String?         // 正被滑鼠抓著拖的那隻（島邊的角色）
+    var landings: [String: CGFloat] = [:]   // 從房間帶回來的角色（id）要站在島邊哪裡（CarryLayer 放手時給）
     var dragMonitor: Any?
     var editMonitors: [Any] = []
     let mediaQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.media", qos: .utility)
     var readingBatteries = false
     var dragBase = 0             // 滑鼠放開時拖曳剪貼簿的編號；按著時變了＝正在拖東西
     var dragging = false
+    let dockDrag = DockDrag()    // 從 Dock 拖出來的 App（不走拖曳剪貼簿）
+    var dockApp: URL?            // 正拿著它、放在卡片上就做成捷徑
     var musicKey = ""            // 換歌才重抓封面
     var artMisses = (key: "", count: 0)   // 哪一首讀封面失敗幾次（讀不到最多再試幾次就放棄）
     var readingMusic = false
@@ -174,13 +176,30 @@ final class IslandController: NSObject {
             self?.setExpanded(false)
             self?.mediaQueue.async { PlayerFocus.run(m) }
         }
-        state.openTerminal = { [weak self] d in
+        state.openTerminal = { [weak self] d, app in
             guard PrivacySettings.requireAccessibility() else { return }
             self?.touchClose()
             self?.setExpanded(false)
             self?.terminalQueue.async {
-                if let why = NewTerminal.open(on: d) { DispatchQueue.main.async { self?.say(why) } }
+                if let why = NewTerminal.open(on: d, with: app) { DispatchQueue.main.async { self?.say(why) } }
             }
+        }
+        state.openShortcut = { [weak self] url in
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                self?.say(L("找不到「\(url.deletingPathExtension().lastPathComponent)」了，滑過去按 ✕ 可以拿掉", "“\(url.deletingPathExtension().lastPathComponent)” is gone. Hover it and press ✕ to remove it"))
+                return
+            }
+            self?.touchClose()
+            self?.setExpanded(false)
+            // 終端機已經開著：在島的這個螢幕開一個新視窗（只切過去的話，視窗本來就在前面時看起來像沒反應）
+            if let id = Bundle(url: url)?.bundleIdentifier, TerminalApp.find(id) != nil, AXIsProcessTrusted(),
+               !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty, let d = self?.screen.flatMap(NewTerminal.displayID) {
+                self?.terminalQueue.async {
+                    if let why = NewTerminal.open(on: d, with: id, desktop: false) { DispatchQueue.main.async { self?.say(why) } }
+                }
+                return
+            }
+            Shortcuts.launch(url)
         }
         state.pomodoro.announce = { [weak self] m in self?.say(m) }
         state.pomodoro.save = { [weak self] f, r in self?.state.desk.savePomodoro(focus: f, rest: r) }
@@ -230,6 +249,9 @@ final class IslandController: NSObject {
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.poll() }
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
+        state.tabChanged = { [weak self] in self?.bodyNow() }
+        CarryLayer.shared.island = self
+        Tuck.shared.island = self
         // 島邊的角色可以抓起來拖：按下時滑鼠在哪一隻上就抓那隻，放開就放下（位置在 stepWalkers 跟著滑鼠）
         dragMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
             guard let self, let panel = self.panel, e.window === panel else { return e }
@@ -283,6 +305,7 @@ final class IslandController: NSObject {
             p.floatOverIsland(level: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
             p.contentView = FirstClickHost(rootView: IslandView(s: state, size: sz))
             p.releaseHold = { [weak self] at in self?.state.layoutUI.releaseHold(at: at) ?? false }
+            p.dragged = { [weak self] at in self?.state.layoutUI.lift.moved(to: at) }
             panel = p
             let l = p.contentView!.displayLink(target: self, selector: #selector(step(_:)))
             l.isPaused = true
@@ -507,22 +530,50 @@ final class IslandController: NSObject {
         orb.poll()
         if dragID != nil && NSEvent.pressedMouseButtons & 1 == 0 { dragID = nil }    // 在別的地方放開了
         let (lobe, under) = stepWalkers(dt, mouse: p)
+        carryOut(p)
         underMouse = under
         parcelUnder = expanded || state.desk.roomInWindow ? nil : state.crowd.screen?.parcel(at: p)
         let onSystem = pieces.contains { $0.contains(p) }
         let drawn = CardLayout.current(state.geo).rect
 
         // 正在拖檔案：滑鼠按著、拖曳剪貼簿換了、裡面有檔案
-        let pb = NSPasteboard(name: .drag)
-        if NSEvent.pressedMouseButtons & 1 == 0 {
+        let pb = NSPasteboard(name: .drag), pressed = NSEvent.pressedMouseButtons & 1 != 0
+        let fromDock = dockDrag.step(pressed: pressed, mouse: m)
+        if !pressed {
+            if let app = dockApp {
+                dockApp = nil
+                state.heldApp.drop()
+                if expanded && card.contains(p) { state.config.update { $0.shortcuts = Shortcuts.adding([app], to: $0.shortcutList) } }
+            }
             dragBase = pb.changeCount
             dragging = false
             dragTabbed = false
+            if state.dropTarget { state.dropTarget = false }          // 拖到一半卡片收掉：沒有人說「離開了」，提示不能留著
+            if state.dropShortcut { state.dropShortcut = false }
+            if state.dropTray { state.dropTray = false }
+        } else if !dragging, let app = fromDock, anyPage("shortcuts") {
+            dragging = true
+            dockApp = app
+            state.dragApp = true
         } else if !dragging && pb.changeCount != dragBase {
-            dragging = pb.types?.contains(.fileURL) ?? false
-            dragBase = pb.changeCount
+            dragging = pb.types?.contains(.fileURL) ?? false      // 還沒放檔案進去（先清空、再放）：下一次再看
+            if dragging {
+                let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+                state.dragApp = Shortcuts.onlyApps(urls) && anyPage("shortcuts")      // 放開後才會用到，所以不在放開時清掉
+            }
         }
-        let approach = CGRect(x: island.midX - 220, y: 0, width: 440, height: island.maxY + 60)
+        // 拖著檔案靠近島：島附近，加上螢幕最上面那一條、整張卡片那麼寬（直接往卡片的左右兩角拖也會打開）
+        let approach = CGRect(x: island.midX - 220, y: 0, width: 440, height: island.maxY + 60).contains(p)
+            || (p.y <= island.maxY + 12 && p.y >= -1 && p.x >= card.minX && p.x <= card.maxX)
+        if let app = dockApp {      // 沒有系統的拖放告訴我們「進來了」：自己看
+            let on = expanded && card.contains(p)
+            if state.dropTarget != on { state.dropTarget = on }
+            if (on || approach) && state.heldApp.icon == nil {      // 一到島邊就接過來：在卡片上才接的話，很快放開會來不及
+                state.heldApp.take(app)
+                DockDrag.giveBack()
+            }
+            state.heldApp.move(to: p, shown: on || approach)
+        }
         if touchMode && (!expanded || (!sticky && hypot(m.x - touchMouse.x, m.y - touchMouse.y) > 2)) {
             endTouch()           // 游標動了＝改用滑鼠，回到滑鼠離開就收
         }
@@ -533,7 +584,8 @@ final class IslandController: NSObject {
         let seenHalf = max(state.crowd.half, wide.width / 2)
         let seen = CGRect(x: wide.midX - seenHalf, y: island.minY - 1, width: seenHalf * 2, height: island.height + 1)
         if !orbOn, ([seen] + pieces).contains(where: { $0.insetBy(dx: -4, dy: -4).contains(p) }) { hoverUntil = now + 0.6 }
-        let overIsland: CGFloat = now < hoverUntil ? 1 : 0
+        // 開始拖檔案：島長大一點，看得出來可以放這裡（不整張打開，拖檔案多半是要去別的地方）
+        let overIsland: CGFloat = dragging && !expanded && !orbOn ? 2 : now < hoverUntil ? 1 : 0
         if hover.target != overIsland {
             hover.target = overIsland
             hover.response = overIsland > 0 ? 0.14 : 0.3
@@ -548,18 +600,20 @@ final class IslandController: NSObject {
             if card.width < lastCard.width - 0.5, lastCard.contains(p), shrinkMouse == nil { shrinkMouse = p }
             if let s = shrinkMouse, card.contains(p) || hypot(p.x - s.x, p.y - s.y) > 2 { shrinkMouse = nil }
             lastCard = card
-            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach.contains(p)) && state.message == nil && pin == nil && !editing && !typing && shrinkMouse == nil {
+            if !touchMode && !card.contains(p) && !drawn.contains(p) && !(dragging && approach) && state.message == nil && pin == nil && !editing && !typing && shrinkMouse == nil {
                 setExpanded(false)
             }
-        } else if dragging && approach.contains(p) {
+        } else if dragging && approach {
             setExpanded(true)    // 拖檔案到島上：打開托盤
         } else if lobe && !onSystem && dragID == nil && !state.shot.picking && undock == nil {      // 正在拉截圖的框：不打開（不然會被拍進去）
             setExpanded(true)    // 摸到島兩邊的電量、時間（摸到角色不打開，角色可以拖）
         }
-        if expanded && dragging && approach.contains(p) && !dragTabbed {   // 拖檔案靠近島：切到托盤（卡片本來就開著也一樣）
+        if expanded && dragging && approach && !dragTabbed {   // 拖檔案靠近島：切到托盤（卡片本來就開著也一樣）
             dragTabbed = true
             // 桌布那頁開著（上面沒有托盤）：留在這裡，放下來的影片才是加桌布
-            if !(state.on("wallpaper") && !state.on("tray")) { withAnimation(Motion.fade) { state.show("tray") } }
+            // App 到捷徑那頁，其他的到托盤那頁。要去別頁：拖著停在分頁上
+            if state.dragApp { withAnimation(Motion.fade) { state.show("shortcuts") } }
+            else if !(state.on("wallpaper") && !state.on("tray")) { withAnimation(Motion.fade) { state.show("tray") } }
         }
         // 只有滑鼠在畫出來的卡片上才接點擊；卡片外、還有島和小泡泡本身（音樂暫停之類）穿透給底下
         // 用手點開的：整張面板都接（手指點哪裡事先不知道），面板裡卡片外面的地方由 IslandView 收
@@ -712,6 +766,17 @@ final class IslandController: NSObject {
         }
     }
 
+    /// 換頁時卡片的高度跟那一頁同一格換好。以前等下一次輪詢才長：夥伴頁（330 高）會先擠在一般頁的高（176）裡、
+    /// 下半截被切掉，排夥伴頁讓主執行緒忙的那一下更久，看起來就是「先出一半、卡一下才全出」。跟輪詢時一樣直接換、不做動畫
+    func bodyNow() {
+        let h = roomBody
+        guard h != lastRoomBody else { return }
+        lastRoomBody = h
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { publish() }
+    }
+
     func publish() {
         let rect = { (e: [Spring]) in
             CGRect(x: e[0].value, y: e[1].value, width: e[2].value - e[0].value, height: e[3].value - e[1].value)
@@ -728,16 +793,13 @@ final class IslandController: NSObject {
         g.clampW = orbOn ? (panel?.frame.width ?? 0) : 0
         if let c = carryFrom { let m = orb.ball.origin; g.carry = CGSize(width: m.x - c.x, height: c.y - m.y) }
         g.body = roomBody
-        // 分頁放哪、多寬只看一般頁面（設定頁比較寬，照它排的話切過去分頁會換位置、換樣子）；
         // 沒給輔助使用時（group 已當作島撐到最寬），分頁還是要在黑色那排，放不下就撐寬卡片
         let blind = !orbOn && self.blind
         let tabs = tabsWidth()
-        let page = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, content: contentWidth(wide: false), tabs: tabs, stretch: blind)
-        let full = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, content: contentWidth(), tabs: tabs, stretch: blind)
-        let want = (half: page.below ? full.half : max(full.half, page.half), below: page.below)
-        g.tabsHalf = page.half
+        let keep = state.layoutUI.lift.now == nil ? nil : cardBelow.target > 0.5      // 編輯中拿著一塊：分頁那排不搬
+        let want = CardLayout.fit(island: g.island, group: g.group, bar: g.bar, tabs: tabs, stretch: blind, keepBelow: keep)
         if expanded {
-            let tabsL = max(g.island.midX - want.half, g.island.midX - page.half)
+            let tabsL = g.island.midX - want.half
             SelfTest.geo("tabs", "tab=\(state.tab) est=\(Int(tabs)) measured=\(state.tabsTight.map { Int($0.width) } ?? -1) island=\(Int(g.island.minX))..\(Int(g.island.maxX)) group=\(Int(g.group.minX))..\(Int(g.group.maxX)) space=\(Int(g.group.minX - 12 - tabsL - CardLayout.barPad)) below=\(want.below)")
         }
         if !expanded && open.value < 0.01 {       // 收著：直接換成這一頁的大小，打開時從黑條長到對的大小
@@ -761,21 +823,10 @@ final class IslandController: NSObject {
         wake()
     }
 
-    /// 卡片下面那排要多寬：每一頁都照最寬那一頁（換頁不變寬變窄；音樂沒在播也算它的位置，歌停了寬度不跳）。
-    /// 編輯版面時至少以前那麼寬（下面那排還沒放上去的要排得下）
-    func contentWidth(wide: Bool = true) -> CGFloat {
-        let widest = state.pagesShown.map { Element.natural($0.items) }.max() ?? 0
-        // 編輯版面（下面那排還沒放上去的）、設定卡（兩欄）至少以前那麼寬
-        let ui = state.layoutUI
-        if !ui.editing { editWide = false } else if ui.holdKey == nil && ui.dragId == nil { editWide = true }
-        if editWide || (wide && (state.tab == .settings || state.tab == .route)) { return max(widest, CardLayout.width - CardLayout.pad * 2) }
-        return widest
-    }
-
     private static let tabFont = NSFont.ui(.body, true)
     private var tabsMemo: (key: String, width: CGFloat)?
 
-    /// 分頁那排最擠的樣子（只有圖示、左右留少一點，CardBody.tabRow 的 tight）多寬。放得進就在島左邊
+    /// 分頁那排最擠的樣子（TabFit.tiny）多寬。放得進就在島左邊
     ///（ViewThatFits 會挑放得下最寬鬆的那排）。每顆圖示照它真的 SF Symbol 量（電池、房子比別的寬）：
     /// 估得太窄的話，剛開 app、還沒真的排過一次時，分頁會長進瀏海
     func tabsWidth() -> CGFloat {
@@ -783,21 +834,25 @@ final class IslandController: NSObject {
         let tight = state.tabsTight.flatMap { $0.key == state.tabsKey ? $0.width : nil }
         let key = "\(state.tabsKey)#\(tight.map { "\($0)" } ?? "")"
         if let m = tabsMemo, m.key == key { return m.width }
-        let font = Self.tabFont
-        func icon(_ name: String) -> CGFloat { ceil(Glyphs.symbolWidth(name, font: font) ?? 18) }
-        var w: CGFloat = 0
-        for p in state.pagesShown {
-            let names = p.items.map { Element.spec($0).icon }
-            let shown = names.prefix(names.count > 4 ? 3 : 4)
-            var b = shown.map(icon).reduce(0, +) + CGFloat(max(0, shown.count - 1)) * 5 + 14
-            if names.count > 4 { b += 5 + ceil(("+\(names.count - 3)" as NSString).size(withAttributes: [.font: font]).width) }
-            if p.items.contains("mates") { b += icon("house.lodge.fill") + 14 }      // 左邊接的「房間」
-            w += b + 3
-        }
-        w += icon("gearshape.fill") + 14 + 12 + 4      // 齒輪，再多留 4（跟量到的一樣）
+        var w = Self.tabsEstimate(state.pagesShown.map(\.items))
         // 真的排過一次就用量到的（同一組分頁）
         if let tight { w = max(w, ceil(tight) + 4) }
         tabsMemo = (key, w)
         return w
+    }
+
+    static func tabsEstimate(_ pages: [[String]]) -> CGFloat {
+        let font = tabFont, pad = TabFit.tiny.pad * 2
+        func icon(_ name: String) -> CGFloat { ceil(Glyphs.symbolWidth(name, font: font) ?? 18) }
+        var w: CGFloat = 0
+        for items in pages {
+            let names = items.map { Element.spec($0).icon }
+            let shown = names.prefix(names.count > 4 ? 3 : 4)
+            var b = shown.map(icon).reduce(0, +) + CGFloat(max(0, shown.count - 1)) * 5 + pad
+            if names.count > 4 { b += 5 + ceil(("+\(names.count - 3)" as NSString).size(withAttributes: [.font: font]).width) }
+            if items.contains("mates") { b += icon("house.lodge.fill") + pad }      // 左邊接的「房間」
+            w += b + TabFit.tiny.gap
+        }
+        return w + icon("gearshape.fill") + pad + 4      // 齒輪，再多留 4（比真的排出來寬 6 點左右）
     }
 }

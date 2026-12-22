@@ -69,11 +69,13 @@ final class PermissionPanel: NSPanel {
         if placement != .current {
             origin.x = placement == .side ? area.minX : area.midX - size.width / 2
             origin.y = area.midY - size.height / 2
-            if placement == .prompt {
-                origin.x = area.minX
-                origin.y = area.minY
-            }
             hint.pointsRight = true
+            if placement == .prompt {
+                // macOS asks in the middle of the screen (about 300 points wide): wait just right of where it
+                // comes up, where PermissionHighlight puts the card once it's there (no trip to a corner).
+                origin.x = area.midX + 150 + 12
+                hint.pointsRight = false
+            }
         }
         origin.y = max(area.minY, min(origin.y, area.maxY - size.height))
         origin.x = max(area.minX, min(origin.x, area.maxX - size.width))

@@ -25,6 +25,7 @@ const DEFAULTS = {
       residents: [], // characters who simply live in the room: { id, name, skin, accessory }
       customs: [], // characters made in the studio: { id, name, recipe } - worn as skin 'mix:<id>'
       drawings: [], // hand-drawn characters and friends' cards: { id, name, art | recipe, friend } - skin 'draw:<id>'
+      fits: {}, // 調整位置: skin -> { top|eyes|mouth|neck|hips|behind: [dx, dy] }, where the player moved its extras
     },
     pomodoro: { focus: 25, break: 5 },
     sync: null, // { code, rev, hash, at } once this computer shares its save with others (sync.js); never travels

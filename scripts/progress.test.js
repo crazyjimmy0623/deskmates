@@ -164,3 +164,113 @@ test("today's bonus: an AI's work and your own fill the same points, so a day pa
   assert.equal(ai.progress.coins, coins);
   assert.equal(ai.p.snapshot().bonus, Catalog.BONUS_POINTS);
 });
+
+test('festivals: dates, real pullable items, each in one festival', () => {
+  const seen = new Set();
+  for (const ev of Catalog.EVENTS) {
+    if (ev.from) {
+      assert.match(ev.from, /^\d\d-\d\d$/);
+      assert.match(ev.to, /^\d\d-\d\d$/);
+    } else {
+      assert.ok(ev.on === 'easter' || Catalog.FESTIVAL_DAYS[ev.on], `${ev.id}: ${ev.on}`);
+      assert.ok(ev.before >= 0 && ev.after >= 0, ev.id);
+    }
+    assert.ok(Catalog.ITEMS.some((i) => i.id === ev.icon), ev.icon);
+    for (const id of ev.items) {
+      const item = Catalog.ITEMS.find((i) => i.id === id);
+      assert.ok(item && Catalog.RARITY[item.rarity].weight > 0, `${id} is never pulled`);
+      assert.ok(!seen.has(id), `${id} in two festivals`);
+      seen.add(id);
+    }
+  }
+  for (const days of Object.values(Catalog.FESTIVAL_DAYS)) for (let y = 2026; y <= 2035; y++) assert.match(days[y], /^\d\d-\d\d$/, String(y));
+  const on = (y, m, d) => Catalog.eventsAt(new Date(y, m - 1, d, 12)).map((e) => e.id).join('+') || null;
+  // Fixed days, and the turn of the year.
+  assert.equal(on(2026, 11, 30), null);
+  assert.equal(on(2026, 12, 1), 'xmas');
+  assert.equal(on(2026, 12, 26), 'xmas');
+  assert.equal(on(2026, 12, 27), 'newyear');
+  assert.equal(on(2027, 1, 5), 'newyear');
+  assert.equal(on(2027, 1, 6), null);
+  assert.equal(on(2027, 7, 10), 'summer');
+  assert.equal(on(2027, 8, 25), 'summer');
+  assert.equal(on(2027, 10, 31), 'halloween');
+  // Lunar New Year 2027 is 2/6: a week before to the Lantern Festival, and Valentine's inside it.
+  assert.equal(on(2027, 1, 29), null);
+  assert.equal(on(2027, 1, 30), 'lunar');
+  assert.equal(on(2027, 2, 14), 'valentine+lunar');
+  assert.equal(on(2027, 2, 21), 'lunar');
+  assert.equal(on(2027, 2, 22), null);
+  // Easter 2027 is 3/28, 2028 4/16; Dragon Boat 2027 6/9; Mid-Autumn 2027 9/15.
+  assert.equal(on(2027, 3, 17), null);
+  assert.equal(on(2027, 3, 18), 'easter');
+  assert.equal(on(2027, 4, 4), 'easter');
+  assert.equal(on(2028, 4, 23), 'easter');
+  assert.equal(on(2028, 4, 24), null);
+  assert.equal(on(2027, 6, 2), 'duanwu');
+  assert.equal(on(2027, 6, 12), 'duanwu');
+  assert.equal(on(2027, 9, 5), 'moon');
+  assert.equal(on(2027, 9, 18), 'moon');
+  assert.equal(on(2027, 9, 19), null);
+  // A run says its own days and the year it began.
+  const ny = Catalog.eventsAt(new Date(2027, 0, 2))[0];
+  assert.deepEqual([ny.from, ny.to, ny.year], ['12-27', '01-05', 2026]);
+});
+
+// Seeded Math.random for the pulls below; counts the calls.
+function seeded(run) {
+  const realRandom = Math.random;
+  let seed = 7;
+  const box = { calls: 0 };
+  Math.random = () => { box.calls += 1; seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  try { return run(box); } finally { Math.random = realRandom; }
+}
+
+test("during a festival some pulls bring what of its set you don't have yet; once it's all yours, no more", () => {
+  const xmas = Catalog.EVENTS.find((e) => e.id === 'xmas');
+  const count = (results) => results.filter((r) => xmas.items.includes(r.id)).length;
+  seeded((box) => {
+    const off = make({ level: 10 });
+    const on = make({ level: 10 });
+    const outside = count(off.p.pull(10, new Date(2026, 6, 1)).results.concat(off.p.pull(10, new Date(2026, 6, 1)).results));
+    const inside = on.p.pull(10, new Date(2026, 11, 20)).results.concat(on.p.pull(10, new Date(2026, 11, 20)).results);
+    assert.ok(count(inside) > outside, `${count(inside)} in season, ${outside} out of it`);
+    // With the set all owned a pull rolls only which side of the machine, then the item: no festival roll.
+    const full = make({ level: 10 });
+    full.progress.owned.push(...xmas.items);
+    box.calls = 0;
+    full.p.pull(10, new Date(2026, 11, 20));
+    assert.equal(box.calls, 20);
+  });
+});
+
+test("out of their days, all the festivals' things together are about OFF_SEASON_SHARE of pulls", () => {
+  seeded(() => {
+    const { p } = make({ level: 10, coins: 1e6 });
+    let festive = 0;
+    let all = 0;
+    for (let n = 0; n < 400; n++) {
+      for (const r of p.pull(10, new Date(2026, 6, 1)).results) { all += 1; if (Catalog.FESTIVE.has(r.id)) festive += 1; }
+    }
+    const share = festive / all;
+    assert.ok(Math.abs(share - Catalog.OFF_SEASON_SHARE) < 0.03, `${(share * 100).toFixed(1)}%`);
+    // The odds the 招募 page shows add up.
+    const odds = Catalog.rarityOdds(Catalog.poolFor(10));
+    assert.ok(Math.abs(Object.values(odds).reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  });
+});
+
+test('a festival is announced once a year, the first minute at the computer during it; two at once, both', () => {
+  const { p, toasts } = make();
+  p.festival(new Date(2026, 6, 1));
+  assert.equal(toasts.length, 0);
+  p.festival(new Date(2026, 11, 2, 9));
+  p.festival(new Date(2026, 11, 20, 9));
+  assert.equal(toasts.filter((t) => t.includes('聖誕節')).length, 1);
+  assert.match(toasts[0], /12\/26/);
+  p.festival(new Date(2027, 11, 3, 9));
+  assert.equal(toasts.filter((t) => t.includes('聖誕節')).length, 2);
+  p.festival(new Date(2027, 1, 14, 9));
+  p.festival(new Date(2027, 1, 15, 9));
+  assert.equal(toasts.filter((t) => t.includes('情人節') || t.includes('春節')).length, 2);
+});

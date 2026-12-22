@@ -37,6 +37,30 @@
         leg: '#2c2e36', boot: '#1b1c22', hand: '#4a4e59' } },
     astronaut: { head: 'astronaut', body: 'suit', backpack: true,
       c: { head: '#f4f6fa', body: '#f4f6fa', bodyShade: '#c3c9d6', leg: '#e6e9f0', boot: '#8a93a6', hand: '#c3c9d6' } },
+    // Festival skins.
+    santa: { head: 'face', hat: 'messy', body: 'labcoat',
+      c: { skin: PAL.skin, hair: '#f4f2ee', body: '#d8382e', bodyShade: '#a82820', leg: '#c8302a', boot: '#262a38', hand: '#f4f4f6' } },
+    tang: { head: 'face', hat: 'hair', body: 'gi',
+      c: { skin: PAL.skin, hair: '#2b2233', body: '#c8302a', bodyShade: '#e0b040', leg: '#2b2233', boot: '#1c1f2e', hand: PAL.skin } },
+    bunny: { head: 'bunny', body: 'fur',
+      c: { body: '#f6f4f0', bodyShade: '#d8d4cc', belly: '#ffd0dc', leg: '#f6f4f0', boot: '#d8d4cc', hand: '#ffd0dc' } },
+    yukata: { head: 'face', hat: 'hair', body: 'gi',
+      c: { skin: PAL.skin, hair: '#3a2a20', body: '#3a5a9a', bodyShade: '#f4f2ee', leg: '#3a5a9a', boot: '#8a5a30', hand: PAL.skin } },
+    vampire: { head: 'face', hat: 'hair', body: 'shirt', cape: true,
+      c: { skin: '#f6f4f0', hair: '#2b2233', body: '#f4f4f6', bodyShade: '#c9ccd6', leg: '#2b2233', boot: '#1c1f2e', hand: '#f6f4f0',
+        cape: '#2b2233', capeDark: '#16121c', capeLite: '#c8283a' } },
+    // Prize skins on the route: Lv15 (the band) and Lv20 (the hall of kings).
+    rockstar: { head: 'face', hat: 'spiky', body: 'jacket',
+      c: { skin: PAL.skin, hair: '#d8303a', body: '#2b2a30', bodyShade: '#1c1b20', trim: '#c9ccd6', leg: '#3a4a6a', boot: '#1c1f2e', hand: PAL.skin } },
+    king: { head: 'face', hat: 'crown', body: 'robe', cape: true,
+      c: { skin: PAL.skin, hair: '#6b4423', body: '#6a2c8a', bodyShade: '#4a1e62', trim: '#f4f2ee', leg: '#4a1e62', boot: '#c8a040', hand: PAL.skin,
+        cape: '#b8323a', capeDark: '#86202c', capeLite: '#f4f2ee' } },
+    // Lv21 (the dragon) and Lv22 (the observatory).
+    dragonknight: { head: 'face', hat: 'dragonhelm', body: 'armor', cape: true,
+      c: { skin: PAL.skin, hair: '#3a2a20', body: '#8a96a6', bodyShade: '#6a7686', plate: '#b8c2ce', trim: '#e0b040', leg: '#6a7686', boot: '#5a4a3a', hand: '#b8c2ce',
+        cape: '#3a7a5a', capeDark: '#245a40', capeLite: '#d8b040' } },
+    astronomer: { head: 'face', hat: 'starhat', specs: true, body: 'starrobe',
+      c: { skin: PAL.skin, hair: '#e8e0d0', body: '#2a3a7a', bodyShade: '#1c2858', trim: '#f2c64a', leg: '#1c2858', boot: '#5a3a24', hand: PAL.skin } },
   };
 
   // ---- Detail grid -----------------------------------------------------------
@@ -163,8 +187,8 @@
 
   function buildBody(skinId, pose, step, col, opts, ox, oy) {
     // Drawn as a whole picture: the extra is fitted to its head.
-    if (gameOf(skinId)) return withAccessory(gameBody(skinId, pose, step, col, ox, oy), opts.accessory, col);
-    if (DRAWN[skinId]) return withAccessory(drawnBody(DRAWN[skinId], pose, step, col, ox, oy, opts), opts.accessory, col);
+    if (gameOf(skinId)) return withAccessory(gameBody(skinId, pose, step, col, ox, oy), opts.accessory, col, skinId);
+    if (DRAWN[skinId]) return withAccessory(drawnBody(DRAWN[skinId], pose, step, col, ox, oy, opts), opts.accessory, col, skinId);
     const sk = SKINS[skinId] || SKINS.commander;
     const bag = bagOf(sk, col);
     const groups = [];
@@ -186,6 +210,9 @@
     if (sk.cape && !sleeping) S(`cape.${pose === 'walk' ? WALK_FLAP[step % 4] : pose === 'dance' ? frame * 2 : sway}.${step % 3}`, 0, B);
     if (sk.tail) S(`tail.${pose === 'walk' ? WALK_SWAY[step % 4] : frame}`, 0, B);
     if (sk.backpack) S('backpack', 0, B);
+    // A moved extra moves whole: every part goes with its extra's slot (the headphones' cups with their band).
+    const extras = accessoryParts(opts.accessory);
+    for (const p of extras) if (p.at === 'behind') { const [fx, fy] = userFit(skinId, p.slot); S(p.key, fx, B + fy); }
 
     // --- Legs: the back leg in shadow; the walk is a 4-step cycle, a foot lifted on passing steps.
     if (sleeping) S('legs.sleep');
@@ -210,6 +237,7 @@
       case 'helmet': S('head.helmet', 0, H); break;
       case 'face': S('head.face', 0, H); S(`face${z}`, 0, H); break;
       case 'cat': S('head.cat.ear.left', 0, H); S('head.cat.ear.right', 0, H); S('head.cat', 0, H); S(`face.cat${z}`, 0, H); break;
+      case 'bunny': S('head.bunny.ear.left', 0, H); S('head.bunny.ear.right', 0, H); S('head.cat', 0, H); S(`face.cat${z}`, 0, H); break;
       case 'robot': S('head.robot.antenna', 0, H); S('head.robot.light', 0, H); S('head.robot', 0, H); S(`face.robot${z}`, 0, H); break;
       case 'droid': S('head.droid.horn.left', 0, H); S('head.droid.horn.right', 0, H); S('head.droid', 0, H); S(`face.droid${z}`, 0, H); break;
       case 'ninja': S(`head.ninja.tail.${frame}`, 0, H); S('head.ninja', 0, H); S(`face.ninja${z}`, 0, H); break;
@@ -217,15 +245,23 @@
       default: break;
     }
     // Hair and hats over the face.
-    if (sk.hat === 'hair' || sk.hat === 'chef') S('hair.short', 0, H);
+    if (sk.hat === 'hair' || sk.hat === 'chef' || sk.hat === 'crown' || sk.hat === 'starhat') S('hair.short', 0, H);
     if (sk.hat === 'messy') S('hair.messy', 0, H);
+    if (sk.hat === 'spiky') S('hair.spiky', 0, H);
     if (sk.hat === 'chef') S('hat.chef', 0, H);
+    if (sk.hat === 'crown') S('hat.crown', 0, H);
+    if (sk.hat === 'starhat') S('hat.starhat', 0, H);
+    if (sk.hat === 'dragonhelm') S('hat.dragonhelm', 0, H);
     if (sk.specs) S('specs', 0, H);
 
     propParts(S, pose, frame, B);
 
     // --- Accessory on top of everything.
-    for (const p of accessoryParts(opts.accessory)) S(p.key, 0, H);
+    for (const p of extras) {
+      if (p.at === 'behind') continue;
+      const [fx, fy] = userFit(skinId, p.slot);
+      S(p.key, fx, fy + (p.at === 'hips' ? B : p.at === 'neck' ? H : H + fitOf(sk.head, p.at)));
+    }
     return groups;
   }
 
@@ -235,15 +271,68 @@
   const EXTRAS = {
     partyhat: ['top'], flower: ['top'], glasses: ['eyes', 'eyes', 'eyes'], sunglasses: ['eyes', 'eyes', 'eyes'],
     headphones: ['top', 'back'], halo: ['top', 'top'], bow: ['top'], vr: ['back', 'eyes', 'eyes'],
+    santahat: ['top'], antlers: ['top'],
+    tiara: ['top'], starglasses: ['eyes', 'eyes', 'eyes'], tophat: ['top'],
+    elfhat: ['top'], earmuffs: ['top'],
+    lionhead: ['top'], wealthhat: ['top'], buns: ['top'],
+    hearts: ['top'], cupidwings: ['behind', 'behind'], heartglasses: ['eyes', 'eyes', 'eyes'], flowercrown: ['top'],
+    bunnyears: ['top'], eggshell: ['top'], bonnet: ['top'],
+    dragonhorns: ['top'], racerband: ['top'], strawhat: ['top'],
+    foxmask: ['top'], sunhat: ['top'], snorkel: ['eyes', 'back'],
+    pomelohat: ['top'], moonhairpin: ['top'],
+    witchhat: ['top'], pumpkinhead: ['top'], devilhorns: ['top'],
+    foxtail: ['behind'], dinotail: ['behind'], deviltail: ['behind'], batwings: ['behind', 'behind'], jetpack: ['behind'], thong: ['hips'], tutu: ['hips'], hulaskirt: ['hips'], duckfloat: ['hips'], superbriefs: ['hips'], bowtie: ['neck'], goldchain: ['neck'], scarf: ['neck'], lei: ['neck'], mustache: ['eyes'], clownnose: ['eyes'],
   };
+
+  // Where an extra hangs on each kind of head, from the stock head's: the top of the head and the eye
+  // row (the back of the head goes with the eyes), in fine pixels up (-) or down. Extras on the body
+  // ('neck', 'hips', 'behind') are drawn in the box's own pixels and move with it; the neck goes down
+  // with a helmet-like head.
+  const HEAD_FIT = { robot: { eyes: -2 }, droid: { top: -1, eyes: -5 }, astronaut: { top: -1, eyes: -1 }, helmet: { eyes: -4 } };
+  const fitOf = (head, at) => (HEAD_FIT[head] || {})[at === 'back' ? 'eyes' : at] || 0;
+  // Where the player moved the extras on one look (調整位置): { [skin]: { top|eyes|mouth|neck|hips|behind:
+  // [dx, dy] } } in fine pixels, at most FIT_MAX each way. The back of the head goes with the eyes.
+  const FIT_MAX = 8;
+  const FITS = {};
+  const slotOf = (at) => (at === 'back' ? 'eyes' : at);
+  const clampFit = (n) => Math.max(-FIT_MAX, Math.min(FIT_MAX, Math.round(Number(n) || 0)));
+  function userFit(skinId, at) {
+    const f = Object.hasOwn(FITS, skinId) ? FITS[skinId] : null;
+    const v = f && Object.hasOwn(f, slotOf(at)) ? f[slotOf(at)] : null;
+    return Array.isArray(v) ? [clampFit(v[0]), clampFit(v[1])] : [0, 0];
+  }
+  function useFits(map) {
+    for (const k of Object.keys(FITS)) delete FITS[k];
+    for (const [k, v] of Object.entries(map && typeof map === 'object' ? map : {})) if (v && typeof v === 'object') FITS[k] = v;
+  }
+  // The slots, head to toe (the wardrobe groups the extras this way; 調整位置 keeps one fit a slot).
+  const SLOTS = ['top', 'eyes', 'mouth', 'neck', 'hips', 'behind'];
+  // Extras hung on the eye row but worn with glasses: the mustache and the clown nose (口鼻).
+  const OWN_SLOT = { mustache: 'mouth', clownnose: 'mouth' };
+  // The slot an extra sits in (one of SLOTS), or null.
+  const extraSlot = (acc) => (!Object.hasOwn(EXTRAS, acc) ? null : Object.hasOwn(OWN_SLOT, acc) ? OWN_SLOT[acc] : slotOf(EXTRAS[acc][0]));
+  // Several extras at once, one a slot: 'partyhat,foxtail,bowtie'. Drawn behind first, then the hips,
+  // the neck, the eyes, the nose and mouth (over glasses and visors, so a clown nose always shows) and the head on top;
+  // each part says its extra's slot.
+  const SLOT_ORDER = ['behind', 'hips', 'neck', 'eyes', 'mouth', 'top'];
+  const wornList = (acc) => [...new Set(String(acc || '').split(','))].filter((a) => Object.hasOwn(EXTRAS, a));
+  // Put on an extra (taking off whatever was in its slot), or take it off if it is on.
+  function wearToggle(acc, id) {
+    const worn = wornList(acc);
+    if (worn.includes(id)) return worn.filter((a) => a !== id).join(',');
+    if (!Object.hasOwn(EXTRAS, id)) return worn.join(',');
+    return [...worn.filter((a) => extraSlot(a) !== extraSlot(id)), id].join(',');
+  }
   function accessoryParts(acc) {
-    return (Object.hasOwn(EXTRAS, acc) ? EXTRAS[acc] : []).map((at, i) => ({ at, key: `acc.${acc}.${i}` }));
+    const worn = wornList(acc).map((a, i) => [a, i]);
+    worn.sort((x, y) => SLOT_ORDER.indexOf(extraSlot(x[0])) - SLOT_ORDER.indexOf(extraSlot(y[0])) || x[1] - y[1]);
+    return worn.flatMap(([a]) => EXTRAS[a].map((at, i) => ({ at, key: `acc.${a}.${i}`, slot: extraSlot(a) })));
   }
 
   // An extra on a character drawn as a whole picture (one drawn by hand, the knight, a game's): its
   // head found in the picture as it stands in this frame (the top row, the middle of the rows under
   // it, where it narrows into the body), and the extra moved there.
-  function withAccessory(groups, acc, col) {
+  function withAccessory(groups, acc, col, skinId) {
     const parts = accessoryParts(acc);
     if (!parts.length || !groups[0]) return groups;
     const rows = new Map();
@@ -272,14 +361,20 @@
     // A sparse drawing can have no eye row. Snap the strap to the same pixel as DeskArt.
     const left = span(eyes)?.[0] ?? Math.floor(mid - 12);
     const dx = Math.round(mid) - 14;
-    const move = (at) => (at === 'top' ? [dx, top + 1] : at === 'eyes' ? [dx, eyes - 12] : [left - 2, eyes - 12]);
-    const out = [...groups];
+    // The body: from the neck down to the feet (the box's torso starts on row 19, its feet end on row 36).
+    const neck = top + headH;
+    const feet = Math.max(...rows.keys()) + 1;
+    const move = (at) => (at === 'top' ? [dx, top + 1] : at === 'eyes' ? [dx, eyes - 12] : at === 'back' ? [left - 2, eyes - 12]
+      : at === 'hips' ? [dx, feet - 36] : [dx, neck - 19]);
     const bag = bagOf(null, col);
+    const behind = [];
+    const front = [];
     for (const p of parts) {
       const [mx, my] = move(p.at);
-      out.push(part(p.key, mx, my, bag));
+      const [fx, fy] = userFit(skinId, p.slot);
+      (p.at === 'behind' ? behind : front).push(part(p.key, mx + fx, my + fy, bag));
     }
-    return out;
+    return [...behind, ...groups, ...front];
   }
 
   // Full-size character: the body box sits at the bottom-left of a 64x56 canvas with room for props.
@@ -893,16 +988,17 @@
   // few colours. It becomes a skin like any other ('mix:<id>'). Parts that come from a recruited
   // character unlock with that character.
   const PARTS = {
-    head: { face: '人臉', cat: '貓貓', robot: '機器人', droid: '暴走機器人', ninja: '忍者頭巾', astronaut: '太空頭盔', helmet: '白盔' },
-    hat: { none: '光頭', hair: '短髮', messy: '亂髮', chef: '廚師帽' },
-    body: { shirt: '襯衫', labcoat: '實驗袍', fur: '毛茸茸', metal: '金屬', mech: '機甲', gi: '忍者服', apron: '圍裙', suit: '太空衣', plain: '素面' },
+    head: { face: '人臉', cat: '貓貓', bunny: '兔兔', robot: '機器人', droid: '暴走機器人', ninja: '忍者頭巾', astronaut: '太空頭盔', helmet: '白盔' },
+    hat: { none: '光頭', hair: '短髮', messy: '亂髮', chef: '廚師帽', spiky: '刺蝟頭', crown: '王冠', dragonhelm: '龍角頭盔', starhat: '星星帽' },
+    body: { shirt: '襯衫', labcoat: '實驗袍', fur: '毛茸茸', metal: '金屬', mech: '機甲', gi: '忍者服', apron: '圍裙', suit: '太空衣', plain: '素面', jacket: '皮衣', robe: '王袍', armor: '鎧甲', starrobe: '星空袍' },
     extra: { none: '無', tail: '貓尾巴', cape: '披風', backpack: '背包', specs: '眼鏡' },
   };
   const PART_FROM = {
     'head:ninja': 'ninja', 'body:gi': 'ninja', 'hat:chef': 'chef', 'body:apron': 'chef', 'head:astronaut': 'astronaut',
-    'head:cat': 'cat', 'head:robot': 'robot', 'head:droid': 'droid',
+    'head:cat': 'cat', 'head:bunny': 'bunny', 'head:robot': 'robot', 'head:droid': 'droid',
     'body:suit': 'astronaut', 'extra:backpack': 'astronaut', 'head:helmet': 'commander', 'body:plain': 'commander',
-    'extra:cape': 'commander',
+    'extra:cape': 'commander', 'hat:spiky': 'rockstar', 'body:jacket': 'rockstar', 'hat:crown': 'king', 'body:robe': 'king',
+    'hat:dragonhelm': 'dragonknight', 'body:armor': 'dragonknight', 'hat:starhat': 'astronomer', 'body:starrobe': 'astronomer',
   };
   // Colour swatches to pick from: skin or fur, clothes, trousers, shoes, hair.
   const SWATCHES = {
@@ -912,7 +1008,7 @@
     boot: ['#262a38', '#5a3a24', '#c9473d', '#f4f4f6', '#3a5a8a', '#e8b13a'],
     hair: ['#3a2a20', '#6b4423', '#d9a24a', '#e8e0d0', '#c9473d', '#5aa7ff', '#ff8fb1', '#2b2233'],
   };
-  const FURRY = new Set(['cat']);
+  const FURRY = new Set(['cat', 'bunny']);
   function composeSkin(r = {}) {
     const C = r.colors || {};
     const head = PARTS.head[r.head] ? r.head : 'face';
@@ -969,7 +1065,7 @@
     W, H, RES, SKINS, FX, MINI, shade, dark, lite,
     buildCharacter, buildMini, drawMiniAt, drawAccessoryIcon, drawCharacterAt, drawFx, drawFxAt, paint,
     parseSheet, drawCustomAt, colorsFor,
-    PARTS, PART_FROM, SWATCHES, skinFor, useCustoms,
+    PARTS, PART_FROM, SWATCHES, skinFor, useCustoms, useFits, SLOTS, extraSlot, wornList, wearToggle, FIT_MAX,
     MOTIONS, packFrame, unpackFrame, decodeMotion, motionClip, motionIndex, hasMotion,
     ART, ART_NARROW, ART_POSES, encodeArt, decodeArt, fitArt, useDrawings, setDrawing,
     tick, spill,

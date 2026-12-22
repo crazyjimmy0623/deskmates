@@ -120,6 +120,25 @@ Object.defineProperty(window,'devicePixelRatio',{get:()=>1});
 })();
 </script>`;
 
+// Wallpaper Engine hands a web wallpaper its settings once it has loaded; without them some pages draw
+// wrong colours or nothing at all. These are the defaults its author chose (project.json
+// general.properties), handed over the same way. The Mac's WebWallpaper does the same.
+function propsScript(folder) {
+  let props = {};
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(folder, 'project.json'), 'utf8').replace(/^\uFEFF/, ''));
+    for (const [k, v] of Object.entries(j?.general?.properties || {})) if (v && typeof v === 'object' && 'value' in v) props[k] = v;
+  } catch { props = {}; }
+  if (!Object.keys(props).length) return '';
+  return `<script>
+addEventListener('load', () => setTimeout(() => {
+  const l = window.wallpaperPropertyListener, P = ${JSON.stringify(props).replace(/</g, '\\u003c')};
+  try { if (l && l.applyUserProperties) l.applyUserProperties(P); } catch (e) {}
+  try { if (l && l.applyGeneralProperties) l.applyGeneralProperties({ fps: 30 }); } catch (e) {}
+}, 0), { once: true });
+</script>`;
+}
+
 class FolderServer {
   constructor() {
     this.roots = new Map(); // token -> folder
@@ -170,7 +189,8 @@ class FolderServer {
         return fs.readFile(file, 'utf8', (e, text) => {
           if (e) return fail(500);
           const at = text.search(/<head[^>]*>/i);
-          const html = at < 0 ? THROTTLE + text : text.replace(/<head[^>]*>/i, (m) => m + THROTTLE);
+          const first = THROTTLE + propsScript(root);
+          const html = at < 0 ? first + text : text.replace(/<head[^>]*>/i, (m) => m + first);
           const body = Buffer.from(html);
           res.writeHead(200, { ...headers, 'Content-Length': body.length });
           res.end(req.method === 'HEAD' ? undefined : body);

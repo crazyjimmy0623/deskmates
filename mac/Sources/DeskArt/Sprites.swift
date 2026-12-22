@@ -57,6 +57,30 @@ public enum Sprites {
             "leg": "#2c2e36", "boot": "#1b1c22", "hand": "#4a4e59"]),
         "astronaut": Skin(head: "astronaut", hat: nil, body: "suit", backpack: true, c: [
             "head": "#f4f6fa", "body": "#f4f6fa", "bodyShade": "#c3c9d6", "leg": "#e6e9f0", "boot": "#8a93a6", "hand": "#c3c9d6"]),
+        // Festival skins.
+        "santa": Skin(head: "face", hat: "messy", body: "labcoat", c: [
+            "skin": "#f6cfa6", "hair": "#f4f2ee", "body": "#d8382e", "bodyShade": "#a82820", "leg": "#c8302a", "boot": "#262a38", "hand": "#f4f4f6"]),
+        "tang": Skin(head: "face", hat: "hair", body: "gi", c: [
+            "skin": "#f6cfa6", "hair": "#2b2233", "body": "#c8302a", "bodyShade": "#e0b040", "leg": "#2b2233", "boot": "#1c1f2e", "hand": "#f6cfa6"]),
+        "bunny": Skin(head: "bunny", hat: nil, body: "fur", c: [
+            "body": "#f6f4f0", "bodyShade": "#d8d4cc", "belly": "#ffd0dc", "leg": "#f6f4f0", "boot": "#d8d4cc", "hand": "#ffd0dc"]),
+        "yukata": Skin(head: "face", hat: "hair", body: "gi", c: [
+            "skin": "#f6cfa6", "hair": "#3a2a20", "body": "#3a5a9a", "bodyShade": "#f4f2ee", "leg": "#3a5a9a", "boot": "#8a5a30", "hand": "#f6cfa6"]),
+        "vampire": Skin(head: "face", hat: "hair", body: "shirt", cape: true, c: [
+            "skin": "#f6f4f0", "hair": "#2b2233", "body": "#f4f4f6", "bodyShade": "#c9ccd6", "leg": "#2b2233", "boot": "#1c1f2e", "hand": "#f6f4f0",
+            "cape": "#2b2233", "capeDark": "#16121c", "capeLite": "#c8283a"]),
+        // Prize skins on the route: Lv15 (the band) and Lv20 (the hall of kings).
+        "rockstar": Skin(head: "face", hat: "spiky", body: "jacket", c: [
+            "skin": "#f6cfa6", "hair": "#d8303a", "body": "#2b2a30", "bodyShade": "#1c1b20", "trim": "#c9ccd6", "leg": "#3a4a6a", "boot": "#1c1f2e", "hand": "#f6cfa6"]),
+        "king": Skin(head: "face", hat: "crown", body: "robe", cape: true, c: [
+            "skin": "#f6cfa6", "hair": "#6b4423", "body": "#6a2c8a", "bodyShade": "#4a1e62", "trim": "#f4f2ee", "leg": "#4a1e62", "boot": "#c8a040", "hand": "#f6cfa6",
+            "cape": "#b8323a", "capeDark": "#86202c", "capeLite": "#f4f2ee"]),
+        // Lv21 (the dragon) and Lv22 (the observatory).
+        "dragonknight": Skin(head: "face", hat: "dragonhelm", body: "armor", cape: true, c: [
+            "skin": "#f6cfa6", "hair": "#3a2a20", "body": "#8a96a6", "bodyShade": "#6a7686", "plate": "#b8c2ce", "trim": "#e0b040", "leg": "#6a7686", "boot": "#5a4a3a", "hand": "#b8c2ce",
+            "cape": "#3a7a5a", "capeDark": "#245a40", "capeLite": "#d8b040"]),
+        "astronomer": Skin(head: "face", hat: "starhat", body: "starrobe", specs: true, c: [
+            "skin": "#f6cfa6", "hair": "#e8e0d0", "body": "#2a3a7a", "bodyShade": "#1c2858", "trim": "#f2c64a", "leg": "#1c2858", "boot": "#5a3a24", "hand": "#f6cfa6"]),
     ]
 
     static func glow(_ c: String) -> String { "*\(c)" }
@@ -224,9 +248,9 @@ public enum Sprites {
     }
 
     static func buildBody(_ skinId: String, _ pose: String, _ step: Int, _ col: ActorColors, _ accessory: String?, _ ox: Int, _ oy: Int) -> [PGroup] {
-        if let g = gameBody(skinId, pose, step, col, ox, oy) { return withAccessory(g, accessory, col) }
+        if let g = gameBody(skinId, pose, step, col, ox, oy) { return withAccessory(g, accessory, col, skinId) }
         // Drawn as a whole picture: the extra is fitted to its head.
-        if let d = drawn[skinId] { return withAccessory(drawnBody(d, pose, step, col, ox, oy), accessory, col) }
+        if let d = drawn[skinId] { return withAccessory(drawnBody(d, pose, step, col, ox, oy), accessory, col, skinId) }
         let sk = skins[skinId] ?? skins["commander"]!
         let b = bag(sk, col)
         var groups: [PGroup] = []
@@ -248,6 +272,9 @@ public enum Sprites {
         if sk.cape && !sleeping { S("cape.\(pose == "walk" ? WALK_FLAP[step % 4] : pose == "dance" ? frame * 2 : sway).\(step % 3)", 0, B) }
         if sk.tail { S("tail.\(pose == "walk" ? WALK_SWAY[step % 4] : frame)", 0, B) }
         if sk.backpack { S("backpack", 0, B) }
+        // A moved extra moves whole: every part goes with its extra's slot (the headphones' cups with their band).
+        let extras = accessoryParts(accessory)
+        for p in extras where p.at == "behind" { let f = userFit(skinId, p.slot); S(p.key, f.x, B + f.y) }
 
         // Legs: the back leg in shadow; the walk is a 4-step cycle, a foot lifted on passing steps.
         if sleeping {
@@ -273,6 +300,7 @@ public enum Sprites {
         case "helmet": S("head.helmet", 0, H)
         case "face": S("head.face", 0, H); S("face\(z)", 0, H)
         case "cat": S("head.cat.ear.left", 0, H); S("head.cat.ear.right", 0, H); S("head.cat", 0, H); S("face.cat\(z)", 0, H)
+        case "bunny": S("head.bunny.ear.left", 0, H); S("head.bunny.ear.right", 0, H); S("head.cat", 0, H); S("face.cat\(z)", 0, H)
         case "robot": S("head.robot.antenna", 0, H); S("head.robot.light", 0, H); S("head.robot", 0, H); S("face.robot\(z)", 0, H)
         case "droid": S("head.droid.horn.left", 0, H); S("head.droid.horn.right", 0, H); S("head.droid", 0, H); S("face.droid\(z)", 0, H)
         case "ninja": S("head.ninja.tail.\(frame)", 0, H); S("head.ninja", 0, H); S("face.ninja\(z)", 0, H)
@@ -280,15 +308,22 @@ public enum Sprites {
         default: break
         }
         // Hair and hats over the face.
-        if sk.hat == "hair" || sk.hat == "chef" { S("hair.short", 0, H) }
+        if sk.hat == "hair" || sk.hat == "chef" || sk.hat == "crown" || sk.hat == "starhat" { S("hair.short", 0, H) }
         if sk.hat == "messy" { S("hair.messy", 0, H) }
+        if sk.hat == "spiky" { S("hair.spiky", 0, H) }
         if sk.hat == "chef" { S("hat.chef", 0, H) }
+        if sk.hat == "crown" { S("hat.crown", 0, H) }
+        if sk.hat == "starhat" { S("hat.starhat", 0, H) }
+        if sk.hat == "dragonhelm" { S("hat.dragonhelm", 0, H) }
         if sk.specs { S("specs", 0, H) }
 
         propParts({ S($0, $1, $2) }, pose, frame, B)
 
         // Accessory on top of everything.
-        for p in accessoryParts(accessory) { S(p.key, 0, H) }
+        for p in extras where p.at != "behind" {
+            let f = userFit(skinId, p.slot)
+            S(p.key, f.x, f.y + (p.at == "hips" ? B : p.at == "neck" ? H : H + fitOf(sk.head, p.at)))
+        }
         return groups
     }
 
@@ -298,16 +333,64 @@ public enum Sprites {
     static let EXTRAS: [String: [String]] = [
         "partyhat": ["top"], "flower": ["top"], "glasses": ["eyes", "eyes", "eyes"], "sunglasses": ["eyes", "eyes", "eyes"],
         "headphones": ["top", "back"], "halo": ["top", "top"], "bow": ["top"], "vr": ["back", "eyes", "eyes"],
+        "santahat": ["top"], "antlers": ["top"],
+        "tiara": ["top"], "starglasses": ["eyes", "eyes", "eyes"], "tophat": ["top"],
+        "elfhat": ["top"], "earmuffs": ["top"],
+        "lionhead": ["top"], "wealthhat": ["top"], "buns": ["top"],
+        "hearts": ["top"], "cupidwings": ["behind", "behind"], "heartglasses": ["eyes", "eyes", "eyes"], "flowercrown": ["top"],
+        "bunnyears": ["top"], "eggshell": ["top"], "bonnet": ["top"],
+        "dragonhorns": ["top"], "racerband": ["top"], "strawhat": ["top"],
+        "foxmask": ["top"], "sunhat": ["top"], "snorkel": ["eyes", "back"],
+        "pomelohat": ["top"], "moonhairpin": ["top"],
+        "witchhat": ["top"], "pumpkinhead": ["top"], "devilhorns": ["top"],
+        "foxtail": ["behind"], "dinotail": ["behind"], "deviltail": ["behind"], "batwings": ["behind", "behind"], "jetpack": ["behind"], "thong": ["hips"], "tutu": ["hips"], "hulaskirt": ["hips"], "duckfloat": ["hips"], "superbriefs": ["hips"], "bowtie": ["neck"], "goldchain": ["neck"], "scarf": ["neck"], "lei": ["neck"], "mustache": ["eyes"], "clownnose": ["eyes"],
     ]
-    static func accessoryParts(_ acc: String?) -> [(at: String, key: String)] {
-        guard let acc, let list = EXTRAS[acc] else { return [] }
-        return list.enumerated().map { ($1, "acc.\(acc).\($0)") }
+    /// Where an extra hangs on each kind of head, from the stock head's (the back of the head goes with
+    /// the eyes); extras on the body ("neck", "hips", "behind") move with the body. As HEAD_FIT in sprites.js.
+    static let HEAD_FIT: [String: [String: Int]] = ["robot": ["eyes": -2], "droid": ["top": -1, "eyes": -5], "astronaut": ["top": -1, "eyes": -1], "helmet": ["eyes": -4]]
+    static func fitOf(_ head: String?, _ at: String) -> Int { HEAD_FIT[head ?? ""]?[at == "back" ? "eyes" : at] ?? 0 }
+    /// Where the player moved the extras on one look (調整位置): skin -> slot -> (dx, dy) in fine pixels,
+    /// at most FIT_MAX each way. The back of the head goes with the eyes. As FITS in sprites.js.
+    public static let FIT_MAX = 8
+    public static var fits: [String: [String: [Int]]] = [:]
+    /// Goes up whenever the looks change (home-made, drawn, fits): pictures kept by skin are drawn again.
+    public static var looksStamp = 0
+    static func userFit(_ skinId: String, _ at: String) -> (x: Int, y: Int) {
+        guard let v = fits[skinId]?[at == "back" ? "eyes" : at], v.count == 2 else { return (0, 0) }
+        return (max(-FIT_MAX, min(FIT_MAX, v[0])), max(-FIT_MAX, min(FIT_MAX, v[1])))
+    }
+    /// The slots, head to toe (the wardrobe groups the extras this way; 調整位置 keeps one fit a slot). As SLOTS in sprites.js
+    public static let SLOTS = ["top", "eyes", "mouth", "neck", "hips", "behind"]
+    /// Extras hung on the eye row but worn with glasses: the mustache and the clown nose (口鼻)
+    static let OWN_SLOT = ["mustache": "mouth", "clownnose": "mouth"]
+    /// The slot an extra sits in (one of SLOTS), or nil.
+    public static func extraSlot(_ acc: String?) -> String? {
+        guard let acc, let at = EXTRAS[acc]?.first else { return nil }
+        return OWN_SLOT[acc] ?? (at == "back" ? "eyes" : at)
+    }
+    /// Several extras at once, one a slot: "partyhat,foxtail,bowtie". As wornList, wearToggle, accessoryParts in sprites.js
+    static let SLOT_ORDER = ["behind", "hips", "neck", "eyes", "mouth", "top"]
+    public static func wornList(_ acc: String?) -> [String] {
+        var seen = Set<String>()
+        return (acc ?? "").split(separator: ",", omittingEmptySubsequences: false).map(String.init).filter { EXTRAS[$0] != nil && seen.insert($0).inserted }
+    }
+    /// Put on an extra (taking off whatever was in its slot), or take it off if it is on
+    public static func wearToggle(_ acc: String?, _ id: String) -> String {
+        let worn = wornList(acc)
+        if worn.contains(id) { return worn.filter { $0 != id }.joined(separator: ",") }
+        guard EXTRAS[id] != nil else { return worn.joined(separator: ",") }
+        return (worn.filter { extraSlot($0) != extraSlot(id) } + [id]).joined(separator: ",")
+    }
+    static func accessoryParts(_ acc: String?) -> [(at: String, key: String, slot: String)] {
+        let rank = { (a: String) in SLOT_ORDER.firstIndex(of: extraSlot(a) ?? "") ?? 0 }
+        let worn = wornList(acc).enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        return worn.flatMap { a in (EXTRAS[a] ?? []).enumerated().map { ($1, "acc.\(a).\($0)", extraSlot(a) ?? $1) } }
     }
 
     /// An extra on a character drawn as a whole picture (one drawn by hand, the knight): its head found
     /// in the picture as it stands in this frame (the top row, the middle of the rows under it, where
     /// it narrows into the body), and the extra moved there. As withAccessory in sprites.js.
-    static func withAccessory(_ groups: [PGroup], _ acc: String?, _ col: ActorColors) -> [PGroup] {
+    static func withAccessory(_ groups: [PGroup], _ acc: String?, _ col: ActorColors, _ skinId: String) -> [PGroup] {
         let parts = accessoryParts(acc)
         guard !parts.isEmpty, let first = groups.first else { return groups }
         var rows: [Int: (lo: Int, hi: Int)] = [:]
@@ -330,13 +413,18 @@ public enum Sprites {
         // Sparse drawings may have no row at eye height. Snap the strap to the same pixel as JS.
         let left = rows[eyes]?.lo ?? Int(jsFloor(mid - 12))
         let dx = Int(jsRound(mid)) - 14
-        var out = groups
+        // The body: from the neck down to the feet (the box's torso starts on row 19, its feet end on row 36).
+        let neck = top + headH
+        let feet = (rows.keys.max() ?? top) + 1
         let b = bag(nil, col)
+        var behind: [PGroup] = [], front: [PGroup] = []
         for p in parts {
-            let (mx, my) = p.at == "top" ? (dx, top + 1) : p.at == "eyes" ? (dx, eyes - 12) : (left - 2, eyes - 12)
-            out.append(part(p.key, mx, my, b))
+            let f = userFit(skinId, p.slot)
+            let (mx, my) = p.at == "top" ? (dx, top + 1) : p.at == "eyes" ? (dx, eyes - 12) : p.at == "back" ? (left - 2, eyes - 12)
+                : p.at == "hips" ? (dx, feet - 36) : (dx, neck - 19)
+            if p.at == "behind" { behind.append(part(p.key, mx + f.x, my + f.y, b)) } else { front.append(part(p.key, mx + f.x, my + f.y, b)) }
         }
-        return out
+        return behind + groups + front
     }
 
     // Full-size character: the body box sits bottom-left of a 64x56 canvas with room for props.
@@ -553,9 +641,9 @@ public enum Sprites {
 
     // ---- Home-made characters ------------------------------------------------------
     public static let PARTS: [String: [(String, String)]] = [
-        "head": [("face", "人臉"), ("cat", "貓貓"), ("robot", "機器人"), ("droid", "暴走機器人"), ("ninja", "忍者頭巾"), ("astronaut", "太空頭盔"), ("helmet", "白盔")],
-        "hat": [("none", "光頭"), ("hair", "短髮"), ("messy", "亂髮"), ("chef", "廚師帽")],
-        "body": [("shirt", "襯衫"), ("labcoat", "實驗袍"), ("fur", "毛茸茸"), ("metal", "金屬"), ("mech", "機甲"), ("gi", "忍者服"), ("apron", "圍裙"), ("suit", "太空衣"), ("plain", "素面")],
+        "head": [("face", "人臉"), ("cat", "貓貓"), ("bunny", "兔兔"), ("robot", "機器人"), ("droid", "暴走機器人"), ("ninja", "忍者頭巾"), ("astronaut", "太空頭盔"), ("helmet", "白盔")],
+        "hat": [("none", "光頭"), ("hair", "短髮"), ("messy", "亂髮"), ("chef", "廚師帽"), ("spiky", "刺蝟頭"), ("crown", "王冠"), ("dragonhelm", "龍角頭盔"), ("starhat", "星星帽")],
+        "body": [("shirt", "襯衫"), ("labcoat", "實驗袍"), ("fur", "毛茸茸"), ("metal", "金屬"), ("mech", "機甲"), ("gi", "忍者服"), ("apron", "圍裙"), ("suit", "太空衣"), ("plain", "素面"), ("jacket", "皮衣"), ("robe", "王袍"), ("armor", "鎧甲"), ("starrobe", "星空袍")],
         "extra": [("none", "無"), ("tail", "貓尾巴"), ("cape", "披風"), ("backpack", "背包"), ("specs", "眼鏡")],
     ]
     static func hasPart(_ kind: String, _ key: String?) -> Bool { PARTS[kind]?.contains { $0.0 == key } ?? false }
@@ -566,7 +654,7 @@ public enum Sprites {
         let extra = hasPart("extra", extra) ? extra! : "none"
         let skin = C["skin"] ?? P("skin")
         let cloth = C["body"] ?? "#f4f4f6"
-        let furry = head == "cat"
+        let furry = head == "cat" || head == "bunny"
         let coat = furry || ["robot", "droid", "astronaut", "helmet"].contains(head) ? skin : cloth
         let cape = C["cape"] ?? "#b8323a"
         var sk = Skin(

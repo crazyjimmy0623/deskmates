@@ -11,7 +11,7 @@ import Combine
 // 島裡有東西（音樂、麥克風）時系統會在島外描一圈 2.5 點的灰框，選單列看得到時才描（全螢幕、選單列藏起來時不描），
 // 改卡片底色、島底下墊亮色都擋不掉（11-26 實測）
 enum CardLayout {
-    static let width: CGFloat = 1060
+    static let width: CGFloat = 1060   // 每一頁、設定、編輯時都一樣寬：分頁不換位置，編輯時看到的就是最後的樣子
     static let radius: CGFloat = 40
     static let pad: CGFloat = 20       // 下面那排離卡片左右、底邊
     static let barPad: CGFloat = 30    // 最上面那排離卡片左右（避開上面的大圓角）
@@ -41,12 +41,14 @@ enum CardLayout {
     /// 最後會停的大小：卡片裡的東西照這個擺
     static func goal(for g: IslandGeo) -> CGRect { card(island: g.island, group: g.group, body: g.body, half: g.goalHalf, below: g.tabsBelow ? 1 : 0, shift: g.shift, clampW: g.clampW) }
 
-    /// 卡片要多寬（半寬）、分頁要不要搬到島下面。最窄＝收著時那條黑的；下面那排照這一頁的元素（content＝那排要多寬）；
-    /// 分頁（tabs＝那排要多寬）放得進島左邊就放上面，差一點點就撐寬一點，差很多就搬到島下面，不為了它把卡片撐寬
+    /// 卡片要多寬（半寬）、分頁要不要搬到島下面。固定 width 那麼寬，螢幕窄就縮到放得下；元素自己放大縮小補滿。
+    /// 只有島旁的小泡泡或分頁（tabs＝那排最擠時要多寬）真的塞不進島左邊時：差一點點撐寬一點，差很多分頁搬到島下面
     /// stretch：分頁一定要在島旁邊那排，放不下就把卡片撐寬（最寬到螢幕）
-    static func fit(island: CGRect, group: CGRect, bar: CGRect, content: CGFloat, tabs: CGFloat, stretch: Bool = false) -> (half: CGFloat, below: Bool) {
-        let base = min(max(bar.width / 2, content / 2 + pad, island.midX - group.minX + side, group.maxX - island.midX + side), maxHalf)
+    /// keepBelow：拖著一塊時分頁那排留在原來的地方（true＝島下面、false＝島左邊），不在手底下跑掉
+    static func fit(island: CGRect, group: CGRect, bar: CGRect, tabs: CGFloat, stretch: Bool = false, keepBelow: Bool? = nil) -> (half: CGFloat, below: Bool) {
+        let base = min(max(bar.width / 2, width / 2, island.midX - group.minX + side, group.maxX - island.midX + side), maxHalf)
         let left = island.midX - group.minX + 12 + tabs + barPad
+        if let keepBelow { return (min(max(base, keepBelow ? tabs / 2 + pad : left), maxHalf), keepBelow) }
         if left <= base + 40 || (stretch && left <= maxHalf) { return (min(max(base, left), maxHalf), false) }
         return (min(max(base, tabs / 2 + pad), maxHalf), true)
     }

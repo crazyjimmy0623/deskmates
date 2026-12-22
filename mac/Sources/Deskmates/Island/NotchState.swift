@@ -18,9 +18,8 @@ struct IslandGeo: Equatable {
     var reveal: CGFloat = 1    // 黑條上的電量、時間：卡片縮回黑條後才淡進來（0 看不到、1 清楚）
     var lift: CGFloat = 0      // 滑鼠在系統的島上（島會長大）：黑條跟著多長幾點
     var body = CardLayout.body // 下面那排多高（房間分頁：Deskmates 的房間那麼高）
-    var half = CardLayout.width / 2   // 卡片半寬（換頁時彈簧慢慢變）
+    var half = CardLayout.width / 2   // 卡片半寬（變的時候彈簧慢慢變）
     var below: CGFloat = 0     // 分頁那排搬到島下面（0 在島左邊、1 在島下面，彈簧慢慢變）
-    var tabsHalf = CardLayout.width / 2   // 分頁那排照一般頁面的卡片排（切到設定、卡片變寬時分頁不跟著換位置、換樣子）
     var goalHalf = CardLayout.width / 2   // 卡片最後會停的半寬：裡面的東西照這個排，長大縮小的途中不用每格重排
     var tabsBelow = false      // 最後分頁在不在島下面
     var orb = false            // 拖曳模式：島是圓球那條黑的（小人、兩邊的電量時間不畫，卡片全是玻璃）
@@ -55,14 +54,25 @@ final class NotchState: ObservableObject {
     @Published var orbMode = false                  // 拖曳模式：島是一顆圓球（設定卡多一列「圓球開啟方式」）
     var dismissTap: () -> Void = {}
     var focusSession: (ClaudeSession) -> Void = { _ in }   // 點清單裡的 Claude：跳到它的視窗
-    var openTerminal: (CGDirectDisplayID) -> Void = { _ in }   // Claude 卡右上的按鈕：在那個螢幕開新桌面＋全螢幕終端
+    var openTerminal: (CGDirectDisplayID, String) -> Void = { _, _ in }   // 捷徑的「終端機」：在那個螢幕開新桌面＋全螢幕終端
+    var openShortcut: (URL) -> Void = { _ in }      // 點捷徑：打開那個 App、檔案（Card/Shortcuts.swift）
     var seekTarget: (snap: NowPlaying, at: Date)?        // 剛點進度條後畫面上的樣子：系統的「正在播放」要一下下才更新，這段時間讀到舊位置先不蓋掉
     @Published var scrub: Double? = nil             // 按著進度條：拖到哪（0…1），放開才跳
-    @Published var tab = CardTab.page(0)            // 卡片下半停在哪一頁，每次打開回到第一頁（號碼對不到＝第一頁）
+    @Published var tab = CardTab.page(0) {          // 卡片下半停在哪一頁，每次打開回到第一頁（號碼對不到＝第一頁）
+        didSet { if tab != oldValue { tabChanged() } }
+    }
+    var tabChanged: () -> Void = {}                 // 換頁的同一格：控制器把卡片換成那一頁的高（IslandController.bodyNow）
     @Published var unity = UnityStatus()            // Unity 在編譯／在 Play（右上角）
     @Published var music: NowPlaying?               // 正在播的歌（主頁左邊）
     @Published var artwork: NSImage?
     @Published var dropTarget = false               // 檔案拖到卡片上了
+    @Published var dropShortcut = false             // 拖到捷徑那一格上了
+    let heldApp = HeldApp()                         // 從 Dock 拖過來的 App，跟著滑鼠
+    @Published var dropTray = false                 // 拖到托盤那一格上了
+    @Published var dragApp = false                  // 正在拖的都是 App：放在卡片哪裡都做成捷徑（除了托盤那一格）；檔案就收進托盤（除了捷徑那一格）
+    /// 現在放開會進哪一格（那一格亮起來）
+    var trayLit: Bool { dropTray || (dropTarget && !dragApp) }
+    var shortcutLit: Bool { dropShortcut || (dropTarget && dragApp) }
     @Published var batteries: [DeviceBattery] = []  // 所有裝置的電量（右上角）
     let tray = Tray()
     let shot = ShotTool()          // 島上的截圖、錄影（Screenshot.swift）
@@ -99,7 +109,9 @@ final class NotchState: ObservableObject {
         pomodoroLink = crowd.pomodoro.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 時間小卡換成倒數
         gitLink = git.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // Git 分頁上的數字
         configLink = config.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁、語言
-        layoutLink = layoutUI.$editing.sink { [weak self] _ in self?.objectWillChange.send() }   // 進出編輯版面
+        let lift = layoutUI.lift      // 進出編輯版面；拿著一塊時的版面
+        layoutLink = layoutUI.$editing.map { _ in }.merge(with: lift.$now.map { _ in }, lift.$draft.map { _ in }, lift.$merge.map { _ in })
+            .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     // 掛著那隻現在的大小（深夜換休息動畫，大小可能不一樣）
@@ -129,9 +141,10 @@ final class NotchState: ObservableObject {
     var tabsKey: String { pagesShown.map { "\($0.id):" + $0.items.joined(separator: ",") }.joined(separator: "|") }
 
     var pagesShown: [LayoutPage] {
-        config.pages.compactMap { p in
+        // 編輯中拿著一塊：照放開後的樣子（拿空了的那頁先留著，分頁才不會在手底下跑掉）
+        (layoutUI.lift.draft ?? config.pages).compactMap { p in
             let items = p.items.filter(visible)
-            return items.isEmpty ? nil : LayoutPage(id: p.id, items: items)
+            return items.isEmpty && !(layoutUI.lift.draft != nil && p.items.isEmpty) ? nil : LayoutPage(id: p.id, items: items)
         }
     }
 

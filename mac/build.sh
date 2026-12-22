@@ -69,10 +69,26 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# 給別人下載的：不用這台電腦自己的簽名（別台不認得），到這裡就好，不動正在跑的那一隻
+# 發布用的固定憑證「Deskmates Release」放在自己的鑰匙圈（不進登入鑰匙圈，簽名時才不會一直問登入密碼）：
+# ~/Library/Keychains/deskmates-release.keychain-db，密碼在登入鑰匙圈的「Deskmates Release p12」。
+# 這台有就用它：自己編的、下載的都同一個簽名，來回換不用重給權限
+REL_KC="$HOME/Library/Keychains/deskmates-release.keychain-db"
+if [ -z "${DESKMATES_SIGN:-}" ] && [ -f "$REL_KC" ]; then
+    if PASS=$(security find-generic-password -a deskmates -s "Deskmates Release p12" -w 2>/dev/null) && security unlock-keychain -p "$PASS" "$REL_KC" 2>/dev/null; then
+        DESKMATES_SIGN="Deskmates Release"
+        DESKMATES_KEYCHAIN="$REL_KC"
+    fi
+    unset PASS
+fi
+
+# 給別人下載的：不用這台電腦自己的簽名（別台不認得），到這裡就好，不動正在跑的那一隻。
+# 有 DESKMATES_SIGN（發布流程從 GitHub secret 匯入的固定憑證「Deskmates Release」）就用它簽：
+# macOS 記的是「這個 App＋這張憑證」，更新後系統給過的權限照樣有效。沒有就臨時簽（每次更新都要重給權限）
 if [ -n "${DESKMATES_BIN:-}" ]; then
-    codesign --force -s - "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
-    codesign --force -s - "$APP"
+    REL="${DESKMATES_SIGN:--}"
+    codesign --force ${DESKMATES_KEYCHAIN:+--keychain "$DESKMATES_KEYCHAIN"} -s "$REL" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
+    codesign --force ${DESKMATES_KEYCHAIN:+--keychain "$DESKMATES_KEYCHAIN"} -s "$REL" "$APP"
+    codesign -dr - "$APP" 2>&1 | tail -1
     echo "完成：$APP"
     exit 0
 fi
@@ -80,19 +96,25 @@ fi
 # 有 tools/setup-signing.sh 做的固定簽名就用它：重編後系統給過的「輔助使用」權限不會失效
 # 名字是「Deskmates Local」；以前做的叫「KnightNotch Local」「BunbunNotch Local」，有的話照用（換一張系統給過的權限要重給）
 HASH=""
-for ID in "Deskmates Local" "KnightNotch Local" "BunbunNotch Local"; do
-    HASH=$(security find-identity -v -p codesigning 2>/dev/null | awk -v id="\"$ID\"" 'index($0, id) { print $2; exit }')
-    [ -n "$HASH" ] && break
-done
-SIGN="${HASH:--}"
-codesign --force -s "$SIGN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
-if [ -n "$HASH" ]; then
-    codesign --force -s "$HASH" "$APP"
+if [ -n "${DESKMATES_SIGN:-}" ]; then
+    codesign --force ${DESKMATES_KEYCHAIN:+--keychain "$DESKMATES_KEYCHAIN"} -s "$DESKMATES_SIGN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
+    codesign --force ${DESKMATES_KEYCHAIN:+--keychain "$DESKMATES_KEYCHAIN"} -s "$DESKMATES_SIGN" "$APP"
+    echo "完成：${APP}（簽名：${DESKMATES_SIGN}）"
 else
-    codesign --force -s - "$APP"
-    echo "（沒有固定簽名：每次重編都要重給輔助使用權限。跑一次 tools/setup-signing.sh 就好）"
+    for ID in "Deskmates Local" "KnightNotch Local" "BunbunNotch Local"; do
+        HASH=$(security find-identity -v -p codesigning 2>/dev/null | awk -v id="\"$ID\"" 'index($0, id) { print $2; exit }')
+        [ -n "$HASH" ] && break
+    done
+    SIGN="${HASH:--}"
+    codesign --force -s "$SIGN" "$APP/Contents/Resources/mediaremote-adapter/MediaRemoteAdapter.framework/MediaRemoteAdapter"
+    if [ -n "$HASH" ]; then
+        codesign --force -s "$HASH" "$APP"
+    else
+        codesign --force -s - "$APP"
+        echo "（沒有固定簽名：每次重編都要重給輔助使用權限。跑一次 tools/setup-signing.sh 就好）"
+    fi
+    echo "完成：$APP"
 fi
-echo "完成：$APP"
 
 # 還裝著以前叫 KnightNotch 時的開機自動開：它跑的是舊的 app，新的會讓它。提醒換掉
 if launchctl print "gui/$(id -u)/com.knightnotch.app" >/dev/null 2>&1; then

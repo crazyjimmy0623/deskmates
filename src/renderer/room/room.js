@@ -5,6 +5,8 @@
 let DPR = window.devicePixelRatio || 1;
 const TU = Iso.TU;
 const SPEED = 2.5; // tiles per second
+const BUG_SPEED = 4.5; // the ladybug's, running off
+const SWAT_MS = 1100;
 const M = Sprites.MINI;
 
 // Station → acceptable furniture, best first.
@@ -28,6 +30,8 @@ const state = {
   progress: null,
   editing: false,
   open: new Set(), // walkable cell ids
+  everyone: [], // the whole cast as main last sent it, wherever each is (carry.js finds the ones in the air here)
+  arrivals: new Map(), // id -> { x, y } on the canvas: where one coming down from the air lands (syncActors)
   spots: [],
   claims: new Map(), // spot cell id -> actor id
   views: new Map(),
@@ -188,7 +192,86 @@ function desiredStation(a) {
   return null;
 }
 
+// ---- A ladybug about (fx 'bug'; RoomEngine fight, bugTile, bugStep on the Mac) ----------------------
+// It turns up a few tiles off and runs about the floor till fightUntil; they chase it, swat it when they
+// catch up, and off it runs again.
+
+function fight(v, until) {
+  v.fightUntil = until;
+  v.decideAt = 0;
+  const c = cellOf(v.cell);
+  const start = !v.bug && c && bugTile(c, v, 4);
+  if (start) v.bug = { cell: start.id, x: start.x, y: start.y, z: start.z, path: [], facing: -1, swatUntil: 0 };
+}
+
+// Where the bug runs to: the open floor tile within `steps` furthest from them (Manhattan, a hidden one
+// counting 3 less, then the first found), not theirs nor anyone's; null when there is none.
+function bugTile(c, v, steps) {
+  const seen = new Map([[c.id, 0]]);
+  const queue = [c];
+  let best = null;
+  let far = -Infinity;
+  for (let i = 0; i < queue.length; i++) {
+    const k = queue[i];
+    const d = seen.get(k.id);
+    const raw = Math.abs(k.x - v.x) + Math.abs(k.y - v.y);
+    const gap = raw - (Iso.hiddenTile(state.room, state.open, k) ? 3 : 0);
+    if (k.kind === 'floor' && raw >= 2 && gap > far && ![...state.views.values()].some((o) => o.cell === k.id)) { best = k; far = gap; }
+    if (d < steps) for (const o of Iso.neighbours(state.room, k)) if (!seen.has(o.id) && walkable(o.id)) { seen.set(o.id, d + 1); queue.push(o); }
+  }
+  return best;
+}
+
+// The bug this frame: runs its path, sits still being swatted, and once swatted runs off again.
+function bugStep(v, b, dt, now) {
+  if (b.path.length) {
+    const next = b.path[0];
+    const dx = next.x - b.x, dy = next.y - b.y, dz = (next.z - b.z) / TU;
+    const dist = Math.hypot(dx, dy, dz), step = BUG_SPEED * dt;
+    if (dist <= step) { b.cell = next.id; b.x = next.x; b.y = next.y; b.z = next.z; b.path.shift(); } else {
+      b.x += (dx / dist) * step; b.y += (dy / dist) * step; b.z += ((next.z - b.z) / dist) * step;
+    }
+    const sx = dx - dy;
+    if (Math.abs(sx) > 0.01) b.facing = Math.sign(sx);
+    return;
+  }
+  // Still: looking at them; caught up with (next to it), swatted a moment, then away it runs.
+  b.facing = Math.sign((v.x - v.y) - (b.x - b.y)) || b.facing;
+  const near = Math.abs(v.x - b.x) + Math.abs(v.y - b.y) <= 1.6 && Math.abs(v.z - b.z) < 4 && !v.path.length && !v.dragging;
+  if (!b.swatUntil && near) b.swatUntil = now + SWAT_MS;
+  if (b.swatUntil && now >= b.swatUntil) {
+    b.swatUntil = 0;
+    const to = bugTile(cellOf(b.cell), v, 4);
+    if (to) b.path = findPath(b.cell, to.id) || [];
+  }
+}
+
+// The bug, to sort in with the furniture (Iso 'ladybug', head to the left unless turned).
+function bugItem(v, b, z, now) {
+  return { x0: b.x + 0.3, y0: b.y + 0.3, x1: b.x + 0.7, y1: b.y + 0.7, z0: b.z + 0.01, z1: b.z + 6, draw: () => {
+    const sp = Iso.objectSprite('ladybug', b.facing > 0, { frame: Math.floor(now / (b.path.length ? 70 : 260)) % 8, active: false, meeting: false });
+    const p = Iso.project(state.room, b.x * TU, b.y * TU, b.z);
+    ctx.drawImage(sp.canvas, Math.round((p.x - sp.ax) * z), Math.round((p.y - sp.ay) * z), sp.canvas.width * z, sp.canvas.height * z);
+  } };
+}
+
 function decide(v, now) {
+  // A bug about: after it, to a tile beside where it's going (not while it's being swatted).
+  const b = v.bug;
+  if (b) {
+    releaseSpot(v);
+    v.talking = false;
+    const gc = cellOf(b.path.length ? b.path[b.path.length - 1].id : b.cell);
+    if (!gc) return;
+    const end = v.path.length ? v.path[v.path.length - 1].id : v.cell;
+    const beside = Iso.neighbours(state.room, gc).some((o) => o.id === end);
+    if (!beside && (b.path.length || !b.swatUntil)) {
+      const cost = (o) => Math.abs(o.x - v.x) + Math.abs(o.y - v.y);
+      const near = Iso.neighbours(state.room, gc).filter((o) => walkable(o.id)).sort((p, q) => cost(p) - cost(q));
+      for (const o of near) if (route(v, o.id)) break;
+    }
+    return;
+  }
   const talkTo = now < (v.talkUntil || 0) ? state.views.get(v.talkTarget) : null;
   if (talkTo) {
     releaseSpot(v);
@@ -259,7 +342,7 @@ function createView(actor) {
   overlay.append(plate, bubble);
   const v = {
     id: actor.id, actor, cell: start.id, x: start.x, y: start.y, z: start.z, path: [], spot: null, atStation: false, facing: 1,
-    drop: 30, vy: 0, nextWander: Date.now() + 2000, plate, bubble, fightUntil: 0,
+    drop: 30, vy: 0, nextWander: Date.now() + 2000, plate, bubble, fightUntil: 0, bug: null,
     born: Date.now(), leftAt: null, line: null,
   };
   plate.style.setProperty('--c', Common.colorOf(actor).main);
@@ -274,11 +357,38 @@ function removeView(v) {
   state.views.delete(v.id);
 }
 
+// Taken up into the air (carry.js: carried out of the window, or the room closing): gone at once, no fade.
+function lift(id) {
+  const v = state.views.get(id);
+  if (v) removeView(v);
+}
+// Just come in from the air: seen at once (no fade in), dropped from the hand at x, y (canvas device pixels).
+function arrive(v, x, y) {
+  v.born = Date.now() - FADE_IN;
+  grab(v, true);
+  carry(v, x, y);
+  dropAt(v, x, y);
+}
+
 function syncActors(list) {
+  // Only the ones in the room (main carry.js `place`; none given: everyone), not the ones in the air
+  // between it and the island (carry.js here draws those).
+  state.everyone = list;
+  const here = list.filter((a) => (a.place ?? 'room') === 'room' && !window.RoomCarry?.holds(a.id));
   const seen = new Set();
-  for (const actor of list) {
+  for (const actor of here) {
     seen.add(actor.id);
-    const v = state.views.get(actor.id) || createView(actor);
+    let v = state.views.get(actor.id);
+    if (!v) {
+      v = createView(actor);
+      // Come down from the air (let go over the room, or flown in): where the hand was, not at the door.
+      const at = v && state.arrivals.get(actor.id);
+      if (at) {
+        state.arrivals.delete(actor.id);
+        arrive(v, at.x, at.y);
+        window.RoomCarry?.arrived(actor.id);
+      }
+    }
     if (!v) continue;
     v.actor = actor;
     // Yours has a star in front (star.fill, as the Mac's name tag).
@@ -338,13 +448,25 @@ function feetOf(v) {
 
 function updateView(v, dt, now) {
   if (v.drop > 0 && !v.dragging) {
-    v.vy += 300 * dt;
+    v.vy += GRAVITY * dt;
     v.drop = Math.max(0, v.drop - v.vy * dt);
+    // Thrown hard: leaning over the way they fly, so the landing tips them straight on over.
+    if (v.knock) v.knock.a += (v.knock.side * 25 - v.knock.a) * Math.min(1, dt * 8);
     if (v.drop === 0) {
-      v.vy = 0;
-      if (v.fall0 > 0) v.decideAt = now + 400; // landed from the pointer: a moment before heading off
-      if (v.flung) { v.slide = v.flung; v.flung = null; } // and on they slide (slideStep)
-      v.fall0 = 0;
+      // Let go of from the pointer: the word and a puff of dust on the first touch; down hard, a little
+      // bounce (two at most) before they stay down. Knocked over, they tip instead.
+      if (v.fall0 > 0 && !v.hops) landed(v, now);
+      if (v.fall0 > 0 && !v.knock && v.vy > 170 && (v.hops || 0) < 2) {
+        v.hops = (v.hops || 0) + 1;
+        v.vy = -v.vy * 0.32;
+        v.drop = 0.01;
+      } else {
+        v.vy = 0;
+        v.hops = 0;
+        if (v.fall0 > 0) v.decideAt = now + 400; // landed from the pointer: a moment before heading off
+        if (v.knock && !v.knock.v) v.knock.v = v.knock.side * 120;
+        v.fall0 = 0;
+      }
     }
   }
   // Flung down: knocked over once landed, about the foot on the way they were going, faster and faster,
@@ -357,10 +479,14 @@ function updateView(v, dt, now) {
     if (!down && !k.a) { v.knock = null; v.decideAt = now + 300; }
     if (v.knock) v.decideAt = Math.max(v.decideAt || 0, now + 400);
   }
-  if (v.slide && !v.dragging && !(v.drop > 0)) slideStep(v, dt, now);
+  // Flying on with the throw or sliding once down: what they fly into bounces them back (slideStep).
+  if (v.slide && !v.dragging) slideStep(v, dt, now);
+  if (v.bug) {
+    if (now >= v.fightUntil) { v.bug = null; v.decideAt = 0; } else bugStep(v, v.bug, dt, now);
+  }
   if (!v.dragging && !(v.fall0 > 0) && now >= (v.decideAt || 0)) { // (not while falling from the pointer)
     decide(v, now);
-    v.decideAt = now + 400;
+    v.decideAt = now + (v.bug ? 200 : 400);
   }
   let moving = false;
   if (!v.dragging && v.path.length) {
@@ -390,11 +516,41 @@ function updateView(v, dt, now) {
     const t = state.views.get(v.talkTarget);
     if (t) v.facing = Math.sign((t.x - t.y) - (v.x - v.y)) || v.facing;
   }
+  if (v.bug && !moving) v.facing = Math.sign((v.bug.x - v.bug.y) - (v.x - v.y)) || v.facing;
   if (v.actor.state === 'leaving' && !v.path.length) {
     const d = door();
     if (d && v.cell === d.id) v.gone = true;
   }
   v.moving = moving;
+}
+
+// Let go of from the pointer, the first touch of the floor: what they say, and dust when it was hard.
+const LANDED = () => Common.L(['唉唷！', '咚！', '頭好暈…'], ['Oof!', 'Bonk!', 'So dizzy…']);
+function landed(v, now) {
+  const words = LANDED();
+  say(v, words[Math.floor(Math.random() * words.length)], 1600);
+  if (v.vy > 170 || v.knock) v.dustAt = now;
+}
+
+// A character takes up BODY tiles each way from where they stand (their box in draw: x + 0.15 to x + 0.85),
+// and all of it has to be on floor they can stand on: off the centre of a tile (slid, or let go of off its
+// middle), no wall or furniture overlaps them, so none is drawn over them either.
+const BODY = 0.35;
+function openAt(v, x, y) {
+  const c = Iso.cellAt(state.room, Math.round(x), Math.round(y), cellOf(v.cell)?.f || 0);
+  return c && walkable(c.id) && Math.abs(c.z - v.z) <= 4 ? c : null;
+}
+function fits(v, x, y) {
+  return !!(openAt(v, x - BODY, y - BODY) && openAt(v, x + BODY, y - BODY) && openAt(v, x - BODY, y + BODY) && openAt(v, x + BODY, y + BODY));
+}
+// Not all on the floor: in toward the middle of their tile on one axis, or both.
+function fitIn(v) {
+  if (fits(v, v.x, v.y)) return;
+  const cx = Math.round(v.x), cy = Math.round(v.y), lim = 0.5 - BODY - 1e-6;
+  const x2 = cx + clamp(v.x - cx, -lim, lim), y2 = cy + clamp(v.y - cy, -lim, lim);
+  if (fits(v, x2, v.y)) v.x = x2;
+  else if (fits(v, v.x, y2)) v.y = y2;
+  else { v.x = x2; v.y = y2; }
 }
 
 // Flung: once down they slide on over the floor (tiles a second, `v.slide`), friction slowing them,
@@ -404,24 +560,24 @@ function updateView(v, dt, now) {
 function slideStep(v, dt, now) {
   const s = v.slide;
   let sp = Math.hypot(s.a, s.b);
-  const fr = (v.knock ? 8 : 6) * dt;
+  const fr = (v.drop > 0 ? 1 : v.knock ? 8 : 6) * dt; // hardly any in the air
   if (sp <= fr) { v.slide = null; return; }
   s.a *= (sp - fr) / sp; s.b *= (sp - fr) / sp;
   sp -= fr;
   v.path = [];
   v.decideAt = Math.max(v.decideAt || 0, now + 400);
-  const f = cellOf(v.cell)?.f || 0;
-  const open = (x, y) => { const c = Iso.cellAt(state.room, Math.round(x), Math.round(y), f); return c && walkable(c.id) && Math.abs(c.z - v.z) <= 4 ? c : null; };
+  if (!fits(v, v.x, v.y)) fitIn(v);
   let nx = v.x + s.a * dt, ny = v.y + s.b * dt;
-  if (!open(nx, ny)) {
+  if (!fits(v, nx, ny)) {
     // Off whichever way is shut: bounce on that axis (both, into a corner).
-    const hitX = !open(nx, v.y), hitY = !open(v.x, ny);
+    const hitX = !fits(v, nx, v.y), hitY = !fits(v, v.x, ny);
     if (hitX || !hitY) { s.a = -s.a * 0.45; nx = v.x; }
     if (hitY || !hitX) { s.b = -s.b * 0.45; ny = v.y; }
     if (sp > 3 && now - (v.bumpAt || 0) > 800) { v.bumpAt = now; say(v, Common.L('咚！', 'Bonk!')); }
   }
-  const c = open(nx, ny);
+  const c = fits(v, nx, ny) && openAt(v, nx, ny);
   if (c) { v.x = nx; v.y = ny; v.cell = c.id; v.z = c.z; }
+  const f = cellOf(v.cell)?.f || 0;
   // Into someone: equal weights, some of it lost; hard, they go over.
   for (const o of state.views.values()) {
     if (o === v || o.dragging || o.drop > 0 || o.gone || (cellOf(o.cell)?.f || 0) !== f) continue;
@@ -470,7 +626,7 @@ function onTop(v) {
 // Let go of in the air: how far they still are from the landing on the way down (fine pixels).
 function fallOffset(v) {
   if (v.dragging || !(v.fall0 > 0) || !(v.drop > 0)) return { x: 0, y: 0 };
-  const k = v.drop / v.fall0; // 1 where they were let go, 0 on the ground
+  const k = Math.min(1, v.drop / v.fall0); // 1 where they were let go (or higher, thrown up), 0 on the ground
   return { x: v.fallDX * k, y: v.fallDY * k };
 }
 
@@ -478,7 +634,6 @@ function drawView(v, now) {
   const a = v.actor;
   const z = Z();
   const u = 2 * z;
-  const fighting = now < v.fightUntil;
   let { pose, frame } = Common.poseFor(a, { moving: v.moving, dragging: v.dragging, now, atStation: v.atStation });
   // Yours at work: a frame a press of yours (a key, a click; Common.input), still between them.
   if (a.kind === 'user' && Common.input.count && Common.WORK_POSES.has(pose) && !v.moving && !v.dragging) frame = Common.input.count % 2;
@@ -486,14 +641,17 @@ function drawView(v, now) {
     pose = 'rest';
     frame = Math.floor(now / 300) % 2;
   }
-  if (fighting && !v.moving) {
+  if (v.bug && v.bug.swatUntil > now && !v.moving && !v.dragging) {
     pose = 'command';
-    frame = Math.floor(now / 200) % 2;
+    frame = Math.floor(now / 160) % 2;
   }
   const special = v.dragging ? 'dangle' : v.fall0 > 0 && v.drop > 0 ? 'throw'
     : v.knock ? (now < v.knock.until ? 'fall' : 'rise') : null;
   const authored = special && Sprites.hasMotion(a.skin, special);
   if (authored) pose = special;
+  // Thrown, or knocked over and getting up, with no move of their own for it: standing as they were, and
+  // turned (a pose that is already lying down, asleep, would be turned the wrong way, onto its end).
+  else if (special && special !== 'dangle') ({ pose, frame } = Common.poseFor({ state: 'idle' }, { moving: false, dragging: false, now }));
   const g = v.dragging ? { x: v.dragX / z, y: v.dragY / z + M.feet * 2 - 10 } : feetOf(v);
   const o = fallOffset(v);
   const f = { x: g.x + o.x, y: g.y + o.y };
@@ -502,12 +660,23 @@ function drawView(v, now) {
   const y = Math.round(f.y - M.feet * 2 - v.drop) * z;
   const shown = fadeOf(v, now) * (v.gone ? 0.4 : 1);
   if (shown < 1) ctx.globalAlpha = shown;
-  if (!onTop(v)) {
-    // A soft contact shadow (not in the air: carried, or falling from the pointer).
-    ctx.fillStyle = 'rgba(20,10,30,0.28)';
+  if (!v.dragging) {
+    // A soft contact shadow where they stand, or where they will land: falling, it grows and darkens
+    // as they near the floor (none while carried).
+    const near = onTop(v) ? 1 - Math.min(1, v.drop / 80) : 1;
+    ctx.fillStyle = `rgba(20,10,30,${(0.1 + 0.18 * near).toFixed(3)})`;
     ctx.beginPath();
-    ctx.ellipse(g.x * z, g.y * z, 9 * z, 4 * z, 0, 0, Math.PI * 2); // where they stand, or land when falling
+    ctx.ellipse(g.x * z, g.y * z, (5 + 4 * near) * z, (2 + 2 * near) * z, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Down hard: two little puffs of dust out to either side of the feet, gone in a third of a second.
+  const dust = v.dustAt ? (now - v.dustAt) / 320 : 1;
+  if (dust < 1) {
+    ctx.fillStyle = `rgba(232,224,210,${(0.7 * (1 - dust)).toFixed(3)})`;
+    for (const side of [-1, 1]) {
+      ctx.fillRect(Math.round(g.x + side * (6 + 7 * dust) - 1) * z, Math.round(g.y - 2 - 3 * dust) * z, 2 * z, 2 * z);
+      ctx.fillRect(Math.round(g.x + side * (3 + 5 * dust)) * z, Math.round(g.y - 4 - 4 * dust) * z, z, z);
+    }
   }
   // Helpers stand beside their owner, typing away.
   for (let i = 0; i < Math.min(a.helpers, 3); i++) {
@@ -544,10 +713,6 @@ function drawView(v, now) {
   if (tilt) Common.drawMiniTilted(ctx, u, x, y, a, pose, frame, v.facing, now, tilt.deg, tilt.px, tilt.py);
   else Common.drawMiniAt(ctx, u, x, y, a, pose, frame, v.facing, now);
   ctx.globalAlpha = 1;
-  if (fighting) {
-    const gx = v.facing > 0 ? x + 24 * z : x - 28 * z;
-    Sprites.drawFxAt(ctx, u, gx, y + 10 * z, 'bug', Math.floor(now / 200) % 2, v.facing > 0 ? -1 : 1);
-  }
   const top = (y + (M.H * 2 - 40) * z) / DPR;
   // The name plate goes with their feet (also on the way down).
   return { x: f.x * z / DPR, top, bottom: (f.y - v.drop) * z / DPR };
@@ -583,16 +748,18 @@ function onFx(f) {
         v.decideAt = 0;
       }
       break;
-    case 'bug': if (v) v.fightUntil = Date.now() + f.duration; break;
+    case 'bug': if (v) fight(v, Date.now() + f.duration); break;
     case 'chest': {
       if (!v) break;
       const here = cellOf(v.cell);
-      const tile = (here && Iso.neighbours(state.room, here).find((o) => walkable(o.id) && o.kind !== 'stair')) || here;
+      // A free tile near them that nothing stands in front of (Iso.parcelSpot), not where a mate or another parcel is.
+      const taken = new Set([...[...state.views.values()].map((o) => o.cell), ...state.fx.filter((o) => o.type === 'chest').map((o) => o.cell)]);
+      const tile = here && Iso.parcelSpot(state.room, state.open, here, taken);
       if (!tile) break;
       const hit = document.createElement('div');
       hit.className = 'chest-hit';
       hit.title = Common.L('打開包裹', 'Open the parcel');
-      const c = { type: 'chest', id: f.id, x: tile.x, y: tile.y, z: tile.z, open: false, hit, at: Date.now(), hover: false };
+      const c = { type: 'chest', id: f.id, cell: tile.id, x: tile.x, y: tile.y, z: tile.z, open: false, hit, at: Date.now(), hover: false };
       hit.addEventListener('click', () => desk.invoke('chest:open', f.id));
       hit.addEventListener('pointerenter', () => { c.hover = true; });
       hit.addEventListener('pointerleave', () => { c.hover = false; });
@@ -646,10 +813,13 @@ function draw(now) {
 
   const extra = [];
   for (const v of state.views.values()) {
-    if (onTop(v)) continue;
-    // Sitting characters keep the box of the tile in front, so the sofa or bed stays behind them.
-    extra.push({ x0: v.x + 0.15, y0: v.y + 0.15, x1: v.x + 0.85, y1: v.y + 0.85, z0: v.z + 0.02, z1: v.z + 40, draw: () => placeTags(v, drawView(v, now), now) });
+    if (v.dragging) continue;
+    // Sitting characters keep the box of the tile in front, so the sofa or bed stays behind them. Falling,
+    // as high up as they are: over what they are higher than, behind what stands in front of them still.
+    const up = v.drop > 0 ? v.drop : 0;
+    extra.push({ x0: v.x + 0.15, y0: v.y + 0.15, x1: v.x + 0.85, y1: v.y + 0.85, z0: v.z + 0.02 + up, z1: v.z + 40 + up, draw: () => placeTags(v, drawView(v, now), now) });
   }
+  for (const v of state.views.values()) if (v.bug) extra.push(bugItem(v, v.bug, z, now));
   for (const c of state.fx) {
     if (c.type !== 'chest') continue;
     extra.push({ x0: c.x + 0.2, y0: c.y + 0.2, x1: c.x + 0.8, y1: c.y + 0.8, z0: c.z + 0.02, z1: c.z + 20, draw: () => {
@@ -662,7 +832,7 @@ function draw(now) {
   }
   Iso.drawRoom(ctx, room, z, objState, extra);
   drawOrbs(now, z);
-  for (const v of state.views.values()) if (onTop(v)) placeTags(v, drawView(v, now), now);
+  for (const v of state.views.values()) if (v.dragging) placeTags(v, drawView(v, now), now);
 
   state.fx = state.fx.filter((f) => {
     if (f.type !== 'ufo') return true;
@@ -712,16 +882,22 @@ function parcelLook(c, now) {
   const k = Math.min(1, (age - PARCEL.hold) / PARCEL.out);
   return { dy: 0, s: 1 + 0.3 * (1 - (1 - k) * (1 - k)), a: 1 - k };
 }
-// The box at its tile (p: the tile's middle on the floor), scaled from the middle of its bottom.
+// The box at its tile (p: the tile's middle on the floor), drawn like the furniture (Iso 'parcel', open:
+// active), scaled from where it stands.
 function drawParcel(c, p, z, now) {
   const L = parcelLook(c, now);
   if (L.a <= 0) return;
+  const sp = Iso.objectSprite('parcel', false, { frame: 0, active: c.open, meeting: false });
   ctx.save();
-  ctx.translate(Math.round(p.x) * z, (Math.round(p.y) + 2 + Math.round(L.dy)) * z);
+  ctx.translate(Math.round(p.x) * z, (Math.round(p.y) + Math.round(L.dy)) * z);
   if (L.s !== 1) ctx.scale(L.s, L.s);
   ctx.globalAlpha = L.a;
+  // Waiting to be opened: now and then a little hop and a gold glow (Common.beckon), to say "click me".
+  const g = c.open || c.hover ? 0 : Common.beckon(now - c.at - PARCEL.drop - 800);
   if (c.hover && !c.open) ctx.filter = `brightness(1.18) drop-shadow(0 0 ${2 * z}px rgba(255,210,63,0.7))`;
-  Sprites.drawFxAt(ctx, 2 * z, -16 * z, -28 * z, 'chest', c.open ? 1 : 0);
+  else if (g > 0.01) ctx.filter = `brightness(${1 + 0.25 * g}) drop-shadow(0 0 ${3 * z * g}px rgba(255,210,63,${0.85 * g}))`;
+  const hop = g > 0 && !still() ? Math.round(2 * g) : 0;
+  ctx.drawImage(sp.canvas, -sp.ax * z, (-8 - sp.ay - hop) * z, sp.canvas.width * z, sp.canvas.height * z);
   ctx.restore();
 }
 
@@ -736,7 +912,7 @@ function weatherOf(now) {
   return Iso.weatherFor(state.settings?.weather, now, own);
 }
 // The skies from the machine darken the room as an evening would (Iso.lightFor).
-const NIGHT_SKIES = new Set(['aurora', 'fireflies']);
+const NIGHT_SKIES = new Set(['aurora', 'fireflies', 'fireworks', 'fullmoon', 'bats', 'meteors', 'lanterns', 'milkyway', 'ufo']);
 
 function drawOrbs(now, z) {
   const S = Iso.size(state.room);
@@ -817,15 +993,17 @@ function putUpRoom(next, bill) {
 }
 
 // Picking a character up, carrying them (device pixels on the canvas) and letting go.
-function grab(v) {
+function grab(v, quiet = false) {
   v.dragging = true;
   v.path = [];
-  v.drop = 0; v.vy = 0; v.fall0 = 0; // caught mid-fall: they hang right at the pointer
+  v.drop = 0; v.vy = 0; v.fall0 = 0; v.hops = 0; // caught mid-fall: they hang right at the pointer
   v.knock = null; v.hand = []; v.slide = null; v.flung = null; v.sw = null; v.swT = 0;
-  // Picked up: a word as they go up (then shaking them gets more: drawView).
+  // Picked up: a word as they go up (then shaking them gets more: drawView). (Not coming in from the air.)
   v.swSaid = Date.now();
-  const up = Common.L(['咦？', '要去哪？', '哇，好高！', '放我下來～'], ['Huh?', 'Where to?', 'So high!', 'Put me down~']);
-  say(v, up[Math.floor(Math.random() * up.length)]);
+  if (!quiet) {
+    const up = Common.L(['咦？', '要去哪？', '哇，好高！', '放我下來～'], ['Huh?', 'Where to?', 'So high!', 'Put me down~']);
+    say(v, up[Math.floor(Math.random() * up.length)]);
+  }
   releaseSpot(v);
 }
 function carry(v, x, y) {
@@ -865,6 +1043,7 @@ function drawTrail(v, u, now, shown) {
 }
 // Let go of: they fall at least this far (fine pixels), so it always reads as a fall.
 const MIN_FALL = 6;
+const GRAVITY = 900; // fine pixels a second, a second
 // Where someone let go of with their feet at (hx, hy) (fine pixels) comes down: straight down onto the
 // first floor under their feet they can stand on (the middle or either side; past furniture in the way),
 // next to the first furniture when there is only furniture below, or, with no floor below at all, the
@@ -905,7 +1084,14 @@ function dropAt(v, x, y) {
   const hx = x / Z();
   const hy = y / Z() + M.feet * 2 - 10; // their feet (drawView's dragging point)
   const spot = landing(hx, hy);
-  if (spot) place(v, spot);
+  if (spot) {
+    place(v, spot);
+    // Straight down: on the tile, slid to right under the hand (as far as the tile goes).
+    const o = floorSpeed(hx - feetOf(v).x, 0), m = Math.max(Math.abs(o.a), Math.abs(o.b));
+    const k = m > 0.45 ? 0.45 / m : 1;
+    v.x += o.a * k; v.y += o.b * k;
+    fitIn(v);
+  }
   v.path = [];
   v.dragging = false;
   // The fall starts where they hung: as high as they were over the landing (a little at least, and
@@ -913,26 +1099,30 @@ function dropAt(v, x, y) {
   const land = feetOf(v);
   const gap = land.y - hy;
   v.drop = Math.max(MIN_FALL, gap, Math.hypot(hx - land.x, gap) / 2);
-  v.vy = 0;
   v.fall0 = v.drop;
   v.fallDX = hx - land.x;
   v.fallDY = v.drop - gap;
   v.nextWander = Date.now() + 6000;
-  // Flung (the hand still going fast when it let go, in fine pixels a second): knocked over on landing.
+  // The hand's speed when it let go (fine pixels a second): they keep going with most of it, so on screen
+  // they leave the hand as fast as it moved and gravity bends them down from there. Sideways is over the
+  // floor; up the screen is half up into the air, half on into the room; down the screen is mostly out
+  // toward you, a little faster down. Over the floor at most 14 tiles a second (slideStep in the air:
+  // furniture and walls bounce them back). The word comes on landing (landed).
   const h = v.hand || [], h0 = h[0], h1 = h[h.length - 1];
   const dt = h0 && h1 ? (h1.t - h0.t) / 1000 : 0;
   const vx = dt > 0.02 ? (h1.x - h0.x) / Z() / dt : 0, vy = dt > 0.02 ? (h1.y - h0.y) / Z() / dt : 0;
   v.hand = [];
   const fresh = h1 && Date.now() - h1.t < 120;
-  if (Math.hypot(vx, vy) > 380 && fresh) v.knock = { side: Math.sign(vx) || v.facing || 1, a: 0, v: 0, until: 0 };
-  // Going fast enough when let go: they slide on once down (a fifth of the throw, at most 7 tiles a
-  // second: about 4 tiles at most before friction stops them).
-  const fl = fresh ? floorSpeed(vx * 0.2, vy * 0.2) : { a: 0, b: 0 };
-  const fs = Math.hypot(fl.a, fl.b), cap = Math.min(1, 7 / (fs || 1));
-  v.flung = fs > 1 ? { a: fl.a * cap, b: fl.b * cap } : null;
-  const down = Common.L(['唉唷！', '咚！', '頭好暈…'], ['Oof!', 'Bonk!', 'So dizzy…']);
-  const said = down[Math.floor(Math.random() * down.length)];
-  say(v, said, 1600);
+  const speed = Math.hypot(vx, vy);
+  const sx = vx * 0.8, sy = vy * 0.8;
+  v.vy = fresh ? clamp(sy < 0 ? sy * 0.5 : sy * 0.3, -360, 300) : 0;
+  v.hops = 0;
+  // Flung: knocked over on landing.
+  if (speed > 380 && fresh) v.knock = { side: Math.sign(vx) || v.facing || 1, a: 0, v: 0, until: 0 };
+  const fl = fresh ? floorSpeed(sx, sy < 0 ? sy * 0.5 : sy * 0.7) : { a: 0, b: 0 };
+  const fs = Math.hypot(fl.a, fl.b), cap = Math.min(1, 14 / (fs || 1));
+  v.slide = fs > 1 ? { a: fl.a * cap, b: fl.b * cap } : null;
+  v.flung = null;
 }
 
 function applySettings(s) {
@@ -940,7 +1130,7 @@ function applySettings(s) {
   // 卡片背景 (the island's settings card): the room window's sheet darkens along with the card.
   document.body.classList.toggle('card-frost', s.island?.cardBack === 'frost');
   document.body.classList.toggle('card-dark', s.island?.cardBack === 'dark');
-  Sprites.useCustoms(s.characters?.customs); Sprites.useDrawings(s.characters?.drawings);
+  Sprites.useCustoms(s.characters?.customs); Sprites.useDrawings(s.characters?.drawings); Sprites.useFits(s.characters?.fits);
 }
 
 function applyProgress(p) {
@@ -963,7 +1153,7 @@ desk.on('room', (room) => {
 Common.onDprChange((dpr) => { DPR = dpr; layout(); });
 
 window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, finePoint, Z,
-  canvas, viewport, setIgnore, grab, carry, dropAt, setBubble, fitCanvas, step: fitStep, halfStep, dpr: () => DPR };
+  canvas, viewport, setIgnore, grab, carry, dropAt, lift, paint, setBubble, fitCanvas, step: fitStep, halfStep, dpr: () => DPR };
 
 desk.invoke('init').then((init) => {
   applySettings(init.settings);
@@ -1071,3 +1261,8 @@ function tick(t) {
   }
 }
 requestAnimationFrame(tick);
+// One picture now, whatever the clock says (window.js: the room closing, drawn once more without the ones
+// who just took off, before it shrinks into the island).
+function paint() {
+  try { draw(Date.now()); } catch (err) { console.error(err); }
+}

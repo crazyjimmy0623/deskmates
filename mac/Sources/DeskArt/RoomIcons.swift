@@ -49,7 +49,7 @@ extension RoomEngine {
             guard BLOCKS[key] != nil else { return nil }
             return copy(R.blockSprite(key))
         case "sky":
-            guard key == "aurora" || key == "fireflies" else { return nil }
+            guard ["aurora", "fireflies", "fireworks", "fullmoon", "bats", "meteors", "lanterns", "milkyway", "ufo"].contains(key) else { return nil }
             let ic = R.skyIcon(key)
             let c = R.maker.make(ic.width, ic.height)
             c.imageSmoothingEnabled = false

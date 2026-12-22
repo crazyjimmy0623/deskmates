@@ -119,7 +119,7 @@ final class PermissionGuide: NSObject, NSWindowDelegate {
     private func present(_ page: PermissionSetup) {
         generation += 1
         step = page
-        check = PermissionCheck.status(granted: false, resumed: attempted.contains(page))
+        check = .review
         asking = nil
         copied = false
         denied = nil
@@ -153,12 +153,29 @@ final class PermissionGuide: NSObject, NSWindowDelegate {
         }
         render(at: page == .accessibility || page == .screen ? .side : .center)
         switch page {
-        case .accessibility: reveal(.accessibility)
-        case .screen: reveal(.screenRecording)
+        case .accessibility: prepare(.accessibility)
+        case .screen: prepare(.screenRecording)
         case .automation:
             refreshAutomation()
             if !wizard && target == nil { reveal(.automation) }
         default: break
+        }
+    }
+
+    /// Not allowed yet: first clear what macOS may still keep from an older Deskmates (a switch that
+    /// looks on but no longer counts; nothing is lost, as it isn't allowed now), once a launch, then open
+    /// the pane. Both permissions go the same way: the card's icon is dragged into the list, which adds
+    /// Deskmates switched on. No macOS prompt on top (it only opens the same pane). Once a launch, so a
+    /// switch just turned on for screen recording (it counts only after a restart) isn't cleared again.
+    private var cleaned = Set<String>()
+    private func prepare(_ pane: PrivacySettings.Pane) {
+        let allowed = pane == .accessibility ? AXIsProcessTrusted() : CGPreflightScreenCaptureAccess()
+        guard !allowed, !cleaned.contains(pane.rawValue) else { reveal(pane); return }
+        cleaned.insert(pane.rawValue)
+        let token = generation
+        (pane == .accessibility ? PermissionReset.accessibility : .screen).quietly { [weak self] in
+            guard let self, self.generation == token else { return }
+            self.reveal(pane)
         }
     }
 

@@ -101,7 +101,14 @@ final class DeskmatesLink: ObservableObject {
     @Published private(set) var build: BuildState?            // 蓋房子：在蓋嗎、手上拿什麼、有哪些零件
     @Published private(set) var roomSize: CGSize?             // 房子的畫面多大（點）
     private(set) var roomZoom = 2                              // 引擎照那個空間畫一格幾個螢幕像素（最多 4；RoomWindow 再整格放大）
-    @Published var roomInWindow = false                       // 房子開在自己的視窗裡（RoomWindow.swift）
+    // 房子開在自己的視窗裡（RoomWindow.swift）。開著時放進房間的人才在房間：打開時他們從島上飛進去，
+    // 關掉時從房間飛回島上（CarryLayer；關的那一下在 RoomWindow.close 先叫，房子的畫面還在）
+    @Published var roomInWindow = false {
+        didSet {
+            guard roomInWindow != oldValue else { return }
+            if roomInWindow { CarryLayer.shared.roomOpening(self) } else { engine?.roomOpen = false }
+        }
+    }
     let roomPlayer = RoomPlayer()           // 房子的畫面（RoomStage.swift），不經 Published，島不會跟著重畫
     let roomThumbs = RoomThumbs()
     let roomCamera = RoomCamera()
@@ -174,6 +181,11 @@ final class DeskmatesLink: ObservableObject {
     /// engine：給檢查用的、已經建好的引擎（存檔的複本），不開伺服器
     init(engine given: Desk? = nil) {
         roomPlayer.busy = { [weak self] in self?.roomCamera.carrying != nil || self?.build?.editing == true }
+        // 房子裡抓著的拖出視窗：交給手上那層，放在哪決定還在房間還是回島上
+        roomCamera.onCarryOut = { [weak self] id in
+            guard let self else { return }
+            CarryLayer.shared.lift(id, sheet: self.sheet(for: id), dir: 1, desk: self, from: .room)
+        }
         if let d = given {
             Self.engine = d
             d.onChange = { [weak self] in self?.read() }
@@ -299,16 +311,20 @@ final class DeskmatesLink: ObservableObject {
 
     /// 名單和角色圖：本機算，不用等
     private func localRead(_ d: Desk) {
+        // Pictures for the whole cast (one carried out of the room needs one too); the island's list is
+        // only the ones on the island (Desk.onIsland: not in the room, not in your hand)
         let list = d.cast.islandMates()
         var fresh: [String: MateSheet] = [:]
         var mates: [MateInfo] = []
         for a in list {
             let look = d.cast.lookKey(a)
-            mates.append(MateInfo(id: a.id, kind: a.kind, name: a.name, state: a.state, say: a.say ?? "", look: look, label: a.label, icon: a.icon))
+            if d.onIsland(a.id) {
+                mates.append(MateInfo(id: a.id, kind: a.kind, name: a.name, state: a.state, say: a.say ?? "", look: look, label: a.label, icon: a.icon))
+            }
             if let s = sheets[a.id], s.look == look { fresh[a.id] = s; continue }
             if let cg = d.cast.sheet(a), let s = MateSheet(cg: cg, look: look, cell: Sprites.W * 2, Sprites.H * 2, poses: Cast.islandPoses, actor: a) { fresh[a.id] = s }
         }
-        let ids = Set(mates.map(\.id))
+        let ids = Set(list.map(\.id))
         for (id, s) in sheets where !ids.contains(id) {
             if retired[id] == nil { retired[id] = Date() }
             if Date().timeIntervalSince(retired[id]!) < 180 { fresh[id] = s }   // 島邊可以走到螢幕邊邊，走回島裡要比較久
@@ -361,6 +377,8 @@ final class DeskmatesLink: ObservableObject {
 
     private func localCollection(_ d: Desk) {
         guard let data = try? d.cast.collection().data(pretty: false), let c = try? JSONDecoder().decode(DeskCollection.self, from: data) else { return }
+        // 第一次讀到：招募陣容的小圖先在背景畫好（夥伴分頁第一次打開就是全的，不會一張張冒出來）
+        if collection == nil { DeskIcons.shared.warm(MatesView.pool(c).map(\.id)) }
         if c != collection { collection = c }
         readGrowth(d)
     }
@@ -402,6 +420,20 @@ final class DeskmatesLink: ObservableObject {
         let to = growth?.coins ?? (before ?? 0) + coins
         critters.opening(id, coins: coins, from: before.map { min($0, to) } ?? max(0, to - coins), to: to)
     }
+
+    /// 這個角色的圖（島上那份；房間裡多出來、島上沒位子的 AI 現在畫一份）
+    func sheet(for id: String) -> MateSheet? {
+        if let s = sheets[id] { return s }
+        guard let d = engine, let a = d.actors.list().first(where: { $0.id == id }), let cg = d.cast.sheet(a),
+              let s = MateSheet(cg: cg, look: d.cast.lookKey(a), cell: Sprites.W * 2, Sprites.H * 2, poses: Cast.islandPoses, actor: a) else { return nil }
+        sheets[id] = s
+        return s
+    }
+
+    /// 島和房間之間：抓起來帶出去了（兩邊都不在）、放下了（進房間或回島上）
+    func carried(_ id: String) -> Bool { engine?.carried.contains(id) == true }
+    func lift(_ id: String) { engine?.lift([id]) }
+    func place(_ id: String, inRoom: Bool) { engine?.place(id, inRoom: inRoom) }
 
     /// 讀名單（平常每 2 秒，房間開著時更常，抽屜一開卡片馬上跟著長）；角色換了樣子才重抓圖
     func read() {
@@ -549,6 +581,12 @@ final class DeskmatesLink: ObservableObject {
     func equip(_ target: String, skin: String? = nil, accessory: String?? = nil) {
         guard let d = engine else { return }
         d.cast.equip(target: target, skin: skin, accessory: accessory)
+        localCollection(d); localRead(d)
+    }
+
+    /// 調整位置：挪一個外觀上某一格的配件（reset 放回原位）
+    func fit(skin: String, slot: String, dx: Int = 0, dy: Int = 0, reset: Bool = false) {
+        guard let d = engine, d.cast.fit(skin: skin, slot: slot, dx: dx, dy: dy, reset: reset) else { return }
         localCollection(d); localRead(d)
     }
 

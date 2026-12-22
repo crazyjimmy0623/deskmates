@@ -49,10 +49,14 @@ const recipes = [
   { id: 'r3', recipe: { head: 'droid', hat: 'hair', body: 'suit', extra: 'backpack', colors: { skin: '#b8c0cc' } } },
 ];
 Sprites.useCustoms(recipes);
+// Extras the player moved (調整位置) on a stock look, a home-made one and a drawn one; one past the limit.
+const fits = { office: { top: [1, -2], neck: [0, 1], behind: [-1, 0] }, 'mix:r2': { eyes: [2, 1], hips: [0, -3] }, 'draw:t': { top: [0, 3], eyes: [-1, 0], behind: [2, 1] }, cat: { top: [0, 12] }, robot: { top: [-2, 3] } };
+Sprites.useFits(fits);
 
 const skins = [...Object.keys(Sprites.SKINS).filter((k) => !k.includes(':')), 'knight', 'draw:t', 'draw:wide', ...recipes.map((r) => `mix:${r.id}`)];
 const poses = ['rest', 'walk', 'type', 'keys', 'command', 'game', 'read', 'paint', 'wait', 'done', 'sleep', 'dangle', 'dance'];
-const accessories = ['partyhat', 'flower', 'glasses', 'sunglasses', 'headphones', 'halo', 'bow', 'vr'];
+// Every accessory the recruit machine has.
+const accessories = require(path.resolve(repo, 'src/shared/catalog.js')).ITEMS.filter((i) => i.type === 'accessory').map((i) => i.id.slice(4));
 const cases = [];
 for (const skin of skins) {
   for (const pose of poses) {
@@ -62,6 +66,11 @@ for (const skin of skins) {
     cases.push({ kind: 'mini', skin, pose, frame: 1, hue: 30, unit: 2, facing: 1 });
   }
   for (const accessory of accessories) cases.push({ kind: 'char', skin, pose: 'rest', frame: 0, hue: 120, unit: 2, facing: 1, prop: false, accessory });
+  // Several at once, in any order, one a slot (and one name that isn't an extra).
+  for (const accessory of ['tutu,partyhat,foxtail,bowtie,mustache', 'lei,headphones,nope', 'jetpack,snorkel']) {
+    cases.push({ kind: 'char', skin, pose: 'walk', frame: 1, hue: 60, unit: 2, facing: -1, prop: false, accessory });
+    cases.push({ kind: 'mini', skin, pose: 'rest', frame: 0, hue: 60, unit: 2, facing: 1, accessory });
+  }
   cases.push({ kind: 'char', skin, pose: 'type', frame: 1, id: `agent-${skin}`, unit: 4, facing: 1, prop: true });
 }
 // The bug a mate fights and the parcel (Sprites.FX): every frame, both ways round.
@@ -72,10 +81,10 @@ for (const c of cases) {
   const col = c.id ? Sprites.colorsFor(c.id) : Sprites.colorsFor(c.hue);
   const ctx = recorder();
   if (c.kind === 'fx') Sprites.drawFxAt(ctx, c.unit, 3, 5, c.skin, c.frame, c.facing);
-  else if (c.kind === 'mini') Sprites.drawMiniAt(ctx, c.unit, 3, 5, c.skin, c.pose, c.frame, col, c.facing, {});
+  else if (c.kind === 'mini') Sprites.drawMiniAt(ctx, c.unit, 3, 5, c.skin, c.pose, c.frame, col, c.facing, { accessory: c.accessory });
   else Sprites.drawCharacterAt(ctx, c.unit, 3, 5, c.skin, c.pose, c.frame, col, c.facing, { accessory: c.accessory, prop: c.prop });
   lines.push(`# ${JSON.stringify(c)}`, ...ctx.ops);
 }
-fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ cases, recipes, drawn: { t: drawnArt, wide: wideArt } }, null, 1));
+fs.writeFileSync(path.join(out, 'cases.json'), JSON.stringify({ cases, recipes, fits, drawn: { t: drawnArt, wide: wideArt } }, null, 1));
 fs.writeFileSync(path.join(out, 'js.txt'), `${lines.join('\n')}\n`);
 console.log(`${cases.length} cases, ${lines.length - cases.length} fills -> ${out}`);

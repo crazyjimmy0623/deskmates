@@ -232,6 +232,24 @@ final class WebWallpaper: DesktopWallpaper {
     })();
     """
 
+    /// Wallpaper Engine 會在網頁載入後把設定交給它；沒有的話有些網頁桌布顏色不對或什麼都不畫。
+    /// 這裡交的是作者定的預設值（project.json 的 general.properties）。Windows 的 wallpaper.js propsScript
+    static func props(_ folder: URL) -> String? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("project.json")),
+              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let all = (j["general"] as? [String: Any])?["properties"] as? [String: Any] else { return nil }
+        let props = all.filter { ($0.value as? [String: Any])?["value"] != nil }
+        guard !props.isEmpty, let json = try? JSONSerialization.data(withJSONObject: props),
+              let text = String(data: json, encoding: .utf8)?.replacingOccurrences(of: "<", with: "\\u003c") else { return nil }
+        return """
+        addEventListener('load', () => setTimeout(() => {
+          const l = window.wallpaperPropertyListener, P = \(text);
+          try { if (l && l.applyUserProperties) l.applyUserProperties(P); } catch (e) {}
+          try { if (l && l.applyGeneralProperties) l.applyGeneralProperties({ fps: 30 }); } catch (e) {}
+        }, 0), { once: true });
+        """
+    }
+
     init?() {
         guard let path = WallpaperChoice.path,
               path.lowercased().hasSuffix(".html"),
@@ -258,6 +276,9 @@ final class WebWallpaper: DesktopWallpaper {
             cfg.mediaTypesRequiringUserActionForPlayback = .audio
             cfg.userContentController.addUserScript(
                 WKUserScript(source: Self.throttle, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            if let props = Self.props(url.deletingLastPathComponent()) {
+                cfg.userContentController.addUserScript(WKUserScript(source: props, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
             let web = WKWebView(frame: w.contentView!.bounds, configuration: cfg)
             web.autoresizingMask = [.width, .height]
             web.setValue(false, forKey: "drawsBackground")

@@ -382,8 +382,15 @@
     if (Math.abs(a) >= 90) { a = side * 90; w = Math.abs(w) > 60 ? -w * 0.28 : 0; }
     return { a, w };
   }
+  // A parcel waiting to be opened beckons: every 2.4 s a little hop and a gold glow, 0 up to 1 and back
+  // over 0.6 s; `age`: ms since it landed (room.js drawParcel, isle.js placeCritters; Critters.beckon on the Mac).
+  function beckon(age) {
+    if (!(age >= 0)) return 0;
+    const t = age % 2400;
+    return t < 600 ? Math.sin((Math.PI * t) / 600) : 0;
+  }
   // Afterimages behind a mate going fast: one every `every` ms, `keep` of them at most, each gone in `ms`.
   const TRAIL = { ms: 260, every: 30, keep: 12 };
 
-  window.Common = { setLang, L, colorOf, drawMiniAt, drawMiniTilted, drawMiniTinted, swing, topple, TRAIL, setBubble, poseFor, bubbleFor, loadSheets, drawActorAt, onDprChange, earnClock, gainHtml, input, pressed, typing, WORK_POSES, THEMES, isHex, hsbOf, themeOf, applyTheme, coinRing, coinRingTip };
+  window.Common = { setLang, L, colorOf, drawMiniAt, drawMiniTilted, drawMiniTinted, swing, topple, beckon, TRAIL, setBubble, poseFor, bubbleFor, loadSheets, drawActorAt, onDprChange, earnClock, gainHtml, input, pressed, typing, WORK_POSES, THEMES, isHex, hsbOf, themeOf, applyTheme, coinRing, coinRingTip };
 })();

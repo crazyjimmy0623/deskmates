@@ -27,7 +27,7 @@ extension IslandController {
         let edge = min(gi.midX, (panel?.frame.width ?? Self.size.width) - gi.midX)
         let far = { (inner: CGFloat, w: CGFloat) in max(inner + 40, edge - w / 2 - 6) }
         let wk = WalkingLayer.width(knight, bun: b), innerK = half + wk / 2 + 2
-        if state.desk.roomInWindow || !Config.shared.matesOn, dragID != nil { dragID = nil }      // 房間視窗開著：島邊沒有人，抓著的先放下
+        if !Config.shared.matesOn, dragID != nil { dragID = nil }      // 夥伴關掉：島邊沒有人，抓著的先放下
         // 抓著的掛在滑鼠下面晃，放手飛出去、掉回島邊，甩得用力落地會倒、會滑（Carry.swift）
         let clock = CACurrentMediaTime()
         let panelSize = panel?.frame.size ?? Self.size
@@ -91,7 +91,7 @@ extension IslandController {
         state.crowd.screen?.update()
         if state.battery != state.crowd.battery { state.crowd.battery = state.battery }
         guard !expanded, !orbOn, peel == nil else { return (false, nil) }
-        let inRoom = state.desk.roomInWindow || !Config.shared.matesOn      // 房間視窗開著：大家淡掉了，抓不到
+        let inRoom = !Config.shared.matesOn      // 夥伴關掉：大家淡掉了，抓不到
         // 摸到島兩邊的電量、時間
         let lobes = CGRect(x: gi.midX - half, y: gi.minY, width: half * 2, height: min(gi.height, 40))
         let lobe = gi.height <= 50 && lobes.contains(p) && !lobes.insetBy(dx: Crowd.lobe, dy: 0).contains(p)
@@ -102,6 +102,74 @@ extension IslandController {
         }
         return (lobe, hit?.id)
     }
+
+    /// 房間開著時，抓著的拖到房間視窗上（或拖到島這塊的下緣）：交給手上那層（CarryLayer），放在哪決定進房間還是回島上
+    func carryOut(_ p: CGPoint) {
+        guard let id = dragID, state.desk.roomInWindow, let panel, let i = mates.firstIndex(where: { $0.id == id }) else { return }
+        guard RoomWindow.shared.contains(NSEvent.mouseLocation) || p.y > panel.frame.height - 24 else { return }
+        let w = mates[i], actor = w.mateID
+        guard let sheet = state.desk.sheet(for: actor) else { return }
+        dragID = nil
+        mates.remove(at: i)
+        CarryLayer.shared.lift(actor, sheet: sheet, dir: w.dir, desk: state.desk, from: .island, swing: w.swing)
+    }
+
+    /// 開房間時要飛進去的那隻：從島邊站的地方起飛（島上馬上沒有他）。看不到（在島後面、島收著）時從島中間出來
+    func takeOff(_ actor: String) -> (feet: CGPoint, dir: CGFloat)? {
+        guard let panel else { return nil }
+        let gi = state.geo.seen, b = state.bunSize
+        if let i = mates.firstIndex(where: { $0.mateID == actor }) {
+            let w = mates[i]
+            mates.remove(at: i)
+            if dragID == w.id { dragID = nil }
+            let half = state.crowd.half + Crowd.cover(gi)
+            if Config.shared.matesOn, !expanded, WalkingLayer.seen(w, half: half, bun: b) >= 0.5 {
+                let f = WalkingLayer.frame(w, island: gi, bun: b)
+                return (CGPoint(x: panel.frame.minX + f.midX, y: panel.frame.maxY - f.maxY), w.dir)
+            }
+        }
+        guard gi.width > 0 else { return nil }
+        return (CGPoint(x: panel.frame.minX + gi.midX, y: panel.frame.maxY - gi.maxY), 1)
+    }
+
+    /// 島的底邊中間在螢幕的哪（飛回來的人照這個排開）
+    var islandFoot: CGPoint? {
+        guard let panel, state.geo.seen.width > 0 else { return nil }
+        let gi = state.geo.seen
+        return CGPoint(x: panel.frame.minX + gi.midX, y: panel.frame.maxY - gi.maxY)
+    }
+
+    /// 關掉的視窗縮回哪裡（Tuck）：島露出來的那塊；浮球模式是球
+    var homeRect: CGRect? {
+        if orbOn { let b = orb.ball; return b.width > 0 ? b : nil }
+        guard let panel, state.geo.seen.width > 0 else { return nil }
+        let gi = state.geo.seen
+        return CGRect(x: panel.frame.minX + gi.minX, y: panel.frame.maxY - gi.maxY, width: gi.width, height: gi.height)
+    }
+
+    /// 螢幕上一點離島（露出來的那塊）多遠，點；島收著、夥伴關掉時 nil（跟 landing 一樣）
+    func islandDistance(_ p: CGPoint) -> CGFloat? {
+        guard let panel, Config.shared.matesOn, !orbOn, !expanded, state.geo.seen.width > 0 else { return nil }
+        let gi = state.geo.seen
+        let r = CGRect(x: panel.frame.minX + gi.minX, y: panel.frame.maxY - gi.maxY, width: gi.width, height: gi.height)
+        return hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
+    }
+
+    /// 從房間帶出來、在別的地方放手：落在島邊哪裡（x 離島中線，露在島外面；腳底在螢幕的哪）。島收著、夥伴關掉時 nil
+    func landing(near g: CGPoint, width w: CGFloat) -> (x: CGFloat, feet: CGPoint)? {
+        guard let panel, Config.shared.matesOn, !orbOn, !expanded else { return nil }
+        let gi = state.geo.seen
+        guard gi.width > 0 else { return nil }
+        let inner = state.crowd.half + Crowd.cover(gi) + w / 2 + 2
+        let edge = min(gi.midX, panel.frame.width - gi.midX)
+        let far = max(inner + 40, edge - w / 2 - 6)
+        var x = max(-far, min(far, g.x - (panel.frame.minX + gi.midX)))
+        if abs(x) < inner { x = (x < 0 ? -1 : 1) * inner }
+        return (x, CGPoint(x: panel.frame.minX + gi.midX + x, y: panel.frame.maxY - gi.maxY))
+    }
+
+    /// 那個角色下一次回到島的名單上時站在 x（不從島裡走出來）
+    func land(_ actor: String, x: CGFloat) { landings[actor] = x }
 
     /// 抓著、在飛、在滑的撞到別人（Walker.collide）：看得到的那幾隻放在一起算，算完放回去
     private func bumpWalkers(half: CGFloat, bun: CGSize, now: Double) -> [(id: String, say: CarrySay)] {
@@ -216,7 +284,7 @@ extension IslandController {
         if desk.active {                      // Deskmates 管全部：Claude、GPT、Gemini 的小騎士走回島裡
             for i in walkers.indices where !walkers[i].leaving { walkers[i].leaving = true }
         }
-        let list = desk.active ? desk.mates.filter { desk.sheets[$0.id] != nil } : []
+        let list = desk.active ? desk.mates.filter { desk.sheets[$0.id] != nil && !desk.carried($0.id) } : []
         updateTalk(list)
         guard !list.isEmpty || !mates.isEmpty else { return }
         var next: [Walker] = []
@@ -224,6 +292,7 @@ extension IslandController {
             let had = mates.first { $0.mateID == m.id }
             if had == nil && m.state == "leaving" { continue }    // 已經走回島裡了，Deskmates 還在等它下班
             var w = had ?? Walker(id: "mate:\(m.id)", kind: .mate, state: .working, since: Date())
+            if had == nil, let x = landings.removeValue(forKey: m.id) { w.x = x; w.arriving = false }   // 從房間帶回來的：落在放手那邊，不從島裡走出來
             guard let f = desk.sheets[m.id]?.figure else { continue }
             w.fig = CGSize(width: f.width + 2, height: f.height + 1)
             w.ai = m.ai
@@ -236,7 +305,7 @@ extension IslandController {
             }
             next.append(w)
         }
-        for var old in mates where !list.contains(where: { $0.id == old.mateID }) {   // 不在名單上了：走回島裡
+        for var old in mates where !list.contains(where: { $0.id == old.mateID }) && !desk.carried(old.mateID) {   // 不在名單上了：走回島裡（被帶走的馬上沒有）
             old.leaving = true
             next.append(old)
         }

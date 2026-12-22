@@ -7,10 +7,11 @@ import SwiftUI
 // ~/.deskmates/config.json（沒有就全用預設；範例在 repo 的 config.example.json）。
 // 第一次打開時島上長出設定卡，改了就存、馬上生效；之後從分頁最右邊的齒輪進去改
 struct Config: Codable, Equatable {
-    var layout: [[String]]? = nil             // 版面：一頁一個陣列，裡面是那一頁放的元素、照順序。能放的：music clock battery ai tray shot wallpaper pomodoro git mates
+    var layout: [[String]]? = nil             // 版面：一頁一個陣列，裡面是那一頁放的元素、照順序。能放的：music clock battery ai tray shortcuts shot wallpaper pomodoro git mates
     var pages: [String]? = nil                // 以前的寫法（分頁一排 pages／tabs、主頁的小卡一排 home）：還讀得懂，改版面時換成 layout
     var tabs: [String]? = nil
     var home: [String]? = nil
+    var shortcuts: [String]? = nil            // 捷徑那一格，照順序：App、檔案、資料夾的路徑（可以寫 ~）、"terminal"＝終端機、"terminal:com.apple.Terminal"＝指定哪一個；不寫＝只有終端機（第一次用的寫成空的）
     var gitRoots: [String]? = nil             // Git 分頁掃哪些資料夾底下一層的 repo
     var gitApp: String? = nil                 // 點 repo 用什麼開（app 名字；沒裝就在 Finder 打開）
     var hotkey: String? = nil                 // 打開／收起卡片的快捷鍵，例："ctrl+option+space"、"cmd+shift+k"；"" 關掉
@@ -38,6 +39,7 @@ struct Config: Codable, Equatable {
     var hotkeySpec: String { hotkey ?? Self.defaultHotkey }
     var shotsToTray: Bool { screenshotsToTray ?? true }
     var matesOn: Bool { mates ?? true }
+    var shortcutList: [String] { Shortcuts.clean(shortcuts ?? Shortcuts.standard) }
     var clipCount: Int { max(0, clipboardHistory ?? Self.defaultClips) }
 
     static let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates/config.json")
@@ -57,7 +59,7 @@ struct Config: Codable, Equatable {
             var first = clean(home ?? ["music", "clock", "battery", "ai"])      // 以前的主頁先拿：兩邊都有的（托盤…）留在主頁
             if !first.contains(where: { $0 != "music" }) { first += clean(["clock"]) }
             for n in names { out.append(n == "home" ? first : clean([n])); if n == "home" { first = [] } }
-            if !out.contains(where: { $0.contains("shot") }), let i = out.firstIndex(where: { $0.contains("tray") }) { out[i] += clean(["shot"]) }   // 截圖跟托盤同一頁
+            if !out.contains(where: { $0.contains("shot") }), let i = out.firstIndex(where: { $0.contains("tray") }) { out[i] += clean(["shortcuts", "shot"]) }   // 捷徑、截圖跟托盤同一頁
         }
         out.removeAll { $0.isEmpty }
         return out.isEmpty ? [["clock"]] : out
@@ -86,18 +88,20 @@ final class ConfigStore: ObservableObject {
                 broken = true
             }
         } else {
-            c = Config()
+            var fresh = Config()
+            fresh.shortcuts = []          // 第一次用：捷徑那一格是空的，自己放（Shortcuts.standard）
+            c = fresh
             firstRun = true
         }
-        // 截圖是後來才有的：自己排過版面的，第一次放進托盤那一頁（沒有托盤就自己一頁），之後拿掉就不再放回去
-        if !UserDefaults.standard.bool(forKey: "shotPlaced") {
-            if var l = c.layout, !l.contains(where: { $0.contains("shot") }) {
+        // 截圖、捷徑是後來才有的：自己排過版面的，第一次放進托盤那一頁（沒有托盤、放不下就自己一頁），之後拿掉就不再放回去
+        for (e, flag) in [("shot", "shotPlaced"), ("shortcuts", "shortcutsPlaced")] where !UserDefaults.standard.bool(forKey: flag) {
+            if var l = c.layout, !l.contains(where: { $0.contains(e) }) {
                 let room = CardLayout.width - CardLayout.pad * 2
-                if let i = l.firstIndex(where: { $0.contains("tray") }), Element.need(l[i] + ["shot"]) <= room { l[i].append("shot") } else { l.append(["shot"]) }
+                if let i = l.firstIndex(where: { $0.contains("tray") }), Element.need(l[i] + [e]) <= room { l[i].append(e) } else { l.append([e]) }
                 c.layout = l
                 save()
             }
-            UserDefaults.standard.set(true, forKey: "shotPlaced")
+            UserDefaults.standard.set(true, forKey: flag)
         }
         pages = c.pageLists.map { LayoutPage(id: newPageID(), items: $0) }
         Words.english = Lang.english(c)

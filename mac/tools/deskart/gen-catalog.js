@@ -12,6 +12,9 @@ out.push('public struct Item { public let id, type, rarity, name, desc: String }
 out.push('public struct Achievement { public let id, name, desc: String; public let reward: Int; public let count: String; public let goal: Int?; public let goalCount: String? }');
 out.push('/// A stop on the unlock route: the level that opens it, the item shown for it, how far across the ground may reach from then, and what it puts in the recruit machine.');
 out.push('public struct Stage { public let level: Int; public let name, icon: String; public let land: Int?; public let items: [String] }');
+out.push('/// A festival: its days (from..to, month-day, both included; from after to runs over New Year; or `before` and `after` days round the day `on` names),');
+out.push('/// the item shown for it, and its set in the recruit machine. `year` is the year a run began, set on the one festivalAt gives.');
+out.push('public struct Festival { public let id, name, mark, from, to, on: String; public let before, after: Int; public let icon: String; public let items: [String]; public var year = 0 }');
 out.push('public enum Catalog {');
 out.push('    public static let stations: [Station] = [');
 for (const [id, s] of Object.entries(C.STATIONS)) out.push(`        Station(id: ${q(id)}, name: ${q(s.name)}, icon: ${q(s.icon)}, pose: ${q(s.pose)}, prop: ${s.prop ? q(s.prop) : 'nil'}),`);
@@ -53,5 +56,17 @@ out.push(`    public static let bonusPays: [String: Int] = [${Object.entries(C.B
 out.push(`    public static let pullCost = ${C.PULL_COST}`);
 out.push(`    public static let duplicateRefund = ${C.DUPLICATE_REFUND}`);
 out.push(`    public static let dupePity = ${C.DUPE_PITY}`);
+out.push('    /// Festivals (the first wins where two overlap); the share of pulls during one that come from what of its set is not owned yet;');
+out.push('    /// and the share all the festivals\' things together get out of their own days.');
+out.push('    public static let festivals: [Festival] = [');
+for (const e of C.EVENTS) out.push(`        Festival(id: ${q(e.id)}, name: ${q(e.name)}, mark: ${q(e.mark)}, from: ${q(e.from)}, to: ${q(e.to)}, on: ${q(e.on)}, before: ${e.before || 0}, after: ${e.after || 0}, icon: ${q(e.icon)}, items: [${e.items.map(q).join(', ')}]),`);
+out.push('    ]');
+out.push(`    public static let festivalShare = ${C.EVENT_SHARE}`);
+out.push(`    public static let offSeasonShare = ${C.OFF_SEASON_SHARE}`);
+out.push(`    public static let festive: Set<String> = [${[...C.FESTIVE].map(q).join(', ')}]`);
+out.push('    /// The lunar festivals\' days by year (month-day).');
+out.push('    public static let festivalDays: [String: [Int: String]] = [');
+for (const [k, v] of Object.entries(C.FESTIVAL_DAYS)) out.push(`        ${q(k)}: [${Object.entries(v).map(([y, d]) => `${y}: ${q(d)}`).join(', ')}],`);
+out.push('    ]');
 out.push('}', '');
 process.stdout.write(out.join('\n'));

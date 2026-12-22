@@ -279,6 +279,8 @@
   const shownAt = (v, w) => Math.abs(v.x) + w / 2 > HALF - 2;
   let pointerAt = null; // { x, y } in the window, for mates to look at
   let dragId = null; // the mate held by the mouse (picked up from beside the island)
+  let handing = null; // the one dragged off onto the room window (main carry.js): in the air on its sheet now
+  const landings = new Map(); // id -> x: back from the air (the room), standing there when next on the list
 
   function createView(actor) {
     const el = document.createElement('div');
@@ -312,11 +314,20 @@
 
   function syncActors() {
     let ai = 0;
-    const list = matesOn() ? actors.filter((a) => a.kind !== 'ai' || ++ai <= 6) : []; // off: all walk back in
+    // Only the ones by the island (main carry.js `place`): not the ones in the room or in the air between.
+    const list = matesOn() ? actors.filter((a) => (a.place ?? 'isle') === 'isle' && (a.kind !== 'ai' || ++ai <= 6)) : []; // off: all walk back in
     for (const a of list) {
       let v = views.get(a.id);
       if (!v && a.state === 'leaving') continue; // already gone back in
-      v ||= createView(a);
+      if (!v) {
+        v = createView(a);
+        // Back from the air: standing where they came down, not walking out of the island.
+        if (landings.has(a.id)) {
+          v.x = landings.get(a.id);
+          v.arriving = false;
+        }
+      }
+      landings.delete(a.id);
       v.actor = a;
       v.asleep = a.state === 'sleep';
       if (a.state === 'leaving') v.leaving = true;
@@ -863,6 +874,7 @@
   // ('command') till it's caught, then the coin pops up (gainAt). A parcel: on the ground beside its mate,
   // where it dropped, until it's clicked open (its coins pop up the same way) or goes.
   const critters = new Map(); // id -> { kind, v, x, side, el, frame }
+  const stillParcel = matchMedia('(prefers-reduced-motion: reduce)');
   function drawCritter(c, frame) {
     const u = unit(1);
     const fx = Sprites.FX[c.kind];
@@ -884,7 +896,7 @@
     const el = document.createElement('canvas');
     el.className = `critter ${kind}`;
     walkersEl.append(el);
-    const c = { kind, v, x, side, el, frame: -1 };
+    const c = { kind, v, x, side, el, frame: -1, born: Date.now() };
     critters.set(id, c);
     drawCritter(c, 0);
     return c;
@@ -928,7 +940,14 @@
         const frame = Math.floor(now / 200) % 2;
         if (frame !== c.frame) drawCritter(c, frame);
       } else x = mid() + c.x - w / 2;
-      c.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(restTop(size) + size.h - size.rim - h)}px)`;
+      // A parcel: now and then a little hop and a gold glow, to say "click me" (Common.beckon; not under the pointer).
+      let hop = 0;
+      if (c.kind === 'chest') {
+        const g = c.el.matches(':hover') ? 0 : Common.beckon(Date.now() - c.born - 1200);
+        c.el.style.filter = g > 0.01 ? `brightness(${1 + 0.25 * g}) drop-shadow(0 0 ${4 * g}px rgba(255,210,63,${0.85 * g}))` : '';
+        if (!stillParcel.matches) hop = Math.round(3 * g);
+      }
+      c.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(restTop(size) + size.h - size.rim - h) - hop}px)`;
     }
   }
   const onParcel = (x, y) => [...critters.values()].some((c) => {
@@ -942,7 +961,8 @@
   function gainAt(f) {
     const v = views.get(f.actorId);
     const size = mateSize();
-    if (!matesOn() || roomOpen || !v || v.el.classList.contains('hidden') || !shownAt(v, size.w)) return;
+    // (Only the ones by the island: the ones in the room or the air between have no view here.)
+    if (!matesOn() || !v || v.el.classList.contains('hidden') || !shownAt(v, size.w)) return;
     const el = document.createElement('div');
     el.className = 'gain';
     el.innerHTML = Common.gainHtml(f, L, esc);
@@ -1006,7 +1026,7 @@
   }
   // Every frame: the drop down from the first coin in till a moment after the last; the count rolling.
   function stepWallet(now) {
-    const on = now >= purse.t0 && now < purse.until && !roomOpen && matesOn();
+    const on = now >= purse.t0 && now < purse.until && matesOn();
     wallet.classList.toggle('on', on);
     if (!on) return;
     // The total may come in after the coins (progress after 'coins'): count up to it.
@@ -1556,8 +1576,10 @@
               + note(syncLine())
             : '');
       },
-      data() {
-        return row('folder', '在檔案總管顯示', 'Show in File Explorer', act(esc(settingsFile), 'data-reveal="1"'))
+      data(s) {
+        // Developer test (settings.devTools in the settings file): a bug or a parcel right now.
+        return (s.devTools === true ? row('sparkle', '開發者測試', 'Developer test', act(L('來一隻蟲', 'Send a bug'), 'data-fxtest="bug"') + act(L('送個包裹', 'Send a parcel'), 'data-fxtest="chest"')) + SEP : '')
+          + row('folder', '在檔案總管顯示', 'Show in File Explorer', act(esc(settingsFile), 'data-reveal="1"'))
           + (windowsPlatform ? SEP + row('trash', '解除安裝', 'Uninstall', act(L('打開「應用程式」設定', 'Open Apps settings'), 'data-uninstall="1"'))
             + note(L('在清單裡找到 Deskmates 再按解除安裝。存檔會留著，重新安裝後接著玩。', 'Find Deskmates in the list and uninstall it. Your save stays for when you come back.')) : '');
       },
@@ -1607,7 +1629,7 @@
       pad.addEventListener('pointercancel', up);
     });
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-sec],[data-quit],[data-trigger],[data-launcher],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-auto],[data-done],[data-edit],[data-reveal],[data-uninstall],[data-sync],[data-mates],[data-back],[data-fps]');
+      const t = e.target.closest('[data-sec],[data-quit],[data-trigger],[data-launcher],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-auto],[data-done],[data-edit],[data-reveal],[data-fxtest],[data-uninstall],[data-sync],[data-mates],[data-back],[data-fps]');
       if (!t || t.dataset.off) return;
       const d = t.dataset;
       if (d.rec) { recording = !recording; key = ''; return; }
@@ -1631,6 +1653,7 @@
       else if (d.keyoff) setIsland({ hotkey: '' });
       else if (d.auto) autostart = await desk.invoke('autostart:set', d.auto === '1').then(() => desk.invoke('autostart:get')).catch(() => autostart);
       else if (d.reveal) desk.invoke('settings:reveal');
+      else if (d.fxtest) desk.invoke('fx:test', d.fxtest);
       else if (d.uninstall) { desk.invoke('app:uninstall'); sticky = false; setOpen(false); }
       else if (d.sync) syncDo(d.sync).then(() => { key = ''; layout(); });
       else if (d.edit) editLayout();
@@ -2788,7 +2811,7 @@
     if (compact && !open) document.body.classList.toggle('edge-near', y >= 0 && y <= 48 && Math.abs(x - mid()) <= 160);
     const edge = onEdge(x, y);
     if (!edge) { dwell = null; leaveEdgeFirst = false; }
-    if (!open && edge && !dragId) {
+    if (!open && edge && !dragId && !handing) {
       if (sampled && down) { dwell = null; leaveEdgeFirst = true; }
       if (!leaveEdgeFirst) {
         if (!dwell || Math.abs(x - dwell.x) > 6 || Math.abs(y - dwell.y) > 6) dwell = { x, y, since: now };
@@ -2820,11 +2843,12 @@
       setIgnore(!(open && inside));
     } else {
       // The lobes open it; a mate doesn't (mates can be picked up and dragged instead).
-      if (onLobes(x, y) && !dragId) {
+      if (onLobes(x, y) && !dragId && !handing) {
         entered = true;
         setOpen(true);
       }
-      setIgnore(!(open && inCard(x, y)) && !dragId && !onMate(x, y) && !onParcel(x, y) && !(canUndock() && onIsland(x, y)) && !undock);
+      // (Handed to the room's sheet with the button still down: the pointer stays this window's.)
+      setIgnore(!(open && inCard(x, y)) && !dragId && !handing && !onMate(x, y) && !onParcel(x, y) && !(canUndock() && onIsland(x, y)) && !undock);
     }
   }
   // The bar's middle can be pulled off the top of the screen (Windows): it becomes the drop, which
@@ -3037,7 +3061,7 @@
     return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
   });
   walkersEl.addEventListener('pointerdown', (e) => {
-    if (open || roomOpen || e.button !== 0) return;
+    if (open || e.button !== 0) return;
     const v = mateAt(e.clientX, e.clientY);
     if (!v) return;
     e.preventDefault();
@@ -3050,6 +3074,8 @@
   });
   const letGo = () => {
     walkersEl.classList.remove('grab');
+    // Handed to the room's sheet: let go there (main says where the pointer is).
+    if (handing) { handing = null; desk.send('carry', { op: 'up' }); }
     if (!dragId) return;
     // Off with the hand's speed (not faster than a hand goes), to fall back onto the edge.
     const v = views.get(dragId);
@@ -3068,7 +3094,13 @@
     const p = pointerAt;
     if (p) pointer(p.x, p.y);
   };
-  walkersEl.addEventListener('pointermove', (e) => { if (dragId) pointerAt = { x: e.clientX, y: e.clientY }; });
+  walkersEl.addEventListener('pointermove', (e) => {
+    if (dragId) pointerAt = { x: e.clientX, y: e.clientY };
+    if (handing) { desk.send('carry', { op: 'move' }); return; }
+    // The room out: dragged onto its window (or down off the island), main hands them over to it.
+    const v = dragId && roomOpen ? views.get(dragId) : null;
+    if (v) desk.send('carry', { op: 'hover', id: v.id, dir: v.dir, sw: v.sw ? { a: v.sw.a, w: v.sw.w } : null, k: unit(1) / (window.devicePixelRatio || 1) });
+  });
   walkersEl.addEventListener('pointerup', letGo);
   walkersEl.addEventListener('pointercancel', letGo);
   window.addEventListener('blur', letGo);
@@ -3222,9 +3254,78 @@
     syncActors();
   });
   desk.on('progress', (p) => { progress = p; });
+
+  // In the air between the island and the room (main carry.js; the room's sheet draws them, room/carry.js).
+  // Points are this window's own; main turns them into the sheet's.
+  const k1 = () => unit(1) / (window.devicePixelRatio || 1); // points a mini pixel of a mate here
+  const upInAir = (ids) => { actors = actors.map((a) => (ids.includes(a.id) ? { ...a, place: 'air' } : a)); };
+  // The room opening: the ones who live in it go up from where they stand (the island's middle if they
+  // can't be seen), at once gone from here. Where their hands are, and which way they face.
+  function takeOff(ids) {
+    const size = mateSize();
+    const seen = matesOn() && !orbMode && !open;
+    const out = [];
+    for (const id of ids) {
+      const v = views.get(id);
+      let x = mid(), y = restTop(size) + HOLD, dir = 1;
+      if (v) {
+        if (seen && !v.leaving && !v.el.classList.contains('hidden') && !v.el.classList.contains('faded')) {
+          x = mid() + v.x;
+          y = restOf(v, size) + (v.dy || 0) + HOLD;
+          dir = v.dir;
+        }
+        if (dragId === id) { dragId = null; walkersEl.classList.remove('grab'); }
+        v.el.remove();
+        views.delete(id);
+      }
+      out.push({ id, x, y, dir, k: k1() });
+    }
+    upInAir(ids);
+    return out;
+  }
+  // Where one coming back from the room stands: near x (this window's), or the i-th of the ones flying back
+  // as it closes, sides in turn, the later ones farther out; out past the island, on the screen (the Mac's
+  // IslandController landing). Nowhere while the mates are off, the card is open or the island is a ball.
+  function landingSpot(x, i) {
+    if (!matesOn() || orbMode || open) return null;
+    const size = mateSize();
+    const w = size.w;
+    const inner = HALF + w / 2 + 2;
+    const outer = Math.max(inner + 40, Math.min(mid(), window.innerWidth - mid()) - w / 2 - 6);
+    let at = i >= 0 ? (i % 2 === 0 ? 1 : -1) * (60 + 34 * Math.floor(i / 2)) : x - mid();
+    at = Math.max(-outer, Math.min(outer, at));
+    if (Math.abs(at) < inner) at = (at < 0 ? -1 : 1) * inner;
+    return { x: at, hx: mid() + at, hy: restTop(size) + HOLD, k: k1() };
+  }
+  // Where a closing window shrinks into (main carry.js home): the island as it is on the screen, and its
+  // 房間 button with the card open; as a ball (the card away), the ball's window has it.
+  function homeBoxes() {
+    if (orbMode && !open) return { orb: true };
+    const box = (el) => {
+      const r = el?.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+    };
+    const island = getComputedStyle(shell).visibility === 'hidden' ? null : box(shell); // (compact: no bar to be seen)
+    return island ? { island, button: open ? box(tabsEl.querySelector('[data-room]')) : null } : null;
+  }
+  desk.on('carry', (m) => {
+    if (!m || typeof m !== 'object') return;
+    const reply = (data) => desk.send('carry', { op: 'reply', req: m.req, data });
+    if (m.op === 'taken') {
+      // Handed over: gone from here; the pointer still moves them (let go already: let go there now).
+      const v = views.get(m.id);
+      if (v) { v.el.remove(); views.delete(m.id); }
+      upInAir([m.id]);
+      if (dragId === m.id) { dragId = null; handing = m.id; } else desk.send('carry', { op: 'up' });
+    } else if (m.op === 'takeoff') reply(takeOff(Array.isArray(m.ids) ? m.ids : []));
+    else if (m.op === 'spot') reply(landingSpot(+m.x || 0, Number.isInteger(m.i) ? m.i : -1));
+    else if (m.op === 'home') reply(homeBoxes());
+    else if (m.op === 'land' && m.id && Number.isFinite(m.x)) landings.set(m.id, m.x);
+  });
   const useLooks = (s) => {
     Sprites.useCustoms(s.characters?.customs);
     Sprites.useDrawings(s.characters?.drawings);
+    Sprites.useFits(s.characters?.fits);
     rev += 1;
   };
   let matesWere = true;
@@ -3397,11 +3498,8 @@
       if (open && pinned) { pinned = false; setOpen(false); } else { pinned = true; setOpen(true); setIgnore(false); }
       return;
     }
+    // (Who stands by the island and who is in the room is main's: carry.js, each actor's `place`.)
     roomOpen = !!s.roomOpen;
-    // The room out: everyone is in it, so nobody stands by the island meanwhile (one place at a time);
-    // shut, they are back. Whoever was held is let go first.
-    if (roomOpen && dragId) letGo();
-    walkersEl.classList.toggle('in-room', roomOpen);
     drawTabs();
   });
   window.addEventListener('blur', () => {

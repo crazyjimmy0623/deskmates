@@ -75,9 +75,33 @@ let AURORA: [(r: Int, g: Int, b: Int, k: Double, lo: Double, hi: Double)] = [
 ]
 /// A firefly: a cross of light round a core of 2 x 2, fainter further out (how far out, colour).
 let FIREFLY: [(r: Double, col: String)] = [(2, "rgba(255,196,70,0.18)"), (1, "rgba(255,222,110,0.45)"), (0, "#fdffc4")]
-/// Skies that are drawn (falling, or behind the house), and the one drawn behind what is there.
-public let SKY_DRAWN: Set<String> = ["rain", "snow", "petals", "leaves", "aurora", "fireflies"]
-public let SKY_BEHIND: Set<String> = ["aurora"]
+/// Fireworks' colours.
+let FIREWORK: [(Int, Int, Int)] = [(255, 112, 104), (255, 210, 102), (122, 214, 255), (188, 136, 255), (132, 255, 168), (255, 146, 214)]
+/// The full moon's colours, and its seas (centre and size as shares of its radius).
+let MOON = (lit: "#fff6d8", sea: "rgba(222,206,160,0.9)", halo: ["rgba(255,244,210,0.16)", "rgba(255,244,210,0.08)"])
+let MOON_SEAS: [(Double, Double, Double)] = [(-0.35, -0.25, 0.28), (0.2, -0.35, 0.2), (0.1, 0.15, 0.32), (-0.3, 0.35, 0.18)]
+/// A bat's wings round its body (fine pixels), up and down.
+let BAT_WINGS: [[(Double, Double)]] = [
+    [(-4, -2), (-3, -1), (-2, -1), (-1, 0), (1, 0), (2, -1), (3, -1), (4, -2)],
+    [(-4, 1), (-3, 1), (-2, 0), (-1, 0), (1, 0), (2, 0), (3, 1), (4, 1)],
+]
+/// Skies that are drawn (falling, or behind the house), and the ones drawn behind what is there.
+public let SKY_DRAWN: Set<String> = ["rain", "snow", "petals", "leaves", "aurora", "fireflies", "fireworks", "fullmoon", "bats", "meteors", "lanterns", "milkyway", "ufo"]
+public let SKY_BEHIND: Set<String> = ["aurora", "fireworks", "fullmoon", "bats", "meteors", "lanterns", "milkyway", "ufo"]
+/// The meteors' tails, brightest next to the head (iso.js METEOR_TAIL); the Milky Way's stars; the UFO's rows
+/// (left end, row, length, colour) and rim lights.
+let METEOR_TAIL = ["#fffdf2", "#fff4cc", "#f2e2b0", "#d8cca8", "#b8b4a8", "#9a9cac", "#7e84a0", "#686e92"]
+let MILKY = ["#ffffff", "#e4e0ff", "#b8b4e8"]
+let UFO_ROWS: [(dx: Double, dy: Double, len: Double, c: String)] = [(-2, -4, 4, "#bff8ee"), (-3, -3, 6, "#8ee8dc"), (-6, -2, 12, "#d8dce6"), (-8, -1, 16, "#aab2c0"), (-6, 0, 12, "#6a7282")]
+let UFO_LIGHTS = ["#ff6a6a", "#ffd84a", "#6affa8"]
+/// A filled round of radius R round (cx, cy), a row at a time, in fine pixels times z.
+func roundAt(_ ctx: Ctx2D, _ z: Double, _ cx: Double, _ cy: Double, _ R: Double, _ col: String) {
+    ctx.fillStyle = .color(col)
+    for dy in stride(from: -R, through: R, by: 1) {
+        let half = jsFloor((R * R - dy * dy).squareRoot())
+        ctx.fillRect((cx - half) * z, (cy + dy) * z, (half * 2 + 1) * z, z)
+    }
+}
 
 public final class IsoRenderer {
     public let maker: CanvasMaker
@@ -955,6 +979,43 @@ public final class IsoRenderer {
             F.ambient = [98, 100, 152]; F.glow = 0.9; F.indoor = 0.8; F.vignette = 0.38; F.reach = 0.9
             L = F
         }
+        // Fireworks: a deep night. The full moon: a bright, silver one. Bats: a purple one.
+        if weather == "fireworks" {
+            var F = IsoLight()
+            F.ambient = deep ? [54, 58, 112] : [70, 74, 128]; F.glow = 0.9; F.indoor = deep ? 1 : 0.8; F.vignette = 0.42; F.reach = 1
+            L = F
+        }
+        if weather == "fullmoon" {
+            var F = IsoLight()
+            F.ambient = deep ? [96, 108, 158] : [106, 116, 164]; F.glow = 0.9; F.indoor = deep ? 0.9 : 0.7; F.vignette = 0.32; F.reach = 0.9
+            F.sky = ["rgba(255,246,214,0.1)", "rgba(255,246,214,0)"]
+            L = F
+        }
+        if weather == "bats" {
+            var F = IsoLight()
+            F.ambient = deep ? [74, 54, 112] : [90, 68, 128]; F.glow = 0.9; F.indoor = deep ? 1 : 0.8; F.vignette = 0.45; F.reach = 1
+            F.sky = ["rgba(170,100,220,0.12)", "rgba(170,100,220,0)"]
+            L = F
+        }
+        // Meteors and the Milky Way: a clear, deep blue night. Sky lanterns: a warm one. The UFO: a green one.
+        if weather == "meteors" || weather == "milkyway" {
+            var F = IsoLight()
+            F.ambient = deep ? [52, 60, 118] : [68, 76, 134]; F.glow = 0.9; F.indoor = deep ? 1 : 0.8; F.vignette = 0.42; F.reach = 1
+            F.sky = ["rgba(190,180,255,0.1)", "rgba(190,180,255,0)"]
+            L = F
+        }
+        if weather == "lanterns" {
+            var F = IsoLight()
+            F.ambient = deep ? [96, 72, 92] : [108, 84, 104]; F.glow = 0.95; F.indoor = deep ? 1 : 0.8; F.vignette = 0.38; F.reach = 1
+            F.sky = ["rgba(255,170,80,0.12)", "rgba(255,170,80,0)"]
+            L = F
+        }
+        if weather == "ufo" {
+            var F = IsoLight()
+            F.ambient = deep ? [56, 88, 96] : [70, 102, 112]; F.glow = 0.9; F.indoor = deep ? 1 : 0.8; F.vignette = 0.42; F.reach = 1
+            F.sky = ["rgba(140,255,190,0.1)", "rgba(140,255,190,0)"]
+            L = F
+        }
         return L
     }
 
@@ -1161,6 +1222,243 @@ public final class IsoRenderer {
         ctx.restore()
     }
 
+    /// Fireworks: shells going up behind the house and bursting into rings of sparks that spread, sag and fade,
+    /// a few at a time, each its own colour; under what is there, in 2 x 2 fine pixels (iso.js drawFireworks).
+    func drawFireworks(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        for i in 0..<5 {
+            let I = D(i)
+            let T = 3.2 + hash(I, 3) * 1.6
+            let run = time / T + hash(I, 4)
+            let n = jsFloor(run)
+            let t = run - n
+            let cx = jsRound(w * (0.1 + 0.8 * hash(I * 13 + n, 1)))
+            let cy = jsRound(h * (0.1 + 0.2 * hash(I * 17 + n, 2)))
+            let (r, g, b) = FIREWORK[Int(jsFloor(hash(I * 7 + n, 5) * D(FIREWORK.count)))]
+            if t < 0.22 {
+                // Going up: a bright head and a short warm trail.
+                let y = jsRound(cy + h * 0.4 * (1 - t / 0.22))
+                ctx.fillStyle = .color("rgba(255,236,200,0.9)")
+                ctx.fillRect(cx * z, y * z, 2 * z, 2 * z)
+                ctx.fillStyle = .color("rgba(255,190,130,0.35)")
+                ctx.fillRect(cx * z, (y + 2) * z, 2 * z, 4 * z)
+                continue
+            }
+            let k = (t - 0.22) / 0.78
+            let a = jsRound((1 - k) * 8) / 8
+            if a <= 0 { continue }
+            let R = (4 + 15 * k.squareRoot()) * (0.75 + 0.5 * hash(I + n, 6))
+            let drop = jsRound(k * k * 8)
+            let spin = hash(I, n) * 6.283
+            for j in 0..<14 {
+                let ang = (D(j) / 14) * 6.283 + spin
+                let dx = JSMath.cos(ang)
+                let dy = JSMath.sin(ang)
+                ctx.fillStyle = .color("rgba(\(r),\(g),\(b),\(jsNum(a)))")
+                ctx.fillRect(jsRound(cx + dx * R) * z, jsRound(cy + dy * R * 0.9 + drop) * z, 2 * z, 2 * z)
+                ctx.fillStyle = .color("rgba(\(r),\(g),\(b),\(jsNum(a * 0.4)))")
+                ctx.fillRect(jsRound(cx + dx * R * 0.65) * z, jsRound(cy + dy * R * 0.585 + drop * 0.6) * z, 2 * z, 2 * z)
+            }
+            if k < 0.12 {
+                ctx.fillStyle = .color("rgba(255,250,230,0.85)")
+                ctx.fillRect((cx - 1) * z, (cy - 1) * z, 4 * z, 4 * z)
+            }
+        }
+        ctx.restore()
+    }
+
+    /// The full moon up behind the house to the right, its seas a shade darker, a soft halo and a few stars
+    /// twinkling; under what is there, front to back (iso.js drawMoon).
+    func drawMoon(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        let R = max(7, jsRound(min(w, h) * 0.05))
+        let cx = jsRound(w * 0.78)
+        let cy = jsRound(h * 0.14) + R
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        for (sx, sy, sr) in MOON_SEAS { roundAt(ctx, z, cx + jsRound(sx * R), cy + jsRound(sy * R), max(1, jsRound(sr * R)), MOON.sea) }
+        roundAt(ctx, z, cx, cy, R, MOON.lit)
+        roundAt(ctx, z, cx, cy, jsRound(R * 1.35), MOON.halo[0])
+        roundAt(ctx, z, cx, cy, jsRound(R * 1.8), MOON.halo[1])
+        for i in 0..<10 {
+            let I = D(i)
+            let a = jsRound((0.5 + 0.5 * JSMath.sin(time * (0.8 + hash(I, 2)) + I * 1.9)) * 4) / 4
+            if a <= 0 { continue }
+            ctx.fillStyle = .color("rgba(232,240,255,\(jsNum(a * 0.9)))")
+            ctx.fillRect(jsRound(w * hash(I, 11)) * z, jsRound(h * 0.35 * hash(I, 12)) * z, z, z)
+        }
+        ctx.restore()
+    }
+
+    /// Bats flitting across the sky behind the house, wings up and down, each on its own wavering line; under
+    /// what is there (iso.js drawBats).
+    func drawBats(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        ctx.fillStyle = .color("#2a1c3a")
+        for i in 0..<8 {
+            let I = D(i)
+            let T = 9 + hash(I, 3) * 7
+            let run = time / T + hash(I, 4)
+            let n = jsFloor(run)
+            let t = run - n
+            let dir: Double = hash(I * 5 + n, 7) < 0.5 ? 1 : -1
+            let x = jsRound(dir > 0 ? -10 + (w + 20) * t : w + 10 - (w + 20) * t)
+            let y = jsRound(h * (0.06 + 0.3 * hash(I * 3 + n, 8)) + JSMath.sin(time * 2.2 + I * 1.3) * 3)
+            let flap = Int(jsFloor(time * (6 + hash(I, 9) * 3) + I)) % 2
+            ctx.fillRect(x * z, (y - 1) * z, z, 3 * z)
+            ctx.fillRect((x - 1) * z, y * z, 3 * z, z)
+            for (dx, dy) in BAT_WINGS[flap] { ctx.fillRect((x + dx) * z, (y + dy) * z, z, z) }
+        }
+        ctx.restore()
+    }
+
+    /// Meteors: a shower of shooting stars behind the house, each a white head falling down to the left with
+    /// its tail up to the right, growing as it goes, a few at a time; over a sky of still, faint stars.
+    func drawMeteors(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        for i in 0..<6 {
+            let I = D(i)
+            let T = 2.4 + hash(I, 11) * 2.6
+            let run = time / T + hash(I, 12)
+            let n = jsFloor(run)
+            let t = (run - n) * 2.5      // across the sky in the first two fifths of its turn, then gone a while
+            if t >= 1 { continue }
+            let far = 30 + hash(I * 3 + n, 15) * 24
+            let x = jsRound(w * (0.3 + 0.7 * hash(I * 7 + n, 13)) - far * t)
+            let y = jsRound(h * (0.02 + 0.2 * hash(I * 5 + n, 14)) + far * t * 0.5)
+            ctx.fillStyle = .color("#ffffff")
+            ctx.fillRect(x * z, (y - 1) * z, 2 * z, 2 * z)
+            let tail = min(METEOR_TAIL.count, 2 + Int(jsFloor(t * 14)))
+            for k in 0..<tail {
+                ctx.fillStyle = .color(METEOR_TAIL[k])
+                ctx.fillRect((x + 1 + D(k) * 2) * z, (y - 1 - D(k)) * z, 2 * z, z)
+            }
+        }
+        ctx.fillStyle = .color("#c8d0f0")
+        for i in 0..<18 { ctx.fillRect(jsFloor(w * hash(D(i), 16)) * z, jsFloor(h * 0.4 * hash(D(i), 17)) * z, z, z) }
+        ctx.restore()
+    }
+
+    /// Sky lanterns: warm paper lanterns rising slowly behind the house and swaying, the flame in each
+    /// flickering; far ones small, near ones bigger, a soft glow round them. Drawn under what is there, so
+    /// front first (lanternAt, also for the icon).
+    func lanternAt(_ ctx: Ctx2D, _ x: Double, _ y: Double, _ near: Bool, _ lit: String, _ z: Double) {
+        if near {
+            ctx.fillStyle = .color(lit)
+            ctx.fillRect((x - 1) * z, (y + 1) * z, 3 * z, z)
+            ctx.fillStyle = .color("#e8862e")
+            ctx.fillRect((x + 1) * z, (y - 2) * z, z, 3 * z)
+            ctx.fillStyle = .color("#ffb44e")
+            ctx.fillRect((x - 1) * z, (y - 2) * z, 3 * z, 3 * z)
+            ctx.fillStyle = .color("#d8762a")
+            ctx.fillRect(x * z, (y - 3) * z, z, z)
+            ctx.fillStyle = .color("rgba(255,180,90,0.22)")
+            ctx.fillRect((x - 2) * z, (y - 3) * z, 5 * z, 6 * z)
+        } else {
+            ctx.fillStyle = .color(lit)
+            ctx.fillRect(x * z, (y + 1) * z, 2 * z, z)
+            ctx.fillStyle = .color("#f0a04a")
+            ctx.fillRect(x * z, (y - 1) * z, 2 * z, 2 * z)
+            ctx.fillStyle = .color("rgba(255,180,90,0.18)")
+            ctx.fillRect((x - 1) * z, (y - 2) * z, 4 * z, 5 * z)
+        }
+    }
+    func drawLanterns(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        for i in 0..<10 {
+            let I = D(i)
+            let T = 24 + hash(I, 21) * 16
+            let run = time / T + hash(I, 22)
+            let n = jsFloor(run)
+            let t = run - n
+            // Up either side of the house (the corners are what show round it), from a third of the way down.
+            let side = hash(I * 3 + n, 23)
+            let x = jsRound(w * (side < 0.5 ? 0.01 + 0.5 * side : 0.49 + 0.5 * side) + JSMath.sin(time * 0.8 + I * 2.1) * 2)
+            let y = jsRound(h * (0.36 - 0.42 * t))
+            let lit = Int(jsFloor(time * 6 + I * 5)) % 4 != 0 ? "#ffe9a0" : "#fff6d8"
+            lanternAt(ctx, x, y, hash(I, 24) < 0.4, lit, z)
+        }
+        ctx.restore()
+    }
+
+    /// The Milky Way: a band of stars across the top of the sky behind the house, from low on the left up to
+    /// the right, thick with them in its middle, in a haze of fainter ones; they twinkle, and a few big ones
+    /// shine in a cross.
+    func milkyAt(_ ctx: Ctx2D, _ w: Double, _ h: Double, _ z: Double, _ count: Int, _ time: Double) {
+        for i in 0..<count {
+            let I = D(i)
+            let u = hash(I, 31)
+            let v = hash(I, 32) + hash(I, 33) - 1      // across the band: most near its middle
+            let x = jsFloor(w * u)
+            let y = jsFloor(h * (0.12 - 0.09 * u + 0.05 * v))
+            let tw = Int(jsFloor(time * 1.5 + hash(I, 34) * 7)) % 7
+            ctx.fillStyle = .color(MILKY[tw == 0 ? 0 : i % 3 == 0 ? 1 : 2])
+            ctx.fillRect(x * z, y * z, z, z)
+            if I < D(count) / 18 {
+                ctx.fillRect((x - 1) * z, y * z, 3 * z, z)
+                ctx.fillRect(x * z, (y - 1) * z, z, 3 * z)
+            }
+        }
+        ctx.fillStyle = .color("rgba(206,196,255,0.4)")
+        for i in 0..<count * 3 {
+            let I = D(i)
+            let u = hash(I, 35)
+            let v = hash(I, 36) + hash(I, 37) - 1
+            ctx.fillRect(jsFloor(w * u) * z, jsFloor(h * (0.12 - 0.09 * u + 0.035 * v)) * z, z, z)
+        }
+    }
+    func drawMilkyWay(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        milkyAt(ctx, w, h, z, 90, time)
+        ctx.restore()
+    }
+
+    /// A UFO: a flying saucer hovering behind the house, drifting slowly back and forth and bobbing, its rim
+    /// lights blinking round in turn; now and then it shines a green beam down. Front first (ufoAt).
+    func ufoAt(_ ctx: Ctx2D, _ x: Double, _ y: Double, _ z: Double, _ blink: Int, _ beam: Int) {
+        ctx.fillStyle = .color("#ffffff")
+        ctx.fillRect((x - 1) * z, (y - 4) * z, z, z)
+        for k in 0..<5 {
+            ctx.fillStyle = .color(UFO_LIGHTS[(k + blink) % 3])
+            ctx.fillRect((x - 6 + D(k) * 3) * z, (y - 1) * z, z, z)
+        }
+        for r in UFO_ROWS {
+            ctx.fillStyle = .color(r.c)
+            ctx.fillRect((x + r.dx) * z, (y + r.dy) * z, r.len * z, z)
+        }
+        ctx.fillStyle = .color("rgba(140,255,190,0.2)")
+        for k in 0..<max(0, beam) {
+            let s = D(k / 2)
+            ctx.fillRect((x - 3 - s) * z, (y + 1 + D(k) * 2) * z, (6 + 2 * s) * z, 2 * z)
+        }
+    }
+    func drawUfo(_ ctx: Ctx2D, _ z: Double, _ time: Double) {
+        let w = jsCeil(D(ctx.width) / z)
+        let h = jsCeil(D(ctx.height) / z)
+        ctx.save()
+        ctx.globalCompositeOperation = "destination-over"
+        let x = jsRound(w * (0.5 + 0.42 * JSMath.sin(time * 0.13)))
+        let y = jsRound(h * 0.07 + JSMath.sin(time * 1.3) * 2)
+        ufoAt(ctx, x, y, z, Int(jsFloor(time * 4)) % 3, Int(jsFloor(time / 5)) % 3 == 0 ? 14 : 0)
+        ctx.restore()
+    }
+
     /// The picture of a sky from the recruit machine (its card, the route): a block of grass with the sky
     /// over it, in 1:1 fine pixels (iso.js skyIcon).
     public func skyIcon(_ kind: String) -> Ctx2D {
@@ -1182,6 +1480,54 @@ public final class IsoRenderer {
             g.fillStyle = .color("#e8f0ff")
             for (x, y) in [(4, 6), (35, 4), (9, 1), (30, 0)] { g.fillRect(D(x), D(y), 1, 1) }
         }
+        if kind == "fireworks" {
+            for (cx, cy, R, (r, gg, b)) in [(12.0, 10.0, 7.0, FIREWORK[1]), (29, 7, 6, FIREWORK[5]), (24, 18, 4, FIREWORK[2])] {
+                for j in 0..<12 {
+                    let ang = (D(j) / 12) * 6.283
+                    g.fillStyle = .color("rgba(\(r),\(gg),\(b),1)")
+                    g.fillRect(jsRound(cx + JSMath.cos(ang) * R), jsRound(cy + JSMath.sin(ang) * R), 1, 1)
+                    g.fillStyle = .color("rgba(\(r),\(gg),\(b),0.5)")
+                    g.fillRect(jsRound(cx + JSMath.cos(ang) * R * 0.6), jsRound(cy + JSMath.sin(ang) * R * 0.6), 1, 1)
+                }
+                g.fillStyle = .color("#fffbe8")
+                g.fillRect(cx, cy, 1, 1)
+            }
+        }
+        if kind == "fullmoon" {
+            roundAt(g, 1, 27, 11, 13, MOON.halo[1])
+            roundAt(g, 1, 27, 11, 10, MOON.halo[0])
+            roundAt(g, 1, 27, 11, 7, MOON.lit)
+            for (sx, sy, sr) in MOON_SEAS { roundAt(g, 1, 27 + jsRound(sx * 7), 11 + jsRound(sy * 7), max(1, jsRound(sr * 7)), MOON.sea) }
+            g.fillStyle = .color("#e8f0ff")
+            for (x, y) in [(4, 6), (10, 1), (14, 12)] { g.fillRect(D(x), D(y), 1, 1) }
+        }
+        if kind == "bats" {
+            g.fillStyle = .color("#2a1c3a")
+            for (x, y, flap) in [(8.0, 9.0, 0), (21, 4, 1), (32, 13, 0), (15, 17, 1)] {
+                g.fillRect(x, y - 1, 1, 3)
+                g.fillRect(x - 1, y, 3, 1)
+                for (dx, dy) in BAT_WINGS[flap] { g.fillRect(x + dx, y + dy, 1, 1) }
+            }
+        }
+        if kind == "meteors" {
+            for (x, y) in [(24.0, 6.0), (12, 11), (27, 16)] {
+                g.fillStyle = .color("#ffffff")
+                g.fillRect(x, y - 1, 2, 2)
+                for k in 0..<6 {
+                    g.fillStyle = .color(METEOR_TAIL[k])
+                    g.fillRect(x + 1 + D(k) * 2, y - 1 - D(k), 2, 1)
+                }
+            }
+            g.fillStyle = .color("#e8f0ff")
+            for (x, y) in [(4, 6), (9, 18), (21, 1)] { g.fillRect(D(x), D(y), 1, 1) }
+        }
+        // The lanterns, the Milky Way and the UFO are drawn front first (as under the house): onto nothing.
+        g.save()
+        g.globalCompositeOperation = "destination-over"
+        if kind == "lanterns" { for (x, y, near) in [(8.0, 7.0, 1), (19, 13, 0), (28, 5, 1), (33, 16, 0), (12, 19, 0)] { lanternAt(g, x, y, near == 1, "#ffe9a0", 1) } }
+        if kind == "milkyway" { milkyAt(g, 40, 52, 1, 40, 0) }
+        if kind == "ufo" { ufoAt(g, 20, 8, 1, 0, 7) }
+        g.restore()
         // The block (blockSprite: 48 x 64, drawn in 8..41 across and 16..47 down).
         g.drawImage(blockSprite("grass").canvas, -5, 4)
         // A picture's pixels, one fill each.
@@ -1199,7 +1545,8 @@ public final class IsoRenderer {
                 }
             }
         }
-        if kind == "aurora" { pixels(Art.terrain().sky["pine"]) }
+        if kind == "aurora" || kind == "fullmoon" || kind == "meteors" || kind == "milkyway" { pixels(Art.terrain().sky["pine"]) }
+        if kind == "fireworks" || kind == "bats" || kind == "lanterns" || kind == "ufo" { pixels(Art.terrain().sky["blades"]) }
         if kind == "fireflies" {
             pixels(Art.terrain().sky["blades"])
             for (x, y) in [(5, 14), (17, 6), (29, 10), (32, 21), (9, 24), (22, 18)] {
@@ -1217,6 +1564,13 @@ public final class IsoRenderer {
     func drawWeather(_ ctx: Ctx2D, _ room: IsoRoom, _ z: Double, _ now: Double, _ weather: String?) {
         if weather == "aurora" { drawAurora(ctx, z, now / 1000); return }
         if weather == "fireflies" { drawFireflies(ctx, room, z, now / 1000); return }
+        if weather == "fireworks" { drawFireworks(ctx, z, now / 1000); return }
+        if weather == "fullmoon" { drawMoon(ctx, z, now / 1000); return }
+        if weather == "bats" { drawBats(ctx, z, now / 1000); return }
+        if weather == "meteors" { drawMeteors(ctx, z, now / 1000); return }
+        if weather == "lanterns" { drawLanterns(ctx, z, now / 1000); return }
+        if weather == "milkyway" { drawMilkyWay(ctx, z, now / 1000); return }
+        if weather == "ufo" { drawUfo(ctx, z, now / 1000); return }
         guard let w = weather, let kind = FALL[w] else { return }
         let sky = skyTiles(room)
         if sky.isEmpty { return }

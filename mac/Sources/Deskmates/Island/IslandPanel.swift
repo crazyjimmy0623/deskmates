@@ -36,6 +36,7 @@ final class IslandPanel: NSPanel {
     @objc func hasMainAppearance() -> Bool { true }
 
     var releaseHold: (CGPoint) -> Bool = { _ in false }
+    var dragged: (CGPoint) -> Void = { _ in }       // 按著走：編輯版面時手上那塊跟著（Lift.swift）
 
     // 平常不收鍵盤（不搶你正在打字的視窗）。只有創角的名字那一格在打字時收（NameField.swift），打完還回去
     private(set) var typing = false
@@ -89,7 +90,9 @@ final class IslandPanel: NSPanel {
     override func sendEvent(_ e: NSEvent) {
         if typing, e.type == .leftMouseDown, !onNameField(e) { endTyping() }      // 打字中點了卡片別的地方
         // 畫面的座標從左上角算（事件的從左下角）
-        if e.type == .leftMouseUp, releaseHold(CGPoint(x: e.locationInWindow.x, y: (contentView?.bounds.height ?? frame.height) - e.locationInWindow.y)),
+        let at = CGPoint(x: e.locationInWindow.x, y: (contentView?.bounds.height ?? frame.height) - e.locationInWindow.y)
+        if e.type == .leftMouseDragged { dragged(at) }
+        if e.type == .leftMouseUp, releaseHold(at),
            let far = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -4000, y: -4000), modifierFlags: e.modifierFlags, timestamp: e.timestamp,
                                         windowNumber: e.windowNumber, context: nil, eventNumber: e.eventNumber, clickCount: e.clickCount, pressure: 0) {
             return super.sendEvent(far)

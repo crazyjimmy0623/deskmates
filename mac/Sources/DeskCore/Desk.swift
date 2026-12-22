@@ -97,6 +97,7 @@ public final class Desk {
         if store.settings["sources"]["activity"].bool != false { activity.start() }
         actors.updateUser()
         actors.syncResidents()
+        settleRoomCast()
         syncRoom()
         // Opening counts as checking in for the day, and so does being back at the keyboard on a later day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.progress.checkIn() }
@@ -106,7 +107,57 @@ public final class Desk {
     }
 
     /// Hands the room the cast as it is now (also call now and then: a bubble running out doesn't count as a change).
-    public func syncRoom() { room.sync(actors.list()) }
+    public func syncRoom() { room.sync(actors.list().filter { inRoom($0.id) }) }
+
+    // ---- Who is where: the island or the room ---------------------------------------------------
+    // Everyone stands on the island but the ones the player carried into the room (settings.roomCast),
+    // and those only while the room window is open: closing it, they walk back to the island; opening it
+    // again, they come back in. The one in the player's hand between the two is in neither.
+    // Same rule as src/main/carry.js placeOf.
+
+    /// The room window is open.
+    public var roomOpen = false {
+        didSet { if roomOpen != oldValue { syncRoom(); onChange() } }
+    }
+    /// In the air: in the player's hand, or flying between the island and the room (opening or closing it).
+    public private(set) var carried: Set<String> = []
+    /// The ones the player put in the room.
+    public var roomCast: Set<String> { Set(store.settings["roomCast"].array?.compactMap(\.string) ?? []) }
+    public func inRoom(_ id: String) -> Bool { roomOpen && !carried.contains(id) && roomCast.contains(id) }
+    public func onIsland(_ id: String) -> Bool { !carried.contains(id) && !(roomOpen && roomCast.contains(id)) }
+
+    /// Picked up, or taking off: in neither place till they land.
+    public func lift(_ ids: [String]) {
+        carried.formUnion(ids)
+        syncRoom()
+        onChange()
+    }
+
+    /// Landed where the rule puts them (the room list unchanged): a flight that opening or closing the room sent.
+    public func land(_ id: String) {
+        guard carried.remove(id) != nil else { return }
+        syncRoom()
+        onChange()
+    }
+
+    /// Let go: in the room, or back on the island. Ones no longer about are dropped from the list.
+    public func place(_ id: String, inRoom: Bool) {
+        carried.remove(id)
+        let here = Set(actors.list().map(\.id))
+        var set = roomCast.filter { here.contains($0) }
+        if inRoom { set.insert(id) } else { set.remove(id) }
+        if set != roomCast { store.updateSettings(["roomCast": .array(set.sorted().map { .string($0) })]) }
+        syncRoom()
+        onChange()
+    }
+
+    /// The first time: you and the residents live in the room (as everyone did before there was a choice);
+    /// those who turn up later start on the island.
+    private func settleRoomCast() {
+        guard store.settings["roomCast"].array == nil else { return }
+        let home = actors.list().filter { $0.kind == "user" || $0.kind == "resident" }.map(\.id)
+        store.updateSettings(["roomCast": .array(home.sorted().map { .string($0) })])
+    }
 
     public func stop() {
         room.flush()

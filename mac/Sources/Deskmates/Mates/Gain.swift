@@ -49,6 +49,14 @@ final class Critters: ObservableObject {
         let id: String, actor: String
         var room: CGPoint?      // 房子的圖上落在哪（像素）：第一次在房間裡看到時，釘在那隻旁邊
         var island: CGFloat?    // 島邊：離島中間多遠（點，正＝右邊），第一次畫時釘下
+        var born = CACurrentMediaTime()
+    }
+    /// 還沒打開的包裹在招手：每 2.4 秒輕輕跳一下、亮一圈金光，0.6 秒內從 0 到 1 再回 0；age：落地後幾秒
+    /// （RoomStage ParcelButton、CrowdScreen；Windows Common.beckon）
+    static func beckon(_ age: Double) -> Double {
+        guard age >= 0 else { return 0 }
+        let t = age.truncatingRemainder(dividingBy: 2.4)
+        return t < 0.6 ? sin(.pi * t / 0.6) : 0
     }
     /// 在房間裡打開的包裹：開著蓋子在原地留一下，金幣從裡面跳到左上 Lv 旁邊的金幣，那裡的數字從 from 滾到 to
     /// （RoomStage ParcelLayer、ParcelFlyLayer、ParcelCoins；Windows room.js drawParcel、room/window.js coinsUp）
@@ -85,10 +93,27 @@ final class Critters: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Opened.life) { [weak self] in self?.opened.removeAll { $0.id == id } }
     }
 
+    /// 正在問房間要放哪一格的包裹（RoomStage pinParcels）
+    var pinning = Set<String>()
     func pin(_ id: String, room: CGPoint? = nil, island: CGFloat? = nil) {
         guard let i = parcels.firstIndex(where: { $0.id == id }) else { return }
         if let room { parcels[i].room = room }
         if let island { parcels[i].island = island }
+    }
+
+    /// 房間裡的包裹和瓢蟲：跟家具一樣的斜角圖（Iso 物件 parcel、ladybug；Windows room.js drawParcel、drawView），
+    /// 一格細像素 1 px。ax, ay：物件的原點在圖裡哪裡（站的那格中間在它下面 8 格）
+    struct RoomPic { let img: CGImage; let w, h, ax, ay: CGFloat }
+    private static let iso = IsoRenderer(maker: BitmapMaker())
+    private static var roomPics: [String: RoomPic] = [:]
+    static func roomPic(_ type: String, frame: Int = 0, open: Bool = false, flip: Bool = false) -> RoomPic? {
+        let key = "\(type)|\(frame % 2)|\(open)|\(flip)"
+        if let hit = roomPics[key] { return hit }
+        let sp = iso.objectSprite(type, flip, IsoMoment(frame: frame % 2, active: open))
+        guard let cg = (sp.canvas as? CanvasBitmap)?.cgImage() else { return nil }
+        let pic = RoomPic(img: cg, w: CGFloat(sp.canvas.width), h: CGFloat(sp.canvas.height), ax: CGFloat(sp.ax), ay: CGFloat(sp.ay))
+        roomPics[key] = pic
+        return pic
     }
 
     /// bug、包裹的圖（照螢幕倍數畫好存著）：bug 兩格腳在動，包裹只有關著的

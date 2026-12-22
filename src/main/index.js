@@ -139,7 +139,10 @@ function boot() {
   };
 
   // ---- Model → windows ------------------------------------------------------
-  actors.on('change', (list) => windows.broadcast('actors', windows.showreelFilter ? windows.showreelFilter(list) : list));
+  // Each with where it is (carry.js: on the island, in the room, or in the air between them).
+  const sendActors = (list) => windows.broadcast('actors', carry.annotate(windows.showreelFilter ? windows.showreelFilter(list) : list));
+  const carry = require('./carry').setup({ ipcMain, handle: (c, fn) => ipcMain.handle(c, (_e, ...args) => fn(...args)), store, actors, windows, sendActors });
+  actors.on('change', sendActors);
   // Coins, XP and stats for real work only; a demo session just plays it out.
   const real = (fn) => (a, ...rest) => { if (!a?.demo) fn(a, ...rest); };
   actors.on('tool', real((a, ev) => progress.onTool(a, ev)));
@@ -323,7 +326,7 @@ function boot() {
   // ---- IPC --------------------------------------------------------------------
   const handle = (channel, fn) => ipcMain.handle(channel, (e, ...args) => fn(...args, e));
   handle('init', () => ({
-    settings: outward(store.settings), progress: progress.snapshot(), actors: actors.list(), room: store.room,
+    settings: outward(store.settings), progress: progress.snapshot(), actors: carry.annotate(actors.list()), room: store.room,
     assets, hooks: hooks.status(), agents: agentHooks.statusAll(), version: app.getVersion(),
     platform: process.platform, power: { hasBattery, peripherals }, systemLang: systemLang(),
     // Settings › Data shows it in Explorer, as the Mac's shows config.json.
@@ -399,9 +402,10 @@ function boot() {
   // The room window's route: the level-up gift is pulled at the island's 招募.
   handle('recruit:open', () => windows.openCard('mates', 'gacha'));
   handle('coins:spend', (amount) => progress.spend(amount));
-  const { editCharacters, equip, saveDrawing } = characterEdits(store);
+  const { editCharacters, equip, saveDrawing, fit } = characterEdits(store);
   const removeResident = (id) => editCharacters((chars) => { chars.residents = (chars.residents || []).filter((x) => x.id !== id); });
   handle('equip', equip);
+  handle('fit', fit);
   // The character studio: save a home-made character (new or edited), or throw one away.
   const saveCustom = ({ id, name, recipe }) => editCharacters((chars) => {
     chars.customs ??= [];
@@ -435,9 +439,12 @@ function boot() {
   });
   // Drawn characters, and friends who arrived on a character card.
   handle('drawing:save', saveDrawing);
-  require('./creator')({ store, saveDrawing, equip });
+  // A window of ours that closes shrinks back into the island (tuck.js).
+  const tuck = require('./tuck').setup({ windows, home: () => carry.home() });
+  require('./creator')({ store, saveDrawing, equip, tuck, quitting: () => !!windows.quitting });
   handle('project:forget', (name) => editCharacters((chars) => { delete chars.projects[name]; }));
   handle('chest:open', (id) => fx.openChest(id));
+  handle('fx:test', (kind) => fx.test(kind));
   handle('focus:toggle', () => (focus.state ? focus.stop() : focus.start()));
   handle('hooks:install', () => hooks.install());
   handle('hooks:uninstall', () => hooks.uninstall());

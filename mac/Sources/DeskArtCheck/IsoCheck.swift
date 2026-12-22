@@ -167,7 +167,7 @@ public func isoCase(_ c: JSONV) -> [String] {
             }
         }
         // With skies pulled from the machine: every hour of a few days, so the nights are in it.
-        for own in [["aurora"], ["aurora", "fireflies"]] {
+        for own in [["aurora"], ["aurora", "fireflies"], ["bats", "fireworks", "fullmoon"]] {
             for k in 0..<120 {
                 let now = 1700000000000 + D(k) * 3600000
                 log.append("weather auto \(own.joined(separator: ",")) \(jsNum(now)) \(IsoRenderer.weatherFor("auto", now, own) ?? "null")")

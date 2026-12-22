@@ -197,6 +197,7 @@ final class ShotTool: ObservableObject {
 struct ShotPanel: View {
     @ObservedObject var tool: ShotTool
     var locked = false        // 編輯版面中：按鈕不算點
+    var wide = false          // 夠寬：五顆排成一排
 
     var body: some View {
         if let since = tool.recordingSince { recordingView(since) } else { picker }
@@ -216,23 +217,30 @@ struct ShotPanel: View {
                 }
                 .disabled(locked)
             }
-            HStack(spacing: 6) {
-                tile("rectangle.dashed", L("範圍", "Area"), .area)
-                tile("macwindow", L("視窗", "Window"), .window)
-                tile("display", L("全螢幕", "Screen"), .screen)
-            }
-            HStack(spacing: 6) {
-                tile("rectangle.dashed.badge.record", L("錄範圍", "Record area"), .recArea)
-                tile("menubar.dock.rectangle.badge.record", L("錄全螢幕", "Record screen"), .recScreen)
+            if wide {
+                HStack(spacing: 10) { shots; videos }
+            } else {
+                HStack(spacing: 6) { shots }
+                HStack(spacing: 6) { videos }
             }
         }
+    }
+
+    @ViewBuilder private var shots: some View {
+        tile("rectangle.dashed", L("範圍", "Area"), .area)
+        tile("macwindow", L("視窗", "Window"), .window)
+        tile("display", L("全螢幕", "Screen"), .screen)
+    }
+    @ViewBuilder private var videos: some View {
+        tile("rectangle.dashed.badge.record", L("錄範圍", "Record area"), .recArea)
+        tile("menubar.dock.rectangle.badge.record", L("錄全螢幕", "Record screen"), .recScreen)
     }
 
     private func tile(_ icon: String, _ title: String, _ m: ShotTool.Mode) -> some View {
         Button { tool.shoot(m) } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: wide ? 26 : 17, weight: .medium))
                     .foregroundStyle(m.video ? Color.red.opacity(0.9) : .white)
                 Text(title)
                     .font(.ui(.small, true))

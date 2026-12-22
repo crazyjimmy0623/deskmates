@@ -7,7 +7,9 @@ import Metal
 // screen wants. The light map and the glows are summed here too (IsoRenderer.paintLight and glowPasses:
 // a list of round gradients), whenever a light changes. The scene itself (blocks, furniture, characters)
 // and the falling weather are still drawn on the CPU, and handed over a box at a time where they
-// changed. Buffers are shared memory (no copies).
+// changed. Buffers are shared memory (no copies). When only a few boxes changed (people walking), only
+// those boxes are lit again and only the bloom around them is blurred and summed again (FastFrame's own
+// way on the CPU); the light map, the glows and the weather have buffers only while there are any.
 // deskart-check room checks it against drawing from scratch (DESKART_GPU=1).
 
 public final class RoomGPU {
@@ -38,7 +40,8 @@ public final class RoomGPU {
 
     let W: Int, H: Int
     private let kit: Kit
-    private let scene, light, glow, weather, rows, P, Q, S0, S1, F, U: MTLBuffer
+    private let scene, rows, P, Q, S0, S1, F, U, none: MTLBuffer
+    private var light, glow, weather: MTLBuffer?   // a whole picture each: only made while needed
     private(set) var hasLight = false, hasGlow = false
     private var blobs: MTLBuffer?          // the blooms the light map and the glows are summed from
     private var blobRoom = 0
@@ -48,13 +51,20 @@ public final class RoomGPU {
         guard let kit = RoomGPU.kit, w > 0, h > 0 else { return nil }
         let px = w * h * 16, d = kit.device
         func make(_ n: Int) -> MTLBuffer? { d.makeBuffer(length: max(16, n), options: .storageModeShared) }
-        guard let scene = make(px), let light = make(px), let glow = make(px), let weather = make(px), let rows = make(h * 2 * 16),
+        guard let scene = make(px), let rows = make(h * 2 * 16), let none = make(16),
               let P = make(px), let Q = make(px), let S0 = make(px), let S1 = make(px), let F = make(px), let U = make(w * h * 4)
         else { return nil }
         self.kit = kit
         W = w; H = h
-        self.scene = scene; self.light = light; self.glow = glow; self.weather = weather; self.rows = rows
+        self.scene = scene; self.rows = rows; self.none = none
         self.P = P; self.Q = Q; self.S0 = S0; self.S1 = S1; self.F = F; self.U = U
+    }
+
+    /// A whole picture of floats, cleared.
+    private func picture() -> MTLBuffer? {
+        guard let b = kit.device.makeBuffer(length: W * H * 16, options: .storageModeShared) else { return nil }
+        b.contents().initializeMemory(as: UInt8.self, repeating: 0, count: b.length)
+        return b
     }
 
     /// The scene where it changed (premultiplied floats, W x H x 4, like CanvasBitmap.px).
@@ -72,6 +82,8 @@ public final class RoomGPU {
 
     /// The falling weather where it changed (the boxes it was in last frame and the ones it is in now).
     func upload(weather px: [Float], _ boxes: [Box]) {
+        if weather == nil { weather = picture() }
+        guard let weather else { return }
         let dst = weather.contents().assumingMemoryBound(to: Float.self)
         px.withUnsafeBufferPointer { s in
             for b in boxes where b.0 < b.2 && b.1 < b.3 {
@@ -85,7 +97,7 @@ public final class RoomGPU {
 
     /// As new: nothing fell, no lights (the same buffers for the next room, hour or weather).
     func reset() {
-        weather.contents().initializeMemory(as: UInt8.self, repeating: 0, count: weather.length)
+        weather = nil; light = nil; glow = nil
         hasLight = false; hasGlow = false
         relight = nil
     }
@@ -110,6 +122,11 @@ public final class RoomGPU {
             blobs = kit.device.makeBuffer(length: blobRoom * MemoryLayout<Blob>.stride, options: .storageModeShared)
         }
         guard let blobs else { return false }
+        // The light map only at night (ambient), the glows only once something glows: no buffer before. Kept
+        // once made, till reset() (a screen's glow comes and goes with its frames: not a new buffer each time).
+        if ambient != nil && self.light == nil { self.light = picture() }
+        if !glow.isEmpty && self.glow == nil { self.glow = picture() }
+        if (ambient != nil && self.light == nil) || (!glow.isEmpty && self.glow == nil) { return false }
         all.withUnsafeBufferPointer { if let p = $0.baseAddress { blobs.contents().assumingMemoryBound(to: Blob.self).update(from: p, count: all.count) } }
         func v(_ c: CanvasBitmap.RGBA) -> SIMD4<Float> { SIMD4(c.0, c.1, c.2, c.3) }
         let Wf = Float(W), Hf = Float(H)
@@ -125,17 +142,18 @@ public final class RoomGPU {
     struct Post {
         var w: UInt32, h: UInt32, flags: UInt32
         var s1: Float, c1: Float, strength: Float
-        var pad: (Float, Float) = (0, 0)
+        var ox: UInt32 = 0, oy: UInt32 = 0              // the corner of the box being worked
         var sun: SIMD4<Float>
     }
-    struct Blur { var w: UInt32, h: UInt32, r: Int32, vertical: UInt32 }
+    struct Blur { var w: UInt32, h: UInt32, r: Int32, vertical: UInt32, ox: UInt32 = 0, oy: UInt32 = 0 }
 
     /// Light, grade, bloom: F (floats) and U (BGRA bytes) hold the finished picture after this.
     /// sky / warm: one colour a row (premultiplied); falling: weather is drawn over the lit scene (upload(weather:)),
     /// or under it when it is behind the house (the aurora).
+    /// post / bloom: only these boxes (FastFrame's dirty boxes, and those grown by the blur's reach); nil: all of it.
     /// False when the card could not do it (nothing new in F and U).
     func run(sun: CanvasBitmap.RGBA?, sky: [CanvasBitmap.RGBA]?, warm: [CanvasBitmap.RGBA]?, falling: Bool, behind: Bool = false,
-             s1: Float, c1: Float, radii: [Int], strength: Float) -> Bool {
+             s1: Float, c1: Float, radii: [Int], strength: Float, post posts: [Box]? = nil, bloom blooms: [Box]? = nil) -> Bool {
         var flags: UInt32 = 0
         if hasLight { flags |= 1 }
         if sun != nil { flags |= 2 }
@@ -152,37 +170,58 @@ public final class RoomGPU {
         let s = sun ?? (0, 0, 0, 0)
         var u = Post(w: UInt32(W), h: UInt32(H), flags: flags, s1: s1, c1: c1, strength: strength, sun: SIMD4(s.0, s.1, s.2, s.3))
 
+        if falling && weather == nil { weather = picture() }
+        // (Its own pool: the command buffer, and what it holds on to, go as soon as it is done, on a thread
+        // with no pool of its own too.)
+        return autoreleasepool { encode(&u, radii: radii, posts: posts, blooms: blooms) }
+    }
+
+    private func encode(_ u: inout Post, radii: [Int], posts: [Box]?, blooms: [Box]?) -> Bool {
         guard let cb = kit.queue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else { return false }
-        let grid = MTLSize(width: W, height: H, depth: 1)
-        func go(_ p: MTLComputePipelineState) {
+        // (Dispatches in one encoder run one after another, each seeing what the last one wrote.)
+        let whole: Box = (0, 0, W, H)
+        func clip(_ b: Box) -> Box { (max(0, b.0), max(0, b.1), min(W, b.2), min(H, b.3)) }
+        func go(_ p: MTLComputePipelineState, _ b: Box) {
             enc.setComputePipelineState(p)
             let tw = p.threadExecutionWidth, th = max(1, p.maxTotalThreadsPerThreadgroup / tw)
-            enc.dispatchThreads(grid, threadsPerThreadgroup: MTLSize(width: tw, height: th, depth: 1))
+            enc.dispatchThreads(MTLSize(width: b.2 - b.0, height: b.3 - b.1, depth: 1), threadsPerThreadgroup: MTLSize(width: tw, height: th, depth: 1))
         }
         if var l = relight, let blobs {
-            enc.setBuffers([light, glow, blobs], offsets: [0, 0, 0], range: 0..<3)
+            enc.setBuffers([light ?? none, glow ?? none, blobs], offsets: [0, 0, 0], range: 0..<3)
             enc.setBytes(&l, length: MemoryLayout<Lights>.stride, index: 3)
-            go(kit.lights)
+            go(kit.lights, whole)
         }
-        enc.setBuffers([scene, light, glow, weather, rows, P, Q], offsets: Array(repeating: 0, count: 7), range: 0..<7)
-        enc.setBytes(&u, length: MemoryLayout<Post>.stride, index: 7)
-        go(kit.post)
-        // Three box blurs along the rows, then three down the columns (CanvasBitmap.blur).
-        var src = Q, dst = S0
-        for vertical in [false, true] {
-            for rad in radii {
-                var b = Blur(w: UInt32(W), h: UInt32(H), r: Int32(rad), vertical: vertical ? 1 : 0)
-                enc.setBuffer(src, offset: 0, index: 0)
-                enc.setBuffer(dst, offset: 0, index: 1)
-                enc.setBytes(&b, length: MemoryLayout<Blur>.stride, index: 2)
-                go(kit.box)
-                src = dst
-                dst = dst === S0 ? S1 : S0
+        enc.setBuffers([scene, light ?? none, glow ?? none, weather ?? none, rows, P, Q], offsets: Array(repeating: 0, count: 7), range: 0..<7)
+        for b in (posts ?? [whole]).map(clip) where b.0 < b.2 && b.1 < b.3 {
+            u.ox = UInt32(b.0); u.oy = UInt32(b.1)
+            enc.setBytes(&u, length: MemoryLayout<Post>.stride, index: 7)
+            go(kit.post, b)
+        }
+        // Each bloom box: three box blurs along the rows, then three down the columns (CanvasBitmap.blur), then
+        // the sum. The rows are blurred out to the reach on every side of the box, the columns over the box's
+        // own columns: what lies beyond is last frame's, and only reaches the pixels within the reach of the
+        // edge, which aren't kept (they are within the box only where the box is the picture's edge, and past
+        // that edge is transparent, as for the whole picture).
+        let reach = radii.reduce(0, +)
+        for r in (blooms ?? [whole]).map(clip) where r.0 < r.2 && r.1 < r.3 {
+            var src = Q, dst = S0
+            for vertical in [false, true] {
+                let area = vertical ? clip((r.0, r.1 - reach, r.2, r.3 + reach)) : clip((r.0 - reach, r.1 - reach, r.2 + reach, r.3 + reach))
+                for rad in radii {
+                    var b = Blur(w: UInt32(W), h: UInt32(H), r: Int32(rad), vertical: vertical ? 1 : 0, ox: UInt32(area.0), oy: UInt32(area.1))
+                    enc.setBuffer(src, offset: 0, index: 0)
+                    enc.setBuffer(dst, offset: 0, index: 1)
+                    enc.setBytes(&b, length: MemoryLayout<Blur>.stride, index: 2)
+                    go(kit.box, area)
+                    src = dst
+                    dst = dst === S0 ? S1 : S0
+                }
             }
+            enc.setBuffers([P, src, F, U], offsets: [0, 0, 0, 0], range: 0..<4)
+            u.ox = UInt32(r.0); u.oy = UInt32(r.1)
+            enc.setBytes(&u, length: MemoryLayout<Post>.stride, index: 4)
+            go(kit.finish, r)
         }
-        enc.setBuffers([P, src, F, U], offsets: [0, 0, 0, 0], range: 0..<4)
-        enc.setBytes(&u, length: MemoryLayout<Post>.stride, index: 4)
-        go(kit.finish)
         enc.endEncoding()
         cb.commit()
         cb.waitUntilCompleted()
@@ -205,8 +244,8 @@ public final class RoomGPU {
     #include <metal_stdlib>
     using namespace metal;
 
-    struct Post { uint w; uint h; uint flags; float s1; float c1; float strength; float2 pad; float4 sun; };
-    struct Blur { uint w; uint h; int r; uint vertical; };
+    struct Post { uint w; uint h; uint flags; float s1; float c1; float strength; uint ox; uint oy; float4 sun; };
+    struct Blur { uint w; uint h; int r; uint vertical; uint ox; uint oy; };
     struct Blob { float4 geo; float4 c; };
     struct Lights { uint w; uint h; uint nLight; uint nGlow; float4 top; float4 bottom; float4 vig; float vigA; uint flags; uint2 pad; };
 
@@ -234,6 +273,7 @@ public final class RoomGPU {
             }
             L[i] = l;
         }
+        if (u.nGlow == 0) return;   // (no glow buffer then)
         float4 g = float4(0);
         for (uint k = u.nLight; k < u.nLight + u.nGlow; k++) g += bloomAt(blobs[k], at);
         G[i] = min(float4(1), g);
@@ -271,7 +311,8 @@ public final class RoomGPU {
     kernel void post(device const float4* B [[buffer(0)]], device const float4* L [[buffer(1)]],
                      device const float4* G [[buffer(2)]], device const float4* X [[buffer(3)]],
                      device const float4* rows [[buffer(4)]], device float4* P [[buffer(5)]],
-                     device float4* Q [[buffer(6)]], constant Post& u [[buffer(7)]], uint2 id [[thread_position_in_grid]]) {
+                     device float4* Q [[buffer(6)]], constant Post& u [[buffer(7)]], uint2 at [[thread_position_in_grid]]) {
+        uint2 id = at + uint2(u.ox, u.oy);
         if (id.x >= u.w || id.y >= u.h) return;
         uint i = id.y * u.w + id.x;
         float4 d = B[i];
@@ -289,7 +330,8 @@ public final class RoomGPU {
 
     // One box blur along a row or a column; beyond the edges is transparent
     kernel void box(device const float4* src [[buffer(0)]], device float4* dst [[buffer(1)]],
-                    constant Blur& u [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
+                    constant Blur& u [[buffer(2)]], uint2 at0 [[thread_position_in_grid]]) {
+        uint2 id = at0 + uint2(u.ox, u.oy);
         if (id.x >= u.w || id.y >= u.h) return;
         int n = u.vertical ? int(u.h) : int(u.w), at = u.vertical ? int(id.y) : int(id.x);
         float4 s = float4(0);
@@ -304,7 +346,8 @@ public final class RoomGPU {
     // FastFrame.bloom's sum, then the bytes (CanvasBitmap.bytes, in BGRA order)
     kernel void finish(device const float4* P [[buffer(0)]], device const float4* S [[buffer(1)]],
                        device float4* F [[buffer(2)]], device uchar4* U [[buffer(3)]],
-                       constant Post& u [[buffer(4)]], uint2 id [[thread_position_in_grid]]) {
+                       constant Post& u [[buffer(4)]], uint2 at [[thread_position_in_grid]]) {
+        uint2 id = at + uint2(u.ox, u.oy);
         if (id.x >= u.w || id.y >= u.h) return;
         uint i = id.y * u.w + id.x;
         float4 p = P[i];

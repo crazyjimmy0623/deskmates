@@ -15,6 +15,8 @@ struct DeskCollection: Decodable, Equatable {
     struct Part: Decodable, Equatable { let key, name: String; let open: Bool }
     /// A stop on the unlock route and what it holds (land: how far across the ground may reach from it, 0: no change).
     struct Stage: Decodable, Equatable { let level: Int; let name, icon: String; let land: Int; let items: [String] }
+    /// A festival on now: its name, last day (month-day), share of pulls, and its set.
+    struct Festival: Decodable, Equatable { let id, name, to: String; let share: Double; let items: [String] }
     let coins, level: Int
     let xp, levelFloor, levelCeil: Double
     /// How far the route has opened; level-ups whose free pull is waiting, oldest first.
@@ -23,6 +25,9 @@ struct DeskCollection: Decodable, Equatable {
     let stages: [Stage]
     /// Duplicates in a row, and how many of them make the next pull something new.
     let dupes, dupePity: Int
+    var events: [Festival] = []
+    /// What of the festivals on now is in season.
+    var season: Set<String> { Set(events.flatMap(\.items)) }
     /// Today's coins and XP by where they came from (Progress.tally).
     let todayCoins, todayXP: [String: Double]
     let pullCost, refund: Int
@@ -30,6 +35,7 @@ struct DeskCollection: Decodable, Equatable {
     let items: [Item]
     let achievements: [Achievement]
     let homemade: [Homemade]
+    var fits: [String: [String: [Double]]]? = nil
     let people: [Person]
     let parts: [String: [Part]]
     let swatches: [String: [String]]
@@ -79,6 +85,7 @@ final class MatesUI: ObservableObject {
     @Published var colors: [String: String] = [:]
     @Published var preview: NSImage?
     @Published var drawMode = false                 // 創角：false＝拼零件、true＝自己畫
+    @Published var fitSlot: String?                 // 調整位置的方向鍵在挪哪一格（最後戴上的那個配件那格）
     let drawing = Drawing()
     var previewAsked = 0                            // 預覽編號：晚回來的舊預覽不蓋掉新的
 
@@ -147,11 +154,15 @@ final class MatesUI: ObservableObject {
     }
 }
 
-// 小圖（像素一格＝1 點，引擎畫的）：角色和配件當場畫；家具、方塊、地板、牆、土地是房間的引擎在自己的佇列上畫，畫好才出現
+// 小圖（像素一格＝1 點，引擎畫的）：角色和配件當場畫；家具、方塊、地板、牆、土地是房間的引擎在自己的佇列上畫，畫好才出現。
+// 一次畫面要的整批一起問、整批一起回來，只重畫一次（以前一張一張回來、每張都讓整頁重畫：陣容幾百樣時先出一半、卡一下才全出）。
+// 當場畫好的不用通知誰（畫面已經拿到了）。啟動後先把招募陣容的圖在背景備好（warm），第一次打開夥伴分頁就是全的
 final class DeskIcons: ObservableObject {
     static let shared = DeskIcons()                 // 卡片和房子的視窗共用一份
-    @Published private(set) var images: [String: NSImage] = [:]
+    private var images: [String: NSImage] = [:]     // 不是 @Published：整批回來時 rev 加一，看著的畫面重畫一次
+    @Published private(set) var rev = 0
     private var asking: Set<String> = []
+    private var queued: [String] = []
     static let people = ["skin:", "acc:", "accessory:", "mix:", "draw:", "custom:"]
 
     func image(_ id: String) -> NSImage? {
@@ -160,22 +171,48 @@ final class DeskIcons: ObservableObject {
         if Self.people.contains(where: id.hasPrefix) {
             guard let cg = d.cast.icon(id) else { return nil }
             let img = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
-            DispatchQueue.main.async { self.images[id] = img }
+            images[id] = img
             return img
         }
-        guard !asking.contains(id) else { return nil }
-        asking.insert(id)
-        d.room.icon(id) { [weak self] cg in
-            guard let self, let cg else { return }      // 畫不出來的不再問
-            self.asking.remove(id)
-            self.images[id] = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
-        }
+        ask([id])
         return nil
+    }
+
+    /// 這些先在房間引擎的佇列上畫好（還沒有的才畫）
+    func warm(_ ids: [String]) {
+        ask(ids.filter { !Self.people.contains(where: $0.hasPrefix) && images[$0] == nil })
+    }
+
+    /// 排進這一輪要問的；這一輪結束時一次問完
+    private func ask(_ ids: [String]) {
+        let new = ids.filter { !asking.contains($0) }
+        guard !new.isEmpty else { return }
+        let first = queued.isEmpty
+        asking.formUnion(new)
+        queued += new
+        if first { DispatchQueue.main.async { [weak self] in self?.flush() } }
+    }
+
+    private func flush() {
+        let ids = queued
+        queued = []
+        guard !ids.isEmpty, let d = DeskmatesLink.engine else { asking.subtract(ids); return }
+        d.room.icons(ids) { [weak self] got in
+            guard let self else { return }
+            for (id, cg) in got {
+                images[id] = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height))
+                asking.remove(id)       // 畫不出來的留在 asking：不再問
+            }
+            if !got.isEmpty { rev &+= 1 }
+        }
     }
 
     /// 自己做的、自己畫的角色會改：每次打開夥伴分頁重抓
     func forgetHomemade() {
-        images = images.filter { !$0.key.hasPrefix("mix:") && !$0.key.hasPrefix("draw:") }
+        let keep = images.filter { !$0.key.hasPrefix("mix:") && !$0.key.hasPrefix("draw:") }
+        guard keep.count != images.count else { return }
+        images = keep
+        rev &+= 1
     }
 }
 
@@ -246,8 +283,23 @@ struct FitIcon: View {
     }
 }
 
+/// 調整位置的方向鍵：小圓角方塊，按下縮一點（PressScale）
+private struct NudgeStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11, weight: .bold))
+            .frame(width: 26, height: 26)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.sep))
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
 private struct OutfitPreview: View {
     let person: DeskCollection.Person
+    var fit: [Int] = [0, 0]
 
     var body: some View {
         let skin = person.skin.isEmpty ? "office" : person.skin
@@ -382,10 +434,71 @@ struct MatesView: View {
     private func wardrobe(_ c: DeskCollection, _ person: DeskCollection.Person) -> some View {
         // 只列抽到的（加上這個人現在穿的）：還沒抽到的留著當驚喜
         let skins = c.items.filter { $0.type == "skin" && ($0.owned || person.skin == String($0.id.dropFirst(5))) }
-        let accs = c.items.filter { $0.type == "accessory" && ($0.owned || person.accessory == String($0.id.dropFirst(4))) }
+        let worn = Sprites.wornList(person.accessory)
+        let accs = c.items.filter { $0.type == "accessory" && ($0.owned || worn.contains(String($0.id.dropFirst(4)))) }
         return HStack(alignment: .top, spacing: 16) {
-            OutfitPreview(person: person).id(person.target)
+            VStack(spacing: 8) {
+                OutfitPreview(person: person, fit: fitOf(c, person)).id(person.target)
+                fitPad(c, person)
+            }
             wardrobeRows(c, person, skins, accs)
+        }
+    }
+
+    /// 調整位置：預覽下面一組小方向鍵，挪現在戴的配件（這個外觀同一格的配件都跟著），中間那顆放回原位。
+    /// Windows 的 mates.js fitPad
+    /// 方向鍵挪的那格：最後戴上的（ui.fitSlot），不然是戴著的最後一個
+    private func fitSlotOf(_ person: DeskCollection.Person) -> String? {
+        let slots = Sprites.wornList(person.accessory).compactMap { Sprites.extraSlot($0) }
+        return ui.fitSlot.flatMap { slots.contains($0) ? $0 : nil } ?? slots.last
+    }
+
+    private func fitOf(_ c: DeskCollection, _ person: DeskCollection.Person) -> [Int] {
+        let skin = person.skin.isEmpty ? "office" : person.skin
+        guard let slot = fitSlotOf(person), let xy = c.fits?[skin]?[slot], xy.count == 2 else { return [0, 0] }
+        return xy.map { Int($0) }
+    }
+
+    @ViewBuilder private func fitPad(_ c: DeskCollection, _ person: DeskCollection.Person) -> some View {
+        let skin = person.skin.isEmpty ? "office" : person.skin
+        if let slot = fitSlotOf(person), skin != "auto" {
+            let names = Dictionary(uniqueKeysWithValues: Sprites.SLOTS.map { ($0, Self.slotName($0)) })
+            let name = names[slot] ?? slot
+            let slots = Sprites.wornList(person.accessory).compactMap { Sprites.extraSlot($0) }
+            let moved = fitOf(c, person) != [0, 0]
+            let key = { (dx: Int, dy: Int, symbol: String, label: String) in
+                Button { desk.fit(skin: skin, slot: slot, dx: dx, dy: dy) } label: { Image(systemName: symbol) }
+                    .buttonStyle(NudgeStyle()).accessibilityLabel(label)
+            }
+            VStack(spacing: 4) {
+                if slots.count > 1 {
+                    // 戴好幾個：先選要挪哪一格
+                    HStack(spacing: 3) {
+                        ForEach(slots, id: \.self) { x in
+                            Button { ui.fitSlot = x } label: {
+                                Text(names[x] ?? x).font(.ui(.small))
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .foregroundStyle(x == slot ? Color.black : Palette.label2)
+                                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(x == slot ? Palette.accent : Palette.sep))
+                            }.buttonStyle(.plain)
+                        }
+                    }.frame(maxWidth: 140)
+                } else {
+                    Text(L("位置・\(name)", "Fit · \(name)")).font(.ui(.small)).foregroundStyle(Palette.label2)
+                }
+                Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+                    GridRow { Color.clear.frame(width: 26, height: 26); key(0, -1, "chevron.up", L("往上", "Up")); Color.clear.frame(width: 26, height: 26) }
+                    GridRow {
+                        key(-1, 0, "chevron.left", L("往左", "Left"))
+                        Button { desk.fit(skin: skin, slot: slot, reset: true) } label: { Image(systemName: "arrow.counterclockwise") }
+                            .buttonStyle(NudgeStyle()).disabled(!moved).opacity(moved ? 1 : 0.35)
+                            .accessibilityLabel(L("放回原位", "Reset")).help(L("放回原位", "Reset"))
+                        key(1, 0, "chevron.right", L("往右", "Right"))
+                    }
+                    GridRow { Color.clear.frame(width: 26, height: 26); key(0, 1, "chevron.down", L("往下", "Down")); Color.clear.frame(width: 26, height: 26) }
+                }
+            }
+            .help(L("這個角色戴在\(name)的配件都會跟著移動", "Moves every \(name.lowercased()) extra on this look"))
         }
     }
 
@@ -430,18 +543,74 @@ struct MatesView: View {
                     }.id(h.id)
                 }
             }
-            row(L("配件", "Extra"), selection: person.accessory ?? "") {
-                tile(on: person.accessory == nil) { desk.equip(person.target, accessory: .some(nil)) } content: {
+            // 配件：照部位分組（頭頂、眼睛、口鼻、脖子、腰、背後），一組只能戴一個，每組前面一個小字；
+            // 按一下戴上或拿下（同一組戴著的換掉，滑鼠停著會說換掉誰）；🚫 全部拿下。Windows 的 mates.js
+            let worn = Sprites.wornList(person.accessory)
+            row(L("配件", "Extra"), selection: worn.last ?? "") {
+                tile(on: worn.isEmpty) { desk.equip(person.target, accessory: .some(nil)) } content: {
                     Image(systemName: "nosign").font(.system(size: 18)).frame(width: 48, height: 42)
-                }.id("").help(L("卸下配件", "Remove accessory"))
-                ForEach(accs, id: \.id) { i in
-                    let key = String(i.id.dropFirst(4))
-                    tile(on: person.accessory == key, locked: !i.owned) { desk.equip(person.target, accessory: .some(key)) } content: {
-                        PixelIcon(icons: icons, id: i.id, scale: 0.75)
-                    }.id(key).help(i.name)
+                }.id("").help(L("卸下全部配件", "Remove all accessories"))
+                ForEach(Self.bySlot(accs)) { g in
+                    if !g.id.isEmpty {
+                        Text(Self.slotName(g.id)).font(.ui(.small, true)).foregroundStyle(Palette.label3)
+                            .fixedSize().padding(.leading, 8)
+                    }
+                    ForEach(g.items, id: \.id) { i in
+                        let key = String(i.id.dropFirst(4))
+                        tile(on: worn.contains(key), locked: !i.owned) {
+                            let next = Sprites.wearToggle(person.accessory, key)
+                            if Sprites.wornList(next).contains(key) { ui.fitSlot = Sprites.extraSlot(key) }
+                            desk.equip(person.target, accessory: .some(next.isEmpty ? nil : next))
+                        } content: {
+                            PixelIcon(icons: icons, id: i.id, scale: 0.75)
+                        }.id(key).help(Self.accHelp(c, i, worn))
+                    }
                 }
             }
         }
+    }
+
+    /// 配件的一組：一個部位（Sprites.SLOTS 的順序）和它的配件；認不出部位的放最後、沒有小字（id 空的）
+    struct AccGroup: Identifiable { let id: String; let items: [DeskCollection.Item] }
+    static func bySlot(_ accs: [DeskCollection.Item]) -> [AccGroup] {
+        let slot = { (i: DeskCollection.Item) in Sprites.extraSlot(String(i.id.dropFirst(4))) ?? "" }
+        return (Sprites.SLOTS + [""]).compactMap { s in
+            let g = accs.filter { s.isEmpty ? !Sprites.SLOTS.contains(slot($0)) : slot($0) == s }
+            return g.isEmpty ? nil : AccGroup(id: s, items: g)
+        }
+    }
+
+    /// 部位的名字（配件分組的小字、調整位置）。Windows 的 mates.js SLOT_NAMES
+    static func slotName(_ s: String) -> String {
+        switch s {
+        case "top": return L("頭頂", "Head")
+        case "eyes": return L("眼睛", "Eyes")
+        case "mouth": return L("口鼻", "Face")
+        case "neck": return L("脖子", "Neck")
+        case "hips": return L("腰", "Waist")
+        case "behind": return L("背後", "Back")
+        default: return s
+        }
+    }
+
+    /// 配件滑鼠停著：名字，下一行戴在哪；同一組戴著別的就說會換掉誰，戴著的說按一下拿下。Windows 的 mates.js accHelp
+    static func accHelp(_ c: DeskCollection, _ i: DeskCollection.Item, _ worn: [String]) -> String {
+        let key = String(i.id.dropFirst(4))
+        guard let slot = Sprites.extraSlot(key) else { return i.name }
+        let on: String = {
+            switch slot {
+            case "top": return L("戴在頭頂", "Worn on the head")
+            case "eyes": return L("戴在眼睛", "Worn on the eyes")
+            case "mouth": return L("戴在口鼻", "Worn on the face")
+            case "neck": return L("戴在脖子", "Worn around the neck")
+            case "hips": return L("戴在腰上", "Worn at the waist")
+            default: return L("戴在背後", "Worn on the back")
+            }
+        }()
+        if worn.contains(key) { return i.name + "\n" + L("\(on)・按一下拿下", "\(on) · click to take off") }
+        let swap = worn.filter { Sprites.extraSlot($0) == slot }.map { w in c.items.first { $0.id == "acc:" + w }?.name ?? w }
+        guard !swap.isEmpty else { return i.name + "\n" + on }
+        return i.name + "\n" + L("\(on)，會換掉\(swap.joined(separator: "、"))", "\(on), replaces \(swap.joined(separator: ", "))")
     }
 
     /// 刪掉自己做的角色：穿著它的人換回上班族；創角頁正在改的就是它的話，下次存成新的
@@ -706,6 +875,7 @@ struct MatesView: View {
                 Text("\(have) / \(pool.count)")
                     .font(.ui(.body, true)).foregroundStyle(Palette.label).monospacedDigit()
                     .help(L("這一台抽到了幾樣", "Found in this machine"))
+                ForEach(c.events, id: \.id) { ev in festival(c, ev) }
                 Spacer(minLength: 0)
                 rates(c)
             }
@@ -717,6 +887,12 @@ struct MatesView: View {
                             PixelIcon(icons: icons, id: i.id, ghost: !i.owned)
                         }
                         .frame(width: 64, height: 56)
+                        .overlay {
+                            // 節慶的東西加一圈主題色
+                            if c.season.contains(i.id) {
+                                RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(Palette.accent.opacity(0.7), lineWidth: 1.5)
+                            }
+                        }
                         .overlay(alignment: .topTrailing) {
                             if i.rarity != "common", let r = c.rarity[i.rarity] { Circle().fill(Color(hex: r.color)).frame(width: 6, height: 6).padding(5) }
                         }
@@ -739,12 +915,32 @@ struct MatesView: View {
         }
     }
 
+    // 正在過的節慶，放在數量旁邊：名字和那一組拿到幾樣；日期和機率在滑鼠停著時的說明裡
+    private func festival(_ c: DeskCollection, _ ev: DeskCollection.Festival) -> some View {
+        let have = ev.items.filter { c.item($0)?.owned == true }.count
+        let all = ev.items.filter { c.item($0) != nil }.count
+        let done = have == all
+        let md = ev.to.split(separator: "-").compactMap { Int($0) }
+        let to = md.count == 2 ? "\(md[0])/\(md[1])" : ev.to
+        let pct = Int((ev.share * 100).rounded())
+        return (Text(ev.name + " ") + Text("\(have)/\(all)").monospacedDigit())
+            .font(.ui(.small, true))
+            .foregroundStyle(done ? Palette.label2 : Palette.accent)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(Capsule().fill(done ? Palette.fill : Palette.accent.opacity(0.18)))
+            .lineLimit(1)
+            .fixedSize()
+            .help(done ? L("\(ev.name)的東西都拿齊了，招募回到平常的機率", "You have every \(ev.name) piece; pulls are back to the usual odds")
+                       : L("\(ev.name)到 \(to)：每抽有 \(pct)% 機會出還沒有的\(ev.name)物品，過了節也還抽得到",
+                           "\(ev.name) until \(to): each pull has a \(pct)% chance of a \(ev.name) piece you don't have yet; they stay in the machine after it"))
+    }
+
     // 這一級抽到各種稀有度的機率（照池子裡每樣東西的權重算），名字照稀有度的顏色
     private func rates(_ c: DeskCollection) -> some View {
         let pool = Self.pool(c)
-        let total = Double(pool.reduce(0) { sum, i in sum + (Catalog.rarities.first { $0.id == i.rarity }?.weight ?? 0) })
+        let odds = Catalog.rarityOdds(pool.map { (id: $0.id, rarity: $0.rarity) }, season: c.season)
         let parts = Catalog.rarities.filter { r in r.weight > 0 && pool.contains { $0.rarity == r.id } }.map { r in
-            let p = total > 0 ? Double(pool.filter { $0.rarity == r.id }.count * r.weight) / total * 100 : 0
+            let p = (odds[r.id] ?? 0) * 100
             return (name: c.rarity[r.id]?.name ?? r.name, color: Color(hex: r.color), pct: p < 10 ? String(format: "%.1f%%", p) : String(format: "%.0f%%", p))
         }
         return HStack(spacing: 10) {

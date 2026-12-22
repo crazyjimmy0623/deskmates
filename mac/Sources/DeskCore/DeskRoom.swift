@@ -29,6 +29,7 @@ public final class DeskRoom {
     /// Rooms handed over by reload() that the engine hasn't shown yet (main thread).
     private var loading = 0
     private var drawing = false
+    private var restWork: DispatchWorkItem?
     private var hoverAt: (Double, Double, Bool)?
     private var hovering = false
     /// Stations the room has furniture for (read on the main thread by Actors.stationsHere).
@@ -130,6 +131,29 @@ public final class DeskRoom {
         queue.async { [engine] in engine.sync(actors, now: now) }
     }
 
+    /// Carried out of the window: gone from the room at once, not walking off.
+    public func lift(_ id: String) {
+        queue.async { [engine] in engine.remove(id) }
+    }
+
+    /// The room as it is now, drawn at once and waited for on main (one picture, a few ms): the room window
+    /// closing tucks it back into the island (Tuck), after the ones in it were lifted out to fly back themselves.
+    public func pictureNow() -> CGImage? {
+        let now = Self.now()
+        return queue.sync { [engine] in engine.render(now: now) }
+    }
+
+    /// Carried in and let go at (x, y) (0…1 of the picture): they drop from the hand onto the tile below,
+    /// as if picked up in the room. Call after the cast that has them in it.
+    public func arrive(_ id: String, x: Double, y: Double) {
+        let now = Self.now()
+        queue.async { [engine] in
+            engine.unfade(id)
+            engine.grab(id, x, y)
+            engine.drop(id, x, y, now: now)
+        }
+    }
+
     /// One character walks over to another for a chat (Deskmates' talk effect, 6 s).
     func talk(_ from: String, to: String) {
         let now = Self.now()
@@ -163,6 +187,8 @@ public final class DeskRoom {
 
     /// Move everyone along and draw the picture; skipped (done not called) while the last one is still drawing.
     public func frame(now: Double = DeskRoom.now(), done: @escaping (Frame) -> Void) {
+        restWork?.cancel()
+        restWork = nil
         guard !drawing else { return }
         drawing = true
         queue.async { [weak self, engine, surfaces] in
@@ -178,11 +204,31 @@ public final class DeskRoom {
         }
     }
 
+    /// Nobody is looking (closed, minimized, covered up): half a minute on, what the picture is drawn with goes
+    /// (some 300 MB for a big room), unless a frame is asked for before then. On main, like frame().
+    public func rest(after seconds: Double = 30) {
+        restWork?.cancel()
+        let w = DispatchWorkItem { [engine, surfaces] in
+            autoreleasepool { engine.forgetPicture(); surfaces.drain() }
+        }
+        restWork = w
+        queue.asyncAfter(deadline: .now() + seconds, execute: w)
+    }
+
     /// A catalog thing as a picture (obj:, block:, floor:, wall:, land:, bp:), 1 fine pixel = 1 pixel.
     public func icon(_ id: String, done: @escaping (CGImage?) -> Void) {
         queue.async { [engine] in
             let img = engine.icon(id)
             DispatchQueue.main.async { done(img) }
+        }
+    }
+
+    /// Several at once, back together on main (the ones it can't draw left out).
+    public func icons(_ ids: [String], done: @escaping ([String: CGImage]) -> Void) {
+        queue.async { [engine] in
+            var out: [String: CGImage] = [:]
+            for id in ids { if let img = engine.icon(id) { out[id] = img } }
+            DispatchQueue.main.async { done(out) }
         }
     }
 
@@ -208,6 +254,14 @@ public final class DeskRoom {
     public func drop(_ id: String, _ fx: Double, _ fy: Double) {
         let now = Self.now()
         queue.async { [engine] in engine.drop(id, fx, fy, now: now) }
+    }
+
+    /// Where a parcel lands for `actor` (RoomEngine.parcelSpot), on the main thread; nil: nobody there yet.
+    public func parcelSpot(_ id: String, near actor: String?, keep: Set<String>, done: @escaping ((x: Double, y: Double)?) -> Void) {
+        queue.async { [engine] in
+            let p = engine.parcelSpot(id, near: actor, keep: keep)
+            DispatchQueue.main.async { done(p) }
+        }
     }
 
     public func letGo() {

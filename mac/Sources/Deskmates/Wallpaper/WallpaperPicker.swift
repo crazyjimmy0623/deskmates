@@ -42,6 +42,7 @@ final class WallpaperLibrary: ObservableObject {
 
     @Published private(set) var hidePixel = UserDefaults.standard.bool(forKey: "hidePixel")
     @Published private(set) var showWorkshop = UserDefaults.standard.bool(forKey: "showWorkshop")
+    @Published var hovered: String?                   // 滑鼠在哪張小圖上：右上角出現 ✕（不能用 @State，放這裡）
     @Published private(set) var workshop: [WallpaperItem] = []
     private var scanning = false
     private var local: [WallpaperItem] = []
@@ -307,6 +308,10 @@ struct WallpaperPickerView: View {
                         ForEach(lib.items) { item in
                             Button { lib.select(item) } label: { tile(item) }
                                 .buttonStyle(.plain)
+                                .overlay(alignment: .topTrailing) { if lib.hovered == item.id { cross(item) } }
+                                .onHover { inside in
+                                    if inside { lib.hovered = item.id } else if lib.hovered == item.id { lib.hovered = nil }
+                                }
                                 .contextMenu {
                                     if item.kind == .pixel {
                                         Button(L("從清單隱藏", "Hide from list")) { lib.setPixelHidden(true) }
@@ -340,6 +345,29 @@ struct WallpaperPickerView: View {
             LinearGradient(colors: [.clear, .white], startPoint: .leading, endPoint: .trailing).frame(width: 14 * k)
             Color.white
             LinearGradient(colors: [.white, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14 * k)
+        }
+    }
+
+    /// 滑過小圖時右上角的 ✕，按一下就拿掉（跟右鍵選單一樣）：自己加的丟到垃圾桶，像素營火從清單隱藏；
+    /// 訂閱的桌布不是我們的檔案，沒有 ✕
+    @ViewBuilder private func cross(_ item: WallpaperItem) -> some View {
+        if item.kind == .pixel || !item.workshop {
+            Button {
+                lib.hovered = nil
+                if item.kind == .pixel { lib.setPixelHidden(true) } else { lib.remove(item) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 7.5 * k, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 16 * k, height: 16 * k)
+                    .background(Circle().fill(Color.black.opacity(0.62)))
+                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.5))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(4 * k)
+            .help(item.kind == .pixel ? L("從清單隱藏", "Hide from list") : L("移除（丟到垃圾桶）", "Remove (to the Trash)"))
+            .transition(.opacity)
         }
     }
 

@@ -57,14 +57,13 @@ struct IslandView: View {
                     .offset(x: cur.minX, y: cur.minY)
                     .contextMenu { menu }
                 // 卡片裡的東西，都用面板座標擺：左上分頁、右上狀態、下面那一頁
-                // 分頁：卡片夠寬時在島左邊，窄的時候搬到島正下方一排、置中
+                // 分頁：在島左邊；螢幕窄、放不下時搬到島正下方一排、置中
                 let bar = (y: g.island.minY - g.shift, h: g.island.height), row = g.group.maxY + CardLayout.gap - g.shift
                 let low = g.tabsBelow
-                let tabsL = g.orb ? card.minX : max(card.minX, g.island.midX - g.tabsHalf)      // 分頁照一般頁面的卡片排
                 CardBody(s: s, size: size,
-                         left: low ? CGRect(x: tabsL + CardLayout.pad, y: row, width: max(0, (g.orb ? card.maxX : min(card.maxX, g.island.midX + g.tabsHalf)) - tabsL - CardLayout.pad * 2), height: CardLayout.rowH)
-                                   : CGRect(x: tabsL + CardLayout.barPad, y: bar.y,
-                                            width: max(0, g.group.minX - 12 - tabsL - CardLayout.barPad), height: bar.h),
+                         left: low ? CGRect(x: card.minX + CardLayout.pad, y: row, width: max(0, card.width - CardLayout.pad * 2), height: CardLayout.rowH)
+                                   : CGRect(x: card.minX + CardLayout.barPad, y: bar.y,
+                                            width: max(0, g.group.minX - 12 - card.minX - CardLayout.barPad), height: bar.h),
                          right: CGRect(x: g.group.maxX + 12, y: bar.y,
                                        width: max(0, card.maxX - CardLayout.barPad - g.group.maxX - 12), height: bar.h),
                          bottom: CGRect(x: card.minX + CardLayout.pad, y: row + (low ? CardLayout.rowH + CardLayout.gap : 0),
@@ -82,6 +81,7 @@ struct IslandView: View {
         }
         .offset(g.carry)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .overlay { HeldAppView(held: s.heldApp) }
     }
 
     // 沒有瀏海的螢幕自己畫的島：膠囊，或貼著頂端、下面兩個角圓的瀏海

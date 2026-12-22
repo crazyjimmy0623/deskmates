@@ -260,7 +260,9 @@ public final class Actors {
         let isCustom = (skin.hasPrefix("mix:") && listed("customs", "mix")) || (skin.hasPrefix("draw:") && listed("drawings", "draw"))
         if !isCustom && !(Self.skinIds.contains(skin) && owned.contains("skin:\(skin)")) { skin = fallback }
         let acc = pick["accessory"].string.flatMap { $0.isEmpty ? nil : $0 }
-        return (skin, acc.flatMap { owned.contains("acc:\($0)") ? $0 : nil })
+        // Several extras at once ("partyhat,foxtail"): only the ones still owned. As actors.js
+        let kept = (acc ?? "").split(separator: ",").map(String.init).filter { owned.contains("acc:\($0)") }.joined(separator: ",")
+        return (skin, kept.isEmpty ? nil : kept)
     }
 
     public func list() -> [ActorView] {

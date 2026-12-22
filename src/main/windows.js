@@ -102,7 +102,7 @@ class Windows {
     this.isle = null;
     this.fullscreen = false;
     // Our own island's room window: open, growing (or zooming), zoomed to the desktop, minimized, closing.
-    this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false };
+    this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false, carrying: false };
     ipcMain.on('isle:room', (e, from) => {
       const ok = from && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(from[k])) && from.width > 4 && from.height > 4;
       this.rw.from = ok ? { x: from.x, y: from.y, width: from.width, height: from.height, at: Date.now() } : null;
@@ -1105,6 +1105,8 @@ class Windows {
     } else this.animateRoom(start, to, byButton ? 460 : 320);
     this.startRoomBeat();
     this.broadcast('isle', { roomOpen: true });
+    // The ones who live in the room fly in from the island (carry.js).
+    this.onRoomOpen?.();
   }
 
   closeRoomWindow() {
@@ -1116,10 +1118,14 @@ class Windows {
     clearInterval(rw.beat);
     rw.inside = false;
     this.broadcast('isle', { roomOpen: false });
+    // The ones in it fly back to the island (carry.js), on the sheet while it fades: it stays up till they're down.
+    this.onRoomClose?.(this.roomAlive && !rw.minimized && this.room.isVisible());
     if (!this.roomAlive) return;
-    // Building stops, and the window fades out (0.16 s) before it goes.
-    this.tellRoom({ open: false, fade: 'out' });
-    if (rw.minimized || !this.room.isVisible()) {
+    // Building stops, and the window shrinks into the island (room/window.js tuck: up to 0.15 s asking
+    // where it is, then 0.34 s) before it goes. Out of sight: just gone.
+    const shown = !rw.minimized && this.room.isVisible();
+    this.tellRoom({ open: false, fade: shown ? 'tuck' : 'out' });
+    if (!shown) {
       rw.minimized = false;
       this.room.hide();
       return;
@@ -1128,8 +1134,26 @@ class Windows {
     clearTimeout(rw.hideTimer);
     rw.hideTimer = setTimeout(() => {
       rw.closing = false;
-      if (!rw.open && this.roomAlive) this.room.hide();
-    }, 170);
+      if (!rw.open && this.roomAlive && !rw.carrying) this.room.hide();
+    }, 560);
+  }
+
+  // Someone in the air between the island and the room (room/carry.js draws them on the room's sheet): the
+  // sheet over every window meanwhile, the island too; down, back as it was (closed: away).
+  carryTop(on) {
+    const rw = this.rw;
+    rw.carrying = on;
+    if (!this.roomAlive) return;
+    const w = this.room;
+    if (on) {
+      if (!w.isVisible()) return;
+      w.setAlwaysOnTop(true, TOP_LEVEL);
+      w.moveTop();
+      return;
+    }
+    if (!rw.open && !rw.closing) { w.hide(); return; }
+    this.applyTop();
+    if (this.isle && !this.isle.isDestroyed() && this.isle.isVisible()) this.isle.moveTop();
   }
 
   // Remembered where it was (not while growing or zoomed: the Mac keeps the frame from before).

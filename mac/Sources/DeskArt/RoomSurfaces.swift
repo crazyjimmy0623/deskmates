@@ -41,6 +41,9 @@ public final class RoomSurfaces {
         return s
     }
 
+    /// Lets go of them all (one still on the screen lives on with whoever shows it).
+    public func drain() { all = []; w = 0; h = 0 }
+
     /// Writes a surface's bytes (BGRA, premultiplied; the second argument is the bytes to a row).
     func fill(_ s: IOSurface, _ body: (UnsafeMutablePointer<UInt8>, Int) -> Void) {
         s.lock(options: [], seed: nil)

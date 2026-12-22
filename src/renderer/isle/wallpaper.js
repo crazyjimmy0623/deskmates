@@ -88,6 +88,13 @@
       const pill = (text, icon, on, attrs, extra = '') => `<div class="pill${on ? ' on' : ''}${extra}" ${attrs}>${icon ? ic(icon) : ''}<span>${text}</span></div>`;
 
       root.addEventListener('click', (e) => {
+        // The ✕ over a tile under the pointer: gone at once, as the right-click menu's 移除 does.
+        const x = e.target.closest('[data-x]');
+        if (x) {
+          const id = x.closest('.tile')?.dataset.id;
+          if (id && st) { thumbs.delete(id); act(() => call('wallpaper:remove', id)); }
+          return;
+        }
         const t = e.target.closest('[data-step],[data-id],[data-rot],[data-sec],[data-add],[data-we],[data-import],[data-cancel],[data-power]');
         if (!t || !st) return;
         act(() => {
@@ -149,8 +156,11 @@
         bar.innerHTML = `${rot}${secs}<span class="sp"></span>${right}`;
       };
       const drawTiles = () => {
+        // The ones that can go (as the right-click menu says): a ✕ in the corner when the pointer is over them.
+        const cross = (it) => (it.engine || !['pixel', 'video', 'web'].includes(it.kind) ? ''
+          : `<div class="x" data-x="1" title="${esc(it.kind === 'pixel' ? L('從清單移除', 'Remove from list') : L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)'))}">${ic('xmark')}</div>`);
         tiles.innerHTML = st.items.map((it) => `<div class="tile" data-id="${esc(it.id)}"><div class="pic${it.kind === 'pixel' ? ' px' : ''}"></div>`
-          + `<div class="name">${esc(nameOf(kit, it))}</div></div>`).join('');
+          + `<div class="name">${esc(nameOf(kit, it))}</div>${cross(it)}</div>`).join('');
         // Pictures load as the strip scrolls to them.
         const io = new IntersectionObserver((entries) => {
           for (const en of entries) {

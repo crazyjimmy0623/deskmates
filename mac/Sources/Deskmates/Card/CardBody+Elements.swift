@@ -153,12 +153,18 @@ extension CardBody {
         .animation(Motion.snap, value: icon)
     }
 
-    // 所有裝置的電量（像系統的「電池」小工具）：兩個一排的大圈，圈裡是裝置圖示、圈的長度＝電量，下面寫幾 %
-    var batteryGrid: some View {
-        let list = Array(s.batteries.prefix(4))
+    // 所有裝置的電量（像系統的「電池」小工具）：兩個一排的圈，圈裡是裝置圖示、圈的長度＝電量，下面寫幾 %；
+    // 夠寬時排成一排大圈，多寫裝置的名字，也放得下更多個
+    func batteryGrid(_ w: CGFloat) -> some View {
+        let wide = w >= 480, room = w - 40
+        let list = Array(s.batteries.prefix(wide ? max(4, Int(room / 130)) : 4))
         return Group {
             if list.isEmpty {
                 Image(systemName: "battery.100").font(.system(size: 30)).foregroundStyle(Palette.label2)
+            } else if wide {
+                HStack(spacing: 0) {
+                    ForEach(list) { batteryRing($0, big: true).frame(width: min(room / CGFloat(list.count), 180)) }
+                }
             } else {
                 LazyVGrid(columns: [GridItem(.fixed(62), spacing: 16), GridItem(.fixed(62))], spacing: 6) {
                     ForEach(list) { batteryRing($0) }
@@ -175,29 +181,34 @@ extension CardBody {
         return ok ? n : "battery.100"
     }
 
-    func batteryRing(_ d: DeviceBattery) -> some View {
+    func batteryRing(_ d: DeviceBattery, big: Bool = false) -> some View {
         let tint = d.charging ? Palette.green : d.percent <= 20 ? Palette.red : Palette.green.opacity(0.9)
-        return VStack(spacing: 3) {
+        let line: CGFloat = big ? 8 : 5
+        return VStack(spacing: big ? 7 : 3) {
             ZStack {
-                Circle().stroke(Color.black.opacity(0.3), lineWidth: 5)
+                Circle().stroke(Color.black.opacity(0.3), lineWidth: line)
                 Circle()
                     .trim(from: 0, to: CGFloat(d.percent) / 100)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .animation(Motion.glide, value: d.percent)
                 Image(systemName: Self.symbol(d.symbol))
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: big ? 30 : 18, weight: .semibold))
                     .foregroundStyle(Palette.label)
             }
-            .frame(width: 46, height: 46)
+            .frame(width: big ? 80 : 46, height: big ? 80 : 46)
             HStack(spacing: 2) {
-                if d.charging { Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.green) }
+                if d.charging { Image(systemName: "bolt.fill").font(.system(size: big ? 11 : 9, weight: .bold)).foregroundStyle(Palette.green) }
                 Text("\(d.percent)%").contentTransition(.numericText())
             }
             .animation(Motion.glide, value: d.percent)
-            .font(.ui(.body, true))
+            .font(.ui(big ? .sub : .body, true))
             .foregroundStyle(Palette.label)
             .monospacedDigit()
+            if big {
+                Text(d.name).font(.ui(.small)).foregroundStyle(Palette.label2).lineLimit(1).truncationMode(.middle)
+                    .padding(.horizontal, 8).padding(.top, -5)
+            }
         }
         .help(d.name)
     }
@@ -211,8 +222,10 @@ extension CardBody {
     }
 
     // 角色＋時間（別的程式叫它說話時，時間換成那句話）；compact＝旁邊有音樂，角色小一點
-    func clock(compact: Bool) -> some View {
+    /// centered：自己一頁、很寬時放中間
+    func clock(compact: Bool, centered: Bool = false) -> some View {
         HStack(spacing: compact ? 12 : 18) {
+            if centered { Spacer(minLength: 0) }
             ClockMate(desk: s.desk, show: s.musicShow, compact: compact, fallback: s.art.pet ?? s.art.idle)
             ClockHit(show: s.musicShow) {
             if let m = s.message {
@@ -263,10 +276,10 @@ extension CardBody {
                     // 連接 AI 的開關（Claude、Codex、Antigravity）：放得下寫全名，再不行寫短名，
                     // 還是不行只留 Claude 的圖示，最後都不放（按右鍵也能開關）
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI); agentChips(short: false); newTerminalButtons }
-                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI, short: true); agentChips(short: true); newTerminalButtons }
-                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI, compact: true); newTerminalButtons }
-                        newTerminalButtons
+                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI); agentChips(short: false) }
+                        HStack(spacing: 6) { ClaudeHookChip(ui: s.settingsUI, short: true); agentChips(short: true) }
+                        ClaudeHookChip(ui: s.settingsUI, compact: true)
+                        Color.clear.frame(width: 0, height: 0)
                     }
                 }
                 .font(.ui(.body, true))
@@ -292,26 +305,6 @@ extension CardBody {
             // 動畫掛在一直都在的這層：從沒有到有、清到沒有也有過場
             .animation(Motion.glide, value: s.sessions.map { $0.id })
             .animation(Motion.glide, value: s.reviewers)
-        }
-    }
-
-    // 開新終端：一個螢幕一顆（只有一個螢幕就只寫「終端」）
-    var newTerminalButtons: some View {
-        let ts = NewTerminal.targets()
-        return HStack(spacing: 6) {
-            ForEach(ts) { t in
-                Button { live { s.openTerminal(t.id) } } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                        Image(systemName: ts.count > 1 ? t.icon : "terminal")
-                        if ts.count == 1 { Text(L("終端", "Terminal")) }
-                    }
-                    .pill(small: true)
-                }
-                .buttonStyle(PressScale())
-                .hoverGlow("term.\(t.id)", Capsule(), on: !s.layoutUI.editing)
-                .help(L("在\(t.label)螢幕開新桌面＋全螢幕終端", "New desktop with a full-screen terminal on the \(t.label) display"))
-            }
         }
     }
 

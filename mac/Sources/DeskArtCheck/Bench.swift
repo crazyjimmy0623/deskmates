@@ -42,7 +42,7 @@ func benchRoom(_ args: [String]) -> Int32 {
     e.sync(cast, now: now)
     // Everyone gets to where they are going first, and the sprites are made.
     for _ in 0..<600 { now += 50; e.step(dt: 0.05, now: now) }
-    for _ in 0..<40 { now += 50; _ = bench(e, now) }
+    for _ in 0..<40 { now += 50; autoreleasepool { _ = bench(e, now) } }
 
     FastFrame.spent = [:]
     var times: [Double] = []
@@ -50,7 +50,7 @@ func benchRoom(_ args: [String]) -> Int32 {
     for _ in 0..<frames {
         now += 50
         let t0 = DispatchTime.now().uptimeNanoseconds
-        _ = bench(e, now)
+        autoreleasepool { _ = bench(e, now) }
         times.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
     }
     let cpu = cpuSeconds() - c0
@@ -63,7 +63,26 @@ func benchRoom(_ args: [String]) -> Int32 {
     if let spent = FastFrame.spent, !spent.isEmpty {
         for (k, v) in spent.sorted(by: { $0.value > $1.value }) { print("    \(k.padding(toLength: 14, withPad: " ", startingAt: 0)) \(f(v / Double(frames) * 1000)) ms a picture") }
     }
+    // Put away (the room window closed) and out again: what it gives back, and how long the first picture takes.
+    let full = footprint()
+    autoreleasepool { e.forgetPicture(); surfaces.drain() }
+    var away = footprint()
+    for _ in 0..<20 where away > full / 2 { usleep(100_000); away = footprint() }      // (the card hands its memory back a moment later)
+    now += 50
+    let t0 = DispatchTime.now().uptimeNanoseconds
+    autoreleasepool { _ = bench(e, now) }
+    print("  memory: \(f(full)) MB drawing, \(f(away)) MB put away; out again: first picture \(f(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)) ms")
     return 0
+}
+
+/// What the process takes, as Activity Monitor counts it (MB).
+private func footprint() -> Double {
+    var i = task_vm_info_data_t()
+    var n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+    let ok = withUnsafeMutablePointer(to: &i) { p in
+        p.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) }
+    }
+    return ok == KERN_SUCCESS ? Double(i.phys_footprint) / 1_048_576 : 0
 }
 
 private let surfaces = RoomSurfaces()

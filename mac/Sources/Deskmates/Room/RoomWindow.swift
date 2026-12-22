@@ -15,6 +15,36 @@ final class RoomWindow: NSObject, NSWindowDelegate {
     }
 
     static let shared = RoomWindow()
+
+    /// 螢幕上這一點在房間視窗裡（開著、沒縮到 Dock）
+    func contains(_ p: CGPoint) -> Bool {
+        guard let w = window, w.isVisible, !w.isMiniaturized else { return false }
+        return w.frame.contains(p)
+    }
+
+    /// 螢幕上一點離視窗多遠（點；在視窗上 0，沒開 nil）
+    func distance(_ p: CGPoint) -> CGFloat? {
+        guard let w = window, w.isVisible, !w.isMiniaturized else { return nil }
+        let r = w.frame
+        return hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
+    }
+
+    /// 螢幕上的一點落在房子圖的哪裡（0…1，圖外面貼到邊上）：從島上帶進來的角色放這裡
+    func roomPoint(_ p: CGPoint) -> (x: Double, y: Double)? {
+        guard contains(p), let w = window, let cam = desk?.roomCamera, let to = cam.toRoom else { return nil }
+        let local = CGPoint(x: p.x - w.frame.minX - cam.origin.x, y: w.frame.maxY - p.y - cam.origin.y)
+        return to(local)
+    }
+
+    /// 房子圖上的一點（像素）在螢幕的哪；視窗沒開 nil
+    func screenPoint(_ x: Double, _ y: Double) -> CGPoint? {
+        guard let w = window, w.isVisible, let cam = desk?.roomCamera, let from = cam.fromRoom else { return nil }
+        let v = from(x, y)
+        return CGPoint(x: w.frame.minX + cam.origin.x + v.x, y: w.frame.maxY - cam.origin.y - v.y)
+    }
+
+    /// 房子畫好了、視窗長完了：飛進來的人可以出發
+    var settled: Bool { window?.isVisible == true && !growing && desk?.roomPlayer.ready == true && (desk?.roomCamera.picture.width ?? 0) > 0 }
     private static let frameKey = "roomWindowFrame"
     private var window: NSWindow?
     private weak var desk: DeskmatesLink?
@@ -188,13 +218,22 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         clickMonitors.forEach { NSEvent.removeMonitor($0) }
         clickMonitors = []
         fitWork?.cancel()
-        // 舊畫面馬上拆掉（它的 onDisappear 不能晚到、落在重開的視窗上），剩黑色的空視窗淡出
+        // 舊畫面馬上拆掉（它的 onDisappear 不能晚到、落在重開的視窗上）：拆之前留一張房子現在的樣子，
+        // 縮回島上（房間按鈕看得到時縮回按鈕，打開時是從那裡長出來的）；沒有圖時剩下的空視窗淡出
+        if let desk { CarryLayer.shared.roomClosing(desk) }     // 房子裡的人飛回島上：畫面拆掉前量好他們在哪
+        let snap = w.isMiniaturized || !w.isVisible ? nil : desk?.roomPlayer.snapshot()
+        if let snap {
+            // 人剛剛被拿出去自己飛了：重畫一張沒有他們的（畫不出來才用畫面上那張）
+            let inner = w.contentRect(forFrameRect: w.frame)
+            Tuck.shared.run(desk?.engine?.room.pictureNow() ?? snap.image, from: snap.rect, clip: inner, to: ui?.buttonFrame, smooth: false)
+        }
         w.contentView = nil
         desk?.closeRoom()
         desk?.roomInWindow = false
         desk?.roomPlayer.onResize = nil
         desk?.roomPlayer.host = nil
         if w.isMiniaturized { w.close(); return }      // 在 Dock 裡的直接拿掉
+        if snap != nil { w.alphaValue = 0; w.orderOut(nil); return }      // 換成縮回去的那張了
         NSAnimationContext.runAnimationGroup({ c in
             c.duration = 0.16
             w.animator().alphaValue = 0

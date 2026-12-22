@@ -41,7 +41,20 @@
 .mt-ward { display: flex; gap: 14px; align-items: flex-start; }
 .mt-wcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 /* The one being dressed, big, as they look now: a hop when the look or the extra changes. */
-.mt-prev.mt-wprev { flex: none; position: sticky; top: 0; z-index: 1; } /* stays in view while the rows scroll */
+.mt-wleft { flex: none; position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; } /* stays in view while the rows scroll */
+.mt-prev.mt-wprev { flex: none; }
+/* 調整位置: a small pad of arrows under the preview, the middle one puts the extra back. */
+.mt-fit { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-small); color: var(--label-2); }
+.mt-fitslots { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; max-width: 140px; }
+.mt-fitslot { all: unset; padding: 1px 6px; border-radius: 6px; background: var(--sep); font-size: var(--fs-small); color: var(--label-2); cursor: default; }
+.mt-fitslot.on { background: var(--accent); color: #1c1c1e; }
+.mt-dpad { display: grid; grid-template-columns: repeat(3, 26px); grid-auto-rows: 26px; gap: 2px; }
+.mt-nudge { all: unset; display: grid; place-items: center; border-radius: 8px; background: var(--sep); color: var(--label); cursor: default; transition: transform 0.2s var(--press), opacity 0.2s; }
+.mt-nudge .ic { width: 14px; height: 14px; }
+.mt-nudge:hover { background: rgba(255, 255, 255, 0.14); }
+.mt-nudge:active { transform: scale(0.9); opacity: 0.8; }
+.mt-nudge.off { opacity: 0.35; pointer-events: none; }
+.mt-nudge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mt-wprev.hop .mt-ic { animation: mt-hop 0.34s ease-out; }
 @keyframes mt-hop { 0% { transform: scale(0.82); } 55% { transform: translateY(-6px) scale(1.1); } 100% { transform: none; } }
 .mt-people { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
@@ -56,6 +69,8 @@
 .mt-row > label, .mt-prow > label { width: 34px; flex: none; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; }
 .mt-row > label { height: 64px; display: flex; align-items: center; }
 .mt-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, 72px); gap: 6px; justify-items: center; }
+/* The extras' slot headings (頭頂, 眼睛…): a line of their own over each group. */
+.mt-slot { grid-column: 1 / -1; justify-self: start; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label-3); line-height: 14px; margin-top: 4px; }
 
 /* ---- Create ---- */
 .mt-studio { display: flex; gap: 18px; align-items: flex-start; }
@@ -138,6 +153,11 @@
 .mt-line::-webkit-scrollbar { display: none; }
 .mt-line .mt-si { position: relative; }
 .mt-line .mt-si:not(.have) canvas { filter: brightness(0) invert(1); opacity: 0.14; }
+.mt-line .mt-si.fest { border-radius: var(--r-tile); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
+/* The festival on now, beside the count. */
+.mt-ev { align-self: center; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: var(--fs-small); font-weight: var(--fw-strong); white-space: nowrap; }
+.mt-ev b { font-variant-numeric: tabular-nums; }
+.mt-ev.done { background: var(--fill); color: var(--label-2); }
 .mt-line .mt-si[data-r]::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--rc); }
 .mt-tease { align-self: flex-start; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--accent); white-space: nowrap; transition: transform 0.2s var(--press), opacity 0.2s; }
 .mt-tease:active { transform: scale(0.96); opacity: 0.8; }

@@ -68,6 +68,8 @@ final class RoomPlayer: ObservableObject {
     private var lastDraw = 0.0
     @Published private(set) var ready = false             // 第一張畫出來了
     private weak var screen: RoomScreen?                  // 圖顯示在哪一層
+    /// 畫面上這張和它在螢幕的哪（RoomScreen.snapshot）
+    func snapshot() -> (image: Any, rect: CGRect)? { screen?.snapshot() }
     private var last: RoomPicture?                        // 最後一張（那一層晚一點才出現時先給它）
     /// 名牌和泡泡在哪（不是 Published：角色一走每張都變，只讓名牌那一層跟著重畫，整個房間的畫面不用）
     private(set) var tags: [RoomTag] = []
@@ -143,6 +145,7 @@ final class RoomPlayer: ObservableObject {
         timer = nil
         link?.invalidate()
         link = nil
+        room?.rest()        // 沒人看了：過半分鐘把畫圖用的記憶體還回去（馬上又打開就照用）
     }
 
     /// 節拍要多快（開始抓角色的下一拍就變快，放開就變慢；暫停時一秒 4 拍，看什麼時候該動）
@@ -288,6 +291,14 @@ final class RoomScreen: NSView {
         a.timingFunction = CAMediaTimingFunction(name: .linear)
         old.add(a, forKey: "fade")
         CATransaction.commit()
+    }
+
+    /// 現在這張圖（複製一份，原本那塊引擎會再拿去畫）和它在螢幕的哪：關房間時縮回島上（Tuck）
+    func snapshot() -> (image: Any, rect: CGRect)? {
+        guard let window, let root = layer,
+              let keep: Any = surface.flatMap({ RoomSurfaces.image($0) }) ?? (surface == nil ? pic.contents : nil) else { return nil }
+        let r = root.convert(pic.bounds, from: pic)
+        return (keep, window.convertToScreen(convert(r, to: nil)))
     }
 
     func endFade() {
@@ -495,9 +506,9 @@ private struct ParcelLayer: View {
         ZStack(alignment: .topLeading) {
             ForEach(critters.parcels.filter { $0.room != nil && !opened($0.id) }, id: \.id) { p in
                 let at = place(p.room!.x, p.room!.y)
-                if at.y - 12 * unit > top, let img = Critters.image("chest", frame: 0, facing: 1, unit: 4) {
-                    ParcelButton(spot: Hover.shared.spot("parcel:\(p.id)"), id: p.id, img: img, unit: unit, open: open)
-                        .position(x: at.x, y: at.y - 5 * unit)
+                if at.y - 12 * unit > top, let pic = Critters.roomPic("parcel") {
+                    ParcelButton(spot: Hover.shared.spot("parcel:\(p.id)"), id: p.id, img: pic.img, size: Self.size(pic, unit), unit: unit, born: p.born, open: open)
+                        .position(Self.center(pic, at, unit))
                         .transition(.asymmetric(insertion: .offset(y: -18).combined(with: .opacity), removal: .identity))
                 }
             }
@@ -506,12 +517,13 @@ private struct ParcelLayer: View {
                     let now = CACurrentMediaTime()
                     ForEach(critters.opened, id: \.id) { o in
                         let at = place(o.room.x, o.room.y), m = Self.look(now - o.at)
-                        if m.alpha > 0, at.y - 12 * unit > top, let img = Critters.image("chest", frame: 1, facing: 1, unit: 4) {
-                            Image(decorative: img, scale: 1).interpolation(.none).resizable()
-                                .frame(width: 16 * unit, height: 12 * unit)
-                                .scaleEffect(m.scale, anchor: .bottom)
+                        if m.alpha > 0, at.y - 12 * unit > top, let pic = Critters.roomPic("parcel", open: true) {
+                            let size = Self.size(pic, unit)
+                            Image(decorative: pic.img, scale: 1).interpolation(.none).resizable()
+                                .frame(width: size.width, height: size.height)
+                                .scaleEffect(m.scale, anchor: UnitPoint(x: pic.ax / pic.w, y: min(1, (pic.ay + 8) / pic.h)))
                                 .opacity(m.alpha)
-                                .position(x: at.x, y: at.y - 5 * unit)
+                                .position(Self.center(pic, at, unit))
                         }
                     }
                 }
@@ -522,6 +534,12 @@ private struct ParcelLayer: View {
     }
 
     private func opened(_ id: String) -> Bool { critters.opened.contains { $0.id == id } }
+
+    /// 斜角的箱子（一格細像素＝unit/2 點）：多大、中心在哪，站的那格中間（at）在它的原點下面 8 格
+    static func size(_ pic: Critters.RoomPic, _ unit: CGFloat) -> CGSize { CGSize(width: pic.w * unit / 2, height: pic.h * unit / 2) }
+    static func center(_ pic: Critters.RoomPic, _ at: CGPoint, _ unit: CGFloat) -> CGPoint {
+        CGPoint(x: at.x + (pic.w / 2 - pic.ax) * unit / 2, y: at.y + (pic.h / 2 - pic.ay - 8) * unit / 2)
+    }
 
     /// 打開了幾秒：多大、多濃（room.js parcelLook）。0.24 秒鼓到 1.18 倍再回來，0.9 秒起 0.35 秒放大到 1.3 倍淡掉
     static func look(_ age: Double) -> (scale: CGFloat, alpha: Double) {
@@ -538,18 +556,26 @@ private struct ParcelButton: View {
     @ObservedObject var spot: HoverSpot
     let id: String
     let img: CGImage
+    let size: CGSize
     let unit: CGFloat
+    let born: CFTimeInterval
     let open: (String) -> Void
     static let glow = Color(red: 1, green: 210 / 255, blue: 63 / 255)
 
     var body: some View {
         Button { Hover.shared.set("parcel:\(id)", false); open(id) } label: {
-            Image(decorative: img, scale: 1).interpolation(.none).resizable()
-                .frame(width: 16 * unit, height: 12 * unit)
-                .brightness(spot.lit ? 0.09 : 0)
-                .shadow(color: Self.glow.opacity(spot.lit ? 0.7 : 0), radius: 4)
-                .contentShape(Rectangle())
-                .animation(Motion.fade, value: spot.lit)
+            // 還沒打開：偶爾跳一下、亮一圈金光，叫人來點（Critters.beckon；滑鼠在上面時就是亮著）
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: spot.lit)) { _ in
+                let g = spot.lit ? 0 : Critters.beckon(CACurrentMediaTime() - born - 1.25)
+                let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                Image(decorative: img, scale: 1).interpolation(.none).resizable()
+                    .frame(width: size.width, height: size.height)
+                    .brightness(spot.lit ? 0.09 : 0.12 * g)
+                    .shadow(color: Self.glow.opacity(spot.lit ? 0.7 : 0.85 * g), radius: 4)
+                    .offset(y: still ? 0 : -(2 * g).rounded() * unit / 2)
+            }
+            .contentShape(Rectangle())
+            .animation(Motion.fade, value: spot.lit)
         }
         .buttonStyle(PressScale())
         .onHover { Hover.shared.set("parcel:\(id)", $0) }
@@ -676,7 +702,7 @@ private struct RoomTagLayer: View {
     let unit: CGFloat           // 角色的一個像素在畫面上幾點（bug 照這個大小）
 
     var body: some View {
-        TimelineView(.animation(paused: !tags.popping && gains.pops.isEmpty && critters.bugs.isEmpty)) { _ in layer(CACurrentMediaTime()) }
+        TimelineView(.animation(paused: !tags.popping && gains.pops.isEmpty)) { _ in layer(CACurrentMediaTime()) }
     }
 
     private func layer(_ now: Double) -> some View {
@@ -688,13 +714,6 @@ private struct RoomTagLayer: View {
                     if let l = tags.lines[t.id] { bubble(l, now).position(x: head.x, y: head.y - 10) }
                     // 你：頭上到下一枚金幣的條（說話時泡泡在那裡，先不畫）
                     else if t.user, let f = gains.fill { EarnBar(fill: f, near: near).position(x: head.x, y: head.y - 8) }
-                    // bug：在打它的那隻右邊（room.js 畫在圖裡；這裡畫在上面一層），腳在動，腳底跟那隻對齊
-                    if let b = critters.bugs.first(where: { $0.actor == t.id }), b.until > Date(),
-                       let img = Critters.image("bug", frame: Int(now * 5) % 2, facing: -1, unit: 4) {
-                        Image(decorative: img, scale: 1).interpolation(.none).resizable()
-                            .frame(width: 16 * unit, height: 16 * unit)
-                            .position(x: foot.x + 13 * unit, y: foot.y - 7 * unit)
-                    }
                     // 賺到的：從頭上冒出來往上飄；同一隻一次兩個，後面那個高一行。包裹的從箱子冒出來（ParcelFlyLayer），這裡不畫
                     let boxed = critters.opened.contains { $0.actor == t.id } || critters.parcels.contains { $0.actor == t.id && $0.room != nil }
                     let mine = gains.pops.filter { $0.actor == t.id && now - $0.at < Gains.life && !(boxed && $0.source == "chest") }
@@ -787,6 +806,17 @@ final class RoomCamera: ObservableObject {
     @Published var stepping = false
     /// 左上 Lv 旁邊那枚金幣在視窗的哪（包裹的金幣飛過去；ParcelCoins 量到就記下，不用重畫）
     var coinSpot: CGPoint?
+    /// 從島上帶進來的角色放在哪（CarryLayer）：房間畫面左上角在視窗的哪（左上為原點），畫面上一點 → 房子圖的哪（0…1）
+    var origin: CGPoint = .zero
+    var toRoom: ((CGPoint) -> (x: Double, y: Double))?
+    /// 反過來：房子圖上的一點（像素）在畫面的哪；圖多少像素
+    var fromRoom: ((Double, Double) -> CGPoint)?
+    var picture: CGSize = .zero
+    /// 房子的一個美術像素現在在畫面上幾點（鏡頭放大也算）：手上那隻在房間上面時照這個大小
+    var artPoint: CGFloat = 2
+    /// 抓著的角色拖出視窗了（CarryLayer 接手）；接手後這一次拖曳剩下的都不管（不移動畫面）
+    var onCarryOut: ((String) -> Void)?
+    var handed = false
 }
 
 /// 零件、藍圖的小圖（引擎畫，一格一像素）
@@ -889,6 +919,11 @@ struct EngineRoomView: View {
     var body: some View {
         GeometryReader { geo in
             let _ = cam.box = geo.size
+            let _ = cam.origin = geo.frame(in: .global).origin
+            let _ = cam.artPoint = unit * scale
+            let _ = cam.toRoom = { [self] p in anywhere(p) }
+            let _ = cam.fromRoom = { [self] x, y in onCard(x, y) }
+            let _ = cam.picture = pixels
             ZStack(alignment: .topLeading) {
                 house
                 // 換一級：房子那張圖自己銜接（RoomScreen.step）；名牌照同一條曲線跟著，從原本的位置變過去（變的那 0.3 秒每張重算）
@@ -1028,6 +1063,7 @@ struct EngineRoomView: View {
     private var dragOrClick: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { v in
+                if cam.handed { return }
                 if dragFrom == nil { dragFrom = offset; panned = false }
                 if !panned && hypot(v.translation.width, v.translation.height) > 4 {
                     panned = true; follow = nil
@@ -1035,12 +1071,18 @@ struct EngineRoomView: View {
                     if !editing, let t = hit(v.startLocation) { cam.carrying = t.id; let f = anywhere(v.location); room.grab(t.id, f.x, f.y) }
                 }
                 if panned { NSCursor.closedHand.set(); ui.hand = true }
-                if let id = cam.carrying { let f = anywhere(v.location); room.carry(id, f.x, f.y); return }
+                if let id = cam.carrying {
+                    // 拖出視窗：交給手上那層（CarryLayer），房子裡馬上沒有他，放在哪決定進房間還是回島上
+                    let out = v.location.x < 0 || v.location.y < 0 || v.location.x > box.width || v.location.y > box.height
+                    if out, let hand = cam.onCarryOut { cam.carrying = nil; cam.handed = true; room.lift(id); hand(id); return }
+                    let f = anywhere(v.location); room.carry(id, f.x, f.y); return
+                }
                 guard panned, let s = dragFrom else { return }
                 offset = clamp(CGSize(width: s.width + v.translation.width, height: s.height + v.translation.height), scale)
             }
             .onEnded { v in
                 defer { dragFrom = nil; if pointer == nil { arrow() } else { point(at: v.location) } }     // 在外面放開：還給箭頭
+                if cam.handed { cam.handed = false; return }
                 if let id = cam.carrying { cam.carrying = nil; let f = anywhere(v.location); room.drop(id, f.x, f.y); return }
                 guard !panned, editing, v.location.y > inset, let f = fraction(v.location) else { return }
                 desk.buildOp("click", ["x": Double(f.x), "y": Double(f.y), "shift": NSEvent.modifierFlags.contains(.shift)])
@@ -1160,11 +1202,16 @@ struct EngineRoomView: View {
     // ---- 包裹（Fx）：落在那隻右邊的地上，點了打開 ----
 
     /// 還沒落地的包裹：釘在那隻（不在房間裡的話是你）右邊 18 個角色像素，存成房子的細像素（換倍數也在原地）
+    /// 包裹放在主人附近一格空地，前面沒有東西擋（RoomEngine.parcelSpot；room.js onFx 'chest'）
     private func pinParcels(_ tags: [RoomTag]) {
-        let z = Double(max(1, player.zoom))
-        for p in desk.critters.parcels where p.room == nil {
-            guard let t = tags.first(where: { $0.id == p.actor }) ?? tags.first(where: \.user) else { continue }
-            desk.critters.pin(p.id, room: CGPoint(x: (t.x + 36 * z) / z, y: t.bottom / z))
+        guard !tags.isEmpty, let room = DeskmatesLink.engine?.room else { return }
+        let critters = desk.critters, keep = Set(critters.parcels.map(\.id))
+        for p in critters.parcels where p.room == nil && !critters.pinning.contains(p.id) {
+            critters.pinning.insert(p.id)
+            room.parcelSpot(p.id, near: p.actor, keep: keep) { at in
+                critters.pinning.remove(p.id)
+                if let at { critters.pin(p.id, room: CGPoint(x: at.x, y: at.y)) }
+            }
         }
     }
 
@@ -1236,7 +1283,7 @@ struct EngineRoomView: View {
                                                                             ("rain", "下雨", "Rain", "cloud.rain.fill"), ("snow", "下雪", "Snow", "snowflake"),
                                                                             ("petals", "櫻花", "Petals", "camera.macro"), ("leaves", "落葉", "Leaves", "leaf.fill")]
     /// 招募抽到的天氣（Windows 的 window.js PULLED）
-    static let pulled: [(id: String, zh: String, en: String)] = [("fireflies", "螢火蟲", "Fireflies"), ("aurora", "極光", "Aurora")]
+    static let pulled: [(id: String, zh: String, en: String)] = [("fireflies", "螢火蟲", "Fireflies"), ("aurora", "極光", "Aurora"), ("fireworks", "煙火", "Fireworks"), ("fullmoon", "滿月", "Full Moon"), ("bats", "蝙蝠", "Bats"), ("meteors", "流星雨", "Meteor Shower"), ("lanterns", "天燈夜", "Lantern Night"), ("milkyway", "銀河", "Milky Way"), ("ufo", "幽浮", "UFO")]
 
     /// 點了從上面拉下時間天氣，再點收起來（開著時亮一圈，跟等級一樣）；跟路線一次只開一個
     private var skyPill: some View {

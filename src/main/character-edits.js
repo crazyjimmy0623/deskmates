@@ -70,7 +70,22 @@ function characterEdits(store) {
     }
     return { id: m.id };
   });
-  return { editCharacters, equip, saveDrawing };
+  // 調整位置: move the extras in one slot on one look by whole fine pixels (dx, dy), or put the slot
+  // back (reset). Kept per look, so everyone wearing it gets the same fit.
+  const SLOTS = Sprites.SLOTS;
+  const fit = ({ skin, slot, dx = 0, dy = 0, reset = false } = {}) => editCharacters((chars) => {
+    if (typeof skin !== 'string' || !skin || skin.length > 80 || skin === '__proto__' || !SLOTS.includes(slot)) return null;
+    const all = chars.fits && typeof chars.fits === 'object' && !Array.isArray(chars.fits) ? chars.fits : {};
+    const look = Object.hasOwn(all, skin) && all[skin] && typeof all[skin] === 'object' ? { ...all[skin] } : {};
+    const was = Array.isArray(look[slot]) && look[slot].length === 2 ? look[slot] : [0, 0];
+    const c = (n) => Math.max(-Sprites.FIT_MAX, Math.min(Sprites.FIT_MAX, Math.round(Number(n) || 0)));
+    const next = reset ? [0, 0] : [c(was[0] + Number(dx || 0)), c(was[1] + Number(dy || 0))];
+    if (next[0] === was[0] && next[1] === was[1]) return null;
+    if (next[0] || next[1]) look[slot] = next; else delete look[slot];
+    if (Object.keys(look).length) all[skin] = look; else delete all[skin];
+    chars.fits = all;
+  });
+  return { editCharacters, equip, saveDrawing, fit };
 }
 
 module.exports = { cleanRecipe, characterEdits };

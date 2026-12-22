@@ -23,5 +23,5 @@ tools/dmg/make-dmg.sh "$OUT/Deskmates.app" "$OUT/Deskmates-$VERSION-mac.dmg"
 
 echo "架構：$(lipo -archs "$OUT/Deskmates.app/Contents/MacOS/Deskmates")"
 codesign --verify --strict "$OUT/Deskmates.app"
-echo "簽名：好的（沒有 Apple 的簽名，只有自己簽）"
+echo "簽名：好的（沒有 Apple 的簽名，只有自己簽：$(codesign -dr - "$OUT/Deskmates.app" 2>&1 | tail -1)）"
 echo "完成：${ZIP}（$(du -h "$ZIP" | cut -f1 | tr -d ' ')）"

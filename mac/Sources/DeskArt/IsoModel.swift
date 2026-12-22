@@ -302,9 +302,9 @@ public let OBJECTS: [String: IsoObjDef] = Dictionary(uniqueKeysWithValues: objec
 
 let YARD: Set<String> = ["rock", "streetlamp", "telescope", "planter", "crate", "barrel", "signboard", "watertank", "antenna", "bin",
     "umbrella", "lounger", "surfboard", "tiki", "campfire", "logpile", "lantern", "bench", "mailbox", "fence", "swing",
-    "fountain", "well", "birdhouse", "snowman", "gnome"]
+    "fountain", "well", "birdhouse", "snowman", "gnome", "candycane", "sleigh", "rosearch", "cupid", "lovelock", "bigegg", "bunnystatue", "carrots", "eggcart", "burrow", "birdbath", "dragonhead", "paddles", "raceflag", "pavilion", "bbqgrill", "moongate", "gravestone", "scarecrow", "hauntedtree", "cafesign", "wateringcan", "flowercart", "toro", "tsukubai", "sandcastle", "cooler", "beachtoys", "footshower", "choppingblock", "steamvent"]
 // 會亮的放自己一格（不管放地上、掛牆上還是院子）
-let LIGHTS: Set<String> = ["lamp", "lavalamp", "candles", "walllamp", "stringlights", "neon", "streetlamp", "lantern", "tiki"]
+let LIGHTS: Set<String> = ["lamp", "lavalamp", "candles", "walllamp", "stringlights", "neon", "streetlamp", "lantern", "tiki", "sparklers", "discoball", "djbooth", "glowsticks", "xmaslights", "reindeer", "lanterns", "palacelantern", "candledinner", "heartneon", "yatai", "paperlanterns", "rabbitlantern", "lanternpole", "starfruitlantern", "riverlanterns", "skylantern", "moonlamp", "jackolanterns", "skullcandles", "crystalball", "andon", "toro", "joysticklamp", "stagelight", "toadstoollamp", "plasmalamp", "holokoi", "fiberplant", "mineralcase"]
 
 public let LAND_SIZES = [8, 10, 12]
 /// Everyone starts on an 8x8 lawn; the ground can be laid out to 16 across, the first 64 squares free.
@@ -688,6 +688,35 @@ public enum Iso {
             for y in fp.y..<(fp.y + fp.d) { for x in fp.x..<(fp.x + fp.w) { if let c = cellAt(room, x, y, o.f) { blocked.insert(c.id) } } }
         }
         return Set(cells(room).list.filter { !blocked.contains($0.id) }.map(\.id))
+    }
+
+    /// Where a parcel lands near a mate: an open floor tile within three steps, not theirs nor anyone
+    /// else's (taken), best with nothing nearer the viewer to hide it (furniture, a post or a higher
+    /// floor on the tile in front), then the nearest. As parcelSpot in iso.js.
+    /// Something nearer the viewer would hide a little thing on this tile: furniture, a post or a higher
+    /// floor on the tiles in front, two rows deep (parcelSpot; the room's ladybug). As hiddenTile in iso.js.
+    public static func hiddenTile(_ room: IsoRoom, _ open: Set<Int>, _ c: IsoCell) -> Bool {
+        let C = cells(room)
+        return [(1, 0), (0, 1), (1, 1), (2, 1), (1, 2), (2, 2)].contains { dx, dy in
+            C.at(c.x + dx, c.y + dy).contains { o in o.z > c.z + 4 || (o.kind == "floor" && o.z == c.z && !open.contains(o.id)) }
+        }
+    }
+    public static func parcelSpot(_ room: IsoRoom, _ open: Set<Int>, _ from: IsoCell, _ taken: Set<Int> = []) -> IsoCell {
+        var seen: [Int: Int] = [from.id: 0]
+        var queue = [from]
+        var best: IsoCell?
+        var bestScore = Int.max
+        var i = 0
+        while i < queue.count {
+            let c = queue[i]; i += 1
+            let d = seen[c.id]!
+            if c.kind == "floor" && c.id != from.id && !taken.contains(c.id) {
+                let score = d + (hiddenTile(room, open, c) ? 10 : 0)
+                if score < bestScore { best = c; bestScore = score }
+            }
+            if d < 3 { for o in neighbours(room, c) where seen[o.id] == nil && open.contains(o.id) { seen[o.id] = d + 1; queue.append(o) } }
+        }
+        return best ?? from
     }
 
     public struct Spot { public var type: String; public var cell, x, y, f, facing: Int; public var sit: [Double]?; public var objIndex: Int }

@@ -214,6 +214,16 @@ const states = [
   { hour: 13, frame: 1, active: false, weather: 'fireflies', now: 1700000999999 },
   { hour: 21, frame: 3, active: true, weather: 'fireflies', meeting: true, now: 1700001111111 },
   { hour: 10, frame: 5, active: true, weather: 'aurora', now: 1700001222222 },
+  { hour: 23, frame: 1, active: true, weather: 'fireworks', now: 1700001333333 },
+  { hour: 12, frame: 6, active: false, weather: 'fireworks', now: 1700001444444 },
+  { hour: 21, frame: 2, active: true, weather: 'fullmoon', now: 1700001555555 },
+  { hour: 15, frame: 4, active: true, weather: 'fullmoon', now: 1700001666666 },
+  { hour: 1, frame: 7, active: false, weather: 'bats', now: 1700001777777 },
+  { hour: 11, frame: 3, active: true, weather: 'bats', now: 1700001888888 },
+  { hour: 22, frame: 1, active: false, weather: 'meteors', now: 1700001901234 },
+  { hour: 2, frame: 5, active: true, weather: 'lanterns', now: 1700001933333 },
+  { hour: 14, frame: 0, active: false, weather: 'milkyway', now: 1700001966666 },
+  { hour: 23, frame: 6, active: true, weather: 'ufo', now: 1700002005000 },
 ];
 rooms.forEach((room, ri) => {
   states.forEach((state, si) => {
@@ -232,7 +242,7 @@ for (const type of Object.keys(Iso0.OBJECTS)) {
   if (Iso0.OBJECTS[type].anim) for (const frame of [1, 2, 4, 5, 7, 9, 13]) cases.push({ kind: 'object', type, flip: frame % 2 === 0, state: { hour: 18 + (frame % 3), frame, active: true } });
 }
 for (const id of [...Object.keys(Iso0.BLOCKS), 'nope']) cases.push({ kind: 'block', id });
-for (const id of ['aurora', 'fireflies']) cases.push({ kind: 'sky', id });
+for (const id of ['aurora', 'fireflies', 'fireworks', 'fullmoon', 'bats', 'meteors', 'lanterns', 'milkyway', 'ufo']) cases.push({ kind: 'sky', id });
 cases.push({ kind: 'misc' });
 
 // ---- Run --------------------------------------------------------------------------------------
@@ -270,7 +280,7 @@ for (const c of cases) {
     log.push(`shelves ${Object.keys(Iso.OBJECTS).map((t) => `${t}:${Iso.shelfOf(t)}`).join(' ')} nope:${Iso.shelfOf('nope')}`);
     for (const ch of ['auto', 'clear', 'rain', 'snow', undefined]) for (let k = 0; k < 40; k++) { const now = 1700000000000 + k * 7777777777; log.push(`weather ${ch} ${now} ${Iso.weatherFor(ch, now)}`); }
     // With skies pulled from the machine: every hour of a few days, so the nights are in it.
-    for (const own of [['aurora'], ['aurora', 'fireflies']]) for (let k = 0; k < 120; k++) { const now = 1700000000000 + k * 3600000; log.push(`weather auto ${own} ${now} ${Iso.weatherFor('auto', now, own)}`); }
+    for (const own of [['aurora'], ['aurora', 'fireflies'], ['bats', 'fireworks', 'fullmoon']]) for (let k = 0; k < 120; k++) { const now = 1700000000000 + k * 3600000; log.push(`weather auto ${own} ${now} ${Iso.weatherFor('auto', now, own)}`); }
   }
   all.push(`# ${JSON.stringify(c)}`, ...lines, ...log);
 }

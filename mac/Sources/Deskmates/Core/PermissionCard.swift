@@ -188,66 +188,42 @@ struct PermissionCard: View {
         if enabled {
             Label(L("已允許", "Allowed"), systemImage: "checkmark.circle.fill").foregroundStyle(Palette.green)
         } else {
-            if check == .instructions {
+            // 兩個權限一樣：把圖示拖進清單（拖進去就是打開的）。舊的紀錄 Deskmates 已經自己清掉（PermissionGuide.prepare）
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     if !hint.pointsRight { dragCue }
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(L("清單裡有 Deskmates 嗎？", "See Deskmates in the list?")).fontWeight(.bold)
-                        Text(L("有的話，打開開關就好。找不到才需要拖入圖示。", "Turn on its switch. Drag the icon in only if the app is missing."))
-                            .foregroundStyle(Palette.label2)
-                    }.fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        step(1, L("把這個圖示拖進系統設定的清單", "Drag this icon into the list in System Settings"))
+                        if screen { step(2, L("macOS 問要不要「結束並重新打開」時，選它", "When macOS offers Quit & Reopen, choose it")) }
+                    }
                     Spacer(minLength: 0)
                     if hint.pointsRight { dragCue }
-                }.padding(14).background(Plate(radius: 18))
-            } else {
-                VStack(alignment: .leading, spacing: 7) {
-                    Label(check == .pending ? L("還沒偵測到權限", "Access not confirmed yet")
-                                            : L("確認 Deskmates 的開關", "Check the Deskmates switch"),
-                          systemImage: "switch.2").fontWeight(.bold).foregroundStyle(Palette.accent)
-                    Text(check == .pending
-                         ? L("開關已打開？先重啟 Deskmates。仍沒生效，再按「修復權限」重新授權。",
-                             "If the switch is on, restart Deskmates. Still blocked? Choose Repair access to grant permission again.")
-                         : L("打開清單中 Deskmates 旁的開關。已經開啟就不用再拖了。", "Turn on the switch next to Deskmates. If it’s already on, you don’t need to drag again."))
-                        .fixedSize(horizontal: false, vertical: true)
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Plate(radius: 18))
+                }
+                Text(L("清單裡已經有 Deskmates？直接打開它旁邊的開關。好了 Deskmates 會自己發現。",
+                       "Already in the list? Just turn its switch on. Deskmates notices by itself."))
+                    .foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true)
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Plate(radius: 18))
+            HStack {
+                pill(L("打開系統設定", "Open System Settings"), .settings, primary: true)
+                pill(copied ? L("已複製路徑", "Copied ✓") : L("複製 App 路徑", "Copy app path"), .copy)
             }
-            VStack(spacing: 8) {
-                HStack {
-                    pill(L("開啟系統設定", "Open Settings"), .settings)
-                    if check == .instructions {
-                        pill(copied ? L("已複製路徑", "Copied ✓") : L("複製 App 路徑", "Copy app path"), .copy)
-                    } else {
-                        pill(L("顯示拖曳圖示", "Show app icon"), .showIcon)
-                    }
-                }
-                if copied {
-                    Text(L("在清單下方按「＋」，再按 ⇧⌘G 貼上路徑。", "Click + below the list, then press ⇧⌘G and paste the path."))
-                        .foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true)
-                }
-                if screen || check == .pending {
-                    if screen {
-                        Text(L("若 macOS 詢問，選「結束並重新打開」。", "If macOS asks, choose Quit & Reopen."))
-                            .foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    HStack {
-                        pill(L("重新啟動", "Restart app"), .restart)
-                        if check == .pending {
-                            pill(L("修復權限", "Repair access"), .repair(screen ? .screen : .accessibility))
-                        }
-                    }
-                }
+            if screen {
+                Button { send(.restart) } label: {
+                    Text(L("開關已經打開了？重新啟動 Deskmates", "Already on? Restart Deskmates")).underline()
+                }.buttonStyle(.plain).foregroundStyle(Palette.label2)
             }
         }
-        VStack(spacing: 7) {
-            if !enabled {
-                Text(wizard ? L("可以先繼續，尚未允許的功能之後再設定。", "You can continue and grant access later.")
-                            : L("權限生效後，這個視窗會自動關閉。", "This window closes when access is confirmed."))
-                    .font(.ui(.small)).foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack {
-                if !enabled { pill(L("重新檢查", "Check again"), .verify) }
-                pill(wizard ? L("下一步", "Next") : L("關閉", "Close"), .advance, primary: true)
-            }
+        HStack {
+            Spacer()
+            pill(wizard ? (enabled ? L("下一步", "Next") : L("先跳過", "Skip for now")) : L("關閉", "Close"), .advance, primary: enabled)
+        }
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(n)").font(.ui(.small, true)).foregroundStyle(.black)
+                .frame(width: 18, height: 18).background(Circle().fill(Palette.accent))
+            Text(text).fontWeight(.bold).fixedSize(horizontal: false, vertical: true)
         }
     }
 

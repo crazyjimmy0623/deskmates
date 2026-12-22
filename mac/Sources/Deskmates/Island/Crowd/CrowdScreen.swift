@@ -89,8 +89,8 @@ final class CrowdScreen: NSView {
     /// 照現在的角色、島的位置擺一次（IslandController 每拍叫；沒變的不動）
     func update() {
         let g = s.geo
-        // 房間視窗開著時島邊沒有人（大家在房間裡）：0.2 秒淡掉，關了再淡回來
-        let tick = CACurrentMediaTime(), gone: CGFloat = s.desk.roomInWindow || !Config.shared.matesOn ? 1 : 0   // 房間開著、夥伴關掉：島邊沒有人
+        // 夥伴關掉時島邊沒有人：0.2 秒淡掉，打開再淡回來（房間開著時，放進房間的人不在島的名單上，其他人照常在）
+        let tick = CACurrentMediaTime(), gone: CGFloat = !Config.shared.matesOn ? 1 : 0
         if away != gone { away = gone > away ? min(1, away + CGFloat(min(tick - awayAt, 0.1)) / 0.2) : max(0, away - CGFloat(min(tick - awayAt, 0.1)) / 0.2) }
         awayAt = tick
         let alpha = Float(max(0, 1 - g.open * 2) * (1 - away))     // 卡片打開到一半前慢慢淡掉，收起來時慢慢淡回來
@@ -476,7 +476,14 @@ final class CrowdScreen: NSView {
             let l = layer(p.id)
             l.contents = img
             l.isHidden = false
-            l.frame = CGRect(x: r.minX, y: bounds.height - r.maxY, width: r.width, height: r.height)
+            // 還沒打開：偶爾跳一下、亮一圈金光，叫人來點（Critters.beckon）
+            let glow = Critters.beckon(CACurrentMediaTime() - p.born - 1.2)
+            let hop = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : (3 * glow).rounded()
+            l.shadowColor = CGColor(red: 1, green: 210 / 255, blue: 63 / 255, alpha: 1)
+            l.shadowOffset = .zero
+            l.shadowRadius = 3
+            l.shadowOpacity = Float(0.9 * glow)
+            l.frame = CGRect(x: r.minX, y: bounds.height - r.maxY + hop, width: r.width, height: r.height)
             live.insert(p.id)
             rects[p.id] = r
         }

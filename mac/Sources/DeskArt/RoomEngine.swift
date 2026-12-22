@@ -154,12 +154,15 @@ public final class RoomEngine {
         var drop = 30.0, vy = 0.0
         // Let go of in the air: how far they hung from where they land (fine pixels), closed up as they fall.
         var fall0 = 0.0, fallDX = 0.0, fallDY = 0.0
+        var hops = 0                  // bounces so far on this landing (room.js hops)
+        var dustAt = 0.0              // when they came down hard (a puff of dust at the feet)
         var nextWander: Double
         var decideAt = 0.0
         var talking = false, moving = false, gone = false
         var talkTarget: String? = nil
         var talkUntil = 0.0
-        var fightUntil = 0.0          // a bug to fight (room.js fightUntil): stands, facing it
+        var fightUntil = 0.0          // a bug to chase (room.js fightUntil) till then
+        var bug: Bug? = nil
         // Picked up with the mouse (room.js drag): hangs from the pointer, at dragX/dragY canvas pixels.
         var dragging = false
         var dragX = 0.0, dragY = 0.0
@@ -176,12 +179,25 @@ public final class RoomEngine {
         var flung: (a: Double, b: Double)? = nil
         var bumpAt = 0.0
         var trail: [TrailShot] = []
-        let born: Double
+        var born: Double
         var leftAt: Double? = nil     // no longer in the list: fading out, then dropped
         init(_ actor: RoomActor, _ c: IsoCell, _ now: Double) {
             id = actor.id; self.actor = actor; cell = c.id; x = D(c.x); y = D(c.y); z = c.z; nextWander = now + 2000; born = now
         }
     }
+
+    /// A ladybug running about the floor (room.js `v.bug`): its tile and where it is between tiles, the
+    /// tiles still to run, which way it looks, and until when it is being swatted (0: not yet).
+    final class Bug {
+        var cell: Int
+        var x, y, z: Double
+        var path: [IsoCell] = []
+        var facing = -1
+        var swatUntil = 0.0
+        init(_ c: IsoCell) { cell = c.id; x = D(c.x); y = D(c.y); z = c.z }
+    }
+    static let BUG_SPEED = 4.5      // tiles a second
+    static let SWAT_MS = 1100.0
 
     /// Knocked over: which way, how far over (degrees) and how fast, and until when they lie there (0: not set yet).
     struct Knock { var side: Double; var a = 0.0; var v = 0.0; var until = 0.0 }
@@ -374,6 +390,20 @@ public final class RoomEngine {
     }
 
     func decide(_ v: View, _ now: Double) {
+        // A bug about: after it, to a tile beside where it's going (not while it's being swatted).
+        if let b = v.bug {
+            releaseSpot(v)
+            v.talking = false
+            let goal = b.path.last?.id ?? b.cell
+            guard let gc = cellOf(goal) else { return }
+            let beside = Iso.neighbours(room, gc).contains { $0.id == (v.path.last?.id ?? v.cell) }
+            if !beside && (b.path.isEmpty ? b.swatUntil == 0 : true) {
+                let near = Iso.neighbours(room, gc).filter { walkable($0.id) }
+                    .jsSorted { (abs(D($0.x) - v.x) + abs(D($0.y) - v.y)) - (abs(D($1.x) - v.x) + abs(D($1.y) - v.y)) }
+                for o in near where route(v, o.id) { break }
+            }
+            return
+        }
         if now < v.talkUntil, let talkTo = view(v.talkTarget) {
             releaseSpot(v)
             let tc = cellOf(talkTo.cell)
@@ -458,11 +488,77 @@ public final class RoomEngine {
         }
     }
 
-    /// A bug scurries up and they fight it till `until` (ms; room.js fx 'bug'): it's on their right, they face it.
+    /// Gone at once (carried out of the room window), not walking off or fading.
+    public func remove(_ id: String) {
+        guard let v = view(id) else { return }
+        releaseSpot(v)
+        views.removeAll { $0 === v }
+    }
+
+    /// Shown whole at once: flown in, not walking in through the door.
+    public func unfade(_ id: String) { view(id)?.born = -RoomEngine.FADE_IN }
+
+    /// A bug turns up a few tiles off and runs about the floor till `until` (ms; room.js fx 'bug'); they chase
+    /// it, swat it when they catch up, and off it runs again.
     public func fight(_ id: String, until: Double) {
         guard let v = view(id) else { return }
         v.fightUntil = until
-        v.facing = 1
+        v.decideAt = 0
+        if v.bug == nil, let c = cellOf(v.cell), let start = bugTile(from: c, away: v, steps: 4) { v.bug = Bug(start) }
+    }
+
+    /// Where the bug runs to: the open floor tile within `steps` that is furthest from them (Manhattan, a
+    /// hidden one counting 3 less, then the first found), not theirs nor anyone's; nil when there is none.
+    func bugTile(from c: IsoCell, away v: View, steps: Int) -> IsoCell? {
+        var seen: [Int: Int] = [c.id: 0]
+        var queue = [c]
+        var best: IsoCell? = nil
+        var far = -Double.infinity
+        var i = 0
+        while i < queue.count {
+            let k = queue[i]; i += 1
+            let d = seen[k.id]!
+            let raw = abs(D(k.x) - v.x) + abs(D(k.y) - v.y)
+            let gap = raw - (Iso.hiddenTile(room, open, k) ? 3 : 0)
+            if k.kind == "floor" && raw >= 2 && gap > far && !views.contains(where: { $0.cell == k.id }) { best = k; far = gap }
+            if d < steps { for o in Iso.neighbours(room, k) where seen[o.id] == nil && walkable(o.id) { seen[o.id] = d + 1; queue.append(o) } }
+        }
+        return best
+    }
+
+    /// The bug this frame: runs its path, sits still being swatted, and once swatted runs off again.
+    func bugStep(_ v: View, _ b: Bug, _ dt: Double, _ now: Double) {
+        if let next = b.path.first {
+            let dx = D(next.x) - b.x, dy = D(next.y) - b.y, dz = (next.z - b.z) / TU
+            let dist = RoomEngine.hypot(dx, dy, dz), step = RoomEngine.BUG_SPEED * dt
+            if dist <= step { b.cell = next.id; b.x = D(next.x); b.y = D(next.y); b.z = next.z; b.path.removeFirst() } else {
+                b.x += dx / dist * step; b.y += dy / dist * step; b.z += (next.z - b.z) / dist * step
+            }
+            let sx = dx - dy
+            if abs(sx) > 0.01 { b.facing = RoomEngine.sign(sx) }
+            return
+        }
+        // Still: looking at them; caught up with (next to it), swatted a moment, then away it runs.
+        let f = RoomEngine.sign((v.x - v.y) - (b.x - b.y))
+        if f != 0 { b.facing = f }
+        let near = abs(v.x - b.x) + abs(v.y - b.y) <= 1.6 && abs(v.z - b.z) < 4 && v.path.isEmpty && !v.dragging
+        if b.swatUntil == 0 && near { b.swatUntil = now + RoomEngine.SWAT_MS }
+        if b.swatUntil > 0 && now >= b.swatUntil, let c = cellOf(b.cell) {
+            b.swatUntil = 0
+            if let to = bugTile(from: c, away: v, steps: 4) { b.path = findPath(b.cell, to.id) ?? [] }
+        }
+    }
+
+    /// The bug as something to sort in with the furniture (Iso 'ladybug', head to the left unless turned).
+    func bugItems(_ now: Double) -> [IsoItem] {
+        views.compactMap { v in
+            guard let b = v.bug else { return nil }
+            let st = IsoMoment(frame: Int(jsFloor(now / (b.path.isEmpty ? 260 : 70))) % 8)
+            var it = IsoItem(x0: b.x + 0.3, y0: b.y + 0.3, x1: b.x + 0.7, y1: b.y + 0.7, z0: b.z + 0.01, z1: b.z + 6,
+                             sprite: { [renderer] in renderer.objectSprite("ladybug", b.facing > 0, st) }, wx: b.x * TU, wy: b.y * TU, wz: b.z)
+            it.key = "b" + v.id
+            return it
+        }
     }
 
     /// One character walks over to another and they chat for `duration` ms (Deskmates' talk effect).
@@ -501,13 +597,25 @@ public final class RoomEngine {
 
     func updateView(_ v: View, _ dt: Double, _ now: Double) {
         if v.drop > 0 && !v.dragging {
-            v.vy += 300 * dt
+            v.vy += RoomEngine.GRAVITY * dt
             v.drop = max(0, v.drop - v.vy * dt)
+            // Thrown hard: leaning over the way they fly, so the landing tips them straight on over.
+            if var k = v.knock { k.a += (k.side * 25 - k.a) * min(1, dt * 8); v.knock = k }
             if v.drop == 0 {
-                v.vy = 0
-                if v.fall0 > 0 { v.decideAt = now + 400 }      // landed from the pointer: a moment before heading off
-                if let f = v.flung { v.slide = f; v.flung = nil }      // and on they slide (slideStep)
-                v.fall0 = 0
+                // Let go of from the pointer: the word and a puff of dust on the first touch; down hard, a little
+                // bounce (two at most) before they stay down. Knocked over, they tip instead.
+                if v.fall0 > 0 && v.hops == 0 { landed(v, now) }
+                if v.fall0 > 0 && v.knock == nil && v.vy > 170 && v.hops < 2 {
+                    v.hops += 1
+                    v.vy = -v.vy * 0.32
+                    v.drop = 0.01
+                } else {
+                    v.vy = 0
+                    v.hops = 0
+                    if v.fall0 > 0 { v.decideAt = now + 400 }      // landed from the pointer: a moment before heading off
+                    if var k = v.knock, k.v == 0 { k.v = k.side * 120; v.knock = k }
+                    v.fall0 = 0
+                }
             }
         }
         // Flung down: knocked over once landed, about the foot on the way they were going, faster and faster,
@@ -518,11 +626,15 @@ public final class RoomEngine {
             (k.a, k.v) = Topple.step(a: k.a, w: k.v, side: k.side, dt: dt, down: down)
             if !down && k.a == 0 { v.knock = nil; v.decideAt = now + 300 } else { v.knock = k; v.decideAt = max(v.decideAt, now + 400) }
         }
-        if v.slide != nil && !v.dragging && !(v.drop > 0) { slideStep(v, dt, now) }
+        // Flying on with the throw or sliding once down: what they fly into bounces them back (slideStep).
+        if v.slide != nil && !v.dragging { slideStep(v, dt, now) }
         swingStep(v, dt, now)
+        if let b = v.bug {
+            if now >= v.fightUntil { v.bug = nil; v.decideAt = 0 } else { bugStep(v, b, dt, now) }
+        }
         if !v.dragging && v.fall0 == 0 && now >= v.decideAt {      // (not while falling from the pointer)
             decide(v, now)
-            v.decideAt = now + 400
+            v.decideAt = now + (v.bug != nil ? 200 : 400)
         }
         var moving = false
         if !v.dragging, let next = v.path.first {
@@ -551,6 +663,10 @@ public final class RoomEngine {
             let f = RoomEngine.sign((t.x - t.y) - (v.x - v.y))
             if f != 0 { v.facing = f }
         }
+        if let b = v.bug, !moving {
+            let f = RoomEngine.sign((b.x - b.y) - (v.x - v.y))
+            if f != 0 { v.facing = f }
+        }
         if v.actor.state == "leaving" && v.path.isEmpty, let d = door(), v.cell == d.id { v.gone = true }
         v.moving = moving
     }
@@ -563,7 +679,7 @@ public final class RoomEngine {
     /// The weather the room shows (room.js weatherOf): the settings' choice, or the seasons' with the pulled skies.
     func weatherOf(_ now: Double) -> String? { IsoRenderer.weatherFor(weatherSetting, now, ownedSkies) }
     /// The skies from the machine darken the room as an evening would (IsoRenderer.lightFor).
-    static let nightSkies: Set<String> = ["aurora", "fireflies"]
+    static let nightSkies: Set<String> = ["aurora", "fireflies", "fireworks", "fullmoon", "bats", "meteors", "lanterns", "milkyway", "ufo"]
 
     /// How much of a character shows: fading in after arriving, out after leaving (1 without fades).
     func fade(_ v: View, _ now: Double) -> Double {
@@ -648,6 +764,8 @@ public final class RoomEngine {
     struct Look {
         var pose: String, frame: Int, x: Double, y: Double, fx: Double, fy: Double
         var gx: Double, gy: Double      // the contact shadow: where they stand, or land when falling
+        var near = 1.0                  // falling: how near the floor (the shadow grows and darkens), 1 standing
+        var dust = 1.0                  // down hard: how far the puffs of dust are through (1: none)
         var tilt: Tilt? = nil
         var ghosts: [(shot: TrailShot, alpha: Double)] = []      // afterimages, oldest first
         var helperFrame: Int
@@ -664,9 +782,9 @@ public final class RoomEngine {
             pose = "rest"
             frame = Int(jsFloor(now / 300)) % 2
         }
-        if now < v.fightUntil && !v.moving && !v.dragging {
+        if let b = v.bug, b.swatUntil > now, !v.moving, !v.dragging {
             pose = "command"
-            frame = Int(jsFloor(now / 200)) % 2
+            frame = Int(jsFloor(now / 160)) % 2
         }
         let motion = Sprites.imported(a.skin)
         var special = ""
@@ -675,6 +793,11 @@ public final class RoomEngine {
         else if let k = v.knock { special = now < k.until ? "fall" : "rise" }
         let authored = motion?.clip(special) != nil
         if authored { pose = special }
+        // 被丟、撞倒、爬起來，又沒有自己的動作：用站著的樣子轉（本來就躺著的睡姿再轉一次，會變成立起來）（room.js drawView）
+        else if !special.isEmpty && special != "dangle" {
+            pose = "rest"
+            frame = Int(jsFloor(now / (RoomEngine.POSE_SPEED["rest"] ?? 700))) % (RoomEngine.POSE_FRAMES["rest"] ?? 2)
+        }
         if v.clipPose != pose { v.clipPose = pose; v.clipStart = now }
         if let clip = motion?.clip(pose) { frame = 10000 + clip.index(Int(now - v.clipStart)) }
         let M = RoomEngine.M
@@ -689,8 +812,10 @@ public final class RoomEngine {
         let fy = f.y - v.drop
         let air = v.dragging || (v.fall0 > 0 && v.drop > 0)      // drawn over everything (onTop)
         let alpha = fade(v, now)
-        var key = "\(alpha)|\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
+        var key = "\(alpha)|\(a.skin)|\(a.accessory ?? "")|\(Sprites.looksStamp)|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(v.facing)|\(x)|\(y)|\(f.x)|\(fy)|\(g.x)|\(g.y)|\(v.gone)|\(air)|\(min(a.helpers, 3))|\(a.helpers > 0 ? hf % 2 : 0)"
         var L = Look(pose: pose, frame: frame, x: x, y: y, fx: f.x, fy: fy, gx: g.x, gy: g.y, helperFrame: hf, key: key, alpha: alpha)
+        if air && !v.dragging { L.near = 1 - min(1, v.drop / 80) }
+        if v.dustAt > 0 { L.dust = min(1, (now - v.dustAt) / 320) }
         // Turned: knocked over about a foot, or swinging from the head; the afterimages turned as they were.
         let fall = v.knock?.a ?? 0
         let deg = authored ? 0 : fall != 0 ? fall : abs(v.sway) >= 3 ? v.sway : 0
@@ -701,6 +826,8 @@ public final class RoomEngine {
             if k > 0 { L.ghosts.append((s, 0.5 * k * k)) }
         }
         if let t = L.tilt { key += "|t\(t.step),\(t.px)" }
+        if L.near < 1 { key += "|n\(L.near)" }
+        if L.dust < 1 { key += "|d\(L.dust)" }
         if !L.ghosts.isEmpty { key += "|g\(now)" }      // fading: a new picture every frame
         L.key = key
         return L
@@ -709,7 +836,7 @@ public final class RoomEngine {
     /// Let go of in the air: how far they still are from the landing on the way down (fine pixels).
     func fallOffset(_ v: View) -> (x: Double, y: Double) {
         guard !v.dragging, v.fall0 > 0, v.drop > 0 else { return (0, 0) }
-        let k = v.drop / v.fall0        // 1 where they were let go, 0 on the ground
+        let k = min(1, v.drop / v.fall0)        // 1 where they were let go (or higher, thrown up), 0 on the ground
         return (v.fallDX * k, v.fallDY * k)
     }
 
@@ -719,12 +846,22 @@ public final class RoomEngine {
         let u = 2 * z
         let base = v.gone ? 0.4 : 1.0
         if v.gone || L.alpha < 1 { ctx.globalAlpha = base * L.alpha }
-        if !v.dragging && !(v.fall0 > 0 && v.drop > 0) {
-            // A soft contact shadow (not in the air: carried, or falling from the pointer).
-            ctx.fillStyle = .color("rgba(20,10,30,0.28)")
+        if !v.dragging {
+            // A soft contact shadow where they stand, or where they will land: falling, it grows and darkens
+            // as they near the floor (none while carried).
+            ctx.fillStyle = .color("rgba(20,10,30,\(fixed3(0.1 + 0.18 * L.near)))")
             ctx.beginPath()
-            ctx.ellipse(L.gx * z, L.gy * z, 9 * z, 4 * z, 0, 0, PI * 2)
+            ctx.ellipse(L.gx * z, L.gy * z, (5 + 4 * L.near) * z, (2 + 2 * L.near) * z, 0, 0, PI * 2)
             ctx.fill()
+        }
+        // Down hard: two little puffs of dust out to either side of the feet, gone in a third of a second.
+        if L.dust < 1 {
+            let d = L.dust
+            ctx.fillStyle = .color("rgba(232,224,210,\(fixed3(0.7 * (1 - d))))")
+            for side in [-1.0, 1.0] {
+                ctx.fillRect(jsRound(L.gx + side * (6 + 7 * d) - 1) * z, jsRound(L.gy - 2 - 3 * d) * z, 2 * z, 2 * z)
+                ctx.fillRect(jsRound(L.gx + side * (3 + 5 * d)) * z, jsRound(L.gy - 4 - 4 * d) * z, z, z)
+            }
         }
         // Helpers stand beside their owner, typing away.
         for i in 0..<max(0, min(a.helpers, 3)) {
@@ -752,7 +889,7 @@ public final class RoomEngine {
     /// then blown up square, so it stays pixel art. Kept by what it shows.
     func drawTurned(_ ctx: Ctx2D, _ unit: Double, _ x: Double, _ y: Double, _ a: RoomActor, _ pose: String, _ frame: Int, _ facing: Int, _ tilt: Tilt?, tint: String?) {
         let M = RoomEngine.M, P = 12, w = M.W * 2 + 2 * P, h = M.H * 2 + P
-        let key = "\(a.skin)|\(a.accessory ?? "")|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(facing)|\(tilt?.step ?? 0),\(tilt?.px ?? 0),\(tilt?.py ?? 0)|\(tint ?? "")"
+        let key = "\(a.skin)|\(a.accessory ?? "")|\(Sprites.looksStamp)|\(a.hue.map(String.init) ?? a.id)|\(pose)|\(frame)|\(facing)|\(tilt?.step ?? 0),\(tilt?.px ?? 0),\(tilt?.py ?? 0)|\(tint ?? "")"
         var hit = turned[key]
         if hit == nil {
             let A = renderer.maker.make(w, h)
@@ -847,32 +984,51 @@ public final class RoomEngine {
         if !v.dragging && abs(v.sw!.a) < 0.02 && abs(v.sw!.w) < 0.1 { v.sw = nil; v.sway = 0 }
     }
 
+    /// A character takes up BODY tiles each way from where they stand (their box in extras: x + 0.15 to x + 0.85),
+    /// and all of it has to be on floor they can stand on: off the centre of a tile (slid, or let go of off its
+    /// middle), no wall or furniture overlaps them, so none is drawn over them either.
+    static let BODY = 0.35
+    func openAt(_ v: View, _ x: Double, _ y: Double) -> IsoCell? {
+        guard let c = Iso.cellAt(room, Int(jsRound(x)), Int(jsRound(y)), cellOf(v.cell)?.f ?? 0), walkable(c.id), abs(c.z - v.z) <= 4 else { return nil }
+        return c
+    }
+    func fits(_ v: View, _ x: Double, _ y: Double) -> Bool {
+        let B = RoomEngine.BODY
+        return openAt(v, x - B, y - B) != nil && openAt(v, x + B, y - B) != nil && openAt(v, x - B, y + B) != nil && openAt(v, x + B, y + B) != nil
+    }
+    /// Not all on the floor: in toward the middle of their tile on one axis, or both.
+    func fitIn(_ v: View) {
+        if fits(v, v.x, v.y) { return }
+        let cx = jsRound(v.x), cy = jsRound(v.y), lim = 0.5 - RoomEngine.BODY - 1e-6
+        let x2 = cx + min(lim, max(-lim, v.x - cx)), y2 = cy + min(lim, max(-lim, v.y - cy))
+        if fits(v, x2, v.y) { v.x = x2 }
+        else if fits(v, v.x, y2) { v.y = y2 }
+        else { v.x = x2; v.y = y2 }
+    }
+
     /// Flung: once down they slide on over the floor (tiles a second), friction slowing them, more of it
     /// lying down. What they can't go onto (a wall, furniture, a drop, the edge) bounces them back; another
     /// character in the way is knocked along like a ball of the same weight, and over if hit hard.
     func slideStep(_ v: View, _ dt: Double, _ now: Double) {
         guard var s = v.slide else { return }
         var sp = (s.a * s.a + s.b * s.b).squareRoot()
-        let fr = (v.knock != nil ? 8.0 : 6.0) * dt
+        let fr = (v.drop > 0 ? 1.0 : v.knock != nil ? 8.0 : 6.0) * dt      // hardly any in the air
         if sp <= fr { v.slide = nil; return }
         s.a *= (sp - fr) / sp; s.b *= (sp - fr) / sp
         sp -= fr
         v.path = []
         v.decideAt = max(v.decideAt, now + 400)
-        let f = cellOf(v.cell)?.f ?? 0
-        func open(_ x: Double, _ y: Double) -> IsoCell? {
-            guard let c = Iso.cellAt(room, Int(jsRound(x)), Int(jsRound(y)), f), walkable(c.id), abs(c.z - v.z) <= 4 else { return nil }
-            return c
-        }
+        if !fits(v, v.x, v.y) { fitIn(v) }
         var nx = v.x + s.a * dt, ny = v.y + s.b * dt
-        if open(nx, ny) == nil {
+        if !fits(v, nx, ny) {
             // Off whichever way is shut: bounce on that axis (both, into a corner).
-            let hitX = open(nx, v.y) == nil, hitY = open(v.x, ny) == nil
+            let hitX = !fits(v, nx, v.y), hitY = !fits(v, v.x, ny)
             if hitX || !hitY { s.a = -s.a * 0.45; nx = v.x }
             if hitY || !hitX { s.b = -s.b * 0.45; ny = v.y }
             if sp > 3 && now - v.bumpAt > 800 { v.bumpAt = now; say(v, Words.t("咚！", "Bonk!"), now) }
         }
-        if let c = open(nx, ny) { v.x = nx; v.y = ny; v.cell = c.id; v.z = c.z }
+        if fits(v, nx, ny), let c = openAt(v, nx, ny) { v.x = nx; v.y = ny; v.cell = c.id; v.z = c.z }
+        let f = cellOf(v.cell)?.f ?? 0
         // Into someone: equal weights, some of it lost; hard, they go over.
         for o in views where o !== v && !o.dragging && !(o.drop > 0) && !o.gone && (cellOf(o.cell)?.f ?? 0) == f {
             let dx = o.x - v.x, dy = o.y - v.y, d = (dx * dx + dy * dy).squareRoot()
@@ -955,8 +1111,10 @@ public final class RoomEngine {
     func extras(_ now: Double) -> [(IsoItem, View, Look)] {
         views.map { v in
             let L = look(v, now)
-            // Sitting characters keep the box of the tile in front, so the sofa or bed stays behind them.
-            var it = IsoItem(x0: v.x + 0.15, y0: v.y + 0.15, x1: v.x + 0.85, y1: v.y + 0.85, z0: v.z + 0.02, z1: v.z + 40) { [unowned self] ctx in self.drawView(ctx, v, L) }
+            // Sitting characters keep the box of the tile in front, so the sofa or bed stays behind them. Falling,
+            // as high up as they are: over what they are higher than, behind what stands in front of them still.
+            let up = !v.dragging && v.drop > 0 ? v.drop : 0
+            var it = IsoItem(x0: v.x + 0.15, y0: v.y + 0.15, x1: v.x + 0.85, y1: v.y + 0.85, z0: v.z + 0.02 + up, z1: v.z + 40 + up) { [unowned self] ctx in self.drawView(ctx, v, L) }
             it.key = "a" + v.id
             let z = D(zoom), M = RoomEngine.M
             tagsNow[v.id] = (L.fx * z, L.y + (D(M.H) * 2 - 40) * z, L.fy * z)
@@ -970,7 +1128,7 @@ public final class RoomEngine {
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.clearRect(0, 0, D(ctx.width), D(ctx.height))
         let objState = moment(now)
-        renderer.drawRoom(ctx, room, z, objState, extras(now).map(\.0), last: onTop)
+        renderer.drawRoom(ctx, room, z, objState, extras(now).map(\.0) + bugItems(now), last: onTop)
         drawOrbs(ctx, now, z)
         drawTop(ctx, z, now)
     }
@@ -1025,6 +1183,10 @@ public final class RoomEngine {
     /// The picture now without moving anyone (cached: only what changed is drawn again).
     public func render(now: Double) -> CGImage? { picture(now: now, to: nil)?.image }
 
+    /// Lets go of the picture and all it is drawn with (a few hundred MB for a big room); the next one starts
+    /// from scratch, the sprites kept.
+    public func forgetPicture() { fast = nil }
+
     func picture(now: Double, to surfaces: RoomSurfaces?) -> RoomPicture? {
         guard renderer.maker is BitmapMaker else { return nil }
         if fast == nil { fast = FastFrame() }
@@ -1059,17 +1221,34 @@ public final class RoomEngine {
         }
     }
 
+    // ---- Parcels (room.js onFx 'chest') ------------------------------------------------------
+
+    /// The tile each parcel lies on, so the next one goes elsewhere.
+    var parcelCells: [String: Int] = [:]
+    /// Where parcel `id` lands for `actor` (or you): a free tile near them that nothing hides
+    /// (Iso.parcelSpot), as a point in the picture before zoom. `keep`: the parcels still lying about.
+    public func parcelSpot(_ id: String, near actor: String?, keep: Set<String>) -> (x: Double, y: Double)? {
+        parcelCells = parcelCells.filter { keep.contains($0.key) }
+        let C = Iso.cells(room)
+        guard let v = view(actor) ?? views.first(where: { $0.actor.kind == "user" }), v.cell < C.list.count else { return nil }
+        let taken = Set(views.map(\.cell)).union(parcelCells.filter { $0.key != id }.values)
+        let c = Iso.parcelSpot(room, open, C.list[v.cell], taken)
+        parcelCells[id] = c.id
+        let p = renderer.project(room, (D(c.x) + 0.5) * TU, (D(c.y) + 0.5) * TU, c.z)
+        return (p.x, p.y)
+    }
+
     // ---- Picking a character up (room.js mousedown / mousemove / mouseup) ---------------------
 
     /// Who is drawn over everything else: carried, or still falling from the pointer.
-    var onTop: Set<String> { Set(views.filter { $0.dragging || ($0.fall0 > 0 && $0.drop > 0) }.map { "a" + $0.id }) }
+    var onTop: Set<String> { Set(views.filter { $0.dragging }.map { "a" + $0.id }) }
 
     /// Pick the character up: they let go of their seat and hang from the pointer (fractions of the picture).
     public func grab(_ id: String, _ fx: Double, _ fy: Double, now: Double = 0) {
         guard !editing, let v = view(id), v.leftAt == nil else { return }
         v.dragging = true
         v.path = []
-        v.drop = 0; v.vy = 0; v.fall0 = 0      // caught mid-fall: they hang right at the pointer
+        v.drop = 0; v.vy = 0; v.fall0 = 0; v.hops = 0      // caught mid-fall: they hang right at the pointer
         v.knock = nil; v.hand = []; v.slide = nil; v.flung = nil; v.sw = nil; v.sway = 0
         // Picked up: a word as they go up (then shaking them gets more: swingStep).
         v.swSaid = now
@@ -1090,8 +1269,16 @@ public final class RoomEngine {
         while v.hand.count > 2, now - v.hand[0].t > 100 { v.hand.removeFirst() }
     }
 
+    /// Let go of from the pointer, the first touch of the floor: what they say, and dust when it was hard (room.js landed).
+    func landed(_ v: View, _ now: Double) {
+        v.shout = [Words.t("唉唷！", "Oof!"), Words.t("咚！", "Bonk!"), Words.t("頭好暈…", "So dizzy…")][Int(now) % 3]
+        v.shoutUntil = now + 1600
+        if v.vy > 170 || v.knock != nil { v.dustAt = now }
+    }
+
     /// Let go of: they fall at least this far (fine pixels), so it always reads as a fall.
     static let MIN_FALL = 6.0
+    static let GRAVITY = 900.0      // fine pixels a second, a second
 
     /// Where someone let go of with their feet at (hx, hy) (fine pixels) comes down: straight down onto the
     /// first floor under their feet they can stand on (the middle or either side; past furniture in the way),
@@ -1133,7 +1320,14 @@ public final class RoomEngine {
         guard let v = view(id), v.dragging else { return }
         let p = finePoint(fx, fy)
         let hx = p.x, hy = p.y + D(RoomEngine.M.feet) * 2 - 10       // their feet (look's dragging point)
-        if let spot = landing(hx, hy) { place(v, spot) }
+        if let spot = landing(hx, hy) {
+            place(v, spot)
+            // Straight down: on the tile, slid to right under the hand (as far as the tile goes).
+            let o = floorSpeed(hx - feetOf(v).x, 0), m = max(abs(o.a), abs(o.b))
+            let k = m > 0.45 ? 0.45 / m : 1
+            v.x += o.a * k; v.y += o.b * k
+            fitIn(v)
+        }
         v.path = []
         v.dragging = false
         // The fall starts where they hung: as high as they were over the landing (a little at least, and
@@ -1142,25 +1336,30 @@ public final class RoomEngine {
         let gap = land.y - hy
         let dx = hx - land.x
         v.drop = max(RoomEngine.MIN_FALL, gap, (dx * dx + gap * gap).squareRoot() / 2)
-        v.vy = 0
         v.fall0 = v.drop
         v.fallDX = dx
         v.fallDY = v.drop - gap
         v.nextWander = now + 6000
-        // Flung (the hand still going fast when it let go, in fine pixels a second): knocked over on landing.
+        // The hand's speed when it let go (fine pixels a second): they keep going with most of it, so on screen
+        // they leave the hand as fast as it moved and gravity bends them down from there. Sideways is over the
+        // floor; up the screen is half up into the air, half on into the room; down the screen is mostly out
+        // toward you, a little faster down. Over the floor at most 14 tiles a second (slideStep in the air:
+        // furniture and walls bounce them back). The word comes on landing (landed).
         let h = v.hand, z = D(zoom)
         let span = h.count > 1 ? (h[h.count - 1].t - h[0].t) / 1000 : 0
         let vx = span > 0.02 ? (h[h.count - 1].x - h[0].x) / z / span : 0, vy = span > 0.02 ? (h[h.count - 1].y - h[0].y) / z / span : 0
         v.hand = []
         let fresh = h.last.map { now - $0.t < 120 } ?? false
-        if (vx * vx + vy * vy).squareRoot() > 380 && fresh { v.knock = Knock(side: vx > 0 ? 1 : vx < 0 ? -1 : v.facing < 0 ? -1 : 1) }
-        // Going fast enough when let go: they slide on once down (a fifth of the throw, at most 7 tiles a
-        // second: about 4 tiles at most before friction stops them).
-        let fl = fresh ? floorSpeed(vx * 0.2, vy * 0.2) : (a: 0, b: 0)
-        let fs = (fl.a * fl.a + fl.b * fl.b).squareRoot(), cap = min(1, 7 / (fs == 0 ? 1 : fs))
-        v.flung = fs > 1 ? (fl.a * cap, fl.b * cap) : nil
-        v.shout = [Words.t("唉唷！", "Oof!"), Words.t("咚！", "Bonk!"), Words.t("頭好暈…", "So dizzy…")][Int(now) % 3]
-        v.shoutUntil = now + 1600
+        let speed = (vx * vx + vy * vy).squareRoot()
+        let sx = vx * 0.8, sy = vy * 0.8
+        v.vy = fresh ? min(300, max(-360, sy < 0 ? sy * 0.5 : sy * 0.3)) : 0
+        v.hops = 0
+        // Flung: knocked over on landing.
+        if speed > 380 && fresh { v.knock = Knock(side: vx > 0 ? 1 : vx < 0 ? -1 : v.facing < 0 ? -1 : 1) }
+        let fl = fresh ? floorSpeed(sx, sy < 0 ? sy * 0.5 : sy * 0.7) : (a: 0, b: 0)
+        let fs = (fl.a * fl.a + fl.b * fl.b).squareRoot(), cap = min(1, 14 / (fs == 0 ? 1 : fs))
+        v.slide = fs > 1 ? (fl.a * cap, fl.b * cap) : nil
+        v.flung = nil
     }
 
     /// Whoever is still being carried lands where they hang (the window closed or the drag was cut short).
@@ -1168,8 +1367,17 @@ public final class RoomEngine {
         for v in views where v.dragging { drop(v.id, v.dragX / D(max(1, width)), v.dragY / D(max(1, height)), now: now) }
     }
 
+    /// The bug they are after (for the checks): where it is, and whether it is being swatted now.
+    public func chasing(_ id: String, now: Double) -> (x: Double, y: Double, swat: Bool)? {
+        guard let b = view(id)?.bug else { return nil }
+        return (b.x, b.y, b.swatUntil > now)
+    }
+
     /// Knocked over just now (lying down or getting up).
     public func tumbling(_ id: String) -> Bool { view(id)?.knock != nil }
+    /// (For the checks) where the throw has them (not held, not walking a path: the paths' business), all of
+    /// them on floor they can stand on (fits): no wall or furniture in them.
+    public func clear(_ id: String) -> Bool { view(id).map { $0.dragging || !$0.path.isEmpty || fits($0, $0.x, $0.y) } ?? false }
 
     /// Standing again with nothing still going on: not knocked over, sliding or swinging, no afterimages left.
     public func settled(_ id: String) -> Bool {

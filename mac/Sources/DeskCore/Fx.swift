@@ -72,6 +72,12 @@ public final class Fx {
         }
     }
 
+    /// 開發者測試（設定 › 資料管理，defaults 的 devTools 打開才有）：現在就來一隻 bug 或一個包裹給你的小人。As test in fx.js
+    public func test(_ kind: String) {
+        guard let me = actors.map["user"] else { return }
+        if kind == "bug" { bug(me) } else if kind == "chest", !chests.values.contains(me.id) { chest(me, ttl: Self.parcelTTL) }
+    }
+
     /// A long turn done: a parcel for them
     func turn(_ a: Actor, _ duration: TimeInterval) {
         if duration >= Self.longTurn { chest(a, ttl: Self.chestTTL) }

@@ -221,8 +221,20 @@ public final class Progress {
         bump(["days", today(now), "activeMinutes"])
         bonus("active", "user", now)
         checkIn(now)
+        festival(now)
         onFlowMinute(station, focusing, now)
         commit()
+    }
+
+    /// The first minute at the computer during a festival, once a festival each year: it's on, until when.
+    func festival(_ now: Date) {
+        for ev in Catalog.festivalsAt(now) where p["festivals"][ev.id].int != ev.year {
+            store.editProgress { $0["festivals"][ev.id] = .number(Double(ev.year)) }
+            let end = ev.to.split(separator: "-").compactMap { Int($0) }
+            let to = end.count == 2 ? "\(end[0])/\(end[1])" : ev.to
+            let name = Words.name(ev.name)
+            onToast(Words.t("\(ev.mark) \(ev.name)到 \(to)：招募更容易抽到\(ev.name)的東西", "\(ev.mark) \(name) until \(to): pulls bring \(name) pieces more often"), "user")
+        }
     }
 
     /// 25 minutes on the same kind of work pay like a pomodoro; short pauses don't break the run.
@@ -303,18 +315,33 @@ public final class Progress {
 
     public struct Pull { public let id: String; public let duplicate: Bool }
 
-    public func pull(_ count: Int) -> (results: [Pull], error: String?) {
+    public func pull(_ count: Int, now: Date = Date()) -> (results: [Pull], error: String?) {
         let cost = Catalog.pullCost * count
         guard coins >= cost else { return ([], Words.t("金幣不足（需要 \(cost)）", "Not enough coins (it costs \(cost))")) }
         bump(["coins"], by: Double(-cost))
         // Only what the route has opened so far.
         let fullPool = Catalog.poolFor(openLevel)
         let rares = fullPool.filter { $0.rarity != "common" }
+        // During a festival some pulls come from what of its set isn't owned yet (Catalog.festivals). The other
+        // festivals' things, out of their days, come up together only offSeasonShare of the time.
+        let season = Set(Catalog.festivalsAt(now).flatMap(\.items))
+        let away = { (list: [Item]) in list.filter { Catalog.festive.contains($0.id) && !season.contains($0.id) } }
+        let home = { (list: [Item]) in list.filter { !Catalog.festive.contains($0.id) || season.contains($0.id) } }
+        let festive = fullPool.filter { season.contains($0.id) }
         var results: [Pull] = []
         for n in 0..<count {
             // A 10-pull always has at least one rare-or-better.
             let pity = count >= 10 && n == count - 1 && !rares.isEmpty && results.allSatisfy { r in Catalog.items.first { $0.id == r.id }?.rarity == "common" }
-            results.append(take(roll(fresh(pity ? rares : fullPool, fullPool))))
+            let have = Set(owned)
+            let missing = pity ? [] : festive.filter { !have.contains($0.id) }
+            let item: Item
+            if !missing.isEmpty && random() < Catalog.festivalShare { item = roll(missing) } else {
+                let list = pity ? rares : fullPool
+                let out = away(list)
+                let usual = home(list)
+                item = roll(fresh(!out.isEmpty && (usual.isEmpty || random() < Catalog.offSeasonShare) ? out : usual, fullPool))
+            }
+            results.append(take(item))
         }
         commit()
         return (results, nil)
@@ -384,6 +411,60 @@ extension Catalog {
     public static func landMaxFor(_ level: Int) -> Int { stages.reduce(stages.first?.land ?? 8) { n, s in s.level <= level ? (s.land ?? n) : n } }
     /// What the recruit machine can give at a level: weighted items unlocked by then.
     public static func poolFor(_ level: Int) -> [Item] { items.filter { (weight[$0.rarity] ?? 0) > 0 && unlockLevel($0.id) <= level } }
+    /// Easter Sunday in year y, (month, day) (the Gregorian reckoning).
+    static func easter(_ y: Int) -> (Int, Int) {
+        let a = y % 19, b = y / 100, c = y % 100
+        let h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30
+        let l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7
+        let m = (a + 11 * h + 22 * l) / 451
+        let n = h + l - 7 * m + 114
+        return (n / 31, n % 31 + 1)
+    }
+    /// The first and last day of a festival's run that begins in year y (local midnights), nil if unknown.
+    static func festivalWindow(_ f: Festival, _ y: Int) -> (Date, Date)? {
+        let cal = Progress.calendar
+        func md(_ s: String) -> (Int, Int)? { let p = s.split(separator: "-").compactMap { Int($0) }; return p.count == 2 ? (p[0], p[1]) : nil }
+        func day(_ y: Int, _ md: (Int, Int), _ shift: Int = 0) -> Date? {
+            cal.date(from: DateComponents(year: y, month: md.0, day: md.1)).flatMap { cal.date(byAdding: .day, value: shift, to: $0) }
+        }
+        if !f.from.isEmpty {
+            guard let a = md(f.from), let b = md(f.to), let start = day(y, a), let end = day(f.from <= f.to ? y : y + 1, b) else { return nil }
+            return (start, end)
+        }
+        guard let mid = f.on == "easter" ? easter(y) : festivalDays[f.on]?[y].flatMap(md),
+              let start = day(y, mid, -f.before), let end = day(y, mid, f.after) else { return nil }
+        return (start, end)
+    }
+    /// The festivals on at a time (most often none, now and then two), in the local (Gregorian) calendar:
+    /// each with this run's days as from and to (month-day) and the year it began.
+    public static func festivalsAt(_ now: Date = Date()) -> [Festival] {
+        let cal = Progress.calendar
+        let today = cal.startOfDay(for: now)
+        let year = cal.component(.year, from: today)
+        let md = { (d: Date) in let c = cal.dateComponents([.month, .day], from: d); return String(format: "%02d-%02d", c.month!, c.day!) }
+        var on: [Festival] = []
+        for f in festivals {
+            for y in [year - 1, year] {
+                guard let (start, end) = festivalWindow(f, y), today >= start, today <= end else { continue }
+                on.append(Festival(id: f.id, name: f.name, mark: f.mark, from: md(start), to: md(end), on: f.on, before: f.before, after: f.after, icon: f.icon, items: f.items, year: y))
+            }
+        }
+        return on
+    }
+    /// The chance of each rarity from a machine's pool (leaving out the boost for missing festival pieces): the everyday
+    /// things and what's in season, and the other festivals' things together at offSeasonShare, each by rarity weight.
+    public static func rarityOdds(_ pool: [(id: String, rarity: String)], season: Set<String> = []) -> [String: Double] {
+        let away = pool.filter { festive.contains($0.id) && !season.contains($0.id) }
+        let home = pool.filter { !festive.contains($0.id) || season.contains($0.id) }
+        let groups = !away.isEmpty && !home.isEmpty ? [(home, 1 - offSeasonShare), (away, offSeasonShare)] : [(away.isEmpty ? home : away, 1.0)]
+        var odds: [String: Double] = [:]
+        for (list, k) in groups {
+            let total = Double(list.reduce(0) { $0 + (weight[$1.rarity] ?? 0) })
+            guard total > 0 else { continue }
+            for i in list { odds[i.rarity, default: 0] += k * Double(weight[i.rarity] ?? 0) / total }
+        }
+        return odds
+    }
 
     /// What building costs: blocks by the piece, furniture and plants by rarity. Taking away gives half back.
     public static func priceOf(_ id: String) -> Int {

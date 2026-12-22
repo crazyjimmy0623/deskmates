@@ -20,6 +20,7 @@
   const MAX_SCALE = 4;
   const MIN = { w: 280, h: 220 }; // RoomWindow.minSize
   const html = document.documentElement;
+  const body = document.body;
   let DPR = RoomApp.dpr();
 
   let own = false; // this page is our own island's room window (windows.js says)
@@ -175,27 +176,69 @@
     document.body.append(root);
     box.prepend(viewport);
     Object.assign(state, { toView, placeTag, placeHit, onFrame: frame, onLayout: laidOut, fades: true });
-    // Hidden until the 房間 button opens it (it fades in then).
-    html.style.transition = 'none';
-    html.style.opacity = open ? '1' : '0';
+    // Hidden until the 房間 button opens it (it fades in then). (The page's body fades, not the page: the
+    // ones in the air between the island and the room are drawn outside it, carry.js, and stay.)
+    body.style.transition = 'none';
+    body.style.opacity = open ? '1' : '0';
     RoomApp.setIgnore(true);
     measure();
     refit();
   }
 
-  // Opening fades in along the grow curve (0.32 s); closing and minimizing fade out in 0.16 s.
+  // Opening fades in along the grow curve (0.32 s); closing and minimizing fade out in 0.16 s. Closing
+  // ('tuck') shrinks into the island instead, as the Mac's does (Tuck.swift).
   function fade(kind) {
-    state.hidden = kind === 'out'; // closing or minimizing: windows.js hides the window after the fade
-    if (kind === 'now') { html.style.transition = 'none'; html.style.opacity = '1'; return; }
+    state.hidden = kind === 'out' || kind === 'tuck'; // windows.js hides the window after it
+    if (kind === 'tuck') { tuck(); return; }
+    untuck();
+    if (kind === 'now') { body.style.transition = 'none'; body.style.opacity = '1'; return; }
     if (kind === 'in') {
-      if (html.style.opacity !== '0') { html.style.transition = 'none'; html.style.opacity = '0'; }
-      void html.offsetWidth;
-      html.style.transition = 'opacity 0.32s cubic-bezier(0.2, 0.9, 0.3, 1)';
-      html.style.opacity = '1';
+      if (body.style.opacity !== '0') { body.style.transition = 'none'; body.style.opacity = '0'; }
+      void body.offsetWidth;
+      body.style.transition = 'opacity 0.32s cubic-bezier(0.2, 0.9, 0.3, 1)';
+      body.style.opacity = '1';
     } else {
-      html.style.transition = 'opacity 0.16s ease-in-out';
-      html.style.opacity = '0';
+      body.style.transition = 'opacity 0.16s ease-in-out';
+      body.style.opacity = '0';
     }
+  }
+
+  // Closed: the room (drawn once more without the ones who just took off for the island, carry.js closing)
+  // shrinks into the island, the 房間 button with the card open, as it fades (0.34 s, the Mac's Tuck: the
+  // same curve, gone by the time it gets there). Reduced motion, or no island to be seen: a fade.
+  const TUCK_MS = 340;
+  let tucks = [];
+  let tuckId = 0;
+  function untuck() {
+    tuckId += 1;
+    for (const a of tucks) a.cancel();
+    tucks = [];
+  }
+  async function tuck() {
+    untuck();
+    const id = tuckId;
+    RoomApp.paint();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const to = still || !rect ? null : await Promise.race([
+      desk.invoke('carry:home').catch(() => null),
+      new Promise((r) => setTimeout(() => r(null), 150)),
+    ]);
+    if (id !== tuckId || open) return; // opened again meanwhile
+    if (!to || !rect || !(to.w > 0)) { fade('out'); return; }
+    const k = Math.min(1, Math.max(0.04, (to.w * 0.9) / rect.w));
+    const dx = to.x + to.w / 2 - (rect.x + rect.w / 2);
+    const dy = to.y + to.h / 2 - (rect.y + rect.h / 2);
+    body.style.transition = 'none';
+    body.style.opacity = '1';
+    root.style.transformOrigin = '50% 50%';
+    const go = root.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }],
+      { duration: TUCK_MS, easing: 'cubic-bezier(0.5, 0, 0.75, 0.25)', fill: 'forwards' });
+    tucks = [go, root.animate([{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }], { duration: TUCK_MS, fill: 'forwards' })];
+    go.finished.then(() => {
+      if (id !== tuckId) return;
+      body.style.opacity = '0';
+      untuck();
+    }, () => {});
   }
 
   // ---- Where the window is (windows.js setRoomFrame / animateRoom) ----
@@ -403,6 +446,8 @@
   // Closed: building stops, whoever is carried lands, the blueprint question is forgotten.
   function closed() {
     if (drag?.carrying) RoomApp.dropAt(drag.carrying, drag.carrying.dragX || 0, drag.carrying.dragY || 0);
+    // Out in the air in the hand: let go now (the window no longer takes the mouse, so no button up comes).
+    if (drag?.handed) RoomCarry.up(drag.handed, null);
     drag = null;
     confirm = null;
     if (emergeTo) { emergeDone = true; fadeEmerge(); }
@@ -1086,7 +1131,16 @@
           RoomApp.grab(v);
         }
       }
-      if (drag.carrying) {
+      // Carried out of the window: into the air (carry.js), to the island if let go out there.
+      const r = box.getBoundingClientRect();
+      if (drag.carrying && (p.x < 0 || p.y < 0 || p.x > r.width || p.y > r.height) && window.RoomCarry) {
+        const v = drag.carrying;
+        drag.carrying = null;
+        drag.handed = v.id;
+        RoomCarry.lift(v, { x: e.clientX, y: e.clientY });
+      }
+      if (drag.handed) RoomCarry.move(drag.handed, { x: e.clientX, y: e.clientY });
+      else if (drag.carrying) {
         const f = fraction(p, true);
         RoomApp.carry(drag.carrying, f.x * canvas.width, f.y * canvas.height);
       } else if (drag.panned) {
@@ -1108,6 +1162,7 @@
     if (!d) return;
     const p = local(e);
     cursorAt(p);
+    if (d.handed) { RoomCarry.up(d.handed, { x: e.clientX, y: e.clientY }); return; }
     if (d.carrying) {
       const f = fraction(p, true);
       RoomApp.dropAt(d.carrying, f.x * canvas.width, f.y * canvas.height);
@@ -1440,7 +1495,7 @@
     skyKey = pulledKey();
     skyRow.scrollLeft = keep;
   }
-  const PULLED = [['fireflies', '螢火蟲', 'Fireflies'], ['aurora', '極光', 'Aurora']];
+  const PULLED = [['fireflies', '螢火蟲', 'Fireflies'], ['aurora', '極光', 'Aurora'], ['fireworks', '煙火', 'Fireworks'], ['fullmoon', '滿月', 'Full Moon'], ['bats', '蝙蝠', 'Bats'], ['meteors', '流星雨', 'Meteor Shower'], ['lanterns', '天燈夜', 'Lantern Night'], ['milkyway', '銀河', 'Milky Way'], ['ufo', '幽浮', 'UFO']];
   // Which of them are pulled: the bar is drawn again when that changes (not on every progress tick).
   const pulledKey = () => (state.progress?.owned || []).filter((id) => id.startsWith('sky:')).sort().join();
   let skyKey = '';
@@ -1551,5 +1606,29 @@
     applySettings(init.settings);
   });
 
-  window.RoomWin = { message, changed, cam, geom: () => geom(), fit: refit, chrome: () => chrome, barStep, progress: showLevel };
+  // For the ones in the air (carry.js), in points on the sheet (the page's own): is a point on the window, how far off it;
+  // a point on it <-> the canvas (device pixels, pinned to the picture); room.js units -> the sheet; how many
+  // points a mini pixel of a character is in the room; and whether the window has opened all the way.
+  const carryGeo = {
+    open: () => own && open && !state.hidden,
+    inside: (p) => own && open && !!rect && !!p && p.x >= rect.x && p.x <= rect.x + rect.w && p.y >= rect.y && p.y <= rect.y + rect.h,
+    // How far a point is off the window (0 on it; not open: Infinity).
+    away: (p) => (own && open && !!rect && !!p
+      ? Math.hypot(Math.max(rect.x - p.x, 0, p.x - rect.x - rect.w), Math.max(rect.y - p.y, 0, p.y - rect.y - rect.h)) : Infinity),
+    toCanvas(p) {
+      const r = box.getBoundingClientRect();
+      const f = fraction({ x: p.x - r.left, y: p.y - r.top }, true);
+      return f && { x: f.x * canvas.width, y: f.y * canvas.height };
+    },
+    fromRoom(x, y) {
+      const r = box.getBoundingClientRect();
+      const q = toView(x, y);
+      return { x: r.left + q.x, y: r.top + q.y };
+    },
+    fromCanvas: (x, y) => carryGeo.fromRoom(x / RoomApp.dpr(), y / RoomApp.dpr()),
+    charK: () => toView(2 * RoomApp.Z() / RoomApp.dpr(), 0).x - toView(0, 0).x,
+    settled: () => own && open && !!rect && !growing && !move && (!emergeTo || emergeDone) && (G || geom()).pic.w > 0,
+  };
+
+  window.RoomWin = { message, changed, cam, geom: () => geom(), fit: refit, chrome: () => chrome, barStep, progress: showLevel, carry: carryGeo };
 })();

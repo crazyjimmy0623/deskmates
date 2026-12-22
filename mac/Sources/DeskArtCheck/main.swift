@@ -7,7 +7,40 @@ import CoreGraphics
 // deskart-check <dir>: draws every case in <dir>/cases.json with DeskArt and compares the fills
 // with <dir>/js.txt (made by tools/deskart/record.js from Deskmates' JavaScript).
 var args = Array(CommandLine.arguments.dropFirst())
+// deskart-check shot <out.png> <room.json> [day|evening|night] [station] [skin] [fling]: a room drawn as the room window
+// (fling: asleep, picked up and thrown to the right, drawn lying where they were knocked over)
+// draws it, a mate working at the station, to look at (a themed room for a preview, say).
+if args.first == "shot" {
+    guard args.count >= 3, let json = try? String(contentsOfFile: args[2], encoding: .utf8) else { print("usage: deskart-check shot <out.png> <room.json> [day|evening|night][+weather][@seconds] [station] [skin] [fling]"); exit(2) }
+    let e = RoomEngine(roomJSON: json)
+    var seed: Int64 = 7
+    e.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+    // "night+ufo": the time of day and a weather; "night+ufo@5000": and so many seconds on.
+    let tod = (args.count > 3 ? args[3] : "day").split(separator: "@").map(String.init)
+    let sky = tod[0].split(separator: "+").map(String.init)
+    e.timeOfDay = sky[0]
+    e.weatherSetting = sky.count > 1 ? sky[1] : "clear"
+    e.fit(maxW: 900, maxH: 720)
+    var now = 1_700_000_000_000.0 + (tod.count > 1 ? (Double(tod[1]) ?? 0) * 1000 : 0)
+    let fling = args.count > 6 && args[6] == "fling"
+    e.sync([RoomActor(id: "claude:a1", name: "", state: fling ? "sleep" : "work", station: args.count > 4 ? args[4] : "chat", skin: args.count > 5 ? args[5] : "office", hue: 35)], now: now)
+    for _ in 0..<300 { now += 100; e.step(dt: 0.1, now: now) }
+    if fling {
+        // (Over the front of the picture, the ground floor or the grass before it.)
+        e.grab("claude:a1", 0.3, 0.74, now: now)
+        var fx = 0.3
+        for _ in 0..<8 { now += 16; fx += 0.03; e.carry("claude:a1", fx, 0.75, now: now); e.step(dt: 0.016, now: now) }
+        e.drop("claude:a1", fx, 0.75, now: now)
+        var down = 0
+        for _ in 0..<400 { now += 16; e.step(dt: 0.016, now: now); if e.tumbling("claude:a1") { down += 1; if down > 70 { break } } }
+        print(down > 70 ? "knocked over" : "not knocked over (\(down) frames tumbling)")
+    }
+    guard let img = e.render(now: now), CanvasBitmap.writePNG(img, URL(fileURLWithPath: args[1])) else { print("could not draw the room"); exit(1) }
+    print("wrote \(args[1])")
+    exit(0)
+}
 // deskart-check look <out.png> <skin>…: the skins side by side in every island pose, 8x, to look at.
+// A skin can wear extras: office|glasses,mustache
 if args.first == "look" {
     let skins = Array(args.dropFirst(2))
     guard args.count >= 3 else { print("usage: deskart-check look <out.png> <skin>…"); exit(2) }
@@ -21,7 +54,8 @@ if args.first == "look" {
     for (row, skin) in skins.enumerated() {
         var col = 0
         for p in poses { for f in 0..<p.frames {
-            if let img = Cast.characterImage(skin, prop: false, pose: p.pose, frame: f) {
+            let look = skin.split(separator: "|", maxSplits: 1).map(String.init)
+            if let img = Cast.characterImage(look[0], accessory: look.count > 1 ? look[1] : nil, prop: false, pose: p.pose, frame: f) {
                 ctx.draw(img, in: CGRect(x: col * cw * k, y: (skins.count - 1 - row) * ch * k, width: cw * k, height: ch * k))
             }
             col += 1
@@ -56,12 +90,13 @@ struct Recipe: Decodable {
     let recipe: R
 }
 struct Drawn: Decodable { let pal: [String]; let px: String; let w: Int? }
-struct File: Decodable { let cases: [Case]; let recipes: [Recipe]; let drawn: [String: Drawn] }
+struct File: Decodable { let cases: [Case]; let recipes: [Recipe]; let fits: [String: [String: [Int]]]; let drawn: [String: Drawn] }
 
 let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url.appendingPathComponent("cases.json")))
 for r in file.recipes {
     Sprites.skins["mix:\(r.id)"] = Sprites.skinFor(head: r.recipe.head, hat: r.recipe.hat, body: r.recipe.body, extra: r.recipe.extra, colors: r.recipe.colors ?? [:])
 }
+Sprites.fits = file.fits
 for (id, a) in file.drawn { Sprites.drawn["draw:\(id)"] = Sprites.makeDrawn(["base": Sprites.decodeArt(pal: a.pal, px: a.px, width: a.w ?? 32)]) }
 
 func num(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d) }
@@ -135,10 +170,13 @@ func checkCore(_ url: URL) -> Int32 {
     p.onUfo()
     _ = p.spend(7); _ = p.spend(-3)
     store.editProgress { $0["coins"] = .number(($0["coins"].double ?? 0) + 400) }
-    var pulls = [p.pull(1), p.pull(10), p.pull(10), p.pull(1)]
+    // Out of any festival, then two 10-pulls at Christmas (some from its set not owned yet).
+    let off = Progress.calendar.date(from: DateComponents(year: 2026, month: 7, day: 1, hour: 12))!
+    let xmas = Progress.calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 12))!
+    var pulls = [p.pull(1, now: off), p.pull(10, now: off), p.pull(10, now: off), p.pull(1, now: off), p.pull(10, now: xmas), p.pull(10, now: xmas)]
     // Ten duplicates in a row: the next pull is something not owned yet.
     store.editProgress { $0["dupes"] = .number(10) }
-    pulls.append(p.pull(1))
+    pulls.append(p.pull(1, now: off))
     // Two of the level-ups' free pulls taken (the third stays waiting in progress.gifts).
     let gifts = [p.gift(), p.gift()]
     // Hooks into actors: a Claude session working and finishing.
@@ -192,6 +230,19 @@ func checkCore(_ url: URL) -> Int32 {
     same("pulls", pj, theirs["pulls"])
     let gj: JSON = .array(gifts.map { r in .object(["results": .array(r.results.map { .object(["id": .string($0.id), "duplicate": .bool($0.duplicate)]) }), "level": r.level.map { .number(Double($0)) } ?? .null]) })
     same("gifts", gj, theirs["gifts"])
+    // The festivals on, every day of ten years, kept where it changes.
+    var festivals: [String] = []
+    var day = Progress.calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 12))!
+    while Progress.calendar.component(.year, from: day) < 2036 {
+        let on = Catalog.festivalsAt(day)
+        let line = on.isEmpty ? "-" : on.map { "\($0.id) \($0.from)..\($0.to) \($0.year)" }.joined(separator: " + ")
+        if !(festivals.last?.hasSuffix(" \(line)") ?? false) {
+            let c = Progress.calendar.dateComponents([.year, .month, .day], from: day)
+            festivals.append(String(format: "%04d-%02d-%02d ", c.year!, c.month!, c.day!) + line)
+        }
+        day = Progress.calendar.date(byAdding: .day, value: 1, to: day)!
+    }
+    same("festivals", .array(festivals.map { .string($0) }), theirs["festivals"])
     // An old save is kept beside itself before it is changed; a current one is not copied.
     do {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("deskcore-old-\(getpid())")

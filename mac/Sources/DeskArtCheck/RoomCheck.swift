@@ -186,7 +186,16 @@ private final class Scene {
     }
 }
 
+/// ROOM_PART: only a part, so check-all can run them side by side: "card/k/n" the graphics card on every n-th
+/// blueprint from the k-th, "main" all the rest. Not set: everything.
 func checkRoom(_ url: URL) -> Int32 {
+    let part = ProcessInfo.processInfo.environment["ROOM_PART"] ?? ""
+    let card = part.split(separator: "/").map(String.init)
+    if card.first == "card" {
+        guard card.count == 3, let k = Int(card[1]), let n = Int(card[2]), n > 0, (0..<n).contains(k) else { print("✗ ROOM_PART=card/k/n"); return 2 }
+        return gpuSweep(BLUEPRINT_ORDER.enumerated().filter { $0.offset % n == k }.map(\.element)) == 0 ? 0 : 1
+    }
+    guard part.isEmpty || part == "main" else { print("✗ ROOM_PART: main or card/k/n"); return 2 }
     guard let cases = try? JSONV.parse(String(contentsOf: url.appendingPathComponent("room-cases.json"), encoding: .utf8)),
           let js = try? String(contentsOf: url.appendingPathComponent("room-js.txt"), encoding: .utf8) else { print("no room-cases.json / room-js.txt"); return 2 }
     var mine: [String] = []
@@ -310,16 +319,17 @@ func checkRoom(_ url: URL) -> Int32 {
             }
         }, fit: {}, icon: { _ in })
     }
-    let gpuBad = gpuSweep()
+    let gpuBad = part == "main" ? 0 : gpuSweep(BLUEPRINT_ORDER)
     var shots = roomShots()
     for (n, img) in roomFling() { shots[n] = img }
+    let throwsOK = roomThrows()
     for (n, img) in shots { CanvasBitmap.writePNG(img, outDir.appendingPathComponent("\(n).png")) }
     print(over == 0 ? "✓ cached pictures: \(compared) frames, the same as drawing from scratch (largest difference \(Int(worst))/255)"
                     : "✗ cached pictures: \(over) values differ by more than 2/255 over \(compared) frames (largest \(Int(worst))/255)")
     let sortedT = times.sorted()
     if !sortedT.isEmpty { print("  frame times: median \(String(format: "%.1f", sortedT[sortedT.count / 2])) ms, 90% \(String(format: "%.1f", sortedT[sortedT.count * 9 / 10])) ms, max \(String(format: "%.1f", sortedT.last!)) ms over \(times.count) frames") }
     print("  pictures: \(shots.keys.sorted().map { "\($0).png" }.joined(separator: ", ")) in \(outDir.path)")
-    return bad == 0 && logic == 0 && over == 0 && gpuBad == 0 ? 0 : 1
+    return bad == 0 && logic == 0 && over == 0 && gpuBad == 0 && throwsOK ? 0 : 1
 }
 
 /// A room picture's bytes as RGBA (the GPU's pictures are BGRA, the order the screen keeps them in).
@@ -332,7 +342,7 @@ func rgbaBytes(_ img: CGImage) -> [UInt8] {
 
 /// The graphics card's light, grade and bloom against drawing from scratch: every blueprint by day,
 /// at dusk and at night, clear, in rain and in snow, a few frames each with everyone walking about.
-private func gpuSweep() -> Int {
+private func gpuSweep(_ rooms: [String]) -> Int {
     let asked = ProcessInfo.processInfo.environment["DESKART_GPU"] == "1"
     guard RoomGPU.available else {
         print(asked ? "✗ graphics card: asked for (DESKART_GPU=1) but Metal is not there" : "- graphics card: none, skipped")
@@ -343,9 +353,9 @@ private func gpuSweep() -> Int {
     FastFrame.useGPU = true
     defer { FastFrame.useGPU = was }
     var worst: Float = 0, over = 0, frames = 0, times: [Double] = []
-    for bp in BLUEPRINT_ORDER {
+    for bp in rooms {
         for tod in ["day", "dusk", "night"] {
-            for weather in ["clear", "rain", "snow", "aurora", "fireflies"] {
+            for weather in ["clear", "rain", "snow", "aurora", "fireflies", "fireworks", "fullmoon", "bats", "lanterns", "ufo"] { autoreleasepool {   // (each room's graphics-card buffers go when it is done: a tool has no pool of its own)
                 func engine() -> RoomEngine {
                     let e = RoomEngine(roomJSON: Iso.blueprintRoom(bp, 10).json.stringify())
                     var seed: Int64 = 7
@@ -376,7 +386,7 @@ private func gpuSweep() -> Int {
                     over += n
                     frames += 1
                 }
-            }
+            } }
         }
     }
     let s = times.sorted()
@@ -384,7 +394,7 @@ private func gpuSweep() -> Int {
         print("✗ graphics card: only \(FastFrame.gpuFrames - framesBefore) of \(times.count) frames were done on the card")
         return max(1, over)
     }
-    print(over == 0 ? "✓ graphics card: \(frames) frames over \(BLUEPRINT_ORDER.count) rooms × day/dusk/night × clear/rain/snow/aurora/fireflies, the same as drawing from scratch (largest difference \(Int(worst))/255)"
+    print(over == 0 ? "✓ graphics card: \(frames) frames over \(rooms.joined(separator: ", ")) × day/dusk/night × clear/rain/snow/aurora/fireflies/fireworks/fullmoon/bats/lanterns/ufo, the same as drawing from scratch (largest difference \(Int(worst))/255)"
                     : "✗ graphics card: \(over) values differ by more than 2/255 over \(frames) frames (largest \(Int(worst))/255)")
     if !s.isEmpty { print("  frame times: median \(String(format: "%.1f", s[s.count / 2])) ms, 90% \(String(format: "%.1f", s[s.count * 9 / 10])) ms") }
     return over
@@ -424,9 +434,59 @@ private func roomFling() -> [String: CGImage] {
         fell = fell || e.tumbling("user")
         if i % 4 == 0 { let img = e.render(now: now); if e.tumbling("user") && out["room-knock"] == nil && i > 60 { out["room-knock"] = img } }
     }
+    // A bug for 9 s: it runs off and they catch up with it more than once, then it is gone.
+    e.fight("user", until: now + 9000)
+    var swats = 0, wasSwat = false, spots = Set<String>()
+    for _ in 0..<600 {
+        now += 16
+        e.step(dt: 0.016, now: now)
+        if let b = e.chasing("user", now: now) {
+            if b.swat && !wasSwat { swats += 1; if swats == 2 { out["room-bug"] = e.render(now: now) } }
+            wasSwat = b.swat
+            spots.insert("\(Int(b.x.rounded())),\(Int(b.y.rounded()))")
+        }
+    }
+    print(swats >= 2 && spots.count >= 3 && e.chasing("user", now: now) == nil
+          ? "✓ a bug: runs about (\(spots.count) tiles), caught up with \(swats) times, gone at the end"
+          : "✗ bug: swatted \(swats) times over \(spots.count) tiles, still there \(e.chasing("user", now: now) != nil)")
     print(shaken && fell && e.settled("user") ? "✓ swung, thrown, knocked over: up and standing on a tile again"
           : "✗ fling: said \(shaken) fell \(fell) settled \(e.settled("user")) \(e.debugLines().first ?? "")")
     return out
+}
+
+/// Thrown every which way from all over the room, fast and slow, 60 times: never, in the air or sliding, any
+/// of them in a wall or furniture (RoomEngine fits), and standing on a tile again after each.
+private func roomThrows() -> Bool {
+    let e = RoomEngine(roomJSON: Iso.blueprintRoom("shop", 10).json.stringify())
+    var seed: Int64 = 77
+    let rnd = { () -> Double in seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
+    e.random = rnd
+    e.timeOfDay = "day"
+    e.weatherSetting = "clear"
+    e.fit(maxW: 900, maxH: 760)
+    var now = 1_700_000_000_000.0
+    e.sync([RoomActor(id: "user", kind: "user", name: "吉米", skin: "commander", hue: 35),
+            RoomActor(id: "resident:r1", kind: "resident", name: "小貓", skin: "cat")], now: now)
+    for _ in 0..<100 { now += 100; e.step(dt: 0.1, now: now) }
+    var bad = 0, frames = 0, stuck = 0
+    for _ in 0..<60 {
+        var fx = 0.2 + rnd() * 0.6, fy = 0.15 + rnd() * 0.6
+        let a = rnd() * 2 * Double.pi, v = 0.005 + rnd() * 0.05
+        e.grab("user", fx, fy, now: now)
+        for _ in 0..<6 { now += 16; fx += cos(a) * v; fy += sin(a) * v; e.carry("user", fx, fy, now: now); e.step(dt: 0.016, now: now) }
+        e.drop("user", fx, fy, now: now)
+        for _ in 0..<500 {
+            now += 16
+            e.step(dt: 0.016, now: now)
+            frames += 1
+            for id in ["user", "resident:r1"] where !e.clear(id) { bad += 1 }
+            if e.settled("user") { break }
+        }
+        if !e.standing("user") { stuck += 1 }
+    }
+    print(bad == 0 && stuck == 0 ? "✓ thrown 60 ways: never in a wall or furniture (\(frames) frames), standing after each"
+          : "✗ throws: \(bad) frames in a wall or furniture, \(stuck) not standing after")
+    return bad == 0 && stuck == 0
 }
 
 /// Pictures to look at: three characters at their places at night, a piece in hand (the see-through

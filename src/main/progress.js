@@ -1,7 +1,7 @@
 // Coins, XP, stats, achievements and the recruit (gacha) machine.
 // Currency is only ever earned by working — there is no way to buy it.
 const { EventEmitter } = require('events');
-const { ITEMS, RARITY, ACHIEVEMENTS, STATIONS, TOP_LEVEL, PULL_COST, DUPLICATE_REFUND, DUPE_PITY, BONUS_POINTS, BONUS_COIN_EVERY, BONUS_XP_EVERY, BONUS_DONE, BONUS_PAYS, stageAt, landMaxFor, poolFor } = require('../shared/catalog');
+const { ITEMS, RARITY, ACHIEVEMENTS, STATIONS, TOP_LEVEL, PULL_COST, DUPLICATE_REFUND, DUPE_PITY, EVENT_SHARE, OFF_SEASON_SHARE, FESTIVE, eventsAt, BONUS_POINTS, BONUS_COIN_EVERY, BONUS_XP_EVERY, BONUS_DONE, BONUS_PAYS, stageAt, landMaxFor, poolFor } = require('../shared/catalog');
 const Words = require('../shared/words');
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -205,8 +205,21 @@ class Progress extends EventEmitter {
     this.today().activeMinutes += 1;
     this.bonus('active', 'user');
     this.checkIn();
+    this.festival();
     this.onFlowMinute(station, focusing);
     this.commit();
+  }
+
+  // The first minute at the computer during a festival, once a festival each year: it's on, until when.
+  festival(now = new Date()) {
+    const p = this.p;
+    for (const ev of eventsAt(now)) {
+      if (p.festivals?.[ev.id] === ev.year) continue;
+      p.festivals = { ...p.festivals, [ev.id]: ev.year };
+      const [mm, dd] = ev.to.split('-').map(Number);
+      const name = this.name(ev.name);
+      this.emit('toast', { text: this.t(`${ev.mark} ${ev.name}到 ${mm}/${dd}：招募更容易抽到${ev.name}的東西`, `${ev.mark} ${name} until ${mm}/${dd}: pulls bring ${name} pieces more often`), actorId: 'user' });
+    }
   }
 
   // Auto focus sessions, for people working without AI: 25 minutes on the same kind of work pay
@@ -293,7 +306,7 @@ class Progress extends EventEmitter {
 
   // ---- Recruiting ------------------------------------------------------------
 
-  pull(count = 1) {
+  pull(count = 1, now = new Date()) {
     const p = this.p;
     const cost = PULL_COST * count;
     if (p.coins < cost) return { error: `金幣不足（需要 ${cost}）` };
@@ -301,11 +314,26 @@ class Progress extends EventEmitter {
     // Only what the route has opened so far.
     const fullPool = poolFor(this.openLevel);
     const rares = fullPool.filter((i) => i.rarity !== 'common');
+    // During a festival some pulls come from what of its set isn't owned yet (Catalog.EVENTS). The other
+    // festivals' things, out of their days, come up together only OFF_SEASON_SHARE of the time.
+    const season = new Set(eventsAt(now).flatMap((e) => e.items));
+    const away = (list) => list.filter((i) => FESTIVE.has(i.id) && !season.has(i.id));
+    const home = (list) => list.filter((i) => !FESTIVE.has(i.id) || season.has(i.id));
+    const festive = fullPool.filter((i) => season.has(i.id));
     const results = [];
     for (let n = 0; n < count; n++) {
       // A 10-pull always contains at least one rare-or-better.
       const pity = count >= 10 && n === count - 1 && rares.length > 0 && results.every((r) => ITEMS.find((i) => i.id === r.id).rarity === 'common');
-      results.push(this.take(this.roll(this.fresh(pity ? rares : fullPool, fullPool))));
+      const missing = pity ? [] : festive.filter((i) => !p.owned.includes(i.id));
+      let item;
+      if (missing.length && Math.random() < EVENT_SHARE) item = this.roll(missing);
+      else {
+        const list = pity ? rares : fullPool;
+        const out = away(list);
+        const usual = home(list);
+        item = this.roll(this.fresh(out.length && (!usual.length || Math.random() < OFF_SEASON_SHARE) ? out : usual, fullPool));
+      }
+      results.push(this.take(item));
     }
     this.commit();
     return { results };

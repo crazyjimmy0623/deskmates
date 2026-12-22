@@ -30,7 +30,7 @@
     '🍅': 'timer', '⏰': 'alarm.fill', '⏱': 'alarm.fill',
     '💧': 'drop.fill', '🙆': 'figure.arms.open',
     '🎉': 'arrow.up.circle.fill', '⬆': 'arrow.up.circle.fill',
-    '🎁': 'gift.fill', '🏆': 'trophy.fill', '🔥': 'flame.fill', '📅': 'calendar', '📦': 'shippingbox.fill',
+    '🎁': 'gift.fill', '🎄': 'gift.fill', '🎃': 'flame.fill', '🥮': 'star.fill', '🎐': 'sun.max.fill', '🐉': 'flag.fill', '🐣': 'sparkle', '💝': 'heart.fill', '🧧': 'gift.fill', '🎆': 'sparkles', '🏆': 'trophy.fill', '🔥': 'flame.fill', '📅': 'calendar', '📦': 'shippingbox.fill',
     '⭐': 'star.fill', '🏡': 'house.fill', '🏠': 'house.fill', '🤖': 'sparkle',
     '❤': 'heart.fill', '♥': 'heart.fill',
   };

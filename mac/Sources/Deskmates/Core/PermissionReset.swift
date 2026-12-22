@@ -35,6 +35,22 @@ enum PermissionReset: String {
         }
     }
 
+    /// Without asking or restarting: clear this one record in the background (PermissionGuide.prepare,
+    /// only while it isn't allowed, so nothing is lost), then `done` on the main thread.
+    func quietly(_ done: @escaping () -> Void) {
+        guard Bundle.main.bundleIdentifier == MaintenancePlan.domain else { done(); return }
+        let args = arguments
+        DispatchQueue.global(qos: .userInitiated).async {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            task.arguments = args
+            task.standardOutput = FileHandle.nullDevice
+            task.standardError = FileHandle.nullDevice
+            if (try? task.run()) != nil { task.waitUntilExit() }
+            DispatchQueue.main.async(execute: done)
+        }
+    }
+
     // Keep the bundle installed until macOS has resolved the identifier.
     func perform() -> Bool {
         do {

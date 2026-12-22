@@ -81,7 +81,8 @@ class Actors extends EventEmitter {
       || (skin.startsWith('mix:') && (characters.customs || []).some((m) => `mix:${m.id}` === skin))
       || (skin.startsWith('draw:') && (characters.drawings || []).some((m) => `draw:${m.id}` === skin));
     if (!isCustom && !(SKIN_IDS.has(skin) && owned.has(`skin:${skin}`))) skin = fallback;
-    const accessory = pick?.accessory && owned.has(`acc:${pick.accessory}`) ? pick.accessory : null;
+    // Several extras at once ('partyhat,foxtail'): only the ones still owned.
+    const accessory = String(pick?.accessory || '').split(',').filter((a) => a && owned.has(`acc:${a}`)).join(',') || null;
     return { skin, accessory };
   }
 

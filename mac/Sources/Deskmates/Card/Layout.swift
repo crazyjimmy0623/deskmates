@@ -1,9 +1,10 @@
 import SwiftUI
 
-// 版面：卡片是一頁一頁的（上面那排一頁一顆分頁），每一頁放幾個元素（音樂、時鐘、電量、AI、托盤、截圖、桌布、番茄鐘、Git、夥伴）。
+// 版面：卡片是一頁一頁的（上面那排一頁一顆分頁），每一頁放幾個元素（音樂、時鐘、電量、AI、托盤、捷徑、截圖、桌布、番茄鐘、Git、夥伴）。
 // 頁面只是空盒子，沒有哪一頁比較特別；每個元素只放在一個地方，照它拿到的寬度決定畫大的還是小的樣子（CardBody.swift 的 element）。
 // 像系統的主畫面：長按分頁或元素進編輯（不用放開，接著就能拖），全部開始抖，左上角一顆紅色的叉拿掉；
-// 元素拖著左右排、拖到別的分頁上＝搬去那一頁、拖到分頁那排空的地方＝自己變成新的一頁、拖到下面＝拿掉；
+// 元素拖著左右排、拖到別的分頁上＝搬去那一頁、拖到兩顆分頁中間或後面＝自己變成新的一頁、拖到下面＝拿掉；
+// 拖著時就排成放下後的樣子，放開才存（Lift.swift）；
 // 分頁拖著排順序、拖下來＝整頁併進現在這一頁；還沒放上去的在下面那排，點一下或拖上去；按「完成」結束。
 // 存在設定檔的 layout（Config.swift 的 Config.pageLists、ConfigStore.setLayout）。
 
@@ -23,20 +24,20 @@ enum Element {
         let icon: String
         let title: () -> String
         let min: CGFloat
-        let pref: CGFloat
         var grows = false
     }
     static let specs: [Spec] = [
-        Spec(id: "music", icon: "music.note", title: { L("音樂", "Music") }, min: 300, pref: 300),
-        Spec(id: "clock", icon: "clock.fill", title: { L("時鐘", "Clock") }, min: 240, pref: 240),
-        Spec(id: "battery", icon: "battery.75percent", title: { L("電量", "Battery") }, min: 180, pref: 180),
-        Spec(id: "ai", icon: "sparkle", title: { "AI" }, min: 250, pref: 280, grows: true),
-        Spec(id: "tray", icon: "tray.full.fill", title: { L("托盤", "Tray") }, min: 240, pref: 320, grows: true),
-        Spec(id: "shot", icon: "camera.viewfinder", title: { L("截圖", "Screenshot") }, min: 250, pref: 260),
-        Spec(id: "wallpaper", icon: "photo.on.rectangle", title: { L("桌布", "Wallpaper") }, min: 250, pref: 300),
-        Spec(id: "pomodoro", icon: "timer", title: { L("番茄鐘", "Pomodoro") }, min: 190, pref: 190),
-        Spec(id: "git", icon: "arrow.triangle.branch", title: { "Git" }, min: 300, pref: 340, grows: true),
-        Spec(id: "mates", icon: "person.2.fill", title: { L("夥伴", "Mates") }, min: 600, pref: 600, grows: true),
+        Spec(id: "music", icon: "music.note", title: { L("音樂", "Music") }, min: 300),
+        Spec(id: "clock", icon: "clock.fill", title: { L("時鐘", "Clock") }, min: 240),
+        Spec(id: "battery", icon: "battery.75percent", title: { L("電量", "Battery") }, min: 180),
+        Spec(id: "ai", icon: "sparkle", title: { "AI" }, min: 250, grows: true),
+        Spec(id: "tray", icon: "tray.full.fill", title: { L("托盤", "Tray") }, min: 240, grows: true),
+        Spec(id: "shortcuts", icon: "square.grid.2x2.fill", title: { L("捷徑", "Shortcuts") }, min: 210),
+        Spec(id: "shot", icon: "camera.viewfinder", title: { L("截圖", "Screenshot") }, min: 250),
+        Spec(id: "wallpaper", icon: "photo.on.rectangle", title: { L("桌布", "Wallpaper") }, min: 250),
+        Spec(id: "pomodoro", icon: "timer", title: { L("番茄鐘", "Pomodoro") }, min: 190),
+        Spec(id: "git", icon: "arrow.triangle.branch", title: { "Git" }, min: 300, grows: true),
+        Spec(id: "mates", icon: "person.2.fill", title: { L("夥伴", "Mates") }, min: 600, grows: true),
     ]
     private static let byID = Dictionary(uniqueKeysWithValues: specs.map { ($0.id, $0) })
     static func spec(_ n: String) -> Spec { byID[n] ?? byID["clock"]! }
@@ -44,15 +45,9 @@ enum Element {
     static func info(_ n: String) -> (icon: String, title: String) { let s = spec(n); return (s.icon, s.title()) }
     /// 最少要多寬
     static func min(_ n: String) -> CGFloat { spec(n).min }
-    /// 卡片照內容長時，每個元素想要多寬
-    static func pref(_ n: String) -> CGFloat { spec(n).pref }
 
-    /// 一頁照想要的寬排要多寬（卡片照這個長）
-    static func natural(_ items: [String]) -> CGFloat {
-        items.reduce(0) { $0 + pref($1) } + gap * CGFloat(Swift.max(0, items.count - 1))
-    }
-
-    static let spare = ["wallpaper", "clock", "pomodoro", "battery", "music"]          // 一頁裡沒有會長大的：照這個順序挑一個吃掉剩下的寬
+    // 一頁裡沒有會長大的：照這個順序挑一個吃掉剩下的寬。每個元素不是 grows 就要在這裡，自己一頁時才會補滿
+    static let spare = ["wallpaper", "clock", "pomodoro", "battery", "music", "shortcuts", "shot"]
 
     static func need(_ items: [String]) -> CGFloat {
         items.reduce(0) { $0 + min($1) } + gap * CGFloat(Swift.max(0, items.count - 1))
@@ -159,8 +154,9 @@ final class LayoutUI: ObservableObject {
     @Published var editing = false
     @Published private(set) var note: String?     // 下面那排的提醒（放不下了）
     @Published private(set) var hint: String?     // 拖著時：放開會怎樣
-    @Published private(set) var dragId: String?   // 正拖著哪個（前面帶種類：pf. pc. 分頁、e. 元素、s. 下面那排的）
+    @Published private(set) var dragId: String?   // 正拖著哪個（前面帶種類：pf. pc. 分頁；元素拿起來是 lift）
     let hand = Hand()
+    let lift = LiftUI()                       // 拿在手上的那一塊元素（Lift.swift）
     private var comp: CGFloat = 0             // 換過位置後補回來的距離（換了格子，手還在原地）
     var frames: [String: CGRect] = [:]        // 每一格在螢幕上的位置（照 key；編輯中才記）
     var rows: [String: CGRect] = [:]          // "tabs" 分頁那一條、"page" 這一頁那排
@@ -182,6 +178,8 @@ final class LayoutUI: ObservableObject {
     }
 
     func end() {
+        lift.release()          // 拖到一半收掉：就放在現在看到的地方
+        lift.clear()
         dragId = nil
         hand.offset = .zero
         note = nil
@@ -213,14 +211,11 @@ final class LayoutUI: ObservableObject {
         hand.offset = CGSize(width: x, height: t.height)
     }
 
-    /// 下面那排的一顆：只是跟著手
-    func lift(_ key: String, by t: CGSize) {
-        if dragId != key { dragId = key; comp = 0 }
-        hand.offset = t
-    }
-
     /// 這一下拖曳歸編輯中那層管嗎（長按接著拖的那一下不歸它）
-    var free: Bool { holdKey == nil && Date().timeIntervalSince(heldAt) > 0.25 }
+    var free: Bool { holdKey == nil && lift.now == nil && Date().timeIntervalSince(heldAt) > 0.25 }
+
+    /// 可以拿起一塊嗎：剛放開的那一下，手勢還會多叫一次，不能又拿起來
+    var canLift: Bool { lift.now == nil && Date().timeIntervalSince(heldAt) > 0.25 }
 
     /// 長按進編輯，手還按著：之後的拖曳算這一格的
     func hold(_ key: String) { holdKey = key }
@@ -229,6 +224,11 @@ final class LayoutUI: ObservableObject {
     /// 長按的那一下放開了。面板在把「放開」交給畫面之前先叫這裡（IslandPanel.sendEvent）：拖著的在這裡放下，
     /// 回 true＝面板把這一下當成放在卡片外面，元素裡剛好在手下面的按鈕就不會被當成點了一下
     func releaseHold(at p: CGPoint) -> Bool {
+        if lift.holding {
+            lift.moved(to: p)
+            drop()
+            return true
+        }
         guard holdKey != nil else { return false }
         if dragId != nil { finish?(p) }
         drop()
@@ -237,7 +237,7 @@ final class LayoutUI: ObservableObject {
 
     /// 手勢被系統中斷時不會通知結束：滑鼠已經放開卻還有東西拖著，就放下（卡片的定時檢查在叫）
     func unstick() {
-        guard holdKey != nil || dragId != nil else { idle = 0; return }
+        guard holdKey != nil || dragId != nil || lift.holding else { idle = 0; return }
         if SelfTest.down ?? (NSEvent.pressedMouseButtons & 1 != 0) { idle = 0; return }
         idle += 1
         if idle >= 3 { idle = 0; drop() }
@@ -245,10 +245,12 @@ final class LayoutUI: ObservableObject {
 
     func drop() {
         comp = 0
-        setHint(nil)
-        if holdKey != nil { heldAt = Date() }
+        if holdKey != nil || lift.holding { heldAt = Date() }
         holdKey = nil
         finish = nil
+        lift.release()
+        lift.setMerge(nil)
+        setHint(nil)
         guard dragId != nil || hand.offset != .zero else { return }
         withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { dragId = nil; hand.offset = .zero }
     }
@@ -277,10 +279,11 @@ struct EditTile: ViewModifier {
     let ended: (CGPoint) -> Void
     let remove: () -> Void
     var tap: (() -> Void)? = nil    // 編輯中點一下（分頁：切到那一頁）
+    var still = false               // 放下後會在的位置：不抖、沒有叉
 
     func body(content: Content) -> some View {
         let mine = ui.dragId == key
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !on || mine)) { t in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !on || mine || still)) { t in
             content
                 .allowsHitTesting(!on)
                 .overlay {
@@ -292,7 +295,7 @@ struct EditTile: ViewModifier {
                                 .onEnded { if ui.free { ended($0.location); ui.drop() } })
                     }
                 }
-                .overlay(alignment: .topLeading) { if on && removable && !mine { cross.offset(x: -6, y: -6) } }
+                .overlay(alignment: .topLeading) { if on && removable && !mine && !still { cross.offset(x: -6, y: -6) } }
                 .background {
                     if on {     // 編輯中才量位置（平常卡片開合時每一格都在動，不用跟著量）
                         GeometryReader { g in
@@ -302,7 +305,7 @@ struct EditTile: ViewModifier {
                         }
                     }
                 }
-                .rotationEffect(.degrees(on && !mine ? sin(t.date.timeIntervalSinceReferenceDate * 21 + phase) * amp : 0))
+                .rotationEffect(.degrees(on && !mine && !still ? sin(t.date.timeIntervalSinceReferenceDate * 21 + phase) * amp : 0))
         }
         .scaleEffect(mine ? 1.05 : 1)
         .modifier(Follow(hand: ui.hand, on: mine))
@@ -404,12 +407,12 @@ struct RowFrame: ViewModifier {
 struct LayoutShelf: View {
     @ObservedObject var ui: LayoutUI
     let off: [String]                             // 還沒放上去的
-    let hintFor: (String, CGPoint) -> String?     // 拖著它在那裡：放開會怎樣
+    var held: String? = nil                       // 拿在手上的那一塊：這裡只留淡淡的
     let add: (String) -> Void                     // 點了一下
-    let dropped: (String, CGPoint) -> Void        // 拖到那裡放開
+    let pick: (String, CGPoint, CGSize) -> Void   // 拿起來了（之後跟拖元素一樣）
 
     var body: some View {
-        let tip = ui.hint ?? ui.note ?? L("拖到上面那排：搬去別頁，或自己變成新的一頁", "Drag onto the top row to move it to another page, or to make a new page")
+        let tip = ui.hint ?? ui.note ?? L("拖到分頁上：搬去那一頁；拖到兩顆中間：自己一頁", "Drag onto a tab to move it there, or between two tabs for a page of its own")
         HStack(spacing: 8) {
             ViewThatFits(in: .horizontal) {
                 chips(compact: false)
@@ -440,8 +443,7 @@ struct LayoutShelf: View {
 
     /// 一顆還沒放上去的：點一下放進這一頁；拖到分頁那排、這一頁那排，放在手的位置
     private func chip(_ name: String, _ compact: Bool) -> some View {
-        let key = "s." + name, info = Element.info(name)
-        let mine = ui.dragId == key
+        let info = Element.info(name)
         return HStack(spacing: 5) {
             Image(systemName: "plus.circle.fill").foregroundStyle(Palette.green)
             Image(systemName: info.icon)
@@ -449,19 +451,12 @@ struct LayoutShelf: View {
         }
         .pill()
         .overlay(Capsule().strokeBorder(Palette.fillHi, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
-        .scaleEffect(mine ? 1.06 : 1)
-        .modifier(Follow(hand: ui.hand, on: mine))
-        .zIndex(mine ? 2 : 0)
+        .opacity(held == name ? 0.35 : 1)
         .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { v in
-                guard ui.dragId == key || hypot(v.translation.width, v.translation.height) > 4 else { return }
-                ui.lift(key, by: v.translation)
-                ui.setHint(hintFor(name, v.location))
+                if hypot(v.translation.width, v.translation.height) > 4 { pick(name, v.location, v.translation) }
             }
-            .onEnded { v in
-                if ui.dragId != key { add(name) } else { dropped(name, v.location) }     // 沒拖：點一下
-                ui.drop()
-            })
+            .onEnded { _ in if ui.free { add(name) } })      // 沒拖：點一下（拖過的，面板已經先收走了）
     }
 }
 

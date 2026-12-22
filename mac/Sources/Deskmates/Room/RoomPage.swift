@@ -78,8 +78,7 @@ struct RoomTabButton: View {
     @ObservedObject var desk: DeskmatesLink
     let ui: RoomUI
     let title: String
-    let compact: Bool
-    var tight = false           // 最擠的那一排：左右留少一點
+    let fit: TabFit
     var seg: TabSeg = .none     // 跟「夥伴」排在一起時是同一顆膠囊的半邊
     var locked = false          // 編輯版面中：點了不開房子
     private static var pinned = false
@@ -89,11 +88,11 @@ struct RoomTabButton: View {
         Button { if !locked { RoomWindow.shared.toggle(desk: desk, ui: ui) } } label: {
             HStack(spacing: 5) {
                 Image(systemName: "house.lodge.fill")
-                if !compact { Text(title).lineLimit(1) }
+                if fit == .full { Text(title).lineLimit(1) }
             }
             .font(.ui(.body, true))
             .foregroundStyle(on ? Color.black : Palette.label2)
-            .padding(.horizontal, tight ? 7 : 12)
+            .padding(.horizontal, fit.pad)
             .frame(height: 26)
             .background(TabBack(on: on, seg: seg, key: locked ? nil : "tab.room"))
             .contentShape(Capsule())

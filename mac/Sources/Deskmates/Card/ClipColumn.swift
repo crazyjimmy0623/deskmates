@@ -11,18 +11,18 @@ struct ClipColumn: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "doc.on.clipboard").foregroundStyle(Palette.green)
-                Text(L("剛剛複製的", "Recently copied")).foregroundStyle(Palette.label2)
+                    .help(L("剛剛複製的：點一下再複製一次", "Recently copied. Click one to copy it again"))
                 Spacer()
-                if !clips.items.isEmpty {
-                    Button(L("清空", "Clear")) { clips.clear() }.buttonStyle(PressScale()).foregroundStyle(Palette.label2)
-                }
+                if !clips.items.isEmpty { ClearButton(tip: L("清空複製的文字", "Clear the copied text")) { clips.clear() } }
             }
             .font(.ui(.body, true))
             if clips.items.isEmpty {
-                Text(L("複製的文字會出現在這裡，點一下再複製一次", "Text you copy shows up here. Click to copy it again"))
-                    .font(.ui(.body))
-                    .foregroundStyle(Palette.label3)
+                Image(systemName: "text.quote")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.2))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .help(L("複製的文字會出現在這裡，點一下再複製一次", "Text you copy shows up here. Click to copy it again"))
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 4) {

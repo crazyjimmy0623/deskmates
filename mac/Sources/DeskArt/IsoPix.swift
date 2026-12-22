@@ -309,12 +309,19 @@ public struct IsoFloorDef {
 }
 
 /// Floors in JS key order.
-let FLOOR_ORDER = ["wood", "tile", "carpet", "stone", "marble", "cyber", "neon", "terra", "magic", "plank", "sand", "grass"]
+let FLOOR_ORDER = ["wood", "tile", "carpet", "stone", "marble", "cyber", "neon", "terra", "magic", "plank", "sand", "grass", "checker", "tatami", "arcade", "boardwalk", "deck", "asphalt", "parquet"]
 let FLOORS: [String: IsoFloorDef] = [
     "wood": IsoFloorDef(base: "#8a5a38"), "tile": IsoFloorDef(base: "#d9d2c4"), "carpet": IsoFloorDef(base: "#5a6fa8"),
     "stone": IsoFloorDef(base: "#77737a"), "marble": IsoFloorDef(base: "#e8e4ec"), "cyber": IsoFloorDef(base: "#262b40"),
     "neon": IsoFloorDef(base: "#2a1f3d"), "terra": IsoFloorDef(base: "#b35f3c"), "magic": IsoFloorDef(base: "#3e2f63"),
     "plank": IsoFloorDef(base: "#b07a4a"), "sand": IsoFloorDef(base: "#e8d29a"), "grass": IsoFloorDef(base: "#5f9a4e"),
+    "checker": IsoFloorDef(base: "#e8e2d6"),
+    "tatami": IsoFloorDef(base: "#d4ca96"),
+    "arcade": IsoFloorDef(base: "#262b4c"),
+    "boardwalk": IsoFloorDef(base: "#d8d0c0"),
+    "deck": IsoFloorDef(base: "#6a7284"),
+    "asphalt": IsoFloorDef(base: "#2e2e36"),
+    "parquet": IsoFloorDef(base: "#b88a5a"),
 ]
 
 /// Walls: base, trim and cap colours (glass walls are see-through); the pattern on each is a picture
@@ -325,7 +332,7 @@ public struct IsoWallDef {
     public var glass = false
 }
 
-let WALL_ORDER = ["synth", "plum", "cream", "brick", "navy", "mint", "wood", "bamboo", "log", "stone", "glass", "cyber"]
+let WALL_ORDER = ["synth", "plum", "cream", "brick", "navy", "mint", "wood", "bamboo", "log", "stone", "glass", "cyber", "trellis", "shoji", "slats", "pine", "hull"]
 let WALLS: [String: IsoWallDef] = [
     "synth": IsoWallDef(base: "#2a1d3f", trim: "#140e22"),
     "plum": IsoWallDef(base: "#7a3442", trim: "#4e1f2b"),
@@ -339,6 +346,11 @@ let WALLS: [String: IsoWallDef] = [
     "stone": IsoWallDef(base: "#6f6c78", trim: "#4c4a55"),
     "glass": IsoWallDef(base: "rgba(170,230,215,0.22)", trim: "#4f7a52", cap: "#5f8f5f", glass: true),
     "cyber": IsoWallDef(base: "#161b30", trim: "#0b0e1a"),
+    "trellis": IsoWallDef(base: "#dde4d0", trim: "#7a8466", cap: "#5f6a4e"),
+    "shoji": IsoWallDef(base: "#f2ecdc", trim: "#6e4c30", cap: "#5a3c24"),
+    "slats": IsoWallDef(base: "#3a3634", trim: "#22201e", cap: "#1a1816"),
+    "pine": IsoWallDef(base: "#d2ac80", trim: "#8a5e3a", cap: "#6a4628"),
+    "hull": IsoWallDef(base: "#4a5470", trim: "#2e3448", cap: "#262b3c"),
 ]
 
 // ---- Furniture definitions ----------------------------------------------------------------

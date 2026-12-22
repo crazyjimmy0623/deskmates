@@ -206,7 +206,6 @@ canvas { image-rendering: pixelated; display: block; }
 .peel { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 #walkers.away { opacity: 0; transition: opacity 0.25s; }
 /* The room out: everyone is in it (isle.js roomOpen); they fade away from the island meanwhile. */
-#walkers.in-room { opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.2s; }
 /* The bar torn off: the mates on it, drawn into the drop by now (isle.js suckMates), go. */
 #walkers.peeling { visibility: hidden; }
 /* Torn off the top and carried as the drop: nothing of the island shows until its card is opened

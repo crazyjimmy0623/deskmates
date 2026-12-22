@@ -14,7 +14,7 @@ const U = 4, SW = Sprites.W * U, SH = Sprites.H * U;
 if (mode === 'chars') {
   const skins = Object.keys(Sprites.SKINS);
   const poses = ['rest','walk','command','game','type','read','paint','wait','done','sleep','dangle','dance'];
-  const accs = [null,'vr','partyhat','flower','glasses','sunglasses','headphones','halo','bow'];
+  const accs = [null,'vr','partyhat','flower','glasses','sunglasses','headphones','halo','bow','santahat','antlers','tiara','starglasses','tophat','elfhat','earmuffs','lionhead','wealthhat','buns','hearts','cupidwings','heartglasses','flowercrown','bunnyears','eggshell','bonnet','dragonhorns','racerband','strawhat','foxmask','sunhat','snorkel','pomelohat','moonhairpin','witchhat','pumpkinhead','devilhorns','foxtail','dinotail','deviltail','batwings','jetpack','thong','tutu','hulaskirt','duckfloat','superbriefs','bowtie','goldchain','scarf','lei','mustache','clownnose'];
   c.width = (poses.length + 2) * (SW + 6) + 70; c.height = skins.length * (SH + 8) * 2 + 10;
   ctx.fillStyle = '#3b4a5a'; ctx.fillRect(0,0,c.width,c.height);
   skins.forEach((sk, r) => {
@@ -30,7 +30,7 @@ if (mode === 'chars') {
 } else if (mode === 'minis') {
   const skins = Object.keys(Sprites.SKINS);
   const poses = ['rest','walk','type','game','read','wait','done','sleep','dangle','dance'];
-  const accs = [null,'vr','partyhat','flower','glasses','sunglasses','headphones','halo','bow'];
+  const accs = [null,'vr','partyhat','flower','glasses','sunglasses','headphones','halo','bow','santahat','antlers','tiara','starglasses','tophat','elfhat','earmuffs','lionhead','wealthhat','buns','hearts','cupidwings','heartglasses','flowercrown','bunnyears','eggshell','bonnet','dragonhorns','racerband','strawhat','foxmask','sunhat','snorkel','pomelohat','moonhairpin','witchhat','pumpkinhead','devilhorns','foxtail','dinotail','deviltail','batwings','jetpack','thong','tutu','hulaskirt','duckfloat','superbriefs','bowtie','goldchain','scarf','lei','mustache','clownnose'];
   const MU = 6, MW = Sprites.MINI.W * MU, MH = Sprites.MINI.H * MU;
   c.width = poses.length * (MW + 8) * 2 + 80; c.height = skins.length * (MH + 10) + 10;
   ctx.fillStyle = '#3b4a5a'; ctx.fillRect(0,0,c.width,c.height);

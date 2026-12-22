@@ -410,8 +410,24 @@ const scenes = [
     steps: [
       { sync: [user, ai] },
       { run: 60, dt: 0.05, every: 20 },
-      { icons: ['sky:aurora', 'sky:fireflies'] },
+      { icons: ['sky:aurora', 'sky:fireflies', 'sky:fireworks', 'sky:fullmoon', 'sky:bats', 'sky:meteors', 'sky:lanterns', 'sky:milkyway', 'sky:ufo'] },
     ],
+  },
+  // The festival skies: fireworks and the full moon behind the house, bats over it.
+  {
+    name: 'starter-fireworks', room: Iso.starterRoom(), limit: { w: 400, h: 400 }, settings: { timeOfDay: 'night', weather: 'fireworks' },
+    progress: { coins: 0, owned: ['sky:fireworks'] }, seed: 19,
+    steps: [{ sync: [user, ai] }, { run: 80, dt: 0.05, every: 20 }],
+  },
+  {
+    name: 'starter-fullmoon', room: Iso.starterRoom(), limit: { w: 400, h: 400 }, settings: { timeOfDay: 'day', weather: 'fullmoon' },
+    progress: { coins: 0, owned: ['sky:fullmoon'] }, seed: 23,
+    steps: [{ sync: [user, ai] }, { run: 40, dt: 0.05, every: 20 }],
+  },
+  {
+    name: 'starter-bats', room: Iso.starterRoom(), limit: { w: 400, h: 400 }, settings: { timeOfDay: 'night', weather: 'bats' },
+    progress: { coins: 0, owned: ['sky:bats'] }, seed: 29,
+    steps: [{ sync: [user, ai] }, { run: 60, dt: 0.05, every: 20 }],
   },
   {
     name: 'shop-fireflies', room: shopRoom(), limit: { w: 560, h: 320 }, settings: { timeOfDay: 'night', weather: 'fireflies' },

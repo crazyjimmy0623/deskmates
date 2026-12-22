@@ -4,7 +4,7 @@ import ApplicationServices
 enum AutomationAccess {
     static let players = ["com.apple.Music", "com.spotify.client"]
     static let browsers = ["com.apple.Safari", "com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser"]
-    static let targets = players + browsers + [SessionFocus.terminal, SessionFocus.ghostty]
+    static let targets = players + browsers + [SessionFocus.terminal, SessionFocus.ghostty, TerminalApp.iterm]
 
     // Apple Events can wait for the user. All checks, even passive ones, run off the main thread.
     static func status(_ id: String, ask: Bool = false) -> OSStatus {

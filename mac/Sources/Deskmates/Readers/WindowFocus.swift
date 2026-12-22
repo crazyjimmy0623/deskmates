@@ -22,6 +22,13 @@ enum SessionFocus {
     // 用 tty 找到那個分頁切過去；找到回 true
     private static func tab(_ bundle: String, _ safe: String) -> Bool {
         guard bundle == ghostty || bundle == terminal, AutomationAccess.require(bundle) else { return false }
+        let pids = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).map(\.processIdentifier)
+        if bundle == ghostty, pids.count > 1 {       // 開著不只一份（TerminalApp.solo）：一份一份問，AppleScript 只問得到其中一份
+            for pid in pids {
+                if let i = GhosttyEvent.ttys(pid).firstIndex(of: safe) { return GhosttyEvent.focus(pid, terminal: i) }
+            }
+            return false
+        }
         if bundle == ghostty {
             let src = """
             tell application id "com.mitchellh.ghostty"
@@ -64,7 +71,79 @@ enum SessionFocus {
     }
 }
 
-// 開新終端：在指定螢幕開一個新桌面（指揮中心的「＋」）、切過去、開 Ghostty 視窗填滿那個螢幕
+/// Ghostty 開著兩份時，直接跟其中一份講話。AppleScript、JavaScript 都只認 app，就算給程序編號也會送到先開的那一份；
+/// 自己組 Apple event 才指定得到程序。代碼照 Ghostty.sdef
+enum GhosttyEvent {
+    static func newWindow(_ pid: pid_t) -> Bool { send(pid, "Ghst", "NWin") != nil }
+
+    /// 每個 terminal 的 tty，照順序
+    static func ttys(_ pid: pid_t) -> [String] {
+        var all = code("all ")
+        guard let every = NSAppleEventDescriptor(descriptorType: code("abso"), data: Data(bytes: &all, count: 4)),
+              let list = spec("Gtrm", "indx", every).flatMap({ spec("prop", "prop", NSAppleEventDescriptor(typeCode: code("Gtty")), of: $0) }),
+              let out = send(pid, "core", "getd", list)?.paramDescriptor(forKeyword: code("----")), out.numberOfItems > 0 else { return [] }
+        return (1...out.numberOfItems).map { out.atIndex($0)?.stringValue ?? "" }
+    }
+
+    static func focus(_ pid: pid_t, terminal i: Int) -> Bool {
+        guard let t = spec("Gtrm", "indx", NSAppleEventDescriptor(int32: Int32(i + 1))), send(pid, "Ghst", "Fcus", t) != nil else { return false }
+        NSRunningApplication(processIdentifier: pid)?.activate()
+        return true
+    }
+
+    static func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
+
+    /// 「誰的第幾個什麼」
+    private static func spec(_ want: String, _ form: String, _ which: NSAppleEventDescriptor, of from: NSAppleEventDescriptor = .null()) -> NSAppleEventDescriptor? {
+        let r = NSAppleEventDescriptor.record()
+        r.setDescriptor(NSAppleEventDescriptor(typeCode: code(want)), forKeyword: code("want"))
+        r.setDescriptor(NSAppleEventDescriptor(enumCode: code(form)), forKeyword: code("form"))
+        r.setDescriptor(which, forKeyword: code("seld"))
+        r.setDescriptor(from, forKeyword: code("from"))
+        return r.coerce(toDescriptorType: code("obj "))
+    }
+
+    /// 送過去等回答；沒送到、它說有錯就是 nil
+    private static func send(_ pid: pid_t, _ kind: String, _ id: String, _ direct: NSAppleEventDescriptor? = nil) -> NSAppleEventDescriptor? {
+        let e = NSAppleEventDescriptor(eventClass: code(kind), eventID: code(id), targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid), returnID: -1, transactionID: 0)
+        if let direct { e.setParam(direct, forKeyword: code("----")) }
+        guard let r = try? e.sendEvent(options: [.waitForReply], timeout: 4), (r.paramDescriptor(forKeyword: code("errn"))?.int32Value ?? 0) == 0 else { return nil }
+        return r
+    }
+}
+
+/// 認得的終端機，和叫它開一個新視窗的方法（它已經開著時；沒開就直接打開，用它自己開的第一個視窗）
+struct TerminalApp {
+    enum Way {
+        case script(String)     // AppleScript 的一句，第一次系統會問要不要讓 Deskmates 控制它
+        case link(String)       // 它自己的網址
+        case fresh              // 再開一份（一個視窗一個程序的那種）
+    }
+    let id: String
+    let way: Way
+    /// 它現在的視窗是全螢幕、新視窗也會跟著變全螢幕（先在那個螢幕全螢幕，再退出來搬走，看起來一直閃）：
+    /// 帶這些參數另外開一份，就直接是普通的視窗；那份的視窗都關掉後它自己結束
+    var solo: [String]? = nil
+
+    static let iterm = "com.googlecode.iterm2"
+    /// 順序＝沒指定時先用誰：另外裝的優先，Mac 內建的一定有、放最後
+    static let known = [
+        TerminalApp(id: SessionFocus.ghostty, way: .script("new window"),                        // 要 1.4 以上
+                    solo: ["--fullscreen=false", "--window-save-state=never", "--quit-after-last-window-closed=true"]),
+        TerminalApp(id: iterm, way: .script("create window with default profile")),
+        TerminalApp(id: "dev.warp.Warp-Stable", way: .link("warp://action/new_window")),
+        TerminalApp(id: "com.github.wez.wezterm", way: .fresh),
+        TerminalApp(id: "net.kovidgoyal.kitty", way: .fresh),
+        TerminalApp(id: "org.alacritty", way: .fresh),
+        TerminalApp(id: "io.alacritty", way: .fresh),                                           // Alacritty 以前的名字
+        TerminalApp(id: SessionFocus.terminal, way: .script("do script \"\"")),
+    ]
+    static func find(_ id: String) -> TerminalApp? { known.first { $0.id == id } }
+    static func url(_ id: String) -> URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }
+    static func installed() -> [String] { known.map(\.id).filter { url($0) != nil } }
+}
+
+// 開新終端：在指定螢幕開一個新桌面（指揮中心的「＋」）、切過去、開終端機的視窗填滿那個螢幕
 // 指揮中心的畫面在 WindowManager 程序裡：每個螢幕一個群組（位置＝螢幕左上角），最後一個子元件是空間列（桌面清單＋加入桌面按鈕）
 enum NewTerminal {
     struct Target: Identifiable, Hashable { let id: CGDirectDisplayID; let label: String; let icon: String }
@@ -82,43 +161,102 @@ enum NewTerminal {
         }
     }
 
-    // 在背景執行緒跑；開不了新桌面就不開終端，回傳原因
-    static func open(on display: CGDirectDisplayID) -> String? {
-        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: SessionFocus.ghostty) != nil else { return L("找不到 Ghostty", "Ghostty isn't installed") }
+    // 在背景執行緒跑；開不了新桌面就不開終端，回傳原因。
+    // desktop 是 false：不開新桌面、不填滿，只在那個螢幕現在的桌面上多一個視窗（點拖進來的終端機捷徑）
+    static func open(on display: CGDirectDisplayID, with id: String, desktop: Bool = true) -> String? {
+        let name = AutomationAccess.name(id)
+        guard let app = TerminalApp.find(id), let url = TerminalApp.url(id) else { return L("找不到這個終端機", "That terminal isn't installed") }
         let origin = CGDisplayBounds(display).origin
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: SessionFocus.ghostty).isEmpty,
-           !AutomationAccess.require(SessionFocus.ghostty) { return nil }
-        guard newDesktop(at: origin) else { return L("開不了新桌面（指揮中心沒找到那個螢幕的「＋」）", "Couldn't add a desktop (no + button for that display in Mission Control)") }
-        usleep(900_000)   // 等切桌面的動畫跑完
-        // Ghostty 沒開：先開起來，用它自己開的第一個視窗；開著：叫它開新視窗。
+        if case .script = app.way, isRunning(id), !AutomationAccess.require(id) { return nil }
+        guard !desktop || newDesktop(at: origin) else { return L("開不了新桌面（指揮中心沒找到那個螢幕的「＋」）", "Couldn't add a desktop (no + button for that display in Mission Control)") }
+        if desktop { usleep(900_000) }   // 等切桌面的動畫跑完
+        // 終端機沒開：先開起來，用它自己開的第一個視窗；開著：叫它開新視窗。
         // 不先 activate：系統「切到有這個 app 視窗的空間」會把畫面拉回舊桌面
-        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: SessionFocus.ghostty).isEmpty
-        let before = Set(windows().map { CFHash($0) })
-        if running {
-            guard SessionFocus.okScript("""
-            tell application id "com.mitchellh.ghostty"
-                new window
-                return "ok"
-            end tell
-            """) else { return L("Ghostty 沒有開新視窗", "Ghostty didn't open a window") }
-        } else {
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SessionFocus.ghostty) else { return L("找不到 Ghostty", "Ghostty isn't installed") }
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        let running = isRunning(id)
+        let before = Set(windows(id).map { CFHash($0) })
+        let config = NSWorkspace.OpenConfiguration()
+        let mine = NSRunningApplication.runningApplications(withBundleIdentifier: id).map(\.processIdentifier)
+        let calm = mine.first { !mainIsFull($0) }        // 有一份的視窗不是全螢幕：叫它開
+        let pick = running && app.solo != nil && (calm == nil || mine.count > 1)      // 不能隨便叫一份開
+        let asked = pick && calm.map(GhosttyEvent.newWindow) == true
+        switch app.way {
+        case _ where asked: break
+        case _ where pick:
+            config.createsNewApplicationInstance = true
+            config.arguments = app.solo ?? []
+            NSWorkspace.shared.openApplication(at: url, configuration: config)
+        case .script(let line) where running:
+            guard SessionFocus.okScript("tell application id \"\(id)\"\n\(line)\nreturn \"ok\"\nend tell") else {
+                return L("\(name) 沒有開新視窗", "\(name) didn't open a window")
+            }
+        case .link(let link) where running:
+            guard let u = URL(string: link) else { return nil }
+            NSWorkspace.shared.open([u], withApplicationAt: url, configuration: config)
+        default:
+            config.createsNewApplicationInstance = running
+            NSWorkspace.shared.openApplication(at: url, configuration: config)
         }
         var win: AXUIElement?
-        for _ in 0..<30 {
-            if let w = windows().first(where: { !before.contains(CFHash($0)) }) { win = w; break }
+        for _ in 0..<(running && (asked || !pick) ? 30 : 60) {      // 剛打開的要久一點
+            if let w = windows(id).first(where: { !before.contains(CFHash($0)) }) { win = w; break }
             usleep(100_000)
         }
-        guard let win, let r = DispatchQueue.main.sync(execute: { fillRect(display) }) else { return L("新桌面開好了，但沒抓到 Ghostty 的視窗", "Desktop added, but the Ghostty window didn't show up") }
+        guard let win, let r = DispatchQueue.main.sync(execute: { fillRect(display) }) else { return desktop ? L("新桌面開好了，但沒抓到 \(name) 的視窗", "Desktop added, but the \(name) window didn't show up") : L("沒抓到 \(name) 的新視窗", "The new \(name) window didn't show up") }
+        leaveFullScreen(win)
         // 先搬到那個螢幕再放大（跨螢幕時一次設大小會被原本的螢幕夾住）
-        set(win, kAXPositionAttribute, CGPoint(x: r.minX, y: r.minY))
-        set(win, kAXSizeAttribute, r.size)
-        set(win, kAXPositionAttribute, CGPoint(x: r.minX, y: r.minY))
+        if let to = desktop ? r : place(rect(win), in: r) {
+            set(win, kAXPositionAttribute, to.origin)
+            set(win, kAXSizeAttribute, to.size)
+            set(win, kAXPositionAttribute, to.origin)
+        }
         AXUIElementPerformAction(win, kAXRaiseAction as CFString)
         AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
-        NSRunningApplication.runningApplications(withBundleIdentifier: SessionFocus.ghostty).first?.activate()   // 新視窗已經在最前面，不會被拉走
+        var pid: pid_t = 0
+        if AXUIElementGetPid(win, &pid) == .success { NSRunningApplication(processIdentifier: pid)?.activate() }   // 新視窗已經在最前面，不會被拉走
         return nil
+    }
+
+    /// 新視窗要不要搬：已經在那個螢幕上就不動（nil）；在別的螢幕就搬到中間，太大就縮到放得下
+    static func place(_ w: CGRect, in r: CGRect) -> CGRect? {
+        if r.contains(CGPoint(x: w.midX, y: w.midY)) { return nil }
+        let size = CGSize(width: min(w.width, r.width), height: min(w.height, r.height))
+        return CGRect(x: (r.midX - size.width / 2).rounded(), y: (r.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+    }
+
+    /// 有的終端機（Ghostty）原本的視窗是全螢幕時，新視窗也會跟著全螢幕、自己跑到一個新桌面：先退出來才搬得動。
+    /// 正在進全螢幕的動畫中叫它退沒有用，所以多試幾次
+    private static func leaveFullScreen(_ w: AXUIElement) {
+        var calm = 0
+        for _ in 0..<30 {
+            if isFull(w) { calm = 0; AXUIElementSetAttributeValue(w, "AXFullScreen" as CFString, kCFBooleanFalse) } else { calm += 1 }
+            if calm >= 4 { return }      // 連續 0.4 秒都不是全螢幕：它沒有要進去，或已經退完
+            usleep(100_000)
+        }
+    }
+
+    private static func isFull(_ w: AXUIElement) -> Bool {
+        var v: CFTypeRef?
+        return AXUIElementCopyAttributeValue(w, "AXFullScreen" as CFString, &v) == .success && (v as? Bool) == true
+    }
+
+    /// 這一份的主視窗（新視窗會照它的樣子開）是不是全螢幕
+    private static func mainIsFull(_ pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &v) == .success, let v else { return false }
+        return isFull(v as! AXUIElement)
+    }
+
+    private static func rect(_ w: AXUIElement) -> CGRect {
+        func get(_ k: String, _ t: AXValueType, _ into: UnsafeMutableRawPointer) {
+            var v: CFTypeRef?
+            if AXUIElementCopyAttributeValue(w, k as CFString, &v) == .success, let v { AXValueGetValue(v as! AXValue, t, into) }
+        }
+        var p = CGPoint.zero, z = CGSize.zero
+        get(kAXPositionAttribute, .cgPoint, &p)
+        get(kAXSizeAttribute, .cgSize, &z)
+        return CGRect(origin: p, size: z)
     }
 
     // 打開指揮中心 → 那個螢幕按「加入桌面」→ 按新出來的桌面（會切過去並關掉指揮中心）
@@ -163,11 +301,15 @@ enum NewTerminal {
         for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap) }
     }
 
-    private static func windows() -> [AXUIElement] {
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: SessionFocus.ghostty).first else { return [] }
-        var v: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &v) == .success else { return [] }
-        return v as? [AXUIElement] ?? []
+    private static func isRunning(_ id: String) -> Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty }
+
+    /// 它現在所有的視窗（開了好幾份的都算）
+    private static func windows(_ id: String) -> [AXUIElement] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: id).flatMap { app -> [AXUIElement] in
+            var v: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &v) == .success else { return [] }
+            return v as? [AXUIElement] ?? []
+        }
     }
 
     // 螢幕扣掉 Dock 的範圍，換成輔助使用座標（左上原點、往下為正，以主螢幕頂端為 0）
@@ -177,7 +319,7 @@ enum NewTerminal {
         return CGRect(x: v.minX, y: main.frame.maxY - v.maxY, width: v.width, height: v.height)
     }
 
-    private static func displayID(_ s: NSScreen) -> CGDirectDisplayID? {
+    static func displayID(_ s: NSScreen) -> CGDirectDisplayID? {
         (s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map { CGDirectDisplayID($0.uint32Value) }
     }
     private static func kids(_ e: AXUIElement) -> [AXUIElement] {

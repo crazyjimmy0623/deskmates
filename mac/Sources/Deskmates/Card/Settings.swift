@@ -415,6 +415,14 @@ struct SettingsPage: View {
                    "Open the downloaded dmg, quit Deskmates, then drag the new one into Applications to replace the old one. The first time it opens, it may ask for its permissions again."))
             Divider()
         }
+        // 開發者測試：`defaults write com.crazyjimmy0623.deskmates devTools -bool true` 才出現（Windows：設定檔的 devTools）
+        if UserDefaults.standard.bool(forKey: "devTools") {
+            row("ladybug", L("開發者測試", "Developer test")) {
+                pill(L("來一隻蟲", "Send a bug"), false) { DeskmatesLink.engine?.fx.test("bug") }
+                pill(L("送個包裹", "Send a parcel"), false) { DeskmatesLink.engine?.fx.test("chest") }
+            }
+            Divider()
+        }
         row("folder", L("在 Finder 顯示", "Reveal in Finder")) {
             pill("Deskmates.app", false) { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
             pill("config.json", false) {

@@ -124,7 +124,7 @@ public final class FastFrame {
         var looks: [String: RoomEngine.Look] = [:]
         for (it, _, L) in ex { looks[it.key] = L }
         let okey = "\(Iso.layoutOf(room).id)|\(JSONV.arr(room.objects.map(\.json)).stringify())"
-        var sorted = R.sortScene(items, ex.map(\.0), key: okey)
+        var sorted = R.sortScene(items, ex.map(\.0) + e.bugItems(now), key: okey)
         // A character held by the pointer (or falling from it) is drawn over everything (room.js draws them last).
         let held = e.onTop
         if !held.isEmpty { sorted = sorted.filter { !held.contains($0.key) } + sorted.filter { held.contains($0.key) } }
@@ -163,7 +163,8 @@ public final class FastFrame {
             if wantGPU && gpu == nil { FastFrame.gpuFailed = true }
             onGPU = gpu != nil
             if onGPU {
-                C = CanvasBitmap(0, 0); P = []; Q = []; F = []; S = []
+                // (O only for the editor's ghost and the sparks: made when they come, renderGPU.)
+                O = CanvasBitmap(0, 0); C = CanvasBitmap(0, 0); P = []; Q = []; F = []; S = []
                 T = CanvasBitmap(w, h); orbBoxes = []
             } else {
                 C = CanvasBitmap(w, h)
@@ -308,10 +309,19 @@ public final class FastFrame {
             let (s1, c1): (Float, Float) = ambient ? (1.15, 1.06) : (1.12, 1.05)
             let sigma = Float(max(2, jsRound(D(w) / 160)))
             let strength = Float(ambient ? ((light.indoor ?? .nan) >= 1 ? 0.55 : 0.4) : 0.18)
+            // Only where it changed, as on the CPU: lit again in the dirty boxes, the bloom again within its reach
+            // of them. New lights or falling weather (everywhere) are the whole picture; so is more than half of it.
+            let reach = CanvasBitmap.blurReach(sigma)
+            var posts: [Box]? = nil, blooms: [Box]? = nil
+            if !newLights && !falling {
+                let b = FastFrame.merge(dirty.map { clampBox(FastFrame.grow($0, reach)) })
+                let area = b.reduce(0) { $0 + ($1.2 - $1.0 + 2 * reach) * ($1.3 - $1.1 + 2 * reach) }
+                if area < w * h / 2 { posts = dirty; blooms = b }
+            }
             let ok = FastFrame.timed("card") {
                 g.run(sun: sun, sky: rows(light.sky), warm: rows(light.warm.map { [$0] }), falling: falling,
                       behind: st.weather.map { SKY_BEHIND.contains($0) } ?? false,
-                      s1: s1, c1: c1, radii: CanvasBitmap.boxes(sigma), strength: strength)
+                      s1: s1, c1: c1, radii: CanvasBitmap.boxes(sigma), strength: strength, post: posts, bloom: blooms)
             }
             guard ok else {
                 // The card let us down: this frame and every one after on the CPU, from scratch.
@@ -324,6 +334,7 @@ public final class FastFrame {
 
         // The editor's ghost (and the sparks) can be anywhere: draw over the whole picture here, like the CPU way.
         if e.editing || e.sparking {
+            if O.width != w || O.height != h { O = CanvasBitmap(w, h) }
             O.px.withUnsafeMutableBufferPointer { $0.baseAddress!.update(from: g.finished, count: w * h * 4) }
             O.setTransform(1, 0, 0, 1, 0, 0)
             e.drawOrbs(O, now, z)

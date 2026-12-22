@@ -50,6 +50,14 @@ class Fx extends EventEmitter {
     }
   }
 
+  // Developer test (settings.devTools, the 資料管理 page): a bug or a parcel for your mate right now.
+  test(kind) {
+    const me = this.actors.map.get('user');
+    if (!me || this.store.settings.devTools !== true) return;
+    if (kind === 'bug') this.bug(me);
+    else if (kind === 'chest' && ![...this.chests.values()].includes(me.id)) this.chest(me, PARCEL_TTL_MS);
+  }
+
   nextId(kind) { return `${kind}-${Date.now()}-${++this.seq}`; }
 
   bug(a) {

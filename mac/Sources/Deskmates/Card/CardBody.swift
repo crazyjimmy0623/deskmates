@@ -5,6 +5,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 import Combine
 
+/// 分頁那排的鬆緊，從寬鬆到最擠（ViewThatFits 挑放得下最寬鬆的）。rawValue＝量位置時的名字開頭
+enum TabFit: String {
+    case full = "pf."          // 有字
+    case compact = "pc."       // 只有選到的那顆有字
+    case tight = "pt."         // 全部只留圖示
+    case tiny = "px."          // 圖示再靠近一點
+    var pad: CGFloat { switch self { case .full, .compact: 12; case .tight: 7; case .tiny: 5 } }
+    var gap: CGFloat { switch self { case .full, .compact: 6; case .tight: 3; case .tiny: 2 } }
+}
+
 // 卡片裡的東西：左上一排分頁（一頁一顆）、右上 Unity 狀態、下面現在這一頁的元素（Layout.swift）。
 // 位置沒變（left、right、bottom 一樣）就不重算：卡片開合、島長大縮小的每一格都不會動到這裡
 struct CardBody: View, Equatable {
@@ -57,6 +67,13 @@ struct CardBody: View, Equatable {
             }
             .frame(width: bottom.width, height: bottom.height, alignment: .top)
             .offset(x: bottom.minX, y: bottom.minY)
+            // 編輯版面時拿在手上的那一塊
+            if let l = s.layoutUI.lift.now {
+                let size = slotSize(l.item)
+                GhostBlock(ghost: s.layoutUI.lift.ghost, lifted: l, size: size, content: element(l.item, size.width, true))
+                    .zIndex(9)
+                    .transition(.identity)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .onDrop(of: [.fileURL], isTargeted: $s.dropTarget) { providers in drop(providers) }
@@ -72,8 +89,10 @@ struct CardBody: View, Equatable {
 
     // ---- 一頁：一排元素。寬度照 Element.widths 分；編輯時每個會抖、可以拖，下面多一排還沒放上去的 ----
 
-    func pageView(_ page: LayoutPage, _ edit: Bool) -> some View {
+    func pageView(_ now: LayoutPage, _ edit: Bool) -> some View {
         let ui = s.layoutUI
+        let merge = ui.lift.merge.flatMap { $0.page == now.id ? $0 : nil }       // 拖著別頁的分頁在上面：先排成併進來的樣子
+        let page = merge.map { LayoutPage(id: now.id, items: $0.items) } ?? now
         // 音樂那格：有在播、編輯中、或這一頁只有它，才佔位置
         let slot = s.music != nil || edit || !page.items.contains { $0 != "music" }
         let placed = Element.fitting(page.items.filter { $0 != "music" || slot }, bottom.width)
@@ -83,13 +102,14 @@ struct CardBody: View, Equatable {
         return VStack(spacing: CardLayout.shelfGap) {
             HStack(alignment: .top, spacing: Element.gap) {
                 ForEach(Array(placed.enumerated()), id: \.element) { i, e in
+                    let held = ui.lift.now?.item == e || merge?.added.contains(e) == true
                     element(e, w[e] ?? Element.min(e), edit)
                         .frame(width: w[e] ?? Element.min(e), height: e == "mates" ? h : CardLayout.body)
+                        .modifier(LandingSpot(on: held, empty: ui.lift.now?.item == e && ui.lift.now?.full == true))
                         .modifier(EditTile(ui: ui, key: "e." + e, on: edit, removable: !last,
                                            phase: Double(i) * 2.3, amp: e == "mates" ? 0.3 : 0.55,
-                                           moved: { at, t in elementMoved(e, page, at, t) },
-                                           ended: { at in elementEnded(e, page, at) },
-                                           remove: { save(PageOps.remove(e, from: s.config.pages)) }))
+                                           moved: { at, t in lift(e, at, t) }, ended: { _ in },
+                                           remove: { save(PageOps.remove(e, from: s.config.pages)) }, still: held))
                         .transition(Motion.pop)
                 }
             }
@@ -97,8 +117,8 @@ struct CardBody: View, Equatable {
             .modifier(RowFrame(ui: ui, row: "page", on: edit))
             if edit {
                 LayoutShelf(ui: ui,
-                            off: Config.allElements.filter { e in s.visible(e) && !s.config.pages.contains { $0.items.contains(e) } },
-                            hintFor: shelfHint, add: shelfAdd, dropped: shelfDropped)
+                            off: Config.allElements.filter { e in s.visible(e) && !(ui.lift.draft ?? s.config.pages).contains { $0.items.contains(e) } },
+                            held: ui.lift.now?.item, add: shelfAdd, pick: lift)
                     .frame(height: CardLayout.shelf)
                     .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
             }
@@ -111,20 +131,26 @@ struct CardBody: View, Equatable {
         case "music":
             if let m = s.music { panel { musicView(m) }.onHover { s.overMusic = $0 } }
             else { panel { MusicPlaceholder() } }
-        case "clock": panel { clock(compact: w < 330) }.contentShape(Rectangle()).contextMenu { ClockMateMenu(desk: s.desk) }   // 右鍵選時間旁邊放誰
-        case "battery": panel { batteryGrid }
+        case "clock": panel { clock(compact: w < 330, centered: w >= 640) }.contentShape(Rectangle()).contextMenu { ClockMateMenu(desk: s.desk) }   // 右鍵選時間旁邊放誰
+        case "battery": panel { batteryGrid(w) }
         case "tray":
-            if w >= 640 && s.clips.limit > 0 {      // 夠寬：右邊多一欄剛剛複製的文字
+            if w >= 500 && s.clips.limit > 0 {      // 夠寬：右邊多一欄剛剛複製的文字
                 HStack(spacing: Element.gap) {
-                    panel { TrayView(tray: s.tray, target: s.dropTarget) }
-                    panel { ClipColumn(clips: s.clips) }.frame(width: 300)
+                    trayPanel
+                    panel { ClipColumn(clips: s.clips) }.frame(width: w >= 640 ? 300 : 220)
                 }
             } else {
-                panel { TrayView(tray: s.tray, target: s.dropTarget) }
+                trayPanel
             }
-        case "shot": panel { ShotPanel(tool: s.shot, locked: edit) }
+        case "shortcuts":
+            panel {
+                ShortcutsView(saved: s.config.c.shortcutList, width: w - 32, near: s.dropTarget || s.dropTray, over: s.shortcutLit, locked: edit,
+                              terminal: { s.openTerminal($0, $1) }, open: { s.openShortcut($0) }, save: { list in s.config.update { $0.shortcuts = list } })
+            }
+            .onDrop(of: [.fileURL], isTargeted: $s.dropShortcut) { dropShortcuts($0) }      // 在這一格放開：什麼都做成捷徑；卡片其他地方歸外面那層（drop）
+        case "shot": panel { ShotPanel(tool: s.shot, locked: edit, wide: w >= 520) }
         case "pomodoro":
-            if w >= 440 { panel { PomodoroPage(p: s.pomodoro) } }
+            if w >= 440 { panel { PomodoroPage(p: s.pomodoro, centered: w >= 640) } }
             else { panel { PomodoroCard(p: s.pomodoro, locked: edit) } }
         case "wallpaper":
             if w >= 520 {
@@ -145,25 +171,31 @@ struct CardBody: View, Equatable {
         }
     }
 
+    private var trayPanel: some View {
+        panel { TrayView(tray: s.tray, target: s.trayLit) }
+            .onDrop(of: [.fileURL], isTargeted: $s.dropTray) { dropTray($0) }       // 在這一格放開：什麼都收進托盤
+    }
+
     // ---- 左上那排分頁：一頁一顆。放不下時沒選到的只留圖示（字不會被切成「…」）；
-    // 還是放不下（頁很多、螢幕窄）就全部只留圖示、擠緊一點。這一排的右邊就是瀏海／動態島，不能長過去 ----
+    // 還是放不下（頁很多、螢幕窄）就全部只留圖示、擠緊一點、再擠緊一點（卡片不為了分頁變寬）。這一排的右邊就是瀏海／動態島，不能長過去 ----
 
     var tabs: some View {
         ViewThatFits(in: .horizontal) {
-            tabRow(compact: false)
-            tabRow(compact: true)
-            tabRow(compact: true, tight: true)
+            tabRow(.full)
+            tabRow(.compact)
+            tabRow(.tight)
+            tabRow(.tiny)
         }
     }
 
     // 每一顆都包一層 EditTile：長按進編輯，編輯中拖著排、點一下切過去、拖下來整頁併進現在這一頁
-    func tabRow(compact: Bool, tight: Bool = false) -> some View {
+    func tabRow(_ fit: TabFit) -> some View {
         let ui = s.layoutUI, edit = ui.editing
         let shown = s.pagesShown
-        let prefix = tight ? "pt." : compact ? "pc." : "pf."
-        return HStack(spacing: tight ? 3 : 6) {
+        let prefix = fit.rawValue
+        return HStack(spacing: fit.gap) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, p in
-                pageTab(p, compact, tight)
+                pageTab(p, fit)
                     .modifier(EditTile(ui: ui, key: prefix + "\(p.id)", on: edit, removable: shown.count > 1,
                                        phase: Double(i) * 1.9, amp: p.items.contains("mates") ? 1.5 : 2.2,
                                        moved: { at, t in tabMoved(p, shown, prefix, at, t) },
@@ -173,7 +205,7 @@ struct CardBody: View, Equatable {
             }
             // 齒輪：不能排。編輯中它的位置換成「＋」（一樣寬，這一排不會因為進編輯變寬、突然換成只有圖示的那排）：
             // 元素拖到這裡（或這一排空的地方）＝自己變成新的一頁
-            tabButton(on: s.tab == .settings, icons: ["gearshape.fill"], title: nil, compact: true, tight: tight) { s.tab = .settings }
+            tabButton(on: s.tab == .settings, icons: ["gearshape.fill"], title: nil, fit: fit) { s.tab = .settings }
                 .opacity(edit ? 0 : 1)
                 .allowsHitTesting(!edit)
                 .overlay {
@@ -188,7 +220,7 @@ struct CardBody: View, Equatable {
         }
         .fixedSize()
         .background {
-            if tight {       // 量最擠那排的真寬度，告訴控制器（估得太窄的話卡片會變寬，或分頁搬到島下面）
+            if fit == .tiny {       // 量最擠那排的真寬度，告訴控制器（估得太窄的話分頁會長進瀏海）
                 GeometryReader { g in
                     Color.clear
                         .onAppear { reportTight(g.size.width) }
@@ -210,15 +242,18 @@ struct CardBody: View, Equatable {
     }
 
     /// 一頁的分頁按鈕：只有一個元素就寫它的名字，好幾個就排它們的圖示。有夥伴的那一頁左邊接一顆「房間」（同一顆膠囊的左右兩半）
-    @ViewBuilder func pageTab(_ p: LayoutPage, _ compact: Bool, _ tight: Bool = false) -> some View {
+    @ViewBuilder func pageTab(_ p: LayoutPage, _ fit: TabFit) -> some View {
         let on: Bool = { if case .page = s.tab { return s.page?.id == p.id }; return false }()
         let mates = p.items.contains("mates")
         HStack(spacing: 0) {
             if mates {      // 不是分頁：直接開房子的視窗
-                RoomTabButton(desk: s.desk, ui: s.roomUI, title: L("房間", "Room"), compact: compact, tight: tight, seg: .left, locked: s.layoutUI.editing)
+                RoomTabButton(desk: s.desk, ui: s.roomUI, title: L("房間", "Room"), fit: fit, seg: .left, locked: s.layoutUI.editing)
             }
-            tabButton(on: on, icons: p.items.map { Element.info($0).icon }, title: p.items.count == 1 ? tabTitle(p.items[0]) : nil,
-                      compact: compact, tight: tight, seg: mates ? .right : .none) { s.tab = .page(p.id) }
+            tabButton(on: on, icons: p.items.isEmpty ? ["square.dashed"] : p.items.map { Element.info($0).icon }, title: p.items.count == 1 ? tabTitle(p.items[0]) : nil,
+                      fit: fit, seg: mates ? .right : .none) { s.tab = .page(p.id) }
+                .onDrop(of: [.fileURL], isTargeted: Binding(get: { false }, set: { over in      // 拖著檔案停在分頁上：切過去（托盤、捷徑不在同一頁時）
+                    if over, !s.layoutUI.editing { withAnimation(Motion.snap) { s.tab = .page(p.id) } }
+                })) { drop($0) }
         }
     }
 
@@ -231,7 +266,7 @@ struct CardBody: View, Equatable {
         }
     }
 
-    func tabButton(on: Bool, icons: [String], title: String?, compact: Bool, tight: Bool = false, seg: TabSeg = .none, go: @escaping () -> Void) -> some View {
+    func tabButton(on: Bool, icons: [String], title: String?, fit: TabFit, seg: TabSeg = .none, go: @escaping () -> Void) -> some View {
         let many = icons.count > 4
         let key = "tab." + icons.joined(separator: ",")
         return Button {
@@ -242,11 +277,11 @@ struct CardBody: View, Equatable {
             HStack(spacing: 5) {
                 ForEach(Array(icons.prefix(many ? 3 : 4).enumerated()), id: \.offset) { _, i in Image(systemName: i) }
                 if many { Text("+\(icons.count - 3)") }
-                if let title, !tight, !compact || on { Text(title).lineLimit(1) }
+                if let title, fit == .full || (fit == .compact && on) { Text(title).lineLimit(1) }
             }
             .font(.ui(.body, true))
             .foregroundStyle(on ? Palette.onText : Palette.label2)
-            .padding(.horizontal, tight ? 7 : 12)
+            .padding(.horizontal, fit.pad)
             .frame(height: PillHeight.regular)
             .background(TabBack(on: on, seg: seg, key: s.layoutUI.editing ? nil : key))
             .contentShape(Capsule())

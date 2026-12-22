@@ -199,10 +199,12 @@ struct QuietChip: View {
 // 番茄鐘分頁：左邊大圈倒數＋開始／停止，右邊選幾分、今天幾輪、專注時小人安不安靜
 struct PomodoroPage: View {
     @ObservedObject var p: Pomodoro
+    var centered = false        // 自己一頁、很寬時放中間
     @ObservedObject private var store = ConfigStore.shared
 
     var body: some View {
         HStack(spacing: 28) {
+            if centered { Spacer(minLength: 0) }
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 ZStack {
                     Circle().stroke(Color.black.opacity(0.3), lineWidth: 10)

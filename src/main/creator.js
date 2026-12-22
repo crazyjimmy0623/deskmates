@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const Sprites = require('../shared/sprites');
 
-module.exports = ({ store, saveDrawing, equip }) => {
+module.exports = ({ store, saveDrawing, equip, tuck, quitting }) => {
   let win, init, target;
   ipcMain.handle('creator:open', (_, request) => {
     if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
@@ -19,7 +19,17 @@ module.exports = ({ store, saveDrawing, equip }) => {
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
-    win.on('closed', () => { win = init = target = null; });
+    // Closed: it shrinks back into the island (tuck.js), as the Mac's does; quitting, it just goes.
+    tuck?.ready();
+    const w = win;
+    let tucking = false;
+    w.on('close', (e) => {
+      if (tucking || !tuck || quitting?.()) return;
+      e.preventDefault();
+      tucking = true;
+      tuck.run(w);
+    });
+    win.on('closed', () => { if (win === w) win = init = target = null; });
     return win.loadFile(path.join(__dirname, '../creator/index.html'));
   });
   ipcMain.handle('creator:request', async (e, data) => {

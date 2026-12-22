@@ -47,6 +47,18 @@
 }
 .wall .tile.on .name { color: var(--label); font-weight: var(--fw-strong); }
 .wall .tile:hover:not(.on) .pic::after { box-shadow: inset 0 0 0 1px var(--label-3); }
+/* Over a tile: a ✕ in its picture's top right corner that takes it away (the Mac's WallpaperPickerView cross). */
+.wall .tile { position: relative; }
+.wall .tile .x {
+  position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(0, 0, 0, 0.62); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.35); color: #fff;
+  opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s var(--press);
+}
+.wall .tile .x svg { width: 10px; height: 10px; }
+.wall .tile:hover .x { opacity: 1; pointer-events: auto; }
+.wall .tile .x:hover { background: rgba(0, 0, 0, 0.8); }
+.wall .tile .x:active { transform: scale(0.88); }
+.wall .tile:has(.x:active) { transform: none; opacity: 1; }
 
 /* ---- Narrow: the current picture with ‹ ›, its name and the 輪播 toggle under it ---- */
 .wall.narrow { display: flex; align-items: center; justify-content: center; }

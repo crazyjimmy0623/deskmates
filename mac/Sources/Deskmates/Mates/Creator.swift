@@ -54,6 +54,21 @@ final class CharacterCreator: NSObject, WKScriptMessageHandlerWithReply, WKUIDel
 
     func windowWillClose(_ notification: Notification) { window = nil }
 
+    /// 按紅燈關掉：先照一張現在的樣子，視窗一收起來就讓那張縮回島上（Tuck），不會一下子不見
+    private var tucking = false
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window, !tucking, !sender.isMiniaturized, sender.isVisible, let web = sender.contentView as? WKWebView else { return true }
+        tucking = true
+        web.takeSnapshot(with: nil) { [weak self] img, _ in
+            if let cg = img?.cgImage(forProposedRect: nil, context: nil, hints: nil), let pic = Tuck.framed(cg, window: sender) {
+                Tuck.shared.run(pic, from: sender.frame, corner: 10)
+            }
+            sender.close()
+            self?.tucking = false
+        }
+        return false
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(action.request.url?.standardizedFileURL == root.appendingPathComponent("creator/index.html").standardizedFileURL ? .allow : .cancel)
     }

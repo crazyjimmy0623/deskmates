@@ -218,6 +218,13 @@
     plank: { base: '#b07a4a' },
     sand: { base: '#e8d29a' },
     grass: { base: '#5f9a4e' },
+    checker: { base: '#e8e2d6' },
+    tatami: { base: '#d4ca96' },
+    arcade: { base: '#262b4c' },
+    boardwalk: { base: '#d8d0c0' },
+    deck: { base: '#6a7284' },
+    asphalt: { base: '#2e2e36' },
+    parquet: { base: '#b88a5a' },
   };
 
   // Walls: base, trim and cap colours (glass walls are see-through); the pattern on each is a
@@ -235,6 +242,11 @@
     stone: { base: '#6f6c78', trim: '#4c4a55' },
     glass: { base: 'rgba(170,230,215,0.22)', trim: '#4f7a52', cap: '#5f8f5f', glass: true },
     cyber: { base: '#161b30', trim: '#0b0e1a' },
+    trellis: { base: '#dde4d0', trim: '#7a8466', cap: '#5f6a4e' },
+    shoji: { base: '#f2ecdc', trim: '#6e4c30', cap: '#5a3c24' },
+    slats: { base: '#3a3634', trim: '#22201e', cap: '#1a1816' },
+    pine: { base: '#d2ac80', trim: '#8a5e3a', cap: '#6a4628' },
+    hull: { base: '#4a5470', trim: '#2e3448', cap: '#262b3c' },
   };
 
   // ---- Furniture ------------------------------------------------------------------
@@ -366,15 +378,284 @@
     stringlights: { anim: true, w: 2, d: 0, h: 64, top: 60, wall: true, z: 48 },
     dartboard: { w: 1, d: 0, h: 60, top: 54, wall: true, z: 36 },
     corkboard: { w: 2, d: 0, h: 60, top: 54, wall: true, z: 32 },
+    // ---- Christmas.
+    xmastree: { anim: true, w: 1, d: 1, h: 64 },
+    gifts: { w: 1, d: 1, h: 22 },
+    stockings: { w: 2, d: 0, h: 64, top: 58, wall: true, z: 38 },
+    wreath: { w: 1, d: 0, h: 64, top: 58, wall: true, z: 36 },
+    candycane: { w: 1, d: 1, h: 30 },
+    gingerbread: { w: 1, d: 1, h: 26 },
+    // ---- New Year.
+    balloons: { anim: true, w: 1, d: 1, h: 62 },
+    champagne: { w: 1, d: 1, h: 50 },
+    sparklers: { anim: true, w: 1, d: 1, h: 34 },
+    countdown: { anim: true, w: 1, d: 1, h: 58 },
+    discoball: { anim: true, w: 1, d: 0, h: 64, top: 63, wall: true, z: 40 },
+    confetti: { anim: true, w: 1, d: 1, h: 42 },
+    nybanner: { w: 2, d: 0, h: 64, top: 58, wall: true, z: 36 },
+    djbooth: { anim: true, w: 2, d: 1, h: 30 },
+    snacks: { w: 1, d: 1, h: 26 },
+    photobooth: { w: 1, d: 1, h: 50 },
+    starballoons: { anim: true, w: 1, d: 1, h: 60 },
+    carpet: { w: 1, d: 2, h: 2, flat: true },
+    velvetrope: { w: 1, d: 1, h: 24 },
+    cake: { anim: true, w: 1, d: 1, h: 40 },
+    glowsticks: { w: 1, d: 1, h: 26 },
+    // ---- Christmas.
+    sleigh: { w: 2, d: 1, h: 30 },
+    nutcracker: { w: 1, d: 1, h: 50 },
+    snowglobe: { anim: true, w: 1, d: 1, h: 30 },
+    xmaslights: { anim: true, w: 2, d: 0, h: 64, top: 58, wall: true, z: 44 },
+    poinsettia: { w: 1, d: 1, h: 26, plant: true },
+    cookies: { w: 1, d: 1, h: 22 },
+    mistletoe: { w: 1, d: 0, h: 64, top: 60, wall: true, z: 44 },
+    reindeer: { w: 1, d: 1, h: 42 },
+    bells: { w: 1, d: 0, h: 64, top: 56, wall: true, z: 40 },
+    advent: { w: 1, d: 0, h: 64, top: 56, wall: true, z: 34 },
+    // ---- Lunar New Year.
+    lanterns: { w: 1, d: 0, h: 64, top: 61, wall: true, z: 34 },
+    couplets: { w: 2, d: 0, h: 64, top: 60, wall: true, z: 28 },
+    fu: { w: 1, d: 0, h: 64, top: 53, wall: true, z: 36 },
+    firecrackers: { w: 1, d: 0, h: 64, top: 61, wall: true, z: 28 },
+    kumquat: { w: 1, d: 1, h: 36, plant: true },
+    plumblossom: { w: 1, d: 1, h: 42, plant: true },
+    narcissus: { w: 1, d: 1, h: 26, plant: true },
+    candybox: { w: 1, d: 1, h: 12 },
+    redpackets: { w: 1, d: 1, h: 10 },
+    liondance: { anim: true, w: 1, d: 1, h: 30 },
+    palacelantern: { w: 1, d: 1, h: 48 },
+    goldingots: { w: 1, d: 1, h: 14 },
+    mahjong: { w: 1, d: 1, h: 22 },
+    hotpot: { anim: true, w: 1, d: 1, h: 34 },
+    gong: { w: 1, d: 1, h: 40 },
+    tea: { w: 1, d: 1, h: 14 },
+    mandarins: { w: 1, d: 1, h: 12 },
+    // ---- Valentine's Day.
+    heartballoons: { anim: true, w: 1, d: 1, h: 58 },
+    roses: { w: 1, d: 1, h: 30 },
+    chocolates: { w: 1, d: 1, h: 16 },
+    rosearch: { w: 1, d: 1, h: 60 },
+    loveseat: { w: 2, d: 1, h: 30 },
+    candledinner: { anim: true, w: 1, d: 1, h: 30 },
+    teddy: { w: 1, d: 1, h: 26 },
+    heartgarland: { w: 2, d: 0, h: 64, top: 58, wall: true, z: 46 },
+    cupid: { w: 1, d: 1, h: 48 },
+    heartneon: { w: 1, d: 0, h: 64, top: 54, wall: true, z: 34 },
+    rosepetals: { w: 1, d: 1, h: 1, flat: true },
+    macarons: { w: 1, d: 1, h: 24 },
+    lovelock: { w: 1, d: 1, h: 22 },
+    musicbox: { anim: true, w: 1, d: 1, h: 26 },
+    tulips: { w: 1, d: 1, h: 26, plant: true },
+    lovebirds: { anim: true, w: 1, d: 1, h: 44 },
+    // ---- Easter.
+    eggbasket: { w: 1, d: 1, h: 22 },
+    chicks: { anim: true, w: 1, d: 1, h: 10 },
+    // The room's parcel (open: active) and the bug a mate fights: drawn by room.js, never sold.
+    parcel: { w: 1, d: 1, h: 20 },
+    ladybug: { anim: true, w: 1, d: 1, h: 8 },
+    picnic: { w: 1, d: 1, h: 12 },
+    bigegg: { w: 1, d: 1, h: 36 },
+    bunnystatue: { w: 1, d: 1, h: 34 },
+    eggtree: { w: 1, d: 1, h: 40, plant: true },
+    hyacinth: { w: 1, d: 1, h: 22, plant: true },
+    carrots: { w: 1, d: 1, h: 10 },
+    eggcart: { w: 1, d: 1, h: 24 },
+    nest: { w: 1, d: 1, h: 8 },
+    paintkit: { w: 1, d: 1, h: 10 },
+    burrow: { anim: true, w: 1, d: 1, h: 14 },
+    springwreath: { w: 1, d: 0, h: 64, top: 58, wall: true, z: 36 },
+    buntings: { w: 2, d: 0, h: 64, top: 60, wall: true, z: 48 },
+    lamb: { w: 1, d: 1, h: 18 },
+    carrotcake: { w: 1, d: 1, h: 16 },
+    birdbath: { anim: true, w: 1, d: 1, h: 28 },
+    // ---- Dragon Boat Festival.
+    dragonboat: { w: 2, d: 1, h: 26, onWater: true },
+    zongzi: { w: 1, d: 1, h: 10 },
+    sachets: { w: 1, d: 0, h: 64, top: 58, wall: true, z: 38 },
+    mugwort: { w: 1, d: 0, h: 64, top: 60, wall: true, z: 40 },
+    boatdrum: { w: 1, d: 1, h: 30 },
+    realgar: { w: 1, d: 1, h: 18 },
+    eggstand: { w: 1, d: 1, h: 14 },
+    zongzipot: { anim: true, w: 1, d: 1, h: 30 },
+    dragonhead: { w: 1, d: 1, h: 40 },
+    paddles: { w: 1, d: 1, h: 34 },
+    raceflag: { anim: true, w: 1, d: 1, h: 48 },
+    calamus: { w: 1, d: 1, h: 40, plant: true },
+    threads: { w: 1, d: 0, h: 64, top: 56, wall: true, z: 40 },
+    pavilion: { w: 2, d: 2, h: 60 },
+    lotus: { w: 1, d: 1, h: 10, onWater: true },
+    paperfan: { w: 1, d: 0, h: 64, top: 56, wall: true, z: 36 },
+    koi: { anim: true, w: 1, d: 1, h: 4, onWater: true, flat: true },
+    // ---- Summer Festival.
+    goldfish: { anim: true, w: 1, d: 1, h: 12 },
+    windchime: { anim: true, w: 1, d: 0, h: 64, top: 60, wall: true, z: 42 },
+    watermelon: { w: 1, d: 1, h: 12 },
+    floatring: { anim: true, w: 1, d: 1, h: 8, onWater: true },
+    yatai: { w: 2, d: 1, h: 52 },
+    paperlanterns: { w: 2, d: 0, h: 64, top: 60, wall: true, z: 44 },
+    shavedice: { w: 1, d: 1, h: 20 },
+    yoyoballoons: { w: 1, d: 1, h: 12 },
+    taikodrum: { w: 1, d: 1, h: 28 },
+    ringtoss: { w: 1, d: 1, h: 14 },
+    cottoncandy: { w: 1, d: 1, h: 30 },
+    uchiwa: { w: 1, d: 0, h: 64, top: 56, wall: true, z: 36 },
+    katori: { anim: true, w: 1, d: 1, h: 16 },
+    pool: { w: 1, d: 1, h: 8 },
+    morningglory: { w: 1, d: 1, h: 36, plant: true },
+    ramune: { w: 1, d: 1, h: 16 },
+    // ---- Mid-Autumn Festival.
+    mooncakes: { w: 1, d: 1, h: 12 },
+    pomelos: { w: 1, d: 1, h: 14 },
+    rabbitlantern: { w: 1, d: 1, h: 26 },
+    bbqgrill: { anim: true, w: 1, d: 1, h: 26 },
+    moonrabbit: { anim: true, w: 1, d: 1, h: 18 },
+    osmanthus: { w: 1, d: 1, h: 36, plant: true },
+    moongate: { w: 2, d: 1, h: 48 },
+    moonviewing: { w: 1, d: 1, h: 30 },
+    lanternpole: { w: 1, d: 1, h: 56 },
+    starfruitlantern: { w: 1, d: 1, h: 30 },
+    riverlanterns: { w: 1, d: 1, h: 8, onWater: true },
+    cloudscreen: { w: 1, d: 1, h: 22 },
+    grillskewers: { w: 1, d: 1, h: 8 },
+    riddles: { w: 2, d: 0, h: 64, top: 58, wall: true, z: 40 },
+    mooncakebox: { w: 1, d: 1, h: 10 },
+    skylantern: { anim: true, w: 1, d: 1, h: 52 },
+    moonlamp: { w: 1, d: 1, h: 22 },
+    // ---- Halloween.
+    gravestone: { w: 1, d: 1, h: 26 },
+    cobweb: { anim: true, w: 1, d: 0, h: 64, top: 62, wall: true, z: 40 },
+    ghost: { anim: true, w: 1, d: 1, h: 30 },
+    candybowl: { w: 1, d: 1, h: 14 },
+    jackolanterns: { w: 1, d: 1, h: 30 },
+    skeleton: { w: 1, d: 1, h: 30 },
+    coffin: { w: 1, d: 1, h: 40 },
+    scarecrow: { w: 1, d: 1, h: 46 },
+    hauntedtree: { w: 1, d: 1, h: 60 },
+    skullcandles: { anim: true, w: 1, d: 1, h: 22 },
+    broom: { w: 1, d: 1, h: 40 },
+    blackcat: { anim: true, w: 1, d: 1, h: 18 },
+    crystalball: { anim: true, w: 1, d: 1, h: 22 },
+    batgarland: { w: 2, d: 0, h: 64, top: 58, wall: true, z: 46 },
+    // Lv11 咖啡廳 (the café)
+    espressobar: { anim: true, w: 2, d: 1, h: 44, station: 'coffee', stations: front(2, 1) },
+    grinder: { w: 1, d: 1, h: 36 },
+    menuboard: { w: 2, d: 0, h: 60, top: 54, wall: true, z: 28 },
+    pastrycase: { anim: true, w: 1, d: 1, h: 40 },
+    cafetable: { w: 1, d: 1, h: 24 },
+    beansacks: { w: 1, d: 1, h: 22 },
+    mugshelf: { w: 1, d: 0, h: 56, top: 52, wall: true, z: 30 },
+    cafesign: { w: 1, d: 1, h: 30 },
+    pourover: { w: 1, d: 1, h: 30 },
+    // Lv12 溫室花園 (the greenhouse)
+    plantwall: { w: 2, d: 0, h: 62, top: 58, wall: true, z: 24 },
+    wateringcan: { w: 1, d: 1, h: 18 },
+    pottingbench: { w: 2, d: 1, h: 42 },
+    monstera: { w: 1, d: 1, h: 50, plant: true },
+    orchids: { w: 1, d: 1, h: 36, plant: true },
+    seedlings: { w: 1, d: 1, h: 12 },
+    terrarium: { w: 1, d: 1, h: 26 },
+    tomatoes: { w: 1, d: 1, h: 42, plant: true },
+    flowercart: { w: 1, d: 1, h: 34 },
+    fernstand: { w: 1, d: 1, h: 40, plant: true },
+    succulents: { w: 1, d: 1, h: 16, plant: true },
+    lemontree: { w: 1, d: 1, h: 52, plant: true },
+    birdofparadise: { w: 1, d: 1, h: 54, plant: true },
+    herbbox: { w: 1, d: 1, h: 24, plant: true },
+    // Lv13 和風 (Japanese room)
+    chabudai: { w: 1, d: 1, h: 16, station: 'chat', stations: front(1, 1) },
+    bonsai: { w: 1, d: 1, h: 32, plant: true },
+    andon: { w: 1, d: 1, h: 34 },
+    kakejiku: { w: 1, d: 0, h: 64, top: 60, wall: true, z: 20 },
+    toro: { w: 1, d: 1, h: 42 },
+    tsukubai: { anim: true, w: 1, d: 1, h: 24 },
+    noren: { w: 2, d: 0, h: 56, top: 54, wall: true, z: 22 },
+    daruma: { w: 1, d: 1, h: 18 },
+    futon: { w: 1, d: 2, h: 12 },
+    // Lv14 復古電玩 (retro games)
+    crtdesk: { anim: true, w: 1, d: 1, h: 40, station: 'game', stations: front(1, 1) },
+    pinball: { anim: true, w: 1, d: 2, h: 46 },
+    cartshelf: { w: 1, d: 1, h: 46 },
+    clawmachine: { anim: true, w: 1, d: 1, h: 60 },
+    handhelds: { w: 1, d: 1, h: 30 },
+    joysticklamp: { w: 1, d: 1, h: 30 },
+    pixelposter: { w: 1, d: 0, h: 62, top: 58, wall: true, z: 26 },
+    airhockey: { anim: true, w: 2, d: 1, h: 22 },
+    retropc: { anim: true, w: 1, d: 1, h: 40 },
+    // Lv15 樂團 (the band)
+    drumkit: { anim: true, w: 2, d: 1, h: 40, station: 'music', stations: front(2, 1) },
+    electricguitar: { w: 1, d: 1, h: 34 },
+    synthkeys: { anim: true, w: 2, d: 1, h: 28, station: 'music', stations: front(2, 1) },
+    vinylwall: { w: 2, d: 0, h: 60, top: 56, wall: true, z: 24 },
+    vocalmic: { w: 1, d: 1, h: 46 },
+    speakerstack: { anim: true, w: 1, d: 1, h: 58 },
+    stagelight: { w: 1, d: 1, h: 58 },
+    gigposter: { w: 1, d: 0, h: 62, top: 58, wall: true, z: 26 },
+    cajon: { w: 1, d: 1, h: 20 },
+    // Lv16 海邊度假 (beach holiday)
+    hammock: { anim: true, w: 2, d: 1, h: 30, station: 'rest', stations: front(2, 1) },
+    sandcastle: { w: 1, d: 1, h: 26 },
+    lifebuoy: { w: 1, d: 0, h: 48, top: 44, wall: true, z: 28 },
+    cooler: { w: 1, d: 1, h: 18 },
+    juicecart: { w: 2, d: 1, h: 46, station: 'coffee', stations: front(2, 1) },
+    beachtoys: { w: 1, d: 1, h: 14 },
+    driftwoodtable: { w: 1, d: 1, h: 24 },
+    footshower: { anim: true, w: 1, d: 1, h: 44 },
+    seawindow: { anim: true, w: 1, d: 0, h: 58, top: 54, wall: true, z: 22 },
+    // Lv17 森林小屋 (forest cabin)
+    woodstove: { anim: true, w: 1, d: 1, h: 58 },
+    rockingchair: { w: 1, d: 1, h: 30, station: 'rest', stations: front(1, 1) },
+    wallcanoe: { w: 2, d: 0, h: 48, top: 44, wall: true, z: 29 },
+    jamshelf: { w: 1, d: 1, h: 46 },
+    stumptable: { w: 1, d: 1, h: 18 },
+    toadstoollamp: { w: 1, d: 1, h: 26 },
+    cabinbed: { w: 1, d: 2, h: 22 },
+    fishinggear: { w: 1, d: 1, h: 50 },
+    choppingblock: { w: 1, d: 1, h: 26 },
+    // Lv18 科幻太空 (space station)
+    navconsole: { anim: true, w: 2, d: 1, h: 38, station: 'code', stations: front(2, 1) },
+    cryopod: { anim: true, w: 1, d: 1, h: 58 },
+    rocketmodel: { w: 1, d: 1, h: 58 },
+    spacesuit: { w: 1, d: 1, h: 54 },
+    porthole: { anim: true, w: 2, d: 0, h: 52, top: 48, wall: true, z: 24 },
+    robotpal: { anim: true, w: 1, d: 1, h: 30 },
+    plasmalamp: { anim: true, w: 1, d: 1, h: 26 },
+    hydroponics: { w: 1, d: 1, h: 52 },
+    meteorite: { anim: true, w: 1, d: 1, h: 30 },
+    // Lv19 賽博龐克 (cyberpunk)
+    hackerdesk: { anim: true, w: 2, d: 1, h: 40, station: 'code', stations: front(2, 1) },
+    cyberbike: { anim: true, w: 2, d: 1, h: 30 },
+    holokoi: { anim: true, w: 1, d: 1, h: 44 },
+    rainwindow: { anim: true, w: 2, d: 0, h: 56, top: 52, wall: true, z: 22 },
+    graffiti: { w: 2, d: 0, h: 44, top: 40, wall: true, z: 8 },
+    fusebox: { anim: true, w: 1, d: 0, h: 48, top: 44, wall: true, z: 0 },
+    drone: { anim: true, w: 1, d: 1, h: 26 },
+    fiberplant: { anim: true, w: 1, d: 1, h: 34 },
+    steamvent: { anim: true, w: 1, d: 1, h: 34 },
+    // Lv20 王者殿堂 (hall of kings, a prize stop)
+    throne: { anim: true, w: 1, d: 1, h: 48, station: 'rest', stations: front(1, 1), sit: [0, -11, 6] },
+    // Lv21 傳說巨龍 (the dragon, a prize stop)
+    sleepydragon: { anim: true, w: 2, d: 1, h: 34 },
+    // Lv22 星空天文台 (the observatory, a prize stop)
+    observatory: { anim: true, w: 2, d: 2, h: 48 },
+    // Lv9 收藏 (a collector's things), filled out
+    shipbottle: { w: 1, d: 1, h: 16 },
+    dinofossil: { w: 2, d: 1, h: 40 },
+    mineralcase: { anim: true, w: 1, d: 1, h: 40 },
+    figureshelf: { w: 1, d: 1, h: 44 },
+    stampwall: { w: 1, d: 0, h: 48, top: 44, wall: true, z: 22 },
+    capsuletoy: { anim: true, w: 1, d: 1, h: 30 },
+    cameracase: { w: 1, d: 1, h: 38 },
+    // Lv10 傳說角色 (the legend's statue)
+    commanderstatue: { w: 1, d: 1, h: 40 },
   };
 
   // Which shelf of the editor a piece is kept on: plants, things on the wall, things for outside
   // (the yard, the street, the beach, the water), or furniture for indoors.
   const YARD = new Set(['rock', 'streetlamp', 'telescope', 'planter', 'crate', 'barrel', 'signboard', 'watertank', 'antenna', 'bin',
     'umbrella', 'lounger', 'surfboard', 'tiki', 'campfire', 'logpile', 'lantern', 'bench', 'mailbox', 'fence', 'swing',
-    'fountain', 'well', 'birdhouse', 'snowman', 'gnome']);
+    'fountain', 'well', 'birdhouse', 'snowman', 'gnome', 'candycane', 'sleigh', 'rosearch', 'cupid', 'lovelock', 'bigegg', 'bunnystatue', 'carrots', 'eggcart', 'burrow', 'birdbath', 'dragonhead', 'paddles', 'raceflag', 'pavilion', 'bbqgrill', 'moongate', 'gravestone', 'scarecrow', 'hauntedtree', 'cafesign', 'wateringcan', 'flowercart', 'toro', 'tsukubai', 'sandcastle', 'cooler', 'beachtoys', 'footshower', 'choppingblock', 'steamvent']);
   // Anything that lights up gets its own shelf, wherever it stands or hangs.
-  const LIGHTS = new Set(['lamp', 'lavalamp', 'candles', 'walllamp', 'stringlights', 'neon', 'streetlamp', 'lantern', 'tiki']);
+  const LIGHTS = new Set(['lamp', 'lavalamp', 'candles', 'walllamp', 'stringlights', 'neon', 'streetlamp', 'lantern', 'tiki', 'sparklers', 'discoball', 'djbooth', 'glowsticks', 'xmaslights', 'reindeer', 'lanterns', 'palacelantern', 'candledinner', 'heartneon', 'yatai', 'paperlanterns', 'rabbitlantern', 'lanternpole', 'starfruitlantern', 'riverlanterns', 'skylantern', 'moonlamp', 'jackolanterns', 'skullcandles', 'crystalball', 'andon', 'toro', 'joysticklamp', 'stagelight', 'toadstoollamp', 'plasmalamp', 'holokoi', 'fiberplant', 'mineralcase']);
   function shelfOf(type) {
     const def = OBJECTS[type];
     if (!def) return null;
@@ -919,6 +1200,30 @@
       }
     }
     return new Set(cells(room).list.filter((c) => !blocked.has(c.id)).map((c) => c.id));
+  }
+
+  // Something nearer the viewer would hide a little thing on this tile: furniture, a post or a higher
+  // floor on the tiles in front, two rows deep (parcelSpot; the room's ladybug).
+  const hiddenTile = (room, open, c) => [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]].some(([dx, dy]) => (cells(room).at.get(`${c.x + dx},${c.y + dy}`) || [])
+    .some((o) => o.z > c.z + 4 || (o.kind === 'floor' && o.z === c.z && !open.has(o.id))));
+  // Where a parcel lands near a mate (room.js; RoomEngine.parcelSpot on the Mac): an open floor tile
+  // within three steps, not theirs nor anyone else's (taken), best with nothing nearer the viewer to
+  // hide it (furniture, a post or a higher floor on the tile in front), then the nearest.
+  function parcelSpot(room, open, from, taken = new Set()) {
+    const seen = new Map([[from.id, 0]]);
+    const queue = [from];
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < queue.length; i++) {
+      const c = queue[i];
+      const d = seen.get(c.id);
+      if (c.kind === 'floor' && c.id !== from.id && !taken.has(c.id)) {
+        const score = d + (hiddenTile(room, open, c) ? 10 : 0);
+        if (score < bestScore) { best = c; bestScore = score; }
+      }
+      if (d < 3) for (const o of neighbours(room, c)) if (!seen.has(o.id) && open.has(o.id)) { seen.set(o.id, d + 1); queue.push(o); }
+    }
+    return best || from;
   }
 
   function stationSpots(room) {
@@ -2200,6 +2505,14 @@
       L = { ambient: deep ? [50, 92, 112] : [76, 112, 140], glow: 0.9, indoor: deep ? 1 : 0.7, vignette: deep ? 0.45 : 0.35, reach: 1, sky: ['rgba(120,255,190,0.12)', 'rgba(120,255,190,0)'] };
     }
     if (weather === 'fireflies' && !deep) L = { ambient: [98, 100, 152], glow: 0.9, indoor: 0.8, vignette: 0.38, reach: 0.9 };
+    // Fireworks: a deep night. The full moon: a bright, silver one. Bats: a purple one.
+    if (weather === 'fireworks') L = { ambient: deep ? [54, 58, 112] : [70, 74, 128], glow: 0.9, indoor: deep ? 1 : 0.8, vignette: 0.42, reach: 1 };
+    if (weather === 'fullmoon') L = { ambient: deep ? [96, 108, 158] : [106, 116, 164], glow: 0.9, indoor: deep ? 0.9 : 0.7, vignette: 0.32, reach: 0.9, sky: ['rgba(255,246,214,0.1)', 'rgba(255,246,214,0)'] };
+    if (weather === 'bats') L = { ambient: deep ? [74, 54, 112] : [90, 68, 128], glow: 0.9, indoor: deep ? 1 : 0.8, vignette: 0.45, reach: 1, sky: ['rgba(170,100,220,0.12)', 'rgba(170,100,220,0)'] };
+    // Meteors and the Milky Way: a clear, deep blue night. Sky lanterns: a warm one. The UFO: a green one.
+    if (weather === 'meteors' || weather === 'milkyway') L = { ambient: deep ? [52, 60, 118] : [68, 76, 134], glow: 0.9, indoor: deep ? 1 : 0.8, vignette: 0.42, reach: 1, sky: ['rgba(190,180,255,0.1)', 'rgba(190,180,255,0)'] };
+    if (weather === 'lanterns') L = { ambient: deep ? [96, 72, 92] : [108, 84, 104], glow: 0.95, indoor: deep ? 1 : 0.8, vignette: 0.38, reach: 1, sky: ['rgba(255,170,80,0.12)', 'rgba(255,170,80,0)'] };
+    if (weather === 'ufo') L = { ambient: deep ? [56, 88, 96] : [70, 102, 112], glow: 0.9, indoor: deep ? 1 : 0.8, vignette: 0.42, reach: 1, sky: ['rgba(140,255,190,0.1)', 'rgba(140,255,190,0)'] };
     return L;
   }
 
@@ -2396,6 +2709,255 @@
   }
   const FIREFLY = [[2, 'rgba(255,196,70,0.18)'], [1, 'rgba(255,222,110,0.45)'], [0, '#fdffc4']];
 
+  // Fireworks: shells going up behind the house and bursting into rings of sparks that spread, sag and
+  // fade, a few at a time, each its own colour. Drawn under what is there, like the aurora, in 2 x 2
+  // fine pixels.
+  const FIREWORK = [[255, 112, 104], [255, 210, 102], [122, 214, 255], [188, 136, 255], [132, 255, 168], [255, 146, 214]];
+  function drawFireworks(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    for (let i = 0; i < 5; i++) {
+      const T = 3.2 + hash(i, 3) * 1.6;
+      const run = time / T + hash(i, 4);
+      const n = Math.floor(run);
+      const t = run - n;
+      const cx = Math.round(w * (0.1 + 0.8 * hash(i * 13 + n, 1)));
+      const cy = Math.round(h * (0.1 + 0.2 * hash(i * 17 + n, 2)));
+      const [r, g, b] = FIREWORK[Math.floor(hash(i * 7 + n, 5) * FIREWORK.length)];
+      if (t < 0.22) {
+        // Going up: a bright head and a short warm trail.
+        const y = Math.round(cy + h * 0.4 * (1 - t / 0.22));
+        ctx.fillStyle = 'rgba(255,236,200,0.9)';
+        ctx.fillRect(cx * z, y * z, 2 * z, 2 * z);
+        ctx.fillStyle = 'rgba(255,190,130,0.35)';
+        ctx.fillRect(cx * z, (y + 2) * z, 2 * z, 4 * z);
+        continue;
+      }
+      const k = (t - 0.22) / 0.78;
+      const a = Math.round((1 - k) * 8) / 8;
+      if (a <= 0) continue;
+      const R = (4 + 15 * Math.sqrt(k)) * (0.75 + 0.5 * hash(i + n, 6));
+      const drop = Math.round(k * k * 8);
+      const spin = hash(i, n) * 6.283;
+      for (let j = 0; j < 14; j++) {
+        const ang = (j / 14) * 6.283 + spin;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
+        ctx.fillRect(Math.round(cx + dx * R) * z, Math.round(cy + dy * R * 0.9 + drop) * z, 2 * z, 2 * z);
+        ctx.fillStyle = `rgba(${r},${g},${b},${a * 0.4})`;
+        ctx.fillRect(Math.round(cx + dx * R * 0.65) * z, Math.round(cy + dy * R * 0.585 + drop * 0.6) * z, 2 * z, 2 * z);
+      }
+      if (k < 0.12) {
+        ctx.fillStyle = 'rgba(255,250,230,0.85)';
+        ctx.fillRect((cx - 1) * z, (cy - 1) * z, 4 * z, 4 * z);
+      }
+    }
+    ctx.restore();
+  }
+
+  // The full moon: a big round moon up behind the house to the right, its seas a shade darker, a soft
+  // halo round it and a few stars twinkling. Drawn under what is there, front to back.
+  const MOON = { lit: '#fff6d8', sea: 'rgba(222,206,160,0.9)', halo: ['rgba(255,244,210,0.16)', 'rgba(255,244,210,0.08)'] };
+  const MOON_SEAS = [[-0.35, -0.25, 0.28], [0.2, -0.35, 0.2], [0.1, 0.15, 0.32], [-0.3, 0.35, 0.18]];
+  const roundAt = (ctx, z, cx, cy, R, col) => {
+    ctx.fillStyle = col;
+    for (let dy = -R; dy <= R; dy++) {
+      const half = Math.floor(Math.sqrt(R * R - dy * dy));
+      ctx.fillRect((cx - half) * z, (cy + dy) * z, (half * 2 + 1) * z, z);
+    }
+  };
+  function drawMoon(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    const R = Math.max(7, Math.round(Math.min(w, h) * 0.05));
+    const cx = Math.round(w * 0.78);
+    const cy = Math.round(h * 0.14) + R;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    for (const [sx, sy, sr] of MOON_SEAS) roundAt(ctx, z, cx + Math.round(sx * R), cy + Math.round(sy * R), Math.max(1, Math.round(sr * R)), MOON.sea);
+    roundAt(ctx, z, cx, cy, R, MOON.lit);
+    roundAt(ctx, z, cx, cy, Math.round(R * 1.35), MOON.halo[0]);
+    roundAt(ctx, z, cx, cy, Math.round(R * 1.8), MOON.halo[1]);
+    for (let i = 0; i < 10; i++) {
+      const a = Math.round((0.5 + 0.5 * Math.sin(time * (0.8 + hash(i, 2)) + i * 1.9)) * 4) / 4;
+      if (a <= 0) continue;
+      ctx.fillStyle = `rgba(232,240,255,${a * 0.9})`;
+      ctx.fillRect(Math.round(w * hash(i, 11)) * z, Math.round(h * 0.35 * hash(i, 12)) * z, z, z);
+    }
+    ctx.restore();
+  }
+
+  // Bats: little bats flitting across the sky behind the house, wings up and down, each on its own
+  // wavering line; drawn under what is there. Wing shapes (fine pixels round the body), up and down.
+  const BAT_WINGS = [
+    [[-4, -2], [-3, -1], [-2, -1], [-1, 0], [1, 0], [2, -1], [3, -1], [4, -2]],
+    [[-4, 1], [-3, 1], [-2, 0], [-1, 0], [1, 0], [2, 0], [3, 1], [4, 1]],
+  ];
+  function drawBats(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#2a1c3a';
+    for (let i = 0; i < 8; i++) {
+      const T = 9 + hash(i, 3) * 7;
+      const run = time / T + hash(i, 4);
+      const n = Math.floor(run);
+      const t = run - n;
+      const dir = hash(i * 5 + n, 7) < 0.5 ? 1 : -1;
+      const x = Math.round(dir > 0 ? -10 + (w + 20) * t : w + 10 - (w + 20) * t);
+      const y = Math.round(h * (0.06 + 0.3 * hash(i * 3 + n, 8)) + Math.sin(time * 2.2 + i * 1.3) * 3);
+      const flap = Math.floor(time * (6 + hash(i, 9) * 3) + i) % 2;
+      ctx.fillRect(x * z, (y - 1) * z, z, 3 * z);
+      ctx.fillRect((x - 1) * z, y * z, 3 * z, z);
+      for (const [dx, dy] of BAT_WINGS[flap]) ctx.fillRect((x + dx) * z, (y + dy) * z, z, z);
+    }
+    ctx.restore();
+  }
+
+  // Meteors: a shower of shooting stars behind the house, each a white head falling down to the left with
+  // its tail up to the right, growing as it goes, a few at a time; over a sky of still, faint stars.
+  const METEOR_TAIL = ['#fffdf2', '#fff4cc', '#f2e2b0', '#d8cca8', '#b8b4a8', '#9a9cac', '#7e84a0', '#686e92'];
+  function drawMeteors(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    for (let i = 0; i < 6; i++) {
+      const T = 2.4 + hash(i, 11) * 2.6;
+      const run = time / T + hash(i, 12);
+      const n = Math.floor(run);
+      const t = (run - n) * 2.5; // across the sky in the first two fifths of its turn, then gone a while
+      if (t >= 1) continue;
+      const far = 30 + hash(i * 3 + n, 15) * 24;
+      const x = Math.round(w * (0.3 + 0.7 * hash(i * 7 + n, 13)) - far * t);
+      const y = Math.round(h * (0.02 + 0.2 * hash(i * 5 + n, 14)) + far * t * 0.5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x * z, (y - 1) * z, 2 * z, 2 * z);
+      const tail = Math.min(METEOR_TAIL.length, 2 + Math.floor(t * 14));
+      for (let k = 0; k < tail; k++) {
+        ctx.fillStyle = METEOR_TAIL[k];
+        ctx.fillRect((x + 1 + k * 2) * z, (y - 1 - k) * z, 2 * z, z);
+      }
+    }
+    ctx.fillStyle = '#c8d0f0';
+    for (let i = 0; i < 18; i++) ctx.fillRect(Math.floor(w * hash(i, 16)) * z, Math.floor(h * 0.4 * hash(i, 17)) * z, z, z);
+    ctx.restore();
+  }
+
+  // Sky lanterns: warm paper lanterns rising slowly behind the house and swaying, the flame in each
+  // flickering; far ones small, near ones bigger, a soft glow round them. Drawn under what is there, so
+  // front first (lanternAt, also for the icon).
+  function lanternAt(ctx, x, y, near, lit, z) {
+    if (near) {
+      ctx.fillStyle = lit;
+      ctx.fillRect((x - 1) * z, (y + 1) * z, 3 * z, z);
+      ctx.fillStyle = '#e8862e';
+      ctx.fillRect((x + 1) * z, (y - 2) * z, z, 3 * z);
+      ctx.fillStyle = '#ffb44e';
+      ctx.fillRect((x - 1) * z, (y - 2) * z, 3 * z, 3 * z);
+      ctx.fillStyle = '#d8762a';
+      ctx.fillRect(x * z, (y - 3) * z, z, z);
+      ctx.fillStyle = 'rgba(255,180,90,0.22)';
+      ctx.fillRect((x - 2) * z, (y - 3) * z, 5 * z, 6 * z);
+    } else {
+      ctx.fillStyle = lit;
+      ctx.fillRect(x * z, (y + 1) * z, 2 * z, z);
+      ctx.fillStyle = '#f0a04a';
+      ctx.fillRect(x * z, (y - 1) * z, 2 * z, 2 * z);
+      ctx.fillStyle = 'rgba(255,180,90,0.18)';
+      ctx.fillRect((x - 1) * z, (y - 2) * z, 4 * z, 5 * z);
+    }
+  }
+  function drawLanterns(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    for (let i = 0; i < 10; i++) {
+      const T = 24 + hash(i, 21) * 16;
+      const run = time / T + hash(i, 22);
+      const n = Math.floor(run);
+      const t = run - n;
+      // Up either side of the house (the corners are what show round it), from a third of the way down.
+      const side = hash(i * 3 + n, 23);
+      const x = Math.round(w * (side < 0.5 ? 0.01 + 0.5 * side : 0.49 + 0.5 * side) + Math.sin(time * 0.8 + i * 2.1) * 2);
+      const y = Math.round(h * (0.36 - 0.42 * t));
+      const lit = Math.floor(time * 6 + i * 5) % 4 ? '#ffe9a0' : '#fff6d8';
+      lanternAt(ctx, x, y, hash(i, 24) < 0.4, lit, z);
+    }
+    ctx.restore();
+  }
+
+  // The Milky Way: a band of stars across the top of the sky behind the house, from low on the left up to
+  // the right, thick with them in its middle, in a haze of fainter ones; they twinkle, and a few big ones
+  // shine in a cross.
+  const MILKY = ['#ffffff', '#e4e0ff', '#b8b4e8'];
+  function milkyAt(ctx, w, h, z, count, time) {
+    for (let i = 0; i < count; i++) {
+      const u = hash(i, 31);
+      const v = hash(i, 32) + hash(i, 33) - 1; // across the band: most near its middle
+      const x = Math.floor(w * u);
+      const y = Math.floor(h * (0.12 - 0.09 * u + 0.05 * v));
+      const tw = Math.floor(time * 1.5 + hash(i, 34) * 7) % 7;
+      ctx.fillStyle = MILKY[tw === 0 ? 0 : i % 3 === 0 ? 1 : 2];
+      ctx.fillRect(x * z, y * z, z, z);
+      if (i < count / 18) {
+        ctx.fillRect((x - 1) * z, y * z, 3 * z, z);
+        ctx.fillRect(x * z, (y - 1) * z, z, 3 * z);
+      }
+    }
+    ctx.fillStyle = 'rgba(206,196,255,0.4)';
+    for (let i = 0; i < count * 3; i++) {
+      const u = hash(i, 35);
+      const v = hash(i, 36) + hash(i, 37) - 1;
+      ctx.fillRect(Math.floor(w * u) * z, Math.floor(h * (0.12 - 0.09 * u + 0.035 * v)) * z, z, z);
+    }
+  }
+  function drawMilkyWay(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    milkyAt(ctx, w, h, z, 90, time);
+    ctx.restore();
+  }
+
+  // A UFO: a flying saucer hovering behind the house, drifting slowly back and forth and bobbing, its rim
+  // lights blinking round in turn; now and then it shines a green beam down. Front first (ufoAt).
+  const UFO = [[-2, -4, 4, '#bff8ee'], [-3, -3, 6, '#8ee8dc'], [-6, -2, 12, '#d8dce6'], [-8, -1, 16, '#aab2c0'], [-6, 0, 12, '#6a7282']];
+  const UFO_LIGHTS = ['#ff6a6a', '#ffd84a', '#6affa8'];
+  function ufoAt(ctx, x, y, z, blink, beam) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect((x - 1) * z, (y - 4) * z, z, z);
+    for (let k = 0; k < 5; k++) {
+      ctx.fillStyle = UFO_LIGHTS[(k + blink) % 3];
+      ctx.fillRect((x - 6 + k * 3) * z, (y - 1) * z, z, z);
+    }
+    for (const [dx, dy, len, c] of UFO) {
+      ctx.fillStyle = c;
+      ctx.fillRect((x + dx) * z, (y + dy) * z, len * z, z);
+    }
+    ctx.fillStyle = 'rgba(140,255,190,0.2)';
+    for (let k = 0; k < beam; k++) {
+      const s = Math.floor(k / 2);
+      ctx.fillRect((x - 3 - s) * z, (y + 1 + k * 2) * z, (6 + 2 * s) * z, 2 * z);
+    }
+  }
+  function drawUfo(ctx, z, time) {
+    const w = Math.ceil(ctx.canvas.width / z);
+    const h = Math.ceil(ctx.canvas.height / z);
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-over';
+    const x = Math.round(w * (0.5 + 0.42 * Math.sin(time * 0.13)));
+    const y = Math.round(h * 0.07 + Math.sin(time * 1.3) * 2);
+    ufoAt(ctx, x, y, z, Math.floor(time * 4) % 3, Math.floor(time / 5) % 3 === 0 ? 14 : 0);
+    ctx.restore();
+  }
+
   // The picture of a sky from the recruit machine (its card, the route): a block of grass with the sky
   // over it, in 1:1 fine pixels. The aurora arches over a pine; fireflies hang round a few blades of grass.
   function pixelsOf(g, d) {
@@ -2431,9 +2993,58 @@
       g.fillStyle = '#e8f0ff';
       for (const [x, y] of [[4, 6], [35, 4], [9, 1], [30, 0]]) g.fillRect(x, y, 1, 1);
     }
+    if (kind === 'fireworks') {
+      for (const [cx, cy, R, [r, gg, b]] of [[12, 10, 7, FIREWORK[1]], [29, 7, 6, FIREWORK[5]], [24, 18, 4, FIREWORK[2]]]) {
+        for (let j = 0; j < 12; j++) {
+          const ang = (j / 12) * 6.283;
+          g.fillStyle = `rgba(${r},${gg},${b},1)`;
+          g.fillRect(Math.round(cx + Math.cos(ang) * R), Math.round(cy + Math.sin(ang) * R), 1, 1);
+          g.fillStyle = `rgba(${r},${gg},${b},0.5)`;
+          g.fillRect(Math.round(cx + Math.cos(ang) * R * 0.6), Math.round(cy + Math.sin(ang) * R * 0.6), 1, 1);
+        }
+        g.fillStyle = '#fffbe8';
+        g.fillRect(cx, cy, 1, 1);
+      }
+    }
+    if (kind === 'fullmoon') {
+      roundAt(g, 1, 27, 11, 13, MOON.halo[1]);
+      roundAt(g, 1, 27, 11, 10, MOON.halo[0]);
+      roundAt(g, 1, 27, 11, 7, MOON.lit);
+      for (const [sx, sy, sr] of MOON_SEAS) roundAt(g, 1, 27 + Math.round(sx * 7), 11 + Math.round(sy * 7), Math.max(1, Math.round(sr * 7)), MOON.sea);
+      g.fillStyle = '#e8f0ff';
+      for (const [x, y] of [[4, 6], [10, 1], [14, 12]]) g.fillRect(x, y, 1, 1);
+    }
+    if (kind === 'bats') {
+      g.fillStyle = '#2a1c3a';
+      [[8, 9, 0], [21, 4, 1], [32, 13, 0], [15, 17, 1]].forEach(([x, y, flap]) => {
+        g.fillRect(x, y - 1, 1, 3);
+        g.fillRect(x - 1, y, 3, 1);
+        for (const [dx, dy] of BAT_WINGS[flap]) g.fillRect(x + dx, y + dy, 1, 1);
+      });
+    }
+    if (kind === 'meteors') {
+      for (const [x, y] of [[24, 6], [12, 11], [27, 16]]) {
+        g.fillStyle = '#ffffff';
+        g.fillRect(x, y - 1, 2, 2);
+        for (let k = 0; k < 6; k++) {
+          g.fillStyle = METEOR_TAIL[k];
+          g.fillRect(x + 1 + k * 2, y - 1 - k, 2, 1);
+        }
+      }
+      g.fillStyle = '#e8f0ff';
+      for (const [x, y] of [[4, 6], [9, 18], [21, 1]]) g.fillRect(x, y, 1, 1);
+    }
+    // The lanterns, the Milky Way and the UFO are drawn front first (as under the house): onto nothing.
+    g.save();
+    g.globalCompositeOperation = 'destination-over';
+    if (kind === 'lanterns') for (const [x, y, near] of [[8, 7, 1], [19, 13, 0], [28, 5, 1], [33, 16, 0], [12, 19, 0]]) lanternAt(g, x, y, near === 1, '#ffe9a0', 1);
+    if (kind === 'milkyway') milkyAt(g, 40, 52, 1, 40, 0);
+    if (kind === 'ufo') ufoAt(g, 20, 8, 1, 0, 7);
+    g.restore();
     // The block (blockSprite: 48 x 64, drawn in 8..41 across and 16..47 down).
     g.drawImage(blockSprite('grass').canvas, -5, 4);
-    if (kind === 'aurora') pixelsOf(g, Art.terrain().sky.pine);
+    if (kind === 'aurora' || kind === 'fullmoon' || kind === 'meteors' || kind === 'milkyway') pixelsOf(g, Art.terrain().sky.pine);
+    if (kind === 'fireworks' || kind === 'bats' || kind === 'lanterns' || kind === 'ufo') pixelsOf(g, Art.terrain().sky.blades);
     if (kind === 'fireflies') {
       pixelsOf(g, Art.terrain().sky.blades);
       for (const [x, y] of [[5, 14], [17, 6], [29, 10], [32, 21], [9, 24], [22, 18]]) {
@@ -2450,6 +3061,13 @@
   function drawWeather(ctx, room, z, now, weather) {
     if (weather === 'aurora') { drawAurora(ctx, z, now / 1000); return; }
     if (weather === 'fireflies') { drawFireflies(ctx, room, z, now / 1000); return; }
+    if (weather === 'fireworks') { drawFireworks(ctx, z, now / 1000); return; }
+    if (weather === 'fullmoon') { drawMoon(ctx, z, now / 1000); return; }
+    if (weather === 'bats') { drawBats(ctx, z, now / 1000); return; }
+    if (weather === 'meteors') { drawMeteors(ctx, z, now / 1000); return; }
+    if (weather === 'lanterns') { drawLanterns(ctx, z, now / 1000); return; }
+    if (weather === 'milkyway') { drawMilkyWay(ctx, z, now / 1000); return; }
+    if (weather === 'ufo') { drawUfo(ctx, z, now / 1000); return; }
     const kind = FALL[weather];
     const sky = kind && skyTiles(room);
     if (!sky?.length) return;
@@ -2784,7 +3402,7 @@
     edgeAt, wallIndex, toggleWall, autoWalls, LAND_SIZES, LAND_START, LAND_MAX, LAND_FREE, landOf, landCount, landFree, setLand, roomCost, needsOf, blueprintRoom, starterRoom, extentOf, tidy,
     pick, growsPast, addTile, addFlight, removeFlightAt,
     BLOCKS, pickBlock, blockTarget, placeBlock, removeBlock, stairPlan, spiralPlan, placeStairs, placeSpiral, stairSprite, blockSprite,
-    size, bounds, origin, project, floorZ, cells, resetCells, cellAt, neighbours, door, walkable, footprint, canPlace, stationSpots,
+    size, bounds, origin, project, floorZ, cells, resetCells, cellAt, neighbours, door, walkable, hiddenTile, parcelSpot, footprint, canPlace, stationSpots,
     generateRoom, objectSprite, drawRoom, blit, tileAt, wallAt, solidAt, preview, tileFloor, paintTile, clearPaint, autoRails, toggleRail, railIndex,
   };
 });

@@ -42,6 +42,13 @@ public final class Cast {
         for k in Sprites.skins.keys where k.hasPrefix("mix:") || (k.hasPrefix("draw:") && !k.hasPrefix("draw:__")) { Sprites.skins[k] = nil }
         for k in Sprites.drawn.keys where k.hasPrefix("draw:") && !k.hasPrefix("draw:__") { Sprites.drawn[k] = nil }
         for m in chars["customs"].array ?? [] { if let id = m["id"].string { Sprites.skins["mix:\(id)"] = Self.skin(of: m["recipe"]) } }
+        Sprites.fits = (chars["fits"].object ?? [:]).mapValues { look in
+            (look.object ?? [:]).compactMapValues { v in
+                let xy = v.array?.compactMap(\.int) ?? []
+                return xy.count == 2 ? xy : nil
+            }
+        }
+        Sprites.looksStamp &+= 1
         for m in chars["drawings"].array ?? [] {
             guard let id = m["id"].string else { continue }
             if let art = m["art"].object {
@@ -90,6 +97,27 @@ public final class Cast {
                 apply(&chars["projects"][name]); return true
             }
             return false
+        }
+    }
+
+    /// 調整位置：把一個外觀上某一格（頭頂、眼睛、口鼻、脖子、腰、背後）的配件挪 dx, dy 格，reset 放回原位。
+    /// 記在外觀上，穿它的每個人都一樣。As fit in character-edits.js.
+    public static let fitSlots = Sprites.SLOTS
+    @discardableResult
+    public func fit(skin: String, slot: String, dx: Int = 0, dy: Int = 0, reset: Bool = false) -> Bool {
+        guard !skin.isEmpty, skin.count <= 80, skin != "__proto__", Self.fitSlots.contains(slot) else { return false }
+        return editCharacters { chars in
+            var all = chars["fits"].object ?? [:]
+            var look = all[skin]?.object ?? [:]
+            let had = look[slot]?.array?.compactMap(\.int) ?? []
+            let was = had.count == 2 ? had : [0, 0]
+            let c = { (n: Int) in max(-Sprites.FIT_MAX, min(Sprites.FIT_MAX, n)) }
+            let next = reset ? [0, 0] : [c(was[0] + dx), c(was[1] + dy)]
+            if next == was { return false }
+            if next != [0, 0] { look[slot] = .array(next.map { .number(Double($0)) }) } else { look[slot] = nil }
+            if look.isEmpty { all[skin] = nil } else { all[skin] = .object(look) }
+            chars["fits"] = .object(all)
+            return true
         }
     }
 
@@ -334,7 +362,9 @@ public final class Cast {
         let chars = store.settings["characters"]
         let own = ((chars["customs"].array ?? []) + (chars["drawings"].array ?? [])).first { "mix:\($0["id"].string ?? "")" == a.skin || "draw:\($0["id"].string ?? "")" == a.skin }
         let ownData = own.flatMap { try? $0.data(pretty: false) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
-        return "\(a.skin)|\(a.accessory ?? "")|\(a.hue)|\(ownData.hashValue)"
+        // Where the player moved the extras on this look (調整位置) changes the picture too.
+        let fit = a.accessory == nil ? "" : (Sprites.fits[a.skin].map { look in look.keys.sorted().map { k in "\(k)\(look[k] ?? [])" }.joined() } ?? "")
+        return "\(a.skin)|\(a.accessory ?? "")|\(a.hue)|\(ownData.hashValue)|\(fit)"
     }
 
     /// One actor as a sprite sheet: a row per pose, frames left to right, facing right, 1 fine pixel = 1 px.
@@ -383,8 +413,10 @@ public final class Cast {
         let homemade = (chars["customs"].array ?? []).map { JSON.object(["id": .string("mix:\($0["id"].string ?? "")"), "name": $0["name"]]) }
             + (chars["drawings"].array ?? []).filter { !$0["friend"].truthy }.map { JSON.object(["id": .string("draw:\($0["id"].string ?? "")"), "name": $0["name"]]) }
         let partFrom = ["head:ninja": "ninja", "body:gi": "ninja", "hat:chef": "chef", "body:apron": "chef", "head:astronaut": "astronaut",
-                        "head:cat": "cat", "head:robot": "robot", "head:droid": "droid",
-                        "body:suit": "astronaut", "extra:backpack": "astronaut", "head:helmet": "commander", "body:plain": "commander", "extra:cape": "commander"]
+                        "head:cat": "cat", "head:bunny": "bunny", "head:robot": "robot", "head:droid": "droid",
+                        "body:suit": "astronaut", "extra:backpack": "astronaut", "head:helmet": "commander", "body:plain": "commander", "extra:cape": "commander",
+                        "hat:spiky": "rockstar", "body:jacket": "rockstar", "hat:crown": "king", "body:robe": "king",
+                        "hat:dragonhelm": "dragonknight", "body:armor": "dragonknight", "hat:starhat": "astronomer", "body:starrobe": "astronomer"]
         var parts: [String: JSON] = [:]
         for (kind, list) in Sprites.PARTS {
             parts[kind] = .array(list.map { key, name in
@@ -413,6 +445,9 @@ public final class Cast {
                 return .object(["level": .number(Double(st.level)), "name": .string(Words.name(st.name)), "icon": .string(st.icon),
                                 "land": .number(Double(st.land ?? 0)), "items": .array(items.map { .string($0) })])
             }),
+            // The festivals on now (Catalog.festivals) and their sets: during one some pulls bring what of its set isn't owned yet.
+            "events": .array(Catalog.festivalsAt().map { f in .object(["id": .string(f.id), "name": .string(Words.name(f.name)), "to": .string(f.to),
+                                                                      "share": .number(Catalog.festivalShare), "items": .array(f.items.map { .string($0) })]) }),
             "pullCost": .number(Double(Catalog.pullCost)), "refund": .number(Double(Catalog.duplicateRefund)),
             "rarity": .object(Dictionary(uniqueKeysWithValues: Catalog.rarities.map { ($0.id, JSON.object(["name": .string(Words.name($0.name)), "color": .string($0.color)])) })),
             "items": .array(Catalog.items.filter { $0.rarity != "secret" || owned.contains($0.id) }.map { .object(["id": .string($0.id), "type": .string($0.type), "rarity": .string($0.rarity), "name": .string(Words.name($0.name)),
@@ -424,6 +459,7 @@ public final class Cast {
                          "goal": .number(a.goal.map(Double.init) ?? stats[a.goalCount ?? ""]?.double ?? 0)])
             }),
             "homemade": .array(homemade),
+            "fits": chars["fits"].object.map { .object($0) } ?? .object([:]),
             "people": .array(people),
             "parts": .object(parts),
             "swatches": .object(swatches.mapValues { .array($0.map { .string($0) }) }),

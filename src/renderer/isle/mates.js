@@ -26,13 +26,19 @@
     'mt-lr': `<path d="M3 12h18M7 7.6 3 12l4 4.4M17 7.6l4 4.4-4 4.4" ${S} stroke-width="2"/>`,
     'mt-undo': `<path d="M8.6 5.2 4 9.8l4.6 4.6" ${S} stroke-width="2"/><path d="M4.4 9.8H14a5.6 5.6 0 0 1 0 11.2h-3.4" ${S} stroke-width="2"/>`,
     'mt-dashsq': `<rect x="3.4" y="3.4" width="17.2" height="17.2" rx="3.6" ${S} stroke-width="1.9" stroke-dasharray="3.4 3"/>`,
+    // chevron.up / .down / .left / .right, arrow.counterclockwise
+    'mt-up': `<path d="M5.5 15.5 12 9l6.5 6.5" ${S} stroke-width="2.4"/>`,
+    'mt-down': `<path d="M5.5 8.5 12 15l6.5-6.5" ${S} stroke-width="2.4"/>`,
+    'mt-left': `<path d="M15.5 5.5 9 12l6.5 6.5" ${S} stroke-width="2.4"/>`,
+    'mt-right': `<path d="M8.5 5.5 15 12l-6.5 6.5" ${S} stroke-width="2.4"/>`,
+    'mt-reset': `<path d="M5.2 12a6.8 6.8 0 1 0 2-4.8" ${S} stroke-width="2.2"/><path d="M4.6 3.8v4.6h4.6" ${S} stroke-width="2.2"/>`,
     'mt-dashc': `<circle cx="12" cy="12" r="9.2" ${S} stroke-width="1.9" stroke-dasharray="2.6 2.8"/>`,
   };
 
   // ---- State that outlives the element (MatesUI): the card is built again on resize and when music
   // starts, and the page, the person being dressed and the drawing must stay as they were.
   const ui = {
-    page: 'wardrobe', target: 'user', pulled: [], note: null, drawMode: false,
+    page: 'wardrobe', target: 'user', pulled: [], note: null, drawMode: false, fitSlot: null, // fitSlot: the slot the 位置 pad moves
     name: '', revealAt: 0, plan: null, // the name typed for the next character; when the last pull came out; how its row turns over
     recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
     deleting: null, // the home-made character asking 刪掉？ (for 3 s)
@@ -342,7 +348,7 @@
     if (cache.s === s && cache.p === p && cache.lang === lang && cache.projects === projects.join('\n')) return cache.m;
     const nm = (zh) => kit.L(zh, english(zh));
     const chars = s.characters || {};
-    const looks = JSON.stringify([chars.customs, chars.drawings]);
+    const looks = JSON.stringify([chars.customs, chars.drawings, chars.fits]);
     if (looks !== cache.looks) { cache.looks = looks; icons.clear(); looksRev += 1; }
     const owned = new Set(p.owned || []);
     const listed = Catalog.ITEMS.filter((i) => i.rarity !== 'secret' || owned.has(i.id)); // a secret one shows once owned
@@ -355,6 +361,7 @@
         id: a.id, name: nm(a.name), desc: nm(a.desc), done: !!p.achievements?.[a.id],
         count: stats[a.count] || 0, goal: typeof a.goal === 'string' ? stats[a.goal] || 0 : a.goal,
       })),
+      fits: chars.fits && typeof chars.fits === 'object' ? chars.fits : {},
       homemade: [
         ...(chars.customs || []).map((x) => ({ id: `mix:${x.id}`, name: x.name })),
         ...(chars.drawings || []).filter((x) => !x.friend).map((x) => ({ id: `draw:${x.id}`, name: x.name })),
@@ -390,13 +397,16 @@
     });
     // What the machine holds at this level (the stops reached), and the duplicates-in-a-row bar.
     m.pool = m.route.filter((st) => st.state === 'done').flatMap((st) => st.items);
+    // The festivals on now (Catalog.EVENTS) and their sets: during one some pulls bring what of its set isn't owned yet.
+    m.events = Catalog.eventsAt().map((f) => ({ id: f.id, name: nm(f.name), to: f.to, share: Catalog.EVENT_SHARE, items: f.items.map((id) => m.item(id)).filter(Boolean) }));
+    m.season = new Set(m.events.flatMap((e) => e.items.map((i) => i.id)));
     Object.assign(m, { dupes: p.dupes || 0, dupePity: Catalog.DUPE_PITY });
     // What each page shows, as text: a page is drawn again only when this (or the page's own state) changes,
     // not on every progress tick (a button replaced between press and release swallows the click).
     m.keys = {
       wardrobe: JSON.stringify([m.people, m.homemade, m.items.filter((i) => i.type === 'skin' || i.type === 'accessory')]),
       studio: JSON.stringify([m.people, m.parts]),
-      gacha: JSON.stringify([m.items.length, m.items.filter((i) => i.owned).length, m.level, m.open, m.gifts, m.dupes]),
+      gacha: JSON.stringify([m.items.length, m.items.filter((i) => i.owned).length, m.level, m.open, m.gifts, m.dupes, m.events.map((e) => e.id).join()]),
       route: JSON.stringify([m.items.filter((i) => i.owned).length, m.level, m.open, m.gifts]),
       trophies: JSON.stringify(m.achievements),
     };
@@ -509,13 +519,14 @@
       const p = person(m);
       // Only what has been pulled (and whatever this one wears now): what's still to come stays a surprise.
       const skins = m.items.filter((i) => i.type === 'skin' && (i.owned || p.skin === i.id.slice(5)));
-      const accs = m.items.filter((i) => i.type === 'accessory' && (i.owned || p.accessory === i.id.slice(4)));
+      const worn = Sprites.wornList(p.accessory);
+      const accs = m.items.filter((i) => i.type === 'accessory' && (i.owned || worn.includes(i.id.slice(4))));
       // The one being dressed, big on the left, as they look now; a little hop when that changes.
       const look = `look:${p.skin || 'office'}|${p.accessory || ''}`;
       const hop = ui.look && ui.look !== look && ui.lookWho === p.target;
       ui.look = look;
       ui.lookWho = p.target;
-      return `<div class="mt-ward"><div class="mt-prev mt-wprev${hop ? ' hop' : ''}"><i class="mt-ic big" data-ic="${esc(look)}" data-s="2"></i></div><div class="mt-wcol">`
+      return `<div class="mt-ward"><div class="mt-wleft"><div class="mt-prev mt-wprev${hop ? ' hop' : ''}"><i class="mt-ic big" data-ic="${esc(look)}" data-s="2"></i></div>${fitPad(m, p)}</div><div class="mt-wcol">`
         // Who: you, AI Mate (what every AI mate wears by default), each project's AI mates, residents. Scrolls sideways when full.
         + `<div class="mt-people">${m.people.map((x) => tile(x.target === p.target, `data-who="${esc(x.target)}" title="${esc(whoHelp(x))}"`,
           `${pic(skinID(x.skin))}<b>${x.target.startsWith('project:') ? ic('folder') : ''}${esc(x.name)}</b>`)).join('')}</div>`
@@ -524,9 +535,60 @@
           + m.homemade.map((h) => `<div class="mt-own${ui.deleting === h.id ? ' asking' : ''}" title="${esc(h.name)}">${tile(p.skin === h.id, `data-skin="${esc(h.id)}"`, pic(h.id))}`
             + (ui.deleting === h.id ? `<div class="mt-del" data-del="${esc(h.id)}">${ic('mt-trash')}<span>${esc(L('刪掉？', 'Delete?'))}</span></div>`
               : `<div class="mt-x" data-ask="${esc(h.id)}">${ic('xmark')}</div>`) + '</div>').join(''))
-        + row(L('配件', 'Extra'), tile(p.accessory == null, 'data-acc=""', `<i class="mt-ic none">${ic('mt-nosign')}</i>`)
-          + accs.map((i) => tile(p.accessory === i.id.slice(4), `data-acc="${esc(i.id.slice(4))}"`, pic(i.id), !i.owned)).join(''))
+        // Extras, grouped by slot (head, eyes, nose and mouth, neck, waist, back) under a small heading, one a slot;
+        // a press puts one on or takes it off (the one worn in its slot comes off; the tooltip says which). 🚫 takes them all off.
+        + row(L('配件', 'Extra'), tile(!worn.length, 'data-acc=""', `<i class="mt-ic none">${ic('mt-nosign')}</i>`)
+          + bySlot(accs).map(([slot, items]) => (slot ? `<span class="mt-slot">${esc(SLOT_NAMES()[slot])}</span>` : '')
+            + items.map((i) => tile(worn.includes(i.id.slice(4)), `data-acc="${esc(i.id.slice(4))}" title="${esc(accHelp(m, i, worn))}"`, pic(i.id), !i.owned)).join('')).join(''))
         + '</div></div>';
+    }
+
+    // 調整位置: under the preview, nudge the extra worn now (and every extra in its slot) on this look,
+    // one fine pixel a press; the middle puts it back. Kept per look (character-edits.js fit).
+    const SLOT_NAMES = () => ({ top: L('頭頂', 'Head'), eyes: L('眼睛', 'Eyes'), mouth: L('口鼻', 'Face'), neck: L('脖子', 'Neck'), hips: L('腰', 'Waist'), behind: L('背後', 'Back') });
+    // The extras by slot, in Sprites.SLOTS order; any whose slot isn't known last, with no heading ('').
+    function bySlot(accs) {
+      const slot = (i) => Sprites.extraSlot(i.id.slice(4)) || '';
+      return [...Sprites.SLOTS, ''].map((s) => [s, accs.filter((i) => (s ? slot(i) === s : !Sprites.SLOTS.includes(slot(i))))])
+        .filter(([, g]) => g.length);
+    }
+    // An extra's tooltip: its name, then where it's worn, and whom it replaces in that slot (or that a press takes it off).
+    function accHelp(m, i, worn) {
+      const key = i.id.slice(4);
+      const slot = Sprites.extraSlot(key);
+      if (!slot) return i.name;
+      const on = { top: L('戴在頭頂', 'Worn on the head'), eyes: L('戴在眼睛', 'Worn on the eyes'), mouth: L('戴在口鼻', 'Worn on the face'),
+        neck: L('戴在脖子', 'Worn around the neck'), hips: L('戴在腰上', 'Worn at the waist'), behind: L('戴在背後', 'Worn on the back') }[slot];
+      if (worn.includes(key)) return `${i.name}\n${L(`${on}・按一下拿下`, `${on} · click to take off`)}`;
+      const swap = worn.filter((w) => Sprites.extraSlot(w) === slot).map((w) => m.items.find((x) => x.id === `acc:${w}`)?.name || w);
+      if (!swap.length) return `${i.name}\n${on}`;
+      return `${i.name}\n${L(`${on}，會換掉${swap.join('、')}`, `${on}, replaces ${swap.join(', ')}`)}`;
+    }
+    // The slot the pad moves: the one last put on (ui.fitSlot), else the last of the worn ones.
+    function fitSlotOf(p) {
+      const slots = Sprites.wornList(p.accessory).map(Sprites.extraSlot);
+      return slots.includes(ui.fitSlot) ? ui.fitSlot : slots[slots.length - 1] || null;
+    }
+    function fitPad(m, p) {
+      const slot = fitSlotOf(p);
+      const skin = p.skin || 'office';
+      if (!slot || skin === 'auto') return '';
+      const names = SLOT_NAMES();
+      const name = names[slot];
+      const slots = Sprites.wornList(p.accessory).map(Sprites.extraSlot);
+      const at = (Object.hasOwn(m.fits, skin) && m.fits[skin]?.[slot]) || [0, 0];
+      const moved = !!(at[0] || at[1]);
+      const key = (dx, dy, icon, label) => `<button class="mt-nudge" data-nudge="${dx},${dy}" aria-label="${esc(label)}">${ic(icon)}</button>`;
+      return `<div class="mt-fit" title="${esc(L(`這個角色戴在${name}的配件都會跟著移動`, `Moves every ${name.toLowerCase()} extra on this look`))}">`
+        + (slots.length > 1
+          ? `<div class="mt-fitslots">${slots.map((x) => `<button class="mt-fitslot${x === slot ? ' on' : ''}" data-fitslot="${x}">${esc(names[x])}</button>`).join('')}</div>`
+          : `<span>${esc(L(`位置・${name}`, `Fit · ${name}`))}</span>`)
+        + '<div class="mt-dpad">'
+        + `<i></i>${key(0, -1, 'mt-up', L('往上', 'Up'))}<i></i>`
+        + `${key(-1, 0, 'mt-left', L('往左', 'Left'))}`
+        + `<button class="mt-nudge${moved ? '' : ' off'}" data-nudge="reset" aria-label="${esc(L('放回原位', 'Reset'))}" title="${esc(L('放回原位', 'Reset'))}">${ic('mt-reset')}</button>`
+        + `${key(1, 0, 'mt-right', L('往右', 'Right'))}`
+        + `<i></i>${key(0, 1, 'mt-down', L('往下', 'Down'))}<i></i></div></div>`;
     }
 
     // ---- Create: parts (preview left, rows right) or drawing (board left, tools right) ----
@@ -665,9 +727,9 @@
     }
     // The odds of each rarity at this level (every item weighs its rarity's weight), named in its colour.
     function rates(m) {
-      const total = m.pool.reduce((sum, i) => sum + Catalog.RARITY[i.rarity].weight, 0);
+      const odds = Catalog.rarityOdds(m.pool, m.season);
       const parts = Object.entries(Catalog.RARITY).filter(([id, r]) => r.weight > 0 && m.pool.some((i) => i.rarity === id)).map(([id, r]) => {
-        const p = total ? (m.pool.filter((i) => i.rarity === id).length * r.weight / total) * 100 : 0;
+        const p = (odds[id] || 0) * 100;
         return `<span style="color:${r.color}">${esc(L(r.name, english(r.name)))} ${p < 10 ? p.toFixed(1) : p.toFixed(0)}%</span>`;
       });
       return `<div class="mt-rates" title="${esc(L('機率', 'Odds'))}">${parts.join('')}</div>`;
@@ -692,14 +754,27 @@
       const next = m.route.find((st) => st.state === 'next');
       const tiles = pool.map((i) => {
         const r = i.rarity !== 'common' && Catalog.RARITY[i.rarity];
-        return `<span class="mt-si${i.owned ? ' have' : ''}"${r ? ` style="--rc:${r.color}" data-r="1"` : ''}`
+        return `<span class="mt-si${i.owned ? ' have' : ''}${m.season.has(i.id) ? ' fest' : ''}"${r ? ` style="--rc:${r.color}" data-r="1"` : ''}`
           + ` title="${esc(i.owned ? i.name : L(`${i.name}（還沒抽到）`, `${i.name} (not yet)`))}">${pic(i.id)}</span>`;
       }).join('');
       return `<div class="mt-lineup"><div class="mt-lh"><b title="${esc(L('這一台抽到了幾樣', 'Found in this machine'))}">${have} / ${pool.length}</b>`
+        + m.events.map(festival).join('')
         + `<span class="mt-sp"></span>${rates(m)}</div>`
         + `<div class="mt-line">${tiles}</div>`
         + (next ? `<span class="mt-tease" data-lvgo="1" data-stop="${next.level}" title="${esc(L(`下一站「${next.name}」`, `Next stop: ${next.name}`))}">${esc(L(`Lv${next.level} 再加 ${next.items.length} 樣 ›`, `Lv${next.level}: ${next.items.length} more ›`))}</span>` : '')
         + '</div>';
+    }
+    // A festival on now, beside the count: its name and how much of its set is found; the dates and the
+    // odds in the tooltip. Its pieces in the lineup are ringed.
+    function festival(ev) {
+      const have = ev.items.filter((i) => i.owned).length;
+      const [mm, dd] = ev.to.split('-').map(Number);
+      const pct = Math.round(ev.share * 100);
+      const tip = have === ev.items.length
+        ? L(`${ev.name}的東西都拿齊了，招募回到平常的機率`, `You have every ${ev.name} piece; pulls are back to the usual odds`)
+        : L(`${ev.name}到 ${mm}/${dd}：每抽有 ${pct}% 機會出還沒有的${ev.name}物品，過了節也還抽得到`,
+          `${ev.name} until ${mm}/${dd}: each pull has a ${pct}% chance of a ${ev.name} piece you don't have yet; they stay in the machine after it`);
+      return `<span class="mt-ev${have === ev.items.length ? ' done' : ''}" title="${esc(tip)}">${esc(ev.name)} <b>${have}/${ev.items.length}</b></span>`;
     }
     // What came out of the machine, turning over.
     function pulledRow(m) {
@@ -959,7 +1034,7 @@
     // ---- Clicks ----
     el.addEventListener('click', (e) => kit.live(() => {
       const m = collection(kit);
-      const t = e.target.closest('[data-ask],[data-del],[data-page],[data-who],[data-skin],[data-acc],[data-mode],[data-random],[data-done],[data-part],[data-colour],[data-pull],[data-tool],[data-mirror],[data-perfect],[data-pen],[data-undo],[data-clear],[data-look],[data-png],[data-save],[data-gift],[data-lvgo]');
+      const t = e.target.closest('[data-ask],[data-del],[data-page],[data-who],[data-skin],[data-acc],[data-nudge],[data-fitslot],[data-mode],[data-random],[data-done],[data-part],[data-colour],[data-pull],[data-tool],[data-mirror],[data-perfect],[data-pen],[data-undo],[data-clear],[data-look],[data-png],[data-save],[data-gift],[data-lvgo]');
       if (!t || !m) return;
       const q = t.dataset;
       const p = person(m);
@@ -974,7 +1049,17 @@
       if (q.skin !== undefined) askDelete(null);
       if (q.page) { ui.page = q.page; ui.note = null; } else if (q.who) ui.target = q.who;
       else if (q.skin !== undefined) desk.invoke('equip', { target: p.target, skin: q.skin });
-      else if (q.acc !== undefined) desk.invoke('equip', { target: p.target, accessory: q.acc || null });
+      else if (q.acc !== undefined) {
+        const next = q.acc ? Sprites.wearToggle(p.accessory, q.acc) : '';
+        if (q.acc && Sprites.wornList(next).includes(q.acc)) ui.fitSlot = Sprites.extraSlot(q.acc);
+        desk.invoke('equip', { target: p.target, accessory: next || null });
+      }
+      else if (q.fitslot) ui.fitSlot = q.fitslot;
+      else if (q.nudge && p.accessory) {
+        const slot = fitSlotOf(p);
+        const [dx, dy] = q.nudge === 'reset' ? [0, 0] : q.nudge.split(',').map(Number);
+        if (slot) desk.invoke('fit', { skin: p.skin || 'office', slot, dx, dy, reset: q.nudge === 'reset' });
+      }
       else if (q.mode === 'import') desk.invoke('creator:open', { target: p.target, who: p.name, zh: L('中','en') === '中', skin: p.skin });
       else if (q.mode) ui.drawMode = q.mode === 'draw';
       else if (q.random) randomize(m);
