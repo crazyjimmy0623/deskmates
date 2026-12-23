@@ -178,7 +178,7 @@ Characters walk to the matching furniture, climbing stairs if they have to: the 
 <details>
 <summary><b>Customising</b></summary>
 
-- 11 characters and 8 accessories; AI buddies start as the rampage robot. The legendary characters can only be drawn: our own team member Cool Jimmy (white helmet, red cape), and Miya and Bunbun from Monster Meal Time
+- 21 characters and 52 accessories, several worn at once; AI buddies start as the rampage robot. The legendary characters can only be drawn: our own team member Cool Jimmy (white helmet, red cape), and Miya and Bunbun from Monster Meal Time
 - Room editor: place furniture, paint floors, change walls, adjust heights
 - Put your own characters in `%APPDATA%\Deskmates\custom\characters\<name>\`: PNG + JSON exported from Aseprite, with frame tags naming the actions (idle, walk, work, type, command, game, read, wait, done, sleep…)
 

@@ -172,7 +172,7 @@ Windows 上的 Deskmates 是螢幕上方中間一顆黑膠囊，角色在它兩�
 <details>
 <summary><b>自訂</b></summary>
 
-- 11 種角色、8 種配件，AI 夥伴一開始是暴走機器人。傳說角色只能用抽的：我們團隊本人冷酷吉米（白盔紅披風），還有從《怪物食光》來的米亞和邦邦
+- 21 種角色、52 種配件，可以同時戴好幾個；AI 夥伴一開始是暴走機器人。傳說角色只能用抽的：我們團隊本人冷酷吉米（白盔紅披風），還有從《怪物食光》來的米亞和邦邦
 - 房間編輯器：擺家具、塗地板、換牆面、調高度
 - 自己的角色放進 `%APPDATA%\Deskmates\custom\characters\<名稱>\`：Aseprite 匯出的 PNG + JSON，用 frame tag 命名動作（idle、walk、work、type、command、game、read、wait、done、sleep…）
 
