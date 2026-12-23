@@ -74,6 +74,7 @@ function summarize(p) {
       ev.rawTool = toolName;
       ev.station = stationForTool(toolName);
       ev.detail = toolDetail(p.tool_input);
+      ev.toolId = clip(p.tool_use_id, 80);
       break;
     case 'Notification':
       ev.message = clip(p.message, 60);

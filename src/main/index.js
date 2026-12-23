@@ -447,9 +447,14 @@ function boot() {
   handle('chest:open', (id) => fx.openChest(id));
   handle('fx:test', (kind) => fx.test(kind));
   handle('focus:toggle', () => (focus.state ? focus.stop() : focus.start()));
-  handle('hooks:install', () => hooks.install());
-  handle('hooks:uninstall', () => hooks.uninstall());
+  // What went wrong with Claude Code's settings, in words (the Mac's ClaudeHook.set).
+  const hookWords = (r) => (r.error ? { ...r, error: r.error === 'write' ? L('寫不進 ~/.claude/settings.json', "Couldn't write ~/.claude/settings.json")
+    : L('~/.claude/settings.json 讀不懂，沒有改', "Couldn't read ~/.claude/settings.json; left it alone") } : r);
+  handle('hooks:install', () => hookWords(hooks.install()));
+  handle('hooks:uninstall', () => hookWords(hooks.uninstall()));
   if (app.isPackaged && !testMode && !REEL) {
+    try { hooks.upgrade(); }
+    catch (err) { note(`Could not update Claude Code hooks: ${err.message}`); }
     for (const agent of Object.keys(agentHooks.AGENTS)) {
       try { agentHooks.upgrade(agent); }
       catch (err) { note(`Could not update ${agent} hooks: ${err.message}`); }

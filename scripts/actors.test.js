@@ -37,3 +37,24 @@ test('something playing or a call keeps you here, up to two hours without input'
   a.setPresent('call', true);
   assert.notEqual(me().state, 'sleep', 'in a call');
 });
+
+test('hooks sent in the background can change places: a tool that is over, or waiting for you, isn\'t begun again', () => {
+  const { a } = make();
+  a.store.settings.sources.claude = true;
+  a.store.settings.characters = { user: {}, ai: {}, projects: {} };
+  let tools = 0;
+  a.on('tool', () => { tools++; });
+  const say = (event, tool, toolId = '') => a.claude({ event, session: 's', cwd: '', project: 'p', tool, rawTool: tool, station: 'terminal', toolId });
+  const ai = () => a.map.get('claude:s');
+  say('UserPromptSubmit');
+  say('PostToolUse', 'Read', '1');
+  say('PreToolUse', 'Read', '1');
+  assert.equal(ai().state, 'think');
+  say('PermissionRequest', 'Bash');
+  say('PreToolUse', 'Bash', '2');
+  assert.equal(ai().state, 'wait', 'still your turn');
+  assert.equal(tools, 2, 'both count');
+  say('PostToolUse', 'Bash', '2');
+  say('PreToolUse', 'Bash', '3');
+  assert.equal(ai().state, 'work', 'the next one begins as always');
+});
