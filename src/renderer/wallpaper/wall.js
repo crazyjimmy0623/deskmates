@@ -160,9 +160,10 @@
     el.append(f);
     return {
       ready,
-      // Hidden, Chromium stops drawing it (the Mac hides the WKWebView and suspends its media).
-      pause: () => { f.style.visibility = 'hidden'; },
-      resume: () => { f.style.visibility = ''; },
+      // Hidden, Chromium stops drawing it; what it plays stops when told (wallpaper.js THROTTLE). The Mac
+      // hides the WKWebView and suspends its media.
+      pause: () => { f.style.visibility = 'hidden'; f.contentWindow?.postMessage('deskmates-wall-covered', origin); },
+      resume: () => { f.style.visibility = ''; f.contentWindow?.postMessage('deskmates-wall-seen', origin); },
       destroy() { finish(); window.removeEventListener('message', onPaint); f.src = 'about:blank'; },
     };
   }
