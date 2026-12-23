@@ -597,6 +597,15 @@ final class DeskmatesLink: ObservableObject {
         localCollection(d); localRead(d)
     }
 
+    /// 請一個居民搬走、叫一個 AI 下班（房間裡按右鍵，ActorMenu）。AI 之後又做事的話會再來上工
+    func moveOut(_ resident: String) {
+        guard let d = engine else { return }
+        d.cast.removeResident(resident)
+        localCollection(d); localRead(d)
+    }
+
+    func sendHome(_ id: String) { engine?.actors.remove(id) }
+
     func pull(_ count: Int, done: @escaping ([PullResult], String?) -> Void) {
         guard let d = engine else { return done([], L("還在準備，等一下再抽", "Still getting ready. Try again in a moment")) }
         let r = d.progress.pull(count == 10 ? 10 : 1)
@@ -672,6 +681,7 @@ final class DeskmatesLink: ObservableObject {
             d.actors.api(["id": id, "name": session.agent + " · " + session.title,
                           "source": id.hasPrefix("hook-codex-") ? "codex" : "agy",
                           "state": status, "label": session.note.isEmpty ? session.label : session.note])
+            d.actors.map["api:\(id)"]?.cwd = session.cwd      // 房間裡按右鍵可以開他的專案資料夾（ActorMenu）
         }
         for id in hookSessions.keys where current[id] == nil {
             d.actors.api(["id": id, "state": "end"])
