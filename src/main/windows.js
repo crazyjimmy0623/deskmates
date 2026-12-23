@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, nativeImage, powerMonitor, screen } = requi
 const { Worker } = require('worker_threads');
 const { buildIcon } = require('./icon');
 const { Orb, warmDrag, ORB_WINDOW, ORB_BALL } = require('./orb');
+const cover = require('./cover');
 const path = require('path');
 const { fileURLToPath } = require('url');
 
@@ -101,8 +102,9 @@ class Windows {
     this.room = null;
     this.isle = null;
     this.fullscreen = false;
-    // Our own island's room window: open, growing (or zooming), zoomed to the desktop, minimized, closing.
-    this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false, carrying: false };
+    // Our own island's room window: open, growing (or zooming), zoomed to the desktop, minimized, closing;
+    // over: the other programs' windows lying over it (lookOver), underFor: how many looks it has been wholly under them.
+    this.rw = { open: false, growing: false, zoomed: false, minimized: false, closing: false, unzoomed: null, inside: false, carrying: false, recalled: false, over: [], underFor: 0 };
     ipcMain.on('isle:room', (e, from) => {
       const ok = from && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(from[k])) && from.width > 4 && from.height > 4;
       this.rw.from = ok ? { x: from.x, y: from.y, width: from.width, height: from.height, at: Date.now() } : null;
@@ -597,8 +599,8 @@ class Windows {
     const hadOrb = !!this.orb;
     this.applyOrb();
     this.openIsle();
-    // (Made with no taskbar button and never moved by Windows, overlayWindow: it is drawn on a sheet
-    // that stays where it is, roomArena. Each load hears its margin, openRoom.)
+    // (Never moved by Windows, overlayWindow: it is drawn on a sheet that stays where it is, roomArena.
+    // Each load hears its margin, openRoom.)
     this.openRoom();
     this.applyTop();
     if (this.isle && hadOrb !== !!this.orb) {
@@ -613,11 +615,11 @@ class Windows {
     if (w && !w.isDestroyed()) w.destroy();
   }
 
-  // A see-through window of ours; closing the island quits.
+  // A see-through window of ours, over every other window unless told otherwise; closing the island quits.
   overlayWindow(opts) {
     const w = new BrowserWindow({
       show: false, transparent: true, backgroundColor: '#00000000', frame: false, resizable: false, movable: false,
-      minimizable: true, maximizable: false, fullscreenable: false, hasShadow: false, alwaysOnTop: this.store.settings.alwaysOnTop,
+      minimizable: true, maximizable: false, fullscreenable: false, hasShadow: false, alwaysOnTop: true,
       // Windows: no taskbar button; it lives in the notification area instead (index.js, the tray icon).
       skipTaskbar: process.platform === 'win32',
       title: 'Deskmates', icon: buildIcon(32), webPreferences: { preload: PRELOAD }, ...opts,
@@ -647,19 +649,8 @@ class Windows {
     return [this.room, this.isle].filter((w) => w && !w.isDestroyed());
   }
 
-  // The room only comes out when 房間 calls it, and hides in full screen.
-  // A full-screen app (a game, a video) on the room's own screen puts it away, as the island; on another
-  // screen it stays, at the settings' 有 App 全螢幕時 frame rate (room.js fps), as on the Mac.
-  shouldShow() {
-    if (!this.rw.open || this.rw.minimized) return false;
-    if (!(this.fullscreen && this.store.settings.hideInFullscreen) || !this.roomAlive) return true;
-    const f = this.roomFrame();
-    const at = screen.getDisplayMatching({ x: Math.round(f.x), y: Math.round(f.y), width: Math.round(f.width), height: Math.round(f.height) });
-    return this.foregroundDisplay != null && this.foregroundDisplay !== at.id;
-  }
-
-  // 房間: bring the room window out, or put it away. Never takes focus (the island calls this while you
-  // work elsewhere). Mates off (只用工具列): there is no room to come out.
+  // 房間: bring the room window out, to the front, or put it away. Never takes focus (the island calls
+  // this while you work elsewhere). Mates off (只用工具列): there is no room to come out.
   toggleIslandRoom(open) {
     if (this.store.settings.island?.mates === false) open = false;
     this.toggleRoomWindow(open);
@@ -684,9 +675,11 @@ class Windows {
     this.updateIsleCover();
     for (const w of this.overlays) {
       // Closing, or the ones who were in it still flying home on its sheet (carryTop): it hides itself.
-      if (w === this.room && (this.rw.closing || (!this.rw.open && this.rw.carrying))) continue;
-      // The island itself is always there; only the room waits to be called.
-      const show = w === this.isle ? !this.isleHidden : this.shouldShow();
+      // Minimized: in the taskbar.
+      if (w === this.room && (this.rw.closing || this.rw.minimized || (!this.rw.open && this.rw.carrying))) continue;
+      // The island itself is always there; only the room waits to be called. (A full-screen app doesn't put
+      // it away: like any other window it is under that app, and still in the taskbar.)
+      const show = w === this.isle ? !this.isleHidden : this.rw.open;
       if (show && !w.isVisible()) w.showInactive();
       if (!show && w.isVisible()) w.hide();
     }
@@ -741,19 +734,22 @@ class Windows {
     this.refreshVisibility();
   }
 
+  // The island is no use under another window: it stays on top. The room is a window like any other, but
+  // with someone in the air on its sheet (carryTop). (The save's alwaysOnTop, from when every window of
+  // ours was on top, no longer counts.)
   applyTop() {
-    const top = this.store.settings.alwaysOnTop;
-    // The island is no use under another window: it stays on top whatever the setting says.
-    for (const w of this.overlays) w.setAlwaysOnTop(top || w === this.isle, TOP_LEVEL);
+    for (const w of this.overlays) w.setAlwaysOnTop(w === this.isle || this.rw.carrying, TOP_LEVEL);
   }
 
   reassertTop() {
-    for (const w of this.overlays) {
-      if (!w.isVisible() || !(this.store.settings.alwaysOnTop || w === this.isle)) continue;
+    const up = (w) => {
+      if (!w || w.isDestroyed() || !w.isVisible()) return;
       w.setAlwaysOnTop(true, TOP_LEVEL);
       w.moveTop();
-    }
+    };
+    up(this.isle);
     if (this.orb?.window.isVisible()) this.orb.window.moveTop();
+    if (this.rw.carrying) up(this.room);
   }
 
   // The screens changed: the room window is put on its screen's sheet again, and the island on its screen.
@@ -785,7 +781,8 @@ class Windows {
 
   openRoom() {
     if (this.room && !this.room.isDestroyed()) return;
-    const w = this.overlayWindow();
+    // An ordinary window: others can cover it, and while it is open it is in the taskbar and Alt+Tab.
+    const w = this.overlayWindow({ alwaysOnTop: false, skipTaskbar: false });
     this.room = w;
     wireSafety(w, 'room');
     wireDebug(w, 'room');
@@ -794,7 +791,7 @@ class Windows {
     w.loadFile(page('room', 'index.html'));
     // Every load (a reload after a crash too) hears where the window is. (Sent straight: here the page
     // still counts as loading, so tellRoom would hold it back.)
-    w.webContents.on('did-finish-load', () => w.webContents.send('island', { win: { own: true, margin: ROOM_SHADOW, battery: powerMonitor.isOnBatteryPower(), away: !!this.away, fullApp: !!this.fullscreen, open: this.rw.open, zoomed: this.rw.zoomed, ...(this.rw.frame ? { frame: this.frameInArena() } : {}) } }));
+    w.webContents.on('did-finish-load', () => { this.rw.toldOver = ''; w.webContents.send('island', { win: { own: true, margin: ROOM_SHADOW, battery: powerMonitor.isOnBatteryPower(), away: !!this.away, fullApp: !!this.fullscreen, open: this.rw.open, zoomed: this.rw.zoomed, ...(this.rw.frame ? { frame: this.frameInArena() } : {}) } }); });
     // On battery the room draws 30 frames a second, not 60 (room.js fps).
     const power = () => this.tellRoom({ battery: powerMonitor.isOnBatteryPower() });
     powerMonitor.on('on-ac', power);
@@ -802,9 +799,17 @@ class Windows {
     w.once('closed', () => { powerMonitor.off('on-ac', power); powerMonitor.off('on-battery', power); });
     // Dragged by its title bar: no longer zoomed to the desktop (the Mac's isZoomed goes false too).
     w.on('will-move', () => { if (this.rw.zoomed && !this.rw.growing) this.setRoomZoomed(false); });
+    // Windows' own ways of putting it away and calling it up: its taskbar button, Alt+Tab, Win+D, Win+M.
+    w.on('minimize', () => this.roomMinimized());
+    w.on('restore', () => {
+      // (The screens may have changed meanwhile: a minimized window isn't moved.)
+      if (this.rw.frame) { this.rw.arena = null; this.placeArena(this.rw.frame); }
+      this.roomRestored();
+    });
+    // Seen for a moment, so you know where it is (without the mouse on it only the house shows).
+    w.on('focus', () => { if (this.rw.open) { this.lookOver(); this.tellRoom({ show: true }); } });
     // Hidden until 房間, but the characters keep walking meanwhile.
     w.webContents.setBackgroundThrottling(false);
-    w.once('ready-to-show', () => this.shouldShow() && w.showInactive());
     w.on('closed', () => { if (this.room === w) this.room = null; });
     if (DEBUG) {
       // Dump what the room canvas actually contains, for debugging without looking at the screen.
@@ -1047,11 +1052,14 @@ class Windows {
     this.tellRoom({ frame: this.frameInArena(), ...more });
   }
 
-  // Click 房間: out it comes; again: away. Out of sight (minimized) counts as not there: the click calls it back.
+  // Click 房間: out it comes; again: away. Out of sight (minimized, wholly under other windows, on another
+  // desktop) the click calls it up instead. Called up and still not to be seen (under a window that stays on
+  // top): the next click puts it away, and the one after opens it here. (RoomWindow.toggle on the Mac.)
   toggleRoomWindow(open) {
     const rw = this.rw;
-    if (open === undefined) open = !rw.open || rw.minimized;
-    if (open && rw.open && rw.minimized) return this.openRoomWindow();
+    const seen = rw.open && !rw.minimized && !this.lookOver();
+    if (open === undefined) open = !rw.open || !(seen || rw.recalled);
+    if (open && rw.open && !seen) { rw.recalled = true; return this.openRoomWindow(); }
     if (open === rw.open && !rw.closing) return;
     if (open) this.openRoomWindow();
     else this.closeRoomWindow();
@@ -1062,15 +1070,10 @@ class Windows {
     const w = this.room;
     const rw = this.rw;
     if (rw.open) {
-      // Minimized: back where it was, and seen for a moment so you know where it is.
-      if (rw.minimized) {
-        rw.minimized = false;
-        if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive();
-        this.tellRoom({ fade: 'in', show: true });
-      } else {
-        w.moveTop();
-        this.tellRoom({ show: true });
-      }
+      // Out of sight: back where it was, in front, and seen for a moment so you know where it is.
+      this.frontRoom();
+      this.roomRestored();
+      this.tellRoom({ show: true });
       this.broadcast('isle', { roomOpen: true });
       return;
     }
@@ -1078,6 +1081,7 @@ class Windows {
     rw.open = true;
     rw.closing = false;
     rw.minimized = false;
+    rw.recalled = false;
     rw.zoomed = false;
     // On the island's screen (the one the mouse is on: it just clicked the island's button), out of that
     // button: a small piece there first, then down to the last size and place. (Opened some other way,
@@ -1113,7 +1117,7 @@ class Windows {
     // before it grows, so where the frame is can still change.)
     const emerge = card ? { x: card.x - arena.x, y: card.y - arena.y, w: card.width, h: card.height, ms: EMERGE_MS } : false;
     this.tellRoom({ own: true, margin: ROOM_SHADOW, open: true, zoomed: full, show: true, fade: card ? 'now' : 'in', frame: this.frameInArena(), emerge });
-    if (!(this.fullscreen && this.store.settings.hideInFullscreen)) w.showInactive();
+    this.frontRoom();
     clearTimeout(rw.emergeTimer);
     if (card) {
       rw.growing = true;
@@ -1126,6 +1130,58 @@ class Windows {
     this.broadcast('isle', { roomOpen: true });
     // The ones who live in the room fly in from the island (carry.js).
     this.onRoomOpen?.();
+  }
+
+  // In front of the other windows, without taking the focus: a program you aren't in can't just put a window
+  // of its own on top, so it stays above all for a moment (someone in the air on it: till they're down, carryTop).
+  frontRoom() {
+    const w = this.room;
+    // On another desktop: gone from there, it comes up on this one.
+    if (cover.elsewhere(w)) w.hide();
+    if (!w.isVisible()) w.showInactive();
+    w.setAlwaysOnTop(true, TOP_LEVEL);
+    if (!this.rw.carrying) w.setAlwaysOnTop(false);
+    this.lookOver();
+  }
+
+  // Down in the taskbar: by its yellow light (roomWin), or Windows did it. The page draws nothing meanwhile.
+  roomMinimized() {
+    const rw = this.rw;
+    if (!rw.open || rw.minimized) return;
+    this.saveRoomFrame();
+    rw.minimized = true;
+    this.tellRoom({ fade: 'out' });
+  }
+
+  // Back from there, whoever called it: 房間, its taskbar button, Alt+Tab, Win+D again.
+  roomRestored() {
+    const rw = this.rw;
+    if (!rw.minimized) return;
+    clearTimeout(rw.hideTimer);
+    rw.minimized = false;
+    this.tellRoom({ fade: 'in', show: true });
+  }
+
+  // Which windows lie over it, and whether it is wholly under them (or on another desktop). The page hears
+  // where they are, since the mouse on one of them is not on the room (the sheet hears the mouse move under
+  // them too); and wholly under them for a second it draws nothing till some of it shows, as on the Mac.
+  lookOver() {
+    const rw = this.rw;
+    const f = this.roomFrame();
+    // What of it there is to see: not what hangs off its screen, or is behind the taskbar.
+    const a = screen.getDisplayNearestPoint({ x: Math.round(f.x + f.width / 2), y: Math.round(f.y + f.height / 2) }).workArea;
+    const x = Math.max(f.x, a.x), y = Math.max(f.y, a.y);
+    const part = { x, y, width: Math.min(f.x + f.width, a.x + a.width) - x, height: Math.min(f.y + f.height, a.y + a.height) - y };
+    // (Lifted over them all, carryTop: there are none.)
+    const over = rw.carrying ? [] : cover.over(this.room).map((r) => screen.screenToDipRect(this.room, r));
+    rw.over = over.filter((r) => r.x < f.x + f.width && r.y < f.y + f.height && r.x + r.width > f.x && r.y + r.height > f.y);
+    const under = cover.hides(rw.over, part) || cover.elsewhere(this.room);
+    rw.underFor = under ? rw.underFor + 1 : 0;
+    if (!under) rw.recalled = false;
+    const told = { covered: rw.underFor >= 5, over: rw.over.map((r) => this.frameInArena(r)) };
+    const key = JSON.stringify(told);
+    if (key !== rw.toldOver) { rw.toldOver = key; this.tellRoom(told); }
+    return under;
   }
 
   closeRoomWindow() {
@@ -1158,7 +1214,7 @@ class Windows {
   }
 
   // Someone in the air between the island and the room (room/carry.js draws them on the room's sheet): the
-  // sheet over every window meanwhile, the island too; down, back as it was (closed: away).
+  // sheet over every window meanwhile, the island too; down, an ordinary window again, in front (closed: away).
   carryTop(on) {
     const rw = this.rw;
     rw.carrying = on;
@@ -1168,17 +1224,19 @@ class Windows {
       if (!w.isVisible()) return;
       w.setAlwaysOnTop(true, TOP_LEVEL);
       w.moveTop();
+      this.lookOver();
       return;
     }
     if (!rw.open && !rw.closing) { w.hide(); return; }
     this.applyTop();
+    this.lookOver();
     if (this.isle && !this.isle.isDestroyed() && this.isle.isVisible()) this.isle.moveTop();
   }
 
   // Remembered where it was (not while growing or zoomed: the Mac keeps the frame from before).
   saveRoomFrame() {
     const rw = this.rw;
-    if (!rw.open || rw.growing || rw.zoomed || rw.minimized || !this.roomAlive || !this.room.isVisible()) return;
+    if (!rw.open || rw.growing || rw.zoomed || rw.minimized || !this.roomAlive) return;
     try {
       require('fs').writeFileSync(path.join(app.getPath('userData'), ROOM_FRAME_FILE), JSON.stringify({ ...this.roomFrame(), user: !!rw.userSized }));
     } catch { /* nowhere to write */ }
@@ -1235,16 +1293,18 @@ class Windows {
     rw.sizer = null;
   }
 
-  // Five times a second while it is out: is the mouse over it (the page fades its glass in and out).
+  // Five times a second while it is out: what lies over it, and is the mouse on it (the page fades its glass
+  // in and out).
   startRoomBeat() {
     const rw = this.rw;
     clearInterval(rw.beat);
     rw.beat = setInterval(() => {
       if (!this.roomAlive || !rw.open) return clearInterval(rw.beat);
       if (rw.minimized || !this.room.isVisible()) return;
+      this.lookOver();
       const at = screen.getCursorScreenPoint();
       const f = this.roomFrame();
-      const inside = inRect(at, f);
+      const inside = inRect(at, f) && !rw.over.some((r) => inRect(at, r));
       // The sheet the window is drawn on covers the whole screen: it must never be left taking
       // clicks with the mouse off the window and no button held (a mouse-up the page missed).
       const near = inRect(at, { x: f.x - 12, y: f.y - 12, width: f.width + 24, height: f.height + 24 });
@@ -1280,13 +1340,11 @@ class Windows {
     switch (op) {
       case 'hug': return this.hugRoom(arg);
       case 'min':
-        // Out of sight until 房間 is pressed again (a window off the taskbar has nowhere to minimize to).
+        // Down to its taskbar button, once it has faded. That, Alt+Tab or 房間 calls it back.
         if (rw.minimized || rw.growing) return null;
-        this.saveRoomFrame();
-        rw.minimized = true;
-        this.tellRoom({ fade: 'out' });
+        this.roomMinimized();
         clearTimeout(rw.hideTimer);
-        rw.hideTimer = setTimeout(() => { if (rw.minimized && this.roomAlive) this.room.hide(); }, 170);
+        rw.hideTimer = setTimeout(() => { if (rw.minimized && this.roomAlive) this.room.minimize(); }, 170);
         return null;
       case 'zoom': {
         // Green light: the whole desktop, and back to where it was.

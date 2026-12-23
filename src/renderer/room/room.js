@@ -1,4 +1,4 @@
-/* global desk, Sprites, Iso, Catalog, Common, Art */
+/* global desk, Sprites, Iso, Catalog, Common, Art, Words */
 // The room: a little isometric street corner, drawn in the room window that comes out of the island
 // (window.js draws the window round it). Every character walks (and climbs the stairs) to the
 // furniture that matches what it is doing.
@@ -1003,7 +1003,12 @@ function replaceBill(now, next) {
   const back = Math.floor(Iso.roomCost(now, Catalog.priceOf, Infinity) / 2);
   return { missing, total, back, pay: total - back, short: total - back > (state.progress?.coins ?? 0) };
 }
-const missingText = (missing, n) => `還缺：${missing.slice(0, n).map((id) => Catalog.nameOf(id)).join('、')}${missing.length > n ? ` 等 ${missing.length} 樣` : ''}`;
+function missingText(missing, n) {
+  const names = missing.slice(0, n).map((id) => Catalog.nameOf(id));
+  const more = missing.length > n;
+  return Common.L(`還缺：${names.join('、')}${more ? ` 等 ${missing.length} 樣` : ''}`,
+    `Missing: ${names.map(Words.english).join(', ')}${more ? ` and more (${missing.length} in all)` : ''}`);
+}
 // Pays a replaceBill and puts the room up, saved.
 function putUpRoom(next, bill) {
   if (bill.pay) {
@@ -1259,13 +1264,14 @@ function fps() {
 }
 function tick(t) {
   // The next frame is booked first: one bad frame must not leave the room blank for good. With the
-  // window closed or minimized (state.hidden, window.js) the characters still walk, a step every
-  // 40 ms, and nothing is drawn.
-  if (state.hidden) setTimeout(() => tick(performance.now()), 40);
+  // window closed or minimized (state.hidden, window.js), or wholly under other windows (state.covered),
+  // the characters still walk, a step every 40 ms, and nothing is drawn.
+  const unseen = state.hidden || state.covered;
+  if (unseen) setTimeout(() => tick(performance.now()), 40);
   else requestAnimationFrame(tick);
   // (4 ms short of a frame: 60 on a 60 Hz screen is every beat, 30 on a 120 Hz one every fourth. Paused,
   // only the first picture after it comes out.)
-  if (state.hidden) drawn = 0;
+  if (unseen) drawn = 0;
   else if (drawn && t - drawn < 1000 / fps() - 4) return;
   else drawn = t;
   const dt = Math.min(0.05, (t - last) / 1000);
@@ -1274,7 +1280,7 @@ function tick(t) {
   try {
     state.onFrame?.(dt, now); // the room window's camera, before the name tags are placed
     updateViews(dt, now);
-    if (!state.hidden) draw(now);
+    if (!unseen) draw(now);
   } catch (err) {
     // Said once, not sixty times a second.
     if (String(err) !== tickError) console.error(err);

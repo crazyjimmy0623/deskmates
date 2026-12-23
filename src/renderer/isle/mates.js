@@ -42,9 +42,11 @@
     name: '', revealAt: 0, plan: null, // the name typed for the next character; when the last pull came out; how its row turns over
     recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
     deleting: null, // the home-made character asking 刪掉？ (for 3 s)
+    lastMade: null, // the last one 完成 made from parts: { key: for whom, of what, id, name } (finishParts)
     stage: null, // the stop of the unlock route opened (its level), null: the whole route
     road: null, // how far along the route is scrolled, null: just opened, to where you are (placeRoad)
   };
+  let making = Promise.resolve(); // 完成, one press after the other: the next one knows what the last made (finishParts)
   let deleteTimer = null;
   // MatesUI.askDelete: the red 刪掉？ on one home-made tile, gone again after 3 s.
   const askDelete = (id) => {
@@ -618,6 +620,28 @@
       prev.innerHTML = `<i class="mt-ic big" data-ic="mix:__isle" data-s="2"></i>`;
       fillIcons(prev);
     }
+    // 完成: saved under the typed name, or "我的角色 N", and worn at once. The same person and the same parts
+    // again (pressed twice): the one just made is saved again, under a new name if one was typed, not one
+    // more made (the Mac's finishParts).
+    async function finishParts(target, rec) {
+      const m = collection(kit);
+      ui.note = null;
+      if (await trySecret(m, target)) return;
+      const key = JSON.stringify([target, rec.head, rec.hat, rec.body, rec.extra, Object.entries(rec.colors).sort()]);
+      const again = ui.lastMade?.key === key ? ui.lastMade : null;
+      const name = ui.name.trim() || again?.name || partsName(m);
+      const r = await desk.invoke('custom:save', { id: again?.id, name, recipe: rec }).catch(() => null);
+      if (!r?.id) { ui.note = r?.error ? says(r.error, L) : L('存不了，等一下再試', "Couldn't save. Try again in a moment"); return; }
+      ui.lastMade = { key, id: r.id, name };
+      ui.name = '';
+      bodyKey = '';
+      desk.invoke('equip', { target, skin: `mix:${r.id}` });
+      Sprites.SKINS['mix:__fx'] = Sprites.skinFor(rec);
+      icons.forEach((_, k) => { if (k.startsWith('mix:__fx|')) icons.delete(k); });
+      const who = m.people.find((x) => x.target === target)?.name || '';
+      celebrate({ id: 'mix:__fx', title: L('做好了！', 'Made it!'), sub: L(`${name}・穿在${who}身上`, `${name} · worn by ${who}`) });
+    }
+    const finish = (target, rec = recipe()) => { making = making.then(() => finishParts(target, rec)).catch(() => {}); };
     function randomize(m) {
       for (const kind of ['head', 'hat', 'body', 'extra']) {
         const open = (m.parts[kind] || []).filter((x) => x.open);
@@ -642,7 +666,7 @@
             title="${L('筆和橡皮擦會自動修掉斜線轉角多出的一格。畫直角時可關閉。', 'Trim extra corners on pen and eraser strokes. Turn off for square corners.')}">${ic('mt-pixel')}Pixel Perfect</button></div>`
         + `<div class="mt-pal">${DCOLORS.map((hex) => `<div class="mt-pc${d.color === hex && d.tool !== 'erase' ? ' on' : ''}" data-pen="${hex}"><i style="background:${hex}"></i></div>`).join('')}</div>`
         + `<div class="mt-pills">${pill(L('復原', 'Undo'), 'mt-undo', null, 'data-undo="1"')}${pill(L('空白重來', 'Clear'), 'mt-dashsq', null, 'data-clear="1"')}`
-        + `${pill(L('用現在的樣子', 'Start from current look'), 'person', null, 'data-look="1"')}${pill('PNG ↓', 'mt-grid', null, 'data-png="1" title="匯出 PNG / Export PNG"')}</div>`
+        + `${pill(L('用現在的樣子', 'Start from current look'), 'person', null, 'data-look="1"')}${pill('PNG ↓', 'mt-grid', null, `data-png="1" title="${esc(L('匯出 PNG', 'Export PNG'))}"`)}</div>`
         + `<div class="mt-save">${nameField(old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`))}${pill(d.saving ? L('存檔中…', 'Saving…') : L('完成，穿上', 'Done, wear it'), 'check', 'pri', 'data-save="1"')}`
         + `${d.note ? `<span>${esc(d.note)}</span>` : ''}</div>`;
     }
@@ -672,6 +696,7 @@
       const p = person(m);
       if (!p || d.saving) return;
       if (await trySecret(m, p.target)) return;
+      if (d.saving) return; // pressed twice: the other press got here first
       if (d.empty) { d.note = L('先畫點東西吧', 'Draw something first'); return; }
       d.saving = true;
       const chars = kit.settings().characters || {};
@@ -1044,6 +1069,7 @@
         // Deleted: whoever wore it goes back to 上班族; the drawing being changed is saved as a new one.
         askDelete(null);
         if (d.id && `draw:${d.id}` === q.del) { d.id = null; d.loadedFor = null; }
+        if (ui.lastMade && `mix:${ui.lastMade.id}` === q.del) ui.lastMade = null;
         desk.invoke('homemade:remove', q.del);
         return;
       }
@@ -1064,26 +1090,8 @@
       else if (q.mode === 'import') desk.invoke('creator:open', { target: p.target, who: p.name, zh: L('中','en') === '中', skin: p.skin });
       else if (q.mode) ui.drawMode = q.mode === 'draw';
       else if (q.random) randomize(m);
-      else if (q.done) {
-        // Saved under the typed name, or "我的角色 N", and worn at once (DeskmatesLink.saveCustom).
-        const target = p.target;
-        const name = ui.name.trim() || partsName(m);
-        trySecret(m, target).then((secret) => {
-          if (secret) return;
-          const rec = recipe();
-          desk.invoke('custom:save', { name, recipe: rec }).then((r) => {
-            if (r?.id) {
-              ui.name = '';
-              bodyKey = '';
-              desk.invoke('equip', { target, skin: `mix:${r.id}` });
-              Sprites.SKINS['mix:__fx'] = Sprites.skinFor(rec);
-              icons.forEach((_, k) => { if (k.startsWith('mix:__fx|')) icons.delete(k); });
-              const who = m.people.find((x) => x.target === target)?.name || '';
-              celebrate({ id: 'mix:__fx', title: L('做好了！', 'Made it!'), sub: L(`${name}・穿在${who}身上`, `${name} · worn by ${who}`) });
-            } else if (r?.error) { ui.note = says(r.error, L); }
-          });
-        });
-      } else if (q.part) ui.recipe[q.part] = q.key;
+      else if (q.done) finish(p.target);
+      else if (q.part) ui.recipe[q.part] = q.key;
       else if (q.colour) ui.colors[q.colour] = q.hex;
       else if (q.pull) pull(Number(q.pull));
       else if (q.gift) gift();

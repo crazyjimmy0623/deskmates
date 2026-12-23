@@ -1,4 +1,4 @@
-/* global desk, Iso, Catalog, RoomApp */
+/* global desk, Iso, Catalog, Common, RoomApp, Words */
 // Room editor: build on your plot - furniture, plants, blocks and stairs, floors and walls - and
 // take things away again. Building costs coins; taking something away gives half back.
 (function () {
@@ -20,7 +20,12 @@
 
   // The tabs that are shelves of pieces to put in the room (Iso.shelfOf says which one each is on).
   const SHELVES = new Set(['furniture', 'lights', 'hang', 'yard', 'plants']);
-  const itemName = (id) => Catalog.nameOf(id);
+  // In the page's language: a sentence written in place, a name from the data tables, and a refusal of the
+  // building rules (Iso answers in Chinese). The English is the Mac's (RoomBuild.swift, IsoModel.swift).
+  const { L } = Common;
+  const named = (zh) => L(zh, Words.english(zh));
+  const why = (zh) => L(zh, Words.refusal(zh));
+  const itemName = (id) => named(Catalog.nameOf(id));
   const owned = (type) => (state.progress?.owned || []).filter((id) => id.startsWith(`${type}:`)).map((id) => id.split(':')[1]);
   const owns = (id) => (state.progress?.owned || []).includes(id);
   const price = (id) => Catalog.priceOf(id);
@@ -44,36 +49,39 @@
     // Cached layout and cells are not enumerable, so they stay out of the copy.
     const snapshot = JSON.stringify(r);
     // A change that fails can still have done something first (a new empty layer), so it is undone too.
-    const undo = (why) => {
+    const undo = (refused) => {
       for (const k of Object.keys(r)) delete r[k];
       Object.assign(r, JSON.parse(snapshot));
       RoomApp.setRoom(r, { relayout });
-      islandNote = why;
+      islandNote = refused;
       return false;
     };
     const err = change(r);
-    if (err) return undo(err);
+    if (err) return undo(why(err));
     const after = worth(r);
     const amount = free ? 0 : bill ? bill(before, after) : after > before ? after - before : -Math.floor((before - after) / 2);
-    if (amount > coins()) return undo(`金幣不夠：要 ${amount}，手上只有 ${coins()}`);
+    if (amount > coins()) return undo(tooFew(amount));
     if (amount) {
       state.progress.coins -= amount;
       desk.invoke('coins:spend', amount);
     }
     RoomApp.setRoom(r, { save: true, relayout });
     refresh();
-    const note = amount > 0 ? `（花了 ${amount} 金幣）` : amount < 0 ? `（退回 ${-amount} 金幣）` : '';
+    const note = paid(amount);
     if (ok || note) islandNote = `${ok}${note}`;
     return true;
   }
-  const locked = (id) => `還沒解鎖「${itemName(id)}」，到招募機抽抽看`;
+  const tooFew = (n) => L(`金幣不夠：要 ${n}，手上只有 ${coins()}`, `Not enough coins: it costs ${n} and you have ${coins()}`);
+  const paid = (n) => (n > 0 ? L(`（花了 ${n} 金幣）`, ` (spent ${n} coins)`) : n < 0 ? L(`（退回 ${-n} 金幣）`, ` (${-n} coins back)`) : '');
+  const locked = (id) => L(`還沒解鎖「${itemName(id)}」，到招募機抽抽看`, `Not unlocked yet: ${itemName(id)}. Try your luck at Recruit`);
   // Ground past what the team's level allows is refused (a plot already wider stays as it is).
   // Without a level (an old engine) there is no cap but the room's own.
   function landRefusal(r, t) {
     const max = state.progress?.landMax;
     if (!t || !max || !Iso.growsPast(r, t.x, t.y, max)) return null;
     const next = Catalog.STAGES.find((s) => s.land > max);
-    return next ? `地現在最大 ${max}×${max}，團隊 Lv.${next.level} 可以擴到 ${next.land}×${next.land}` : `地最大 ${max}×${max}，這邊鋪不出去了`;
+    return next ? L(`地現在最大 ${max}×${max}，團隊 Lv.${next.level} 可以擴到 ${next.land}×${next.land}`, `The plot is ${max}×${max} at most for now. At team Lv.${next.level} it can grow to ${next.land}×${next.land}`)
+      : L(`地最大 ${max}×${max}，這邊鋪不出去了`, `The ground can be ${max}×${max} at most: it can't go further this way`);
   }
 
   // The room window draws its own build bar (window.js, the Mac's) from islandState().
@@ -252,13 +260,13 @@
   function wallDown(e) {
     const p = RoomApp.finePoint(e);
     const id = paint.wall;
-    if (!id) { islandNote = '先選一種牆'; return; }
+    if (!id) { islandNote = L('先選一種牆', 'Pick a wall first'); return; }
     if (id === RAIL) {
       // Railings are free and need no unlocking: put one up, or take it down.
       const edge = Iso.edgeAt(room(), p.x, p.y);
       if (!edge) return;
       const had = Iso.railIndex(room(), edge) >= 0;
-      if (charged((rr) => Iso.toggleRail(rr, edge), { free: true, ok: had ? '拆掉欄杆' : '放了欄杆' })) {
+      if (charged((rr) => Iso.toggleRail(rr, edge), { free: true, ok: had ? L('拆掉欄杆', 'Railing taken down') : L('放了欄杆', 'Railing put up') })) {
         const [mx, my] = edge.plane === 'x' ? [edge.at, edge.u + 0.5] : [edge.u + 0.5, edge.at];
         burst(mx, my, Iso.floorZ(room(), edge.f) + (had ? 4 : 12), ['#8a5a3a', '#c08a56', '#e0b080'], { n: 8, sparkle: had ? 0 : 1, dust: 3 });
       }
@@ -269,7 +277,7 @@
     if (!edge) return;
     const i = Iso.wallIndex(room(), edge);
     const was = i >= 0 ? room().walls[i][4] : null;
-    const ok = was === id ? '拆掉一面牆' : was ? `換成「${itemName(`wall:${id}`)}」` : '';
+    const ok = was === id ? L('拆掉一面牆', 'One wall taken down') : was ? L(`換成「${itemName(`wall:${id}`)}」`, `Now ${itemName(`wall:${id}`)}`) : '';
     if (charged((rr) => Iso.toggleWall(rr, edge, id), { ok, bill: (b, a) => (a > b ? a - b : -Math.floor((b - a) / 2)) })) {
       const z = Iso.floorZ(room(), edge.f);
       const [mx, my] = edge.plane === 'x' ? [edge.at, edge.u + 0.5] : [edge.u + 0.5, edge.at];
@@ -281,7 +289,7 @@
     if (tab === 'wall') { wallDown(e); return; }
     const p = RoomApp.finePoint(e);
     const id = paint[tab];
-    if (!id) { islandNote = '先選一樣下面的樣式'; return; }
+    if (!id) { islandNote = L('先選一樣下面的樣式', 'Pick a style below first'); return; }
     const at = Iso.tileAt(room(), p.x, p.y);
     if (!at) return;
     const name = itemName(`floor:${id}`);
@@ -291,13 +299,14 @@
       Iso.clearPaint(room(), at.f);
       if (paintZone('floor', at.f, id) || had) {
         if (had) { save(); wave(zoneTiles(at.f), Iso.floorZ(room(), at.f), [Iso.FLOORS[id]?.base].filter(Boolean), { n: 4, flash: true }); }
-        islandNote = `${room().zones[at.f].name || '這層'}整層換成「${name}」了`;
+        const storeyName = named(room().zones[at.f].name || '');
+        islandNote = L(`${storeyName || '這層'}整層換成「${name}」了`, `${storeyName || 'This storey'} is now all ${name}`);
       }
     } else if (Iso.paintTile(room(), at.x, at.y, at.f, id)) {
       save();
       const d = Iso.FLOORS[id] || {};
       burst(at.x + 0.5, at.y + 0.5, Iso.floorZ(room(), at.f), [d.base, d.trim, d.base].filter(Boolean), { n: 8, sparkle: 1, dust: 3 });
-      islandNote = `這格換成「${name}」了`;
+      islandNote = L(`這格換成「${name}」了`, `This tile is now ${name}`);
     }
   }
 
@@ -383,7 +392,7 @@
     if (e.button !== 0) return;
     if (build.tool === 'stairs' || build.tool === 'spiral') {
       const steps = stairGhost(hit, build.tool).steps || [];
-      const done = terrain((rr) => (build.tool === 'spiral' ? Iso.placeSpiral(rr, hit) : Iso.placeStairs(rr, hit)), build.tool === 'spiral' ? '旋轉樓梯蓋好了' : '樓梯蓋好了');
+      const done = terrain((rr) => (build.tool === 'spiral' ? Iso.placeSpiral(rr, hit) : Iso.placeStairs(rr, hit)), build.tool === 'spiral' ? L('旋轉樓梯蓋好了', 'Spiral stairs built') : L('樓梯蓋好了', 'Stairs built'));
       if (done) steps.forEach((c, i) => burst(c.x + 0.5, c.y + 0.5, c.z, ['#b08a5e', '#8a6844', '#d9c3a0'], { n: 8, at: i * 55, sparkle: 1, dust: 3 }));
       return;
     }
@@ -412,11 +421,11 @@
     }
     if (d.object !== undefined) {
       const name = itemName(`obj:${room().objects[d.object]?.type}`);
-      charged((rr) => { rr.objects.splice(d.object, 1); }, { relayout: false, ok: `已刪除：${name}` });
+      charged((rr) => { rr.objects.splice(d.object, 1); }, { relayout: false, ok: L(`已刪除：${name}`, `Removed: ${name}`) });
     } else if (d.stair) {
-      terrain((rr) => { Iso.removeFlightAt(rr, d.stair.x, d.stair.y); }, '已刪除樓梯');
+      terrain((rr) => { Iso.removeFlightAt(rr, d.stair.x, d.stair.y); }, L('已刪除樓梯', 'Stairs removed'));
     } else {
-      terrain((rr) => Iso.removeBlock(rr, d.block), '已拆掉一格');
+      terrain((rr) => Iso.removeBlock(rr, d.block), L('已拆掉一格', 'One block removed'));
     }
     doomed = eraseHit(e);
   }
@@ -484,7 +493,7 @@
         save();
       } else {
         const i = objectAt(e);
-        if (i >= 0) charged((rr) => { rr.objects.splice(i, 1); }, { relayout: false, ok: '已刪除' });
+        if (i >= 0) charged((rr) => { rr.objects.splice(i, 1); }, { relayout: false, ok: L('已刪除', 'Removed') });
       }
       refresh();
       return;
@@ -629,7 +638,7 @@
         }
         outline(ctx, z, t.x, t.y, below);
         const [lx, ly] = P(t.x + 1, t.y, tz);
-        const label = `第 ${Math.round(tz / Iso.STEP_Z)} 層`;
+        const label = L(`第 ${Math.round(tz / Iso.STEP_Z)} 層`, `Level ${Math.round(tz / Iso.STEP_Z)}`);
         ctx.save();
         ctx.font = `bold ${Math.round(6 * z)}px sans-serif`;
         const w = ctx.measureText(label).width + 6 * z;
@@ -764,7 +773,7 @@
   }
   function islandState() {
     const shelves = Object.keys(SHELF_NAMES).map((id) => ({
-      id, name: SHELF_NAMES[id],
+      id, name: named(SHELF_NAMES[id]),
       items: owned('obj').filter((t) => Iso.shelfOf(t) === id).map((t) => ({ type: t, name: itemName(`obj:${t}`), price: price(`obj:${t}`) })),
     }));
     const inCatalog = (id) => Catalog.ITEMS.some((i) => i.id === id);
@@ -779,12 +788,12 @@
       })),
     ];
     const styles = (key) => [
-      ...(key === 'wall' ? [{ kind: 'wall', id: RAIL, name: '欄杆', have: true, on: tab === 'wall' && paint.wall === RAIL }] : []),
+      ...(key === 'wall' ? [{ kind: 'wall', id: RAIL, name: named('欄杆'), have: true, on: tab === 'wall' && paint.wall === RAIL }] : []),
       ...Object.keys(key === 'floor' ? Iso.FLOORS : Iso.WALLS).filter((id) => inCatalog(`${key}:${id}`)).map((id) => ({
         kind: key, id, name: itemName(`${key}:${id}`), have: owns(`${key}:${id}`), on: tab === key && paint[key] === id,
       })),
     ];
-    const stairErr = tab === 'terrain' && build.tool !== 'block' && build.stairs?.err ? build.stairs.err : '';
+    const stairErr = tab === 'terrain' && build.tool !== 'block' && build.stairs?.err ? why(build.stairs.err) : '';
     return {
       editing: !!state.editing, mode, tab, tool: tool ? { type: tool.type, moving: !!tool.moving } : null,
       coins: coins(), shelves, house: islandHouse(), note: islandNote || stairErr,
@@ -798,16 +807,16 @@
     if (!extents.has(id)) { const e = Iso.extentOf(Iso.generateRoom(id)); extents.set(id, Math.max(e.w, e.d)); }
     return extents.get(id);
   };
-  let houseCache = null;
+  let houseCache = null; // (its names in the language they were asked in)
   function islandHouse() {
     const r = room();
-    const key = `${JSON.stringify(r.tiles.map((t) => t[0] * 99 + t[1]))}|${Iso.extentOf(r).w}x${Iso.extentOf(r).d}|${r.blueprint || ''}|${coins()}|${(state.progress?.owned || []).length}|${worth(r)}`;
+    const key = `${L('zh', 'en')}|${JSON.stringify(r.tiles.map((t) => t[0] * 99 + t[1]))}|${Iso.extentOf(r).w}x${Iso.extentOf(r).d}|${r.blueprint || ''}|${coins()}|${(state.progress?.owned || []).length}|${worth(r)}`;
     if (houseCache?.key === key) return houseCache.house;
     const plans = Object.entries(Iso.BLUEPRINTS).map(([id, bp]) => {
       const built = Iso.blueprintRoom(id, r);
       const bill = RoomApp.replaceBill(r, built);
       return {
-        id, name: bp.name, desc: bp.desc || '', need: needOf(id), fits: true, on: r.blueprint === id,
+        id, name: named(bp.name), desc: named(bp.desc || ''), need: needOf(id), fits: true, on: r.blueprint === id,
         missing: bill.missing.length, total: bill.total, pay: bill.pay, back: bill.back,
       };
     });
@@ -821,15 +830,15 @@
     if (!bp) return;
     const built = Iso.blueprintRoom(id, room());
     const now = RoomApp.replaceBill(room(), built);
-    if (now.missing.length) { islandNote = `${RoomApp.missingText(now.missing, 6)}，抽到才能蓋`; return; }
-    if (now.short) { islandNote = `金幣不夠：要 ${now.pay}，手上只有 ${coins()}`; return; }
+    if (now.missing.length) { const lack = RoomApp.missingText(now.missing, 6); islandNote = L(`${lack}，抽到才能蓋`, `${lack}. Recruit them before building`); return; }
+    if (now.short) { islandNote = tooFew(now.pay); return; }
     if (dry) return;
-    if (pay !== null && now.pay !== pay) { islandNote = `價錢變成 ${now.pay} 金幣了，再確認一次`; return; }
+    if (pay !== null && now.pay !== pay) { islandNote = L(`價錢變成 ${now.pay} 金幣了，再確認一次`, `The price is now ${now.pay} coins. Confirm again`); return; }
     cancelMove();
     tool = null;
     RoomApp.putUpRoom(built, now);
     assemble(built);
-    islandNote = `「${bp.name}」蓋好了${now.pay > 0 ? `（花了 ${now.pay} 金幣）` : now.pay < 0 ? `（退回 ${-now.pay} 金幣）` : ''}`;
+    islandNote = L(`「${bp.name}」蓋好了`, `${named(bp.name)} is built`) + paid(now.pay);
   }
   // A new house snaps together by itself: the lawn is there, then the blocks go up layer by layer,
   // back to front, then the stairs, then the furniture drops in, each piece with its own sparks.

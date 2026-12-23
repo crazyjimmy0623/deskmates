@@ -603,7 +603,7 @@ function boot() {
   }
 }
 
-// Windows: an icon in the notification area (the windows have no taskbar button). Clicked, the
+// Windows: an icon in the notification area (the island has no taskbar button). Clicked, the
 // card's settings; right-clicked, a small menu.
 let tray = null;
 let updater = null; // updater.js: a newer version downloaded and waiting

@@ -35,6 +35,7 @@
   let pressing = false;
   let chrome = true; // glass, traffic lights and buttons showing (mouse over it, building, just opened)
   let hovering = false;
+  let over = []; // other programs' windows lying over it, on the sheet: { x, y, w, h } (windows.js lookOver)
   let hideTimer = null;
   let showUntil = 0;
   let editing = false;
@@ -96,7 +97,7 @@
   // from the top like the others.
   const btnSky = pill(null, ICON.sky, controls);
   btnSky.classList.add('rw-skybtn');
-  const btnEdit = pill('編輯', null, controls);
+  const btnEdit = pill(L('編輯', 'Edit'), null, controls);
   // The build bar, coming down from the top.
   const editBar = el('div', 'rw-edit', box);
   const row = el('div', 'rw-row', editBar);
@@ -136,6 +137,8 @@
     if ('battery' in m) state.battery = !!m.battery;
     if ('away' in m) state.away = !!m.away;
     if ('fullApp' in m) state.fullApp = !!m.fullApp;
+    if ('covered' in m) state.covered = !!m.covered;
+    if (m.over) over = m.over;
     if (!own) return;
     if ('zoomed' in m) zoomed = !!m.zoomed;
     if ('open' in m && !!m.open !== open) {
@@ -489,10 +492,13 @@
   }
   root.classList.add('chrome');
 
-  // Where clicks go: the window (glass, edges) takes them; the shadow margin lets them through.
+  // Where clicks go: the window (glass, edges) takes them; the shadow margin lets them through. Under
+  // another program's window is not on it, though this page hears the mouse move there too (a sheet that
+  // lets clicks fall through is told every move over it, whatever lies on top).
+  const under = (x, y) => over.some((r) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
   const inFrame = (x, y, pad) => {
     const r = rect || { x: margin, y: margin, w: window.innerWidth - 2 * margin, h: window.innerHeight - 2 * margin };
-    return x >= r.x - pad && y >= r.y - pad && x < r.x + r.w + pad && y < r.y + r.h + pad;
+    return x >= r.x - pad && y >= r.y - pad && x < r.x + r.w + pad && y < r.y + r.h + pad && !under(x, y);
   };
   window.addEventListener('mousemove', (e) => {
     if (!own) return;
@@ -1152,7 +1158,7 @@
     }
     cursorAt(p);
     if (!editing || onUi(e)) return;
-    const f = p.y > g.st.top ? fraction(p) : null;
+    const f = p.y > g.st.top && !under(e.clientX, e.clientY) ? fraction(p) : null;
     if (f) RoomEditor.op({ op: 'hover', x: f.x, y: f.y, shift: e.shiftKey });
     else RoomEditor.op({ op: 'leave' });
   });
@@ -1274,10 +1280,9 @@
     render(b);
   }
 
-  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'Wall decor', yard: 'Outdoor', plants: 'Plants', terrain: 'Blocks', floor: 'Floors', wall: 'Walls' };
   // The shelves that build the house itself: blocks and stairs, floors, walls.
   const BUILD_SHELVES = ['terrain', 'floor', 'wall'];
-  const BUILD_NAMES = { terrain: '方塊', floor: '地板', wall: '牆' };
+  const BUILD_NAMES = { terrain: ['方塊', 'Blocks'], floor: ['地板', 'Floors'], wall: ['牆', 'Walls'] };
   function render(b) {
     const cur = b.shelves.find((s) => s.id === shelf) || b.shelves[0];
     hintEl.textContent = hint(b);
@@ -1286,8 +1291,8 @@
     chips.replaceChildren();
     const go = (id) => () => { shelf = id; confirm = null; RoomEditor.op({ op: 'shelf', id }); };
     const onPieces = !BUILD_SHELVES.includes(shelf) && shelf !== 'house';
-    for (const s of b.shelves) chip(lang === 'en' ? SHELF_EN[s.id] || s.name : s.name, onPieces && s.id === cur?.id, go(s.id));
-    if (b.build) for (const id of BUILD_SHELVES) chip(lang === 'en' ? SHELF_EN[id] : BUILD_NAMES[id], shelf === id, go(id));
+    for (const s of b.shelves) chip(s.name, onPieces && s.id === cur?.id, go(s.id));
+    if (b.build) for (const id of BUILD_SHELVES) chip(L(...BUILD_NAMES[id]), shelf === id, go(id));
     if (b.house) chip(L('房子', 'House'), shelf === 'house', go('house'));
     chips.scrollLeft = chipsAt;
     coinEl.innerHTML = `${ICON.coin(9)}<span>${b.coins}</span>`;

@@ -10,7 +10,6 @@ const STARTER_ITEMS = ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.i
 const DEFAULTS = {
   settings: {
     layoutVersion: 13,
-    alwaysOnTop: true,
     hideInFullscreen: true,
     timeOfDay: 'clock', // clock | day | dusk | night
     weather: 'auto', // auto | clear | rain | snow | petals | leaves
