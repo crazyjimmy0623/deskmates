@@ -35,6 +35,8 @@
 .wall .tile .pic::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--fill); pointer-events: none;
 }
+/* 顯示營火, first in the strip while the campfire is hidden: level with the pictures. */
+.wall .tiles .fire { height: 65.25px; display: grid; place-items: center; flex: none; }
 /* The current one: a 2k ring in the accent colour. */
 .wall .tile.on .pic { overflow: visible; }
 .wall .tile.on .pic img { border-radius: var(--r-thumb); }

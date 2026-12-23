@@ -217,6 +217,12 @@ class Actors extends EventEmitter {
         break;
       case 'PreToolUse':
         if (fromSubagent) break;
+        // On Windows the hooks around a tool are sent in the background (hooks-install.js) and can change
+        // places: this one may be over already, or waiting for your answer. It counts, but isn't begun again.
+        if ((ev.toolId && ev.toolId === a.toolOver) || (a.state === 'wait' && a.label === ev.tool && Date.now() - a.askedAt < 2000)) {
+          this.emit('tool', a, ev);
+          break;
+        }
         a.label = `${ev.tool}${ev.detail ? ` · ${ev.detail}` : ''}`;
         a.icon = TOOL_ICONS[ev.tool] || (ev.rawTool?.startsWith('mcp__') ? '🔌' : '🛠️');
         a.since = Date.now();
@@ -226,16 +232,19 @@ class Actors extends EventEmitter {
         break;
       case 'PostToolUse':
         if (fromSubagent) break;
+        a.toolOver = ev.toolId;
         if (a.state === 'work' || a.state === 'wait') this.setState(a, 'think', 'code');
         break;
       case 'PostToolUseFailure':
         if (fromSubagent) break;
+        a.toolOver = ev.toolId;
         this.setState(a, 'think', 'code');
         this.say(a, this.t(`💥 ${ev.tool} 失敗了`, `💥 ${ev.tool} failed`), 2500);
         this.emit('failure', a, ev);
         break;
       case 'PermissionRequest':
         a.label = ev.tool;
+        a.askedAt = Date.now();
         this.setState(a, 'wait', 'wait');
         this.emit('permission', a);
         break;

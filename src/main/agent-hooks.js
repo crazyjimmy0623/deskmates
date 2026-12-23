@@ -133,6 +133,16 @@ function upgrade(agent) {
   return count;
 }
 
+// Out of every one that has any of ours (starting over, and uninstalling). Returns what went wrong first, or null.
+function disconnect() {
+  let error = null;
+  for (const agent of Object.keys(AGENTS)) {
+    const { installed, partial } = status(agent);
+    if (installed || partial) error ??= set(agent, false).error ?? null;
+  }
+  return error;
+}
+
 const statusAll = () => Object.fromEntries(Object.keys(AGENTS).map((a) => [a, status(a)]));
 
-module.exports = { AGENTS, set, status, statusAll, upgrade };
+module.exports = { AGENTS, set, status, statusAll, upgrade, disconnect };

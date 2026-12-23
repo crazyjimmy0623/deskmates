@@ -124,6 +124,9 @@ class Store extends EventEmitter {
         }
       }
     }
+    // An older save gets changed on the way in (rooms start over, some characters leave): the file as it was
+    // stays beside it, once. If the copy can't be made, nothing is written, as with a save that can't be read.
+    if (Object.keys(raw).length && (raw.settings?.layoutVersion || 0) < DEFAULTS.settings.layoutVersion && !this.keepOld()) this.readOnly = true;
     this.data = mergeDefaults(DEFAULTS, raw);
     if (this.firstRun) this.data.settings.island.shortcuts = [];
     for (const id of STARTER_ITEMS) if (!this.data.progress.owned.includes(id)) this.data.progress.owned.push(id);
@@ -224,6 +227,21 @@ class Store extends EventEmitter {
     this.saveTimer = null;
   }
 
+  // <the save>.before-v13, made in one go: half a copy left by a full disk would pass for the real one next time.
+  keepOld() {
+    const keep = `${this.file}.before-v${DEFAULTS.settings.layoutVersion}`;
+    if (fs.existsSync(keep)) return true;
+    try {
+      fs.copyFileSync(this.file, `${keep}.tmp`);
+      fs.renameSync(`${keep}.tmp`, keep);
+      return true;
+    } catch (err) {
+      try { fs.rmSync(`${keep}.tmp`, { force: true }); } catch { /* nothing more to do */ }
+      console.error(`[deskmates] could not keep a copy of the old save (${err.message}); not saving this run`);
+      return false;
+    }
+  }
+
   get settings() { return this.data.settings; }
   get progress() { return this.data.progress; }
   get room() { return this.data.room; }
@@ -278,13 +296,25 @@ class Store extends EventEmitter {
 
   flush() {
     clearTimeout(this.saveTimer);
-    if (this.readOnly) return;
+    if (!this.readOnly) this.write(this.data);
+  }
+
+  // 恢復初始設定 (reset.js): what is kept becomes the save, or with nothing kept there is none. Nothing is written
+  // after that: until Deskmates is opened again, what is in memory is still the old one.
+  startOver(kept) {
+    clearTimeout(this.saveTimer);
+    if (kept) this.write(kept);
+    else fs.rmSync(this.file, { force: true });
+    this.readOnly = true;
+  }
+
+  write(data) {
     const tmp = `${this.file}.tmp`;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     // On disk before the rename, so a power cut can't leave an empty save behind.
     const fd = fs.openSync(tmp, 'w');
     try {
-      fs.writeFileSync(fd, JSON.stringify(this.data, null, 2));
+      fs.writeFileSync(fd, JSON.stringify(data, null, 2));
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);

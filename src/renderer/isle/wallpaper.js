@@ -96,10 +96,11 @@
           if (id && st) { thumbs.delete(id); act(() => call('wallpaper:remove', id)); }
           return;
         }
-        const t = e.target.closest('[data-step],[data-id],[data-rot],[data-sec],[data-add],[data-we],[data-import],[data-cancel],[data-power]');
+        const t = e.target.closest('[data-step],[data-id],[data-rot],[data-sec],[data-add],[data-we],[data-import],[data-cancel],[data-power],[data-fire]');
         if (!t || !st) return;
         act(() => {
-          if (t.dataset.cancel) call('wallpaper:import', 'cancel');
+          if (t.dataset.fire) call('wallpaper:campfire');
+          else if (t.dataset.cancel) call('wallpaper:import', 'cancel');
           else if (t.dataset.import) call('wallpaper:import');
           else if (t.dataset.step) call('wallpaper:step', Number(t.dataset.step));
           else if (t.dataset.id) call('wallpaper:select', t.dataset.id);
@@ -110,14 +111,14 @@
           else if (t.dataset.power) call('wallpaper:enable', !st.enabled);
         });
       });
-      // The built-in is hidden per profile. Only imported files go to the Recycle Bin.
+      // The campfire is only hidden (顯示營火 brings it back). Imported files go to the Recycle Bin.
       tiles.addEventListener('contextmenu', async (e) => {
         const t = e.target.closest('.tile');
         e.preventDefault();
         e.stopPropagation();
         const it = t && st?.items.find((i) => i.id === t.dataset.id);
         if (!it || it.engine || !['pixel', 'video', 'web'].includes(it.kind)) return;
-        const items = [{ header: true, label: nameOf(kit, it) }, { id: 'remove', label: it.kind === 'pixel' ? L('從清單移除', 'Remove from list') : L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)') }];
+        const items = [{ header: true, label: nameOf(kit, it) }, { id: 'remove', label: it.kind === 'pixel' ? L('從清單隱藏', 'Hide from list') : L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)') }];
         const pick = await desk.invoke('isle:menu', { items }).catch(() => null);
         if (pick === 'remove') { thumbs.delete(it.id); act(() => call('wallpaper:remove', it.id)); }
       });
@@ -159,8 +160,8 @@
       const drawTiles = () => {
         // The ones that can go (as the right-click menu says): a ✕ in the corner when the pointer is over them.
         const cross = (it) => (it.engine || !['pixel', 'video', 'web'].includes(it.kind) ? ''
-          : `<div class="x" data-x="1" title="${esc(it.kind === 'pixel' ? L('從清單移除', 'Remove from list') : L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)'))}">${ic('xmark')}</div>`);
-        tiles.innerHTML = st.items.map((it) => `<div class="tile" data-id="${esc(it.id)}"><div class="pic${it.kind === 'pixel' ? ' px' : ''}"></div>`
+          : `<div class="x" data-x="1" title="${esc(it.kind === 'pixel' ? L('從清單隱藏', 'Hide from list') : L('移除（丟到資源回收筒）', 'Remove (to the Recycle Bin)'))}">${ic('xmark')}</div>`);
+        tiles.innerHTML = (st.hidePixel ? `<div class="fire">${pill(L('顯示營火', 'Show campfire'), 'flame', false, 'data-fire="1"')}</div>` : '') + st.items.map((it) => `<div class="tile" data-id="${esc(it.id)}"><div class="pic${it.kind === 'pixel' ? ' px' : ''}"></div>`
           + `<div class="name">${esc(nameOf(kit, it))}</div>${cross(it)}</div>`).join('');
         // Pictures load as the strip scrolls to them.
         const io = new IntersectionObserver((entries) => {
@@ -188,7 +189,7 @@
           seen = rev;
           const bk = JSON.stringify([st.enabled, st.carousel, st.carouselSeconds, st.status, st.error, st.engine, st.hasEngine, st.weBusy, kit.L(0, 1)]);
           if (bk !== barKey) { barKey = bk; drawBar(); }
-          const lk = st.items.map((i) => i.id).join('|') + kit.L(0, 1);
+          const lk = st.items.map((i) => i.id).join('|') + kit.L(0, 1) + st.hidePixel;
           const fresh = lk !== listKey;
           if (fresh) { listKey = lk; drawTiles(); }
           root.classList.toggle('few', st.items.length < 2);

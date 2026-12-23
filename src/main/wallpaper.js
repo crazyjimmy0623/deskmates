@@ -8,7 +8,7 @@
 // their depth map made in the background (depth.js); the page's Wallpaper Engine pill copies in a
 // Workshop item Wallpaper Engine already downloaded (steam.js).
 //
-// setup(ctx) -> { stop() }. Channels: see the bottom of setup().
+// setup(ctx) -> { stop(), leave() }. Channels: see the bottom of setup().
 const { BrowserWindow, clipboard, dialog, nativeImage, powerMonitor, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
@@ -94,13 +94,18 @@ const MIME = {
   '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
   '.wav': 'audio/wav', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
 };
-// The same thrift as the Mac's WebWallpaper: at most 30 frames a second, drawn at 1x.
+// The same thrift as the Mac's WebWallpaper: at most 30 frames a second, drawn at 1x. While a window covers it
+// (wall.js says so) it draws no frames, and its videos and sounds stop until it is seen again, as the Mac's
+// setAllMediaPlaybackSuspended does: hiding the frame alone leaves those running.
 const THROTTLE = `<script>
 Object.defineProperty(window,'devicePixelRatio',{get:()=>1});
 (() => {
   const raf = window.requestAnimationFrame.bind(window);
   let last = 0, needsSize = !innerWidth || !innerHeight;
+  let covered = false;
+  const frames = [], playing = new Set(), later = new Map(), sounds = new Set(), hushed = new Set();
   window.requestAnimationFrame = cb => raf(function loop(t) {
+    if (covered) return frames.push(loop);
     if (!innerWidth || !innerHeight) { needsSize = true; return raf(loop); }
     if (t !== last && t - last < 1000/30 - 2) return raf(loop);
     // An iframe created at 0 x 0 may receive its first RAF before the first resize event.
@@ -117,6 +122,40 @@ Object.defineProperty(window,'devicePixelRatio',{get:()=>1});
     }
     window.requestAnimationFrame(painted);
   }, {once:true});
+  // Every video and sound that starts, on the page or not (new Audio()).
+  const { play, pause } = HTMLMediaElement.prototype;
+  const hold = m => { later.set(m, () => play.call(m).catch(() => {})); pause.call(m); };
+  HTMLMediaElement.prototype.play = function () {
+    playing.add(this);
+    if (!covered) return play.call(this);
+    return new Promise(ok => later.set(this, () => ok(play.call(this))));
+  };
+  HTMLMediaElement.prototype.pause = function () { later.delete(this); return pause.call(this); };
+  addEventListener('play', e => { playing.add(e.target); if (covered) hold(e.target); }, true);
+  addEventListener('ended', e => playing.delete(e.target), true);
+  const Sound = window.AudioContext;
+  if (Sound) window.AudioContext = window.webkitAudioContext = class AudioContext extends Sound {
+    constructor(...a) { super(...a); sounds.add(this); if (covered) { hushed.add(this); this.suspend(); } }
+    close() { sounds.delete(this); hushed.delete(this); return super.close(); }
+  };
+  addEventListener('message', e => {
+    if (e.source !== parent || (e.data !== 'deskmates-wall-covered' && e.data !== 'deskmates-wall-seen')) return;
+    e.stopImmediatePropagation();
+    for (let i = 0; i < window.length; i++) window[i].postMessage(e.data, '*'); // frames of its own
+    const now = e.data === 'deskmates-wall-covered';
+    if (now === covered) return;
+    covered = now;
+    if (covered) {
+      for (const m of playing) if (!m.paused) hold(m); else playing.delete(m);
+      for (const s of sounds) if (s.state === 'running') { hushed.add(s); s.suspend(); }
+      return;
+    }
+    for (const go of [...later.values()]) go();
+    later.clear();
+    for (const s of hushed) s.resume();
+    hushed.clear();
+    frames.splice(0).forEach(raf);
+  });
 })();
 </script>`;
 
@@ -368,7 +407,7 @@ function setup(ctx) {
 
   const publicState = () => ({
     enabled: state.enabled, current: state.enabled || !win32 ? state.current : 'system', carousel: state.carousel, carouselSeconds: state.carouselSeconds,
-    engine: state.engine, hasEngine, supported: win32, status, error, weBusy,
+    engine: state.engine, hasEngine, hidePixel: state.hidePixel, supported: win32, status, error, weBusy,
     items: items.map(({ id, name, kind, engine }) => ({ id, name, kind, engine: !!engine })),
   });
   const tell = () => broadcast('wallpaper', publicState());
@@ -410,6 +449,7 @@ function setup(ctx) {
       },
     });
     win.setIgnoreMouseEvents(true);
+    win.webContents.setAudioMuted(true); // a wallpaper is never heard, whatever its page plays
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     // A web wallpaper stays on the folder server: it can't take its frame (or us) anywhere else.
     win.webContents.on('will-frame-navigate', (e) => {
@@ -956,8 +996,18 @@ function setup(ctx) {
     return publicState();
   }
 
+  // The built-in campfire off the strip, or back on it with 顯示營火 (the Mac's setPixelHidden).
+  function hidePixel(on) {
+    state.hidePixel = on;
+    save();
+    refresh();
+    tell();
+    restartCarousel();
+    return publicState();
+  }
+
   // A tile's right-click 移除: one we added (a video, or a web wallpaper's folder) goes to the Recycle
-  // Bin with its depth map. Hide the built-in per profile. Leave Workshop downloads untouched.
+  // Bin with its depth map. The campfire is only hidden. Leave Workshop downloads untouched.
   // If it was the one up, the next one takes its place.
   async function remove(id) {
     if (!items.length) refresh();
@@ -978,14 +1028,7 @@ function setup(ctx) {
       // Off the screen first: a playing video is locked on Windows.
       if (state.enabled) { await apply(); await new Promise((r) => setTimeout(r, 600)); }
     }
-    if (builtIn) {
-      state.hidePixel = true;
-      save();
-      refresh();
-      tell();
-      restartCarousel();
-      return publicState();
-    }
+    if (builtIn) return hidePixel(true);
     const gone = item.kind === 'web' ? [path.dirname(item.id)] : [item.id, `${baseOf(item.id)}.depth.png`, `${baseOf(item.id)}.live.json`];
     for (const f of gone) {
       if (!fs.existsSync(f)) continue;
@@ -1052,6 +1095,7 @@ function setup(ctx) {
   handle('wallpaper:add', (paths) => add(paths));
   handle('wallpaper:thumb', (id) => thumb(String(id)));
   handle('wallpaper:remove', (id) => remove(String(id)));
+  handle('wallpaper:campfire', () => hidePixel(false));
   // The Wallpaper Engine pill: a Workshop link from the clipboard; 'cancel' stops the one running.
   handle('wallpaper:import', (arg) => {
     if (arg === 'cancel') { steam.cancel(); return publicState(); }
@@ -1088,7 +1132,13 @@ function setup(ctx) {
     powerMonitor.removeListener('resume', onUnlock);
   }
   app.once('will-quit', () => { if (!stopping) stop(); });
-  return { stop };
+  // 恢復初始設定 without the wallpapers (reset.js): ours off, the user's own back, and the files let go.
+  async function leave() {
+    await setEnabled(false).catch((e) => note(`wallpaper off: ${e.message}`));
+    stop();
+    await new Promise((r) => setTimeout(r, 600)); // a video that was playing is locked on Windows a little longer
+  }
+  return { stop, leave };
 }
 
-module.exports = { setup };
+module.exports = { setup, FolderServer };
