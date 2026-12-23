@@ -104,11 +104,16 @@ function boot() {
   // Recording the showreel: only its own made-up sessions; the AI tools really at work on this computer
   // say nothing in the video.
   const REEL = process.argv.includes('--showreel');
+  // An AI done after a long turn, or waiting for you: the island's card opens and says it, whichever form
+  // the island has (isle.js say). With the mates off too: it is about the work, not their game.
+  const { SessionNotices } = require('./session-notice');
+  const notices = new SessionNotices({ L, say: (text) => windows.broadcast('fx', { type: 'announce', text, loud: true }) });
   const dispatchClaude = (payload, { demo = false, meta = null } = {}) => {
     if (REEL && !demo) return;
     const ev = summarize(payload);
     if (debug) console.log('[deskmates] hook', ev?.event, ev?.project, ev?.tool || '');
     if (!ev) return;
+    if (!demo && store.settings.sources.claude) notices.hook(`claude:${ev.session}`, ev, { claude: true, transcript: payload.transcript_path });
     actors.claude(demo ? { ...ev, demo: true } : ev);
     if (!demo) notePid(`claude:${ev.session}`, meta);
   };
@@ -129,6 +134,8 @@ function boot() {
     if (!ev) return;
     if (!ev.cwd) ev.project = AGENT_NAMES[agent];
     if (debug) console.log('[deskmates] hook', agent, ev.event, ev.project, ev.tool || '');
+    const failed = agent === 'agy' && (!!p.error || p.terminationReason === 'error' || p.terminationReason === 'max_steps_exceeded');
+    if (!demo) notices.hook(`${agent}:${ev.session}`, ev, { failed });
     actors.claude(demo ? { ...ev, demo: true } : ev, agent);
     notePid(`${agent}:${ev.session}`, meta);
   };

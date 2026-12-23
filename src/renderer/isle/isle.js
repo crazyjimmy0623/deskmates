@@ -3479,18 +3479,21 @@
   // the card on the clock and says it there for 4 s. One at a time (a level up and an achievement
   // often come together), a short pause between; while the island is moving screens, or the card is
   // open on a page without the clock (you are looking at something else), it waits.
-  const sayQueue = [];
+  // As a ball or tucked away the island only pulses for these, and they are read when it is opened; what is
+  // `loud` (an AI done, or waiting for you: main session-notice.js) opens the card there too.
+  const sayQueue = []; // { text, loud }
   let saying = false;
   let sayRetry = null;
-  function say(text) {
-    if (!text || message?.text === text || sayQueue.includes(text) || sayQueue.length >= 5) return;
-    sayQueue.push(text);
+  function say(text, loud = false) {
+    if (!text || (message?.text === text && message.until > Date.now()) || sayQueue.some((m) => m.text === text) || sayQueue.length >= 5) return;
+    sayQueue.push({ text, loud });
     sayNext();
   }
   function sayNext() {
     if (saying || !sayQueue.length) return;
-    if ((orbMode || compact) && !open) {
-      message = { text: sayQueue.pop(), until: Date.now() + 10000 };
+    const small = (orbMode || compact) && !open;
+    if (small && !sayQueue.some((m) => m.loud)) {
+      message = { text: sayQueue.pop().text, until: Date.now() + 10000 };
       sayQueue.length = 0;
       pulseLine();
       return;
@@ -3503,7 +3506,9 @@
       return;
     }
     saying = true;
-    const text = sayQueue.shift();
+    const { text } = sayQueue.splice(small ? sayQueue.findIndex((m) => m.loud) : 0, 1)[0];
+    // One the ball pulsed for and nobody has read yet comes after it, not lost under it.
+    if (small && message?.until > Date.now()) sayQueue.push({ text: message.text, loud: false });
     message = { text, until: Date.now() + 4000 };
     if (clockPage && page !== clockPage.id) go(clockPage.id);
     setOpen(true);
@@ -3523,7 +3528,7 @@
     if (f.type === 'announce') {
       const gain = f.coins > 0 ? L(`（+${f.coins} 金幣）`, ` (+${f.coins} coins)`) : '';
       say(f.kind === 'focusDone' ? L(`專注完成${gain}，休息 ${f.minutes} 分鐘`, `Focus done${gain}. Take ${f.minutes} minutes off`)
-        : f.kind === 'breakDone' ? L('休息結束，回來吧', "Break's over") : f.text);
+        : f.kind === 'breakDone' ? L('休息結束，回來吧', "Break's over") : f.text, !!f.loud);
     }
   });
   desk.on('power', (p) => { hasBattery = p.hasBattery; peripherals = p.peripherals || []; });

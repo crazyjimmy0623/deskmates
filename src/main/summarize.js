@@ -65,6 +65,7 @@ function summarize(p) {
   switch (p.hook_event_name) {
     case 'UserPromptSubmit':
       ev.prompt = clip(p.prompt, 60);
+      ev.title = clip(String(p.prompt ?? '').trim().split('\n')[0], 80); // what the turn is called (session-notice.js)
       break;
     case 'PreToolUse':
     case 'PostToolUse':
@@ -74,9 +75,10 @@ function summarize(p) {
       ev.rawTool = toolName;
       ev.station = stationForTool(toolName);
       ev.detail = toolDetail(p.tool_input);
+      if (p.hook_event_name === 'PermissionRequest') ev.message = clip(p.tool_input?.description, 120);
       break;
     case 'Notification':
-      ev.message = clip(p.message, 60);
+      ev.message = clip(p.message, 120);
       ev.notificationType = clip(p.notification_type, 30);
       break;
     case 'SessionStart':
