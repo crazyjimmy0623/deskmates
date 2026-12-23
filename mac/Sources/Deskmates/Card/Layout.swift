@@ -5,7 +5,7 @@ import SwiftUI
 // 像系統的主畫面：長按分頁或元素進編輯（不用放開，接著就能拖），全部開始抖，左上角一顆紅色的叉拿掉；
 // 元素拖著左右排、拖到別的分頁上＝搬去那一頁、拖到兩顆分頁中間或後面＝自己變成新的一頁、拖到下面＝拿掉；
 // 拖著時就排成放下後的樣子，放開才存（Lift.swift）；
-// 分頁拖著排順序、拖下來＝整頁併進現在這一頁；還沒放上去的在下面那排，點一下或拖上去；按「完成」結束。
+// 分頁也一樣拖：到別的分頁上＝整頁併過去、到兩顆中間＝換順序、拖下來＝併進現在這一頁；還沒放上去的在下面那排，點一下或拖上去；按「完成」結束。
 // 存在設定檔的 layout（Config.swift 的 Config.pageLists、ConfigStore.setLayout）。
 
 struct LayoutPage: Identifiable, Equatable {
@@ -90,12 +90,6 @@ enum Element {
 
 /// 改版面：都是「整份頁面清單進、新的清單出」。看不到的（Deskmates 沒接手時的夥伴）留在原位
 enum PageOps {
-    /// 把看得到的那幾個照 order 重排，看不到的不動
-    static func reorder<T: Equatable>(_ all: [T], shown: [T], to order: [T]) -> [T] {
-        var it = order.makeIterator()
-        return all.map { shown.contains($0) ? (it.next() ?? $0) : $0 }
-    }
-
     static func remove(_ e: String, from pages: [LayoutPage]) -> [LayoutPage] {
         pages.map { LayoutPage(id: $0.id, items: $0.items.filter { $0 != e }) }.filter { !$0.items.isEmpty }
     }
@@ -126,43 +120,17 @@ enum PageOps {
         out.insert(LayoutPage(id: id, items: [e]), at: Swift.min(at, out.count))
         return out
     }
-
-    /// a 那一頁整頁併進 b，排在 b 看得到的第 slot 個前面
-    static func merge(_ a: Int, into b: Int, at slot: Int?, pages: [LayoutPage], visible: (String) -> Bool) -> [LayoutPage] {
-        guard a != b, let src = pages.first(where: { $0.id == a }) else { return pages }
-        var out = pages.filter { $0.id != a }
-        guard let i = out.firstIndex(where: { $0.id == b }) else { return pages }
-        let shown = out[i].items.filter(visible)
-        let at = slot.flatMap { $0 < shown.count ? out[i].items.firstIndex(of: shown[$0]) : nil } ?? out[i].items.count
-        out[i].items.insert(contentsOf: src.items, at: at)
-        return out
-    }
-}
-
-/// 拖著的那一格離自己的位置多遠。滑鼠每動一下都變，所以獨立一個：只有 Follow 那一層在看，其他的不跟著重算
-final class Hand: ObservableObject {
-    @Published var offset: CGSize = .zero
-}
-
-struct Follow: ViewModifier {
-    @ObservedObject var hand: Hand
-    let on: Bool
-    func body(content: Content) -> some View { content.offset(on ? hand.offset : .zero) }
 }
 
 final class LayoutUI: ObservableObject {
     @Published var editing = false
     @Published private(set) var note: String?     // 下面那排的提醒（放不下了）
     @Published private(set) var hint: String?     // 拖著時：放開會怎樣
-    @Published private(set) var dragId: String?   // 正拖著哪個（前面帶種類：pf. pc. 分頁；元素拿起來是 lift）
-    let hand = Hand()
-    let lift = LiftUI()                       // 拿在手上的那一塊元素（Lift.swift）
-    private var comp: CGFloat = 0             // 換過位置後補回來的距離（換了格子，手還在原地）
+    let lift = LiftUI()                       // 拿在手上的那一塊元素、或整頁（Lift.swift）
     var frames: [String: CGRect] = [:]        // 每一格在螢幕上的位置（照 key；編輯中才記）
     var rows: [String: CGRect] = [:]          // "tabs" 分頁那一條、"page" 這一頁那排
     var tabPrefix = "pf."                     // 分頁那排現在是有字的（pf.）還是只有圖示的（pc.）
     private(set) var holdKey: String?         // 長按進編輯的那一格：不放開接著拖
-    private var finish: ((CGPoint) -> Void)?  // 那一格放開時要做的事
     private var heldAt = Date.distantPast     // 那一次長按什麼時候放開的（同一下放開，另一個拖曳手勢不要再算一次）
     private var idle = 0
     var onBegin: () -> Void = {}              // 進編輯：卡片要停在某一頁上
@@ -180,35 +148,11 @@ final class LayoutUI: ObservableObject {
     func end() {
         lift.release()          // 拖到一半收掉：就放在現在看到的地方
         lift.clear()
-        dragId = nil
-        hand.offset = .zero
         note = nil
         hint = nil
         holdKey = nil
-        finish = nil
         guard editing else { return }
         withAnimation(.easeInOut(duration: 0.2)) { editing = false }
-    }
-
-    /// 拖著排在一排裡的 name：跟著手走；還在自己那排（上下沒超過 lift）時，左右超過隔壁的一半就跟它換位置
-    func move(_ name: String, by t: CGSize, order: [String], prefix: String, gap: CGFloat, lift: CGFloat, commit: ([String]) -> Void) {
-        let key = prefix + name
-        if dragId != key { dragId = key; comp = 0 }
-        var x = t.width + comp
-        if abs(t.height) <= lift, var i = order.firstIndex(of: name) {
-            var list = order
-            var moved = false
-            while true {      // 一下子拖過好幾格：一格一格換到手下面那格（多 4 點才換，不會在邊界來回跳）
-                if i + 1 < list.count, let w = frames[prefix + list[i + 1]]?.width, x > (w + gap) / 2 + 4 {
-                    list.swapAt(i, i + 1); i += 1; comp -= w + gap; x -= w + gap
-                } else if i > 0, let w = frames[prefix + list[i - 1]]?.width, x < -(w + gap) / 2 - 4 {
-                    list.swapAt(i, i - 1); i -= 1; comp += w + gap; x += w + gap
-                } else { break }
-                moved = true
-            }
-            if moved { withAnimation(Motion.fade) { commit(list) } }
-        }
-        hand.offset = CGSize(width: x, height: t.height)
     }
 
     /// 這一下拖曳歸編輯中那層管嗎（長按接著拖的那一下不歸它）
@@ -219,7 +163,6 @@ final class LayoutUI: ObservableObject {
 
     /// 長按進編輯，手還按著：之後的拖曳算這一格的
     func hold(_ key: String) { holdKey = key }
-    func holding(finish: @escaping (CGPoint) -> Void) { self.finish = finish }
 
     /// 長按的那一下放開了。面板在把「放開」交給畫面之前先叫這裡（IslandPanel.sendEvent）：拖著的在這裡放下，
     /// 回 true＝面板把這一下當成放在卡片外面，元素裡剛好在手下面的按鈕就不會被當成點了一下
@@ -230,29 +173,23 @@ final class LayoutUI: ObservableObject {
             return true
         }
         guard holdKey != nil else { return false }
-        if dragId != nil { finish?(p) }
         drop()
         return true
     }
 
     /// 手勢被系統中斷時不會通知結束：滑鼠已經放開卻還有東西拖著，就放下（卡片的定時檢查在叫）
     func unstick() {
-        guard holdKey != nil || dragId != nil || lift.holding else { idle = 0; return }
+        guard holdKey != nil || lift.holding else { idle = 0; return }
         if SelfTest.down ?? (NSEvent.pressedMouseButtons & 1 != 0) { idle = 0; return }
         idle += 1
         if idle >= 3 { idle = 0; drop() }
     }
 
     func drop() {
-        comp = 0
         if holdKey != nil || lift.holding { heldAt = Date() }
         holdKey = nil
-        finish = nil
         lift.release()
-        lift.setMerge(nil)
         setHint(nil)
-        guard dragId != nil || hand.offset != .zero else { return }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { dragId = nil; hand.offset = .zero }
     }
 
     /// 手在哪一排上（上下多算一點，好放）
@@ -276,14 +213,12 @@ struct EditTile: ViewModifier {
     let phase: Double
     let amp: Double                 // 抖幾度（小的抖大一點，大的抖小一點）
     let moved: (CGPoint, CGSize) -> Void
-    let ended: (CGPoint) -> Void
     let remove: () -> Void
     var tap: (() -> Void)? = nil    // 編輯中點一下（分頁：切到那一頁）
     var still = false               // 放下後會在的位置：不抖、沒有叉
 
     func body(content: Content) -> some View {
-        let mine = ui.dragId == key
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !on || mine || still)) { t in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !on || still)) { t in
             content
                 .allowsHitTesting(!on)
                 .overlay {
@@ -292,10 +227,10 @@ struct EditTile: ViewModifier {
                             .onTapGesture { tap?() }
                             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
                                 .onChanged { if ui.free { moved($0.location, $0.translation) } }
-                                .onEnded { if ui.free { ended($0.location); ui.drop() } })
+                                .onEnded { _ in if ui.free { ui.drop() } })
                     }
                 }
-                .overlay(alignment: .topLeading) { if on && removable && !mine && !still { cross.offset(x: -6, y: -6) } }
+                .overlay(alignment: .topLeading) { if on && removable && !still { cross.offset(x: -6, y: -6) } }
                 .background {
                     if on {     // 編輯中才量位置（平常卡片開合時每一格都在動，不用跟著量）
                         GeometryReader { g in
@@ -305,12 +240,8 @@ struct EditTile: ViewModifier {
                         }
                     }
                 }
-                .rotationEffect(.degrees(on && !mine && !still ? sin(t.date.timeIntervalSinceReferenceDate * 21 + phase) * amp : 0))
+                .rotationEffect(.degrees(on && !still ? sin(t.date.timeIntervalSinceReferenceDate * 21 + phase) * amp : 0))
         }
-        .scaleEffect(mine ? 1.05 : 1)
-        .modifier(Follow(hand: ui.hand, on: mine))
-        .zIndex(mine ? 2 : 0)
-        .transaction { if mine { $0.animation = nil } }     // 拖著的那格跟著手，不跟著別人一起滑
         .simultaneousGesture(hold)
     }
 
@@ -322,12 +253,10 @@ struct EditTile: ViewModifier {
                 guard case .second(true, let d) = v else { return }
                 if !ui.editing { ui.hold(key); ui.begin() }
                 guard ui.holdKey == key, let d else { return }
-                ui.holding(finish: ended)
-                if ui.dragId == key || hypot(d.translation.width, d.translation.height) > 3 { moved(d.location, d.translation) }
+                if hypot(d.translation.width, d.translation.height) > 3 { moved(d.location, d.translation) }
             }
-            .onEnded { v in
+            .onEnded { _ in
                 guard ui.holdKey == key else { return }      // 平常面板已經先收走了（releaseHold）
-                if case .second(true, let d?) = v, ui.dragId == key { ended(d.location) }
                 ui.drop()
             }
     }
@@ -346,15 +275,6 @@ struct EditTile: ViewModifier {
                 .contentShape(Circle().inset(by: -3))
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// 拖著某一種（key 開頭是 prefix）時，這一層畫到最上面
-struct LiftAbove: ViewModifier {
-    @ObservedObject var ui: LayoutUI
-    let prefix: String
-    func body(content: Content) -> some View {
-        content.zIndex(ui.dragId?.hasPrefix(prefix) == true ? 3 : 0)
     }
 }
 

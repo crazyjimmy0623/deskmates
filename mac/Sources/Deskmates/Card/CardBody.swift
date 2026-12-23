@@ -11,7 +11,7 @@ enum TabFit: String {
     case compact = "pc."       // 只有選到的那顆有字
     case tight = "pt."         // 全部只留圖示
     case tiny = "px."          // 圖示再靠近一點
-    var pad: CGFloat { switch self { case .full, .compact: 12; case .tight: 7; case .tiny: 5 } }
+    var pad: CGFloat { switch self { case .full, .compact: 12; case .tight: 7; case .tiny: 4.5 } }      // 每頁只放一塊（11 頁）也要排得下：macOS 15 的圖示寬一點
     var gap: CGFloat { switch self { case .full, .compact: 6; case .tight: 3; case .tiny: 2 } }
 }
 
@@ -36,7 +36,6 @@ struct CardBody: View, Equatable {
                 .frame(width: left.width, height: left.height, alignment: tabsBelow ? .center : .leading)
                 .modifier(RowFrame(ui: s.layoutUI, row: "tabs", on: edit))
                 .offset(x: left.minX, y: left.minY)
-                .modifier(LiftAbove(ui: s.layoutUI, prefix: "p"))     // 拖著分頁往下放時，分頁畫在元素上面
             HStack(spacing: 14) {
                 if right.width >= 150 { unityChip.transition(Motion.pop) }     // 卡片窄、右邊擠不下就不放（島邊的泡泡也會說在編譯）
             }
@@ -69,8 +68,8 @@ struct CardBody: View, Equatable {
             .offset(x: bottom.minX, y: bottom.minY)
             // 編輯版面時拿在手上的那一塊
             if let l = s.layoutUI.lift.now {
-                let size = slotSize(l.item)
-                GhostBlock(ghost: s.layoutUI.lift.ghost, lifted: l, size: size, content: element(l.item, size.width, true))
+                let size = slotSize(l.items[0])
+                GhostBlock(ghost: s.layoutUI.lift.ghost, lifted: l, shown: l.items.filter(s.visible), size: size, content: element(l.items[0], size.width, true))
                     .zIndex(9)
                     .transition(.identity)
             }
@@ -89,10 +88,9 @@ struct CardBody: View, Equatable {
 
     // ---- 一頁：一排元素。寬度照 Element.widths 分；編輯時每個會抖、可以拖，下面多一排還沒放上去的 ----
 
-    func pageView(_ now: LayoutPage, _ edit: Bool) -> some View {
+    func pageView(_ page: LayoutPage, _ edit: Bool) -> some View {
         let ui = s.layoutUI
-        let merge = ui.lift.merge.flatMap { $0.page == now.id ? $0 : nil }       // 拖著別頁的分頁在上面：先排成併進來的樣子
-        let page = merge.map { LayoutPage(id: now.id, items: $0.items) } ?? now
+        let up = ui.lift.now.flatMap { $0.whole && !$0.joining ? nil : $0 }       // 整頁只是在換順序：這一頁的東西不用標
         // 音樂那格：有在播、編輯中、或這一頁只有它，才佔位置
         let slot = s.music != nil || edit || !page.items.contains { $0 != "music" }
         let placed = Element.fitting(page.items.filter { $0 != "music" || slot }, bottom.width)
@@ -102,13 +100,13 @@ struct CardBody: View, Equatable {
         return VStack(spacing: CardLayout.shelfGap) {
             HStack(alignment: .top, spacing: Element.gap) {
                 ForEach(Array(placed.enumerated()), id: \.element) { i, e in
-                    let held = ui.lift.now?.item == e || merge?.added.contains(e) == true
+                    let held = up?.items.contains(e) == true
                     element(e, w[e] ?? Element.min(e), edit)
                         .frame(width: w[e] ?? Element.min(e), height: e == "mates" ? h : CardLayout.body)
-                        .modifier(LandingSpot(on: held, empty: ui.lift.now?.item == e && ui.lift.now?.full == true))
+                        .modifier(LandingSpot(on: held, empty: held && up?.full == true))
                         .modifier(EditTile(ui: ui, key: "e." + e, on: edit, removable: !last,
                                            phase: Double(i) * 2.3, amp: e == "mates" ? 0.3 : 0.55,
-                                           moved: { at, t in lift(e, at, t) }, ended: { _ in },
+                                           moved: { at, t in lift(e, at, t) },
                                            remove: { save(PageOps.remove(e, from: s.config.pages)) }, still: held))
                         .transition(Motion.pop)
                 }
@@ -118,7 +116,7 @@ struct CardBody: View, Equatable {
             if edit {
                 LayoutShelf(ui: ui,
                             off: Config.allElements.filter { e in s.visible(e) && !(ui.lift.draft ?? s.config.pages).contains { $0.items.contains(e) } },
-                            held: ui.lift.now?.item, add: shelfAdd, pick: lift)
+                            held: up?.items.first, add: shelfAdd, pick: lift)
                     .frame(height: CardLayout.shelf)
                     .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
             }
@@ -188,20 +186,23 @@ struct CardBody: View, Equatable {
         }
     }
 
-    // 每一顆都包一層 EditTile：長按進編輯，編輯中拖著排、點一下切過去、拖下來整頁併進現在這一頁
+    // 每一顆都包一層 EditTile：長按進編輯，編輯中點一下切過去；拖著走是整頁拿起來（Lift.swift）：換順序、併進別的一頁
     func tabRow(_ fit: TabFit) -> some View {
         let ui = s.layoutUI, edit = ui.editing
         let shown = s.pagesShown
         let prefix = fit.rawValue
         return HStack(spacing: fit.gap) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, p in
+                let held = ui.lift.now?.whole == true && ui.lift.now?.fresh == p.id
                 pageTab(p, fit)
+                    .frame(width: p.items.isEmpty ? ui.lift.tabWidths[p.id] : nil)      // 拿空了的：不縮，右邊的才不會往手下面擠
+                    .opacity(held ? 0.5 : 1)
+                    .overlay { if held { Capsule().strokeBorder(Palette.accent.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) } }
                     .modifier(EditTile(ui: ui, key: prefix + "\(p.id)", on: edit, removable: shown.count > 1,
                                        phase: Double(i) * 1.9, amp: p.items.contains("mates") ? 1.5 : 2.2,
-                                       moved: { at, t in tabMoved(p, shown, prefix, at, t) },
-                                       ended: { at in tabEnded(p, at) },
+                                       moved: { at, _ in lift(page: p.id, at) },
                                        remove: { save(s.config.pages.map { $0.id == p.id ? LayoutPage(id: $0.id, items: $0.items.filter { !s.visible($0) }) : $0 }) },
-                                       tap: { withAnimation(Motion.snap) { s.tab = .page(p.id) } }))
+                                       tap: { withAnimation(Motion.snap) { s.tab = .page(p.id) } }, still: held))
             }
             // 齒輪：不能排。編輯中它的位置換成「＋」（一樣寬，這一排不會因為進編輯變寬、突然換成只有圖示的那排）：
             // 元素拖到這裡（或這一排空的地方）＝自己變成新的一頁

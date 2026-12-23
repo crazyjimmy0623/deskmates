@@ -24,12 +24,19 @@ extension CardBody {
 
     enum Spot { case tab(Int), between(Int?), below, page, none }
 
+    /// 看得到的每一顆分頁現在在哪
+    func tabFrames() -> [(id: Int, frame: CGRect)] {
+        let ui = s.layoutUI
+        return s.pagesShown.compactMap { p in ui.frames[ui.tabPrefix + "\(p.id)"].map { (id: p.id, frame: $0) } }
+    }
+    private func tabWidths() -> [Int: CGFloat] { Dictionary(tabFrames().map { ($0.id, $0.frame.width) }, uniquingKeysWith: { a, _ in a }) }
+
     /// 手在哪：某一顆分頁上、兩顆分頁中間或後面空的地方（變成新的一頁）、這一頁那排、那排下面
     func spot(_ at: CGPoint) -> Spot {
         let ui = s.layoutUI
         if ui.over("tabs", at, slack: 14) {
-            let tabs = s.pagesShown.compactMap { p in ui.frames[ui.tabPrefix + "\(p.id)"].map { (id: p.id, frame: $0) } }
-            switch PageOps.tabSpot(at.x, tabs, fresh: ui.lift.now?.fresh ?? -1) {
+            let same = ui.lift.grip.flatMap { $0.over.contains(at.x) ? $0.spot : nil }
+            switch same ?? PageOps.tabSpot(at.x, tabFrames(), fresh: ui.lift.now?.fresh ?? -1) {
             case .on(let id): return .tab(id)
             case .between(let b): return .between(b)
             }
@@ -60,7 +67,17 @@ extension CardBody {
             }
         }
         ui.setNote(nil)
-        ui.lift.pick(Lifted(item: e, base: s.config.pages, fresh: s.config.newPageID(), grab: grab, target: target, full: target != .off), at: at,
+        ui.lift.pick(Lifted(items: [e], base: s.config.pages, fresh: s.config.newPageID(), grab: grab, target: target, full: target != .off), at: at, tabs: tabWidths(),
+                     track: { lifted(to: $0) }, land: { landed() })
+    }
+
+    /// 分頁開始被拖著走：拿起整頁
+    func lift(page id: Int, _ at: CGPoint) {
+        let ui = s.layoutUI, shown = s.pagesShown
+        guard ui.canLift, let p = s.config.pages.first(where: { $0.id == id }), let i = shown.firstIndex(where: { $0.id == id }) else { return }
+        let next = i + 1 < shown.count ? shown[i + 1].id : nil
+        ui.setNote(nil)
+        ui.lift.pick(Lifted(items: p.items, base: s.config.pages, fresh: id, from: s.page?.id ?? id, seat: next, grab: .center, target: .fresh(next)), at: at, tabs: tabWidths(),
                      track: { lifted(to: $0) }, land: { landed() })
     }
 
@@ -68,9 +85,18 @@ extension CardBody {
     func lifted(to at: CGPoint) {
         let ui = s.layoutUI, up = ui.lift
         guard let l = up.now else { return }
-        let placed = l.base.contains { $0.items.contains(l.item) }
-        let others = l.base.flatMap(\.items).contains { $0 != l.item && s.visible($0) }
-        func room(_ id: Int) -> Bool { fits((l.base.first { $0.id == id }?.items ?? []).filter { $0 != l.item } + [l.item]) }
+        let mine = { (e: String) in l.items.contains(e) }
+        let placed = l.base.contains { $0.items.contains(where: mine) }
+        let others = l.base.flatMap(\.items).contains { !mine($0) && s.visible($0) }
+        func room(_ id: Int) -> Bool { fits((l.base.first { $0.id == id }?.items ?? []).filter { !mine($0) } + l.items) }
+        /// 整頁的：不併了，回它自己那顆分頁
+        func back() { if l.whole { place(.fresh(l.seat)) } }
+        /// 停在一顆分頁上，或兩顆中間：排好之後，手只在附近一點點（不超過那顆原本的範圍）就還是這裡
+        func grip(_ spot: PageOps.TabSpot) {
+            let x = up.ghost.at.x
+            if case .on(let id) = spot, let f = tabFrames().first(where: { $0.id == id })?.frame { up.setGrip(spot, min(x, max(x - 14, f.minX))...max(x, min(x + 14, f.maxX))) }
+            else { up.setGrip(spot, x - 8...x + 8) }
+        }
         var onPage: Int? {
             switch l.target {
             case .page(let id, _): return id
@@ -81,30 +107,39 @@ extension CardBody {
         switch spot(at) {
         case .tab(let id):
             up.setFull(false)
-            guard id != onPage else { up.wait(nil); return ui.setHint(nil) }
-            guard room(id) else { up.wait(nil); return ui.setHint(L("那一頁放不下了", "No room on that page")) }
+            guard id != onPage else { up.wait(nil); return tip() }
+            guard !l.whole || id != l.fresh else { ui.setHint(nil); return up.wait("tab\(id)") { grip(.on(id)); back() } }
+            guard room(id) else {
+                up.wait(nil)
+                back()
+                return ui.setHint(L("那一頁放不下了", "No room on that page"))
+            }
             ui.setHint(nil)
-            up.wait("tab\(id)") { place(.page(id, nil)) }
+            up.wait("tab\(id)") { grip(.on(id)); place(.page(id, nil)) }
         case .between(let before):
             up.setFull(false)
             ui.setHint(nil)
-            if l.target == .fresh(before) { up.wait(nil) } else { up.wait("between\(before ?? -1)") { place(.fresh(before)) } }
+            if l.target == .fresh(before) { up.wait(nil) } else { up.wait("between\(before ?? -1)") { grip(.between(before)); place(.fresh(before)) } }
         case .page:
             up.wait(nil)
+            up.setGrip(nil)
             guard let p = s.page else { return }
-            if p.id == l.fresh {      // 剛變出來的那一頁：只有它自己
+            if p.id == l.fresh {      // 剛變出來的那一頁：只有它自己。拖的就是看著的這一整頁：沒地方併
                 ui.setHint(nil)
-                return up.setFull(true)
+                return up.setFull(!l.whole)
             }
             guard room(p.id) else {
                 up.setFull(false)
-                return ui.setHint(L("這一頁放不下了，拖到最上面那排變成新的一頁", "No room on this page. Drag it to the top row to make a new page"))
+                back()
+                return ui.setHint(l.whole ? L("這一頁放不下那麼多", "This page has no room for all of it") : L("這一頁放不下了，拖到最上面那排變成新的一頁", "No room on this page. Drag it to the top row to make a new page"))
             }
-            ui.setHint(nil)
-            place(.page(p.id, ui.slot(p.items.filter { $0 != l.item }, prefix: "e.", x: at.x)))
-            up.setFull(true)
+            place(.page(p.id, ui.slot(p.items.filter { !mine($0) }, prefix: "e.", x: at.x)))
+            tip()
+            up.setFull(!l.whole)
         case .below:
             up.wait(nil)
+            up.setGrip(nil)
+            guard !l.whole else { back(); return ui.setHint(nil) }
             guard others else { return }      // 最後一個：不給拿掉，卡片不會空
             up.setFull(false)
             place(.off)
@@ -116,59 +151,35 @@ extension CardBody {
     private func place(_ t: Lifted.Target) {
         let up = s.layoutUI.lift
         guard let l = up.now, l.target != t else { return }
+        // 整頁的：換過順序再併，空的那顆留在換到的地方，不跳回原位
+        let base = l.whole ? PageOps.lift(l.items, to: .fresh(l.seat), fresh: l.fresh, base: l.base, visible: s.visible) : l.base
         withAnimation(Motion.glide) {
-            up.place(t, PageOps.lift(l.item, to: t, fresh: l.fresh, base: l.base, visible: s.visible))
+            up.place(t, PageOps.lift(l.items, to: t, fresh: l.fresh, base: base, visible: s.visible))
             switch t {
             case .page(let id, _): if s.page?.id != id { s.tab = .page(id) }
-            case .fresh: s.tab = .page(l.fresh)
+            case .fresh: s.tab = .page(l.from ?? l.fresh)
             case .off: if case .page(let id) = s.tab, !s.pagesShown.contains(where: { $0.id == id }) { stay(l) }       // 從剛變出來的新頁拿走：回原本那一頁
             }
         }
+        if l.whole { tip() }
+    }
+    /// 整頁正要併進別的一頁時說一聲，其他時候不說
+    private func tip() {
+        let ui = s.layoutUI
+        ui.setHint(ui.lift.now?.joining == true ? L("放開：整頁併進這一頁", "Release to merge it into this page") : nil)
     }
     private func stay(_ l: Lifted) {
-        if let p = l.base.first(where: { $0.items.contains(l.item) }) { s.tab = .page(p.id) } else { s.home() }
+        if let p = l.base.first(where: { $0.items.contains(l.items[0]) }) { s.tab = .page(p.id) } else { s.home() }
     }
 
     /// 放開了：存起來，手上那塊滑進它的位置
     private func landed() {
         let ui = s.layoutUI, up = ui.lift
         guard let l = up.now, let pages = up.draft else { return }
-        let slot = "e." + l.item, off = l.target == .off
+        let slot = "e." + l.items[0], off = l.target == .off || l.whole      // 整頁的：那幾塊（或分頁）已經在位置上了，手上那顆直接淡掉
         withAnimation(Motion.glide) {
             up.settle { off ? nil : ui.frames[slot] }
             save(pages)
-        }
-    }
-
-    func tabMoved(_ p: LayoutPage, _ shown: [LayoutPage], _ prefix: String, _ at: CGPoint, _ t: CGSize) {
-        let ui = s.layoutUI
-        ui.move("\(p.id)", by: t, order: shown.map { "\($0.id)" }, prefix: prefix, gap: 6, lift: 22) { order in
-            let all = s.config.pages
-            let ids = PageOps.reorder(all.map(\.id), shown: shown.map(\.id), to: order.compactMap { Int($0) })
-            save(ids.compactMap { id in all.first { $0.id == id } })
-        }
-        if case .page = spot(at), let cur = s.page, cur.id != p.id {
-            let ok = fits(saved(cur.id) + saved(p.id))
-            ui.setHint(ok ? L("放開：整頁併進這一頁", "Release to merge it into this page") : L("這一頁放不下那麼多", "This page has no room for all of it"))
-            var items = cur.items
-            items.insert(contentsOf: p.items, at: ui.slot(cur.items, prefix: "e.", x: at.x))
-            withAnimation(Motion.glide) { ui.lift.setMerge(ok ? .init(page: cur.id, items: items, added: p.items) : nil) }
-        } else {
-            ui.setHint(nil)
-            withAnimation(Motion.glide) { ui.lift.setMerge(nil) }
-        }
-    }
-
-    /// 分頁放在下面那一頁上：整頁的元素併進現在這一頁（那顆分頁收掉）
-    func tabEnded(_ p: LayoutPage, _ at: CGPoint) {
-        let ui = s.layoutUI
-        guard case .page = spot(at), let cur = s.page, cur.id != p.id else { return }
-        guard fits(saved(cur.id) + saved(p.id)) else { return ui.setNote(L("這一頁放不下那麼多，先拿掉一個", "This page has no room for all of it. Remove something first")) }
-        ui.setNote(nil)
-        let slot = ui.slot(cur.items, prefix: "e.", x: at.x)
-        withAnimation(Motion.fade) {
-            ui.lift.setMerge(nil)
-            save(PageOps.merge(p.id, into: cur.id, at: slot, pages: s.config.pages, visible: s.visible))
         }
     }
 

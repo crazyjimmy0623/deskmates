@@ -110,7 +110,7 @@ final class NotchState: ObservableObject {
         gitLink = git.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // Git 分頁上的數字
         configLink = config.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁、語言
         let lift = layoutUI.lift      // 進出編輯版面；拿著一塊時的版面
-        layoutLink = layoutUI.$editing.map { _ in }.merge(with: lift.$now.map { _ in }, lift.$draft.map { _ in }, lift.$merge.map { _ in })
+        layoutLink = layoutUI.$editing.map { _ in }.merge(with: lift.$now.map { _ in }, lift.$draft.map { _ in })
             .sink { [weak self] _ in self?.objectWillChange.send() }
     }
 

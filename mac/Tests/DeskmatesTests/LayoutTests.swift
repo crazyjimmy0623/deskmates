@@ -60,10 +60,6 @@ import Testing
     private func pages(_ l: [(Int, [String])]) -> [LayoutPage] { l.map { LayoutPage(id: $0.0, items: $0.1) } }
     private let all: (String) -> Bool = { _ in true }
 
-    @Test func reorderLeavesHiddenInPlace() {
-        #expect(PageOps.reorder(["x", "a", "b"], shown: ["a", "b"], to: ["b", "a"]) == ["x", "b", "a"])
-    }
-
     @Test func removeDropsEmptyPages() {
         let p = pages([(1, ["a", "b"]), (2, ["c"])])
         #expect(PageOps.remove("b", from: p) == pages([(1, ["a"]), (2, ["c"])]))
@@ -87,12 +83,6 @@ import Testing
         #expect(PageOps.split("a", newID: 9, before: nil, pages: p) == pages([(1, ["b"]), (2, ["c"]), (9, ["a"])]))
         // 原本那一頁空了：用原本的號碼
         #expect(PageOps.split("c", newID: 9, before: 1, pages: p) == pages([(2, ["c"]), (1, ["a", "b"])]))
-    }
-
-    @Test func mergeWholePage() {
-        let p = pages([(1, ["a", "b"]), (2, ["c"])])
-        #expect(PageOps.merge(2, into: 1, at: 1, pages: p, visible: all) == pages([(1, ["a", "c", "b"])]))
-        #expect(PageOps.merge(1, into: 1, at: 0, pages: p, visible: all) == p)
     }
 }
 
@@ -124,7 +114,7 @@ import Testing
 /// 拿著一塊時排成放開後的樣子（Lift.swift）
 @Suite(.serialized) @MainActor struct LiftTests {
     let base = [LayoutPage(id: 1, items: ["music", "clock"]), LayoutPage(id: 2, items: ["tray", "shot"]), LayoutPage(id: 3, items: ["git"])]
-    private func lift(_ e: String, _ t: Lifted.Target) -> [[String]] { PageOps.lift(e, to: t, fresh: 9, base: base) { $0 != "mates" }.map(\.items) }
+    private func lift(_ e: String, _ t: Lifted.Target) -> [[String]] { PageOps.lift([e], to: t, fresh: 9, base: base) { $0 != "mates" }.map(\.items) }
 
     @Test func showsWhereItWouldLand() {
         #expect(lift("clock", .page(2, nil)) == [["music"], ["tray", "shot", "clock"], ["git"]])
@@ -174,11 +164,26 @@ import Testing
 
     @Test func emptiedPageStaysUntilReleased() {
         #expect(lift("git", .page(1, nil)) == [["music", "clock", "git"], ["tray", "shot"], []])
-        #expect(PageOps.lift("git", to: .page(1, nil), fresh: 9, base: base) { _ in true }.map(\.id) == [1, 2, 3])
+        #expect(PageOps.lift(["git"], to: .page(1, nil), fresh: 9, base: base) { _ in true }.map(\.id) == [1, 2, 3])
+    }
+
+    /// 拖整頁（分頁）：到別的分頁上＝整頁併過去，原本那顆空著等放開；到兩顆中間＝換順序
+    @Test func wholePage() {
+        func whole(_ id: Int, _ t: Lifted.Target, _ from: [LayoutPage]? = nil) -> [LayoutPage] {
+            PageOps.lift(base.first { $0.id == id }!.items, to: t, fresh: id, base: from ?? base) { $0 != "mates" }
+        }
+        func show(_ p: [LayoutPage]) -> [String] { p.map { "\($0.id):" + $0.items.joined(separator: ",") } }
+        #expect(whole(3, .fresh(nil)) == base)                 // 剛拿起來：什麼都沒變
+        #expect(whole(1, .fresh(2)) == base)
+        #expect(show(whole(3, .page(2, nil))) == ["1:music,clock", "2:tray,shot,git", "3:"])
+        #expect(show(whole(2, .page(1, 0))) == ["1:tray,shot,music,clock", "2:", "3:git"])
+        #expect(show(whole(3, .fresh(1))) == ["3:git", "1:music,clock", "2:tray,shot"])
+        #expect(show(whole(1, .fresh(nil))) == ["2:tray,shot", "3:git", "1:music,clock"])
+        #expect(show(whole(3, .page(1, nil), whole(3, .fresh(2)))) == ["1:music,clock,git", "3:", "2:tray,shot"])      // 換過順序再併：空的留在換到的地方
     }
 
     private func hold(_ ui: LiftUI, _ land: @escaping () -> Void = {}) {
-        ui.pick(Lifted(item: "clock", base: base, fresh: 9, grab: .center, target: .page(1, 1)), at: .zero, track: { _ in }, land: land)
+        ui.pick(Lifted(items: ["clock"], base: base, fresh: 9, grab: .center, target: .page(1, 1)), at: .zero, track: { _ in }, land: land)
     }
 
     /// 經過分頁不切，停一下才切；還沒切就放開，現在就切

@@ -1,7 +1,8 @@
 import SwiftUI
 
-// 編輯版面時拿在手上的那一塊元素。跟 iPhone 主畫面一樣，拖著時就看得到放下後的樣子：
+// 編輯版面時拿在手上的那一塊元素，或整頁（拖分頁）。跟 iPhone 主畫面一樣，拖著時就看得到放下後的樣子：
 // 停在別的分頁上一下就切過去、其他格讓位；停在兩顆分頁中間（或「＋」）就在那裡先變成新的一頁；拖到下面就先拿掉。拖到別處就跟著換，放開才存。
+// 整頁也一樣：停在別的分頁上＝整頁併過去，停在兩顆中間＝換順序。整頁拖到下面不會拿掉。
 // 手上那塊畫在卡片最上面、跟頁面分開：切頁時原本那一格會不見，掛在它身上的手勢也就斷了，
 // 所以拿起來之後滑鼠走到哪、什麼時候放開，由面板直接告訴這裡（IslandPanel.sendEvent）。
 // 手在哪裡算什麼，在 CardBody+Editing.swift（lifted）
@@ -12,27 +13,33 @@ struct Lifted: Equatable {
         case fresh(Int?)            // 自己變成新的一頁，排在哪一頁前面（nil＝最後面）
         case off                    // 拿掉（回到下面那排）
     }
-    let item: String
+    let items: [String]             // 一塊，或整頁的每一塊
     let base: [LayoutPage]          // 拿起來之前的版面
-    let fresh: Int                  // 變成新的一頁時用的號碼
+    let fresh: Int                  // 變成新的一頁時用的號碼（整頁的：它自己的號碼）
+    var from: Int? = nil            // 拿的是整頁：拿起來時看著的那一頁
+    var seat: Int? = nil            // 拿的是整頁：它的分頁現在排在誰前面（併進別頁時，空的那顆留在這裡）
     let grab: UnitPoint             // 手抓在那一塊的哪裡
     var target: Target
     var full = false                // 手上畫整塊（在這一頁上面時）；不然畫成一顆小的，不擋住底下
     var landing = false             // 放開了，正滑進它的位置
+    var whole: Bool { from != nil }
+    /// 整頁正要併進別的一頁
+    var joining: Bool { if whole, case .page = target { return true }; return false }
 }
 
 extension PageOps {
-    /// 拿著 e 停在 target 時整份版面的樣子。拿空了的那頁先留著：分頁不會在手底下跑掉，放開才收
-    static func lift(_ e: String, to target: Lifted.Target, fresh: Int, base: [LayoutPage], visible: (String) -> Bool) -> [LayoutPage] {
-        var out = base.map { LayoutPage(id: $0.id, items: $0.items.filter { $0 != e }) }
+    /// 拿著 held 停在 target 時整份版面的樣子。拿空了的那頁先留著：分頁不會在手底下跑掉，放開才收
+    static func lift(_ held: [String], to target: Lifted.Target, fresh: Int, base: [LayoutPage], visible: (String) -> Bool) -> [LayoutPage] {
+        var out = base.map { LayoutPage(id: $0.id, items: $0.items.filter { !held.contains($0) }) }
         if case .fresh(let before) = target {
-            out.insert(LayoutPage(id: fresh, items: [e]), at: before.flatMap { b in out.firstIndex { $0.id == b } } ?? out.count)
+            out.removeAll { $0.id == fresh }      // 整頁的：原本那顆搬過去
+            out.insert(LayoutPage(id: fresh, items: held), at: before.flatMap { b in out.firstIndex { $0.id == b } } ?? out.count)
         }
         guard case .page(let id, let slot) = target else { return out }
         guard let i = out.firstIndex(where: { $0.id == id }) else { return base }
         let shown = out[i].items.filter(visible)
-        if let slot, slot < shown.count, let at = out[i].items.firstIndex(of: shown[slot]) { out[i].items.insert(e, at: at) }
-        else { out[i].items.append(e) }
+        if let slot, slot < shown.count, let at = out[i].items.firstIndex(of: shown[slot]) { out[i].items.insert(contentsOf: held, at: at) }
+        else { out[i].items += held }
         return out
     }
 }
@@ -63,25 +70,25 @@ final class Ghost: ObservableObject {
 }
 
 final class LiftUI: ObservableObject {
-    /// 拖著整頁的分頁停在現在這一頁上：併進來會是什麼樣子
-    struct Merge: Equatable { let page: Int; let items: [String]; let added: [String] }
-
     @Published private(set) var now: Lifted?
     @Published private(set) var draft: [LayoutPage]?      // 放開會變成的版面：拿著的時候畫面照這份
-    @Published private(set) var merge: Merge?
     let ghost = Ghost()
     private var track: (CGPoint) -> Void = { _ in }
     private var land: () -> Void = {}
     private var dwell: (key: String, work: DispatchWorkItem)?
+    /// 分頁換過樣子後會自己挪位置（多了圖示、換了選著的那顆）。手還在這段裡就算停在同一個地方，不會手沒動卻對到隔壁
+    private(set) var grip: (spot: PageOps.TabSpot, over: ClosedRange<CGFloat>)?
+    private(set) var tabWidths: [Int: CGFloat] = [:]      // 拿起來時每顆分頁多寬：拿空了的那顆照樣留這麼寬
     static let dwellTime = 0.22               // 停在分頁上多久切過去：只是經過的不切
 
     var holding: Bool { now != nil && now?.landing != true }
 
-    func pick(_ l: Lifted, at: CGPoint, track: @escaping (CGPoint) -> Void, land: @escaping () -> Void) {
+    func pick(_ l: Lifted, at: CGPoint, tabs: [Int: CGFloat] = [:], track: @escaping (CGPoint) -> Void, land: @escaping () -> Void) {
         guard now == nil else { return }
         self.track = track
         self.land = land
         ghost.at = at
+        tabWidths = tabs
         draft = l.base
         now = l
         track(at)
@@ -95,10 +102,11 @@ final class LiftUI: ObservableObject {
 
     func place(_ target: Lifted.Target, _ pages: [LayoutPage]) {
         now?.target = target
+        if case .fresh(let before) = target { now?.seat = before }
         if draft != pages { draft = pages }
     }
+    func setGrip(_ spot: PageOps.TabSpot?, _ over: ClosedRange<CGFloat> = 0...0) { grip = spot.map { ($0, over) } }
     func setFull(_ on: Bool) { if let n = now, n.full != on { now?.full = on } }
-    func setMerge(_ m: Merge?) { if merge != m { merge = m } }
 
     /// 停在同一個地方一下才做；換了地方（nil＝不等了）就取消前一個
     func wait(_ key: String?, _ go: @escaping () -> Void = {}) {
@@ -133,7 +141,7 @@ final class LiftUI: ObservableObject {
             guard let self, let l = self.now, l.landing else { return }
             guard let r = slot() else { return withAnimation(Motion.fade) { self.clear() } }
             withAnimation(Motion.snap) {
-                self.now?.full = true
+                if !l.whole { self.now?.full = true }
                 self.ghost.at = CGPoint(x: r.minX + l.grab.x * r.width, y: r.minY + l.grab.y * r.height)
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self] in
@@ -148,23 +156,23 @@ final class LiftUI: ObservableObject {
         dwell = nil
         track = { _ in }
         land = {}
+        grip = nil
         if now != nil { now = nil }
         if draft != nil { draft = nil }
-        if merge != nil { merge = nil }
     }
 }
 
-/// 手上那塊
+/// 手上那塊（整頁的只畫一顆小的，上面是那一頁有什麼）
 struct GhostBlock<C: View>: View {
     @ObservedObject var ghost: Ghost
     let lifted: Lifted
+    let shown: [String]       // 拿著的裡面看得到的
     let size: CGSize          // 放下後那一格的大小
     let content: C
 
     var body: some View {
         GeometryReader { g in
             let o = g.frame(in: .global).origin, at = CGPoint(x: ghost.at.x - o.x, y: ghost.at.y - o.y)
-            let info = Element.info(lifted.item)
             ZStack(alignment: .topLeading) {
                 if lifted.full {
                     content.frame(width: size.width, height: size.height)
@@ -175,8 +183,8 @@ struct GhostBlock<C: View>: View {
                         .offset(x: at.x - lifted.grab.x * size.width, y: at.y - lifted.grab.y * size.height)
                 } else {
                     HStack(spacing: 5) {
-                        Image(systemName: info.icon)
-                        Text(info.title).lineLimit(1)
+                        ForEach(shown, id: \.self) { Image(systemName: Element.info($0).icon) }
+                        if shown.count == 1 { Text(Element.info(shown[0]).title).lineLimit(1) }
                     }
                     .pill(.chosen)
                     .fixedSize()
