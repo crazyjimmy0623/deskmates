@@ -117,7 +117,7 @@ struct TerminalApp {
     enum Way {
         case script(String)     // AppleScript 的一句，第一次系統會問要不要讓 Deskmates 控制它
         case link(String)       // 它自己的網址
-        case fresh              // 再開一份（一個視窗一個程序的那種）
+        case fresh([String] = [])   // 再開一份（一個視窗一個程序的那種），帶這些參數
     }
     let id: String
     let way: Way
@@ -132,10 +132,11 @@ struct TerminalApp {
                     solo: ["--fullscreen=false", "--window-save-state=never", "--quit-after-last-window-closed=true"]),
         TerminalApp(id: iterm, way: .script("create window with default profile")),
         TerminalApp(id: "dev.warp.Warp-Stable", way: .link("warp://action/new_window")),
-        TerminalApp(id: "com.github.wez.wezterm", way: .fresh),
-        TerminalApp(id: "net.kovidgoyal.kitty", way: .fresh),
-        TerminalApp(id: "org.alacritty", way: .fresh),
-        TerminalApp(id: "io.alacritty", way: .fresh),                                           // Alacritty 以前的名字
+        TerminalApp(id: "com.github.wez.wezterm", way: .fresh()),                               // 它自己會交給原本那份開
+        // kitty 關掉最後一個視窗也不會結束，每點一次 Dock 就多留一個：另外開的那份叫它關完就走
+        TerminalApp(id: "net.kovidgoyal.kitty", way: .fresh(["-o", "macos_quit_when_last_window_closed=yes"])),
+        TerminalApp(id: "org.alacritty", way: .fresh()),
+        TerminalApp(id: "io.alacritty", way: .fresh()),                                           // Alacritty 以前的名字
         TerminalApp(id: SessionFocus.terminal, way: .script("do script \"\"")),
     ]
     static func find(_ id: String) -> TerminalApp? { known.first { $0.id == id } }
@@ -197,6 +198,7 @@ enum NewTerminal {
             NSWorkspace.shared.open([u], withApplicationAt: url, configuration: config)
         default:
             config.createsNewApplicationInstance = running
+            if running, case .fresh(let args) = app.way { config.arguments = args }
             NSWorkspace.shared.openApplication(at: url, configuration: config)
         }
         var win: AXUIElement?
