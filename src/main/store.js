@@ -124,6 +124,9 @@ class Store extends EventEmitter {
         }
       }
     }
+    // An older save gets changed on the way in (rooms start over, some characters leave): the file as it was
+    // stays beside it, once. If the copy can't be made, nothing is written, as with a save that can't be read.
+    if (Object.keys(raw).length && (raw.settings?.layoutVersion || 0) < DEFAULTS.settings.layoutVersion && !this.keepOld()) this.readOnly = true;
     this.data = mergeDefaults(DEFAULTS, raw);
     if (this.firstRun) this.data.settings.island.shortcuts = [];
     for (const id of STARTER_ITEMS) if (!this.data.progress.owned.includes(id)) this.data.progress.owned.push(id);
@@ -222,6 +225,21 @@ class Store extends EventEmitter {
       this.data.progress.coins = TEST_COINS;
     }
     this.saveTimer = null;
+  }
+
+  // <the save>.before-v13, made in one go: half a copy left by a full disk would pass for the real one next time.
+  keepOld() {
+    const keep = `${this.file}.before-v${DEFAULTS.settings.layoutVersion}`;
+    if (fs.existsSync(keep)) return true;
+    try {
+      fs.copyFileSync(this.file, `${keep}.tmp`);
+      fs.renameSync(`${keep}.tmp`, keep);
+      return true;
+    } catch (err) {
+      try { fs.rmSync(`${keep}.tmp`, { force: true }); } catch { /* nothing more to do */ }
+      console.error(`[deskmates] could not keep a copy of the old save (${err.message}); not saving this run`);
+      return false;
+    }
   }
 
   get settings() { return this.data.settings; }
