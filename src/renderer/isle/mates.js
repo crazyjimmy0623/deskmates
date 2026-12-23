@@ -1153,6 +1153,7 @@
           if (tk !== toolsKey && !typing) { toolsKey = tk; drawTools(); }
         }
       },
+      resize(n) { el.classList.toggle('narrow', n < 1000); return true; },
       destroy() { document.removeEventListener('paste', pastePng); d.end(); },
     };
   }

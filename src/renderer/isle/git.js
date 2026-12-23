@@ -31,7 +31,8 @@
       const { L, esc, ic } = kit;
       const el = kit.plate('git', w);
       // Island.swift: two columns when the card gives it 520 or more, else one.
-      el.style.setProperty('--cols', w >= 520 ? 2 : 1);
+      const lay = (n) => { el.style.setProperty('--cols', n >= 520 ? 2 : 1); return true; };
+      lay(w);
       el.innerHTML = `<div class="git-head">${ic('branch')}<span class="git-sum"></span><span class="sp"></span>`
         + `<div class="git-re">${ic('gitRefresh')}</div></div><div class="git-list"></div>`;
       const sum = el.querySelector('.git-sum');
@@ -83,6 +84,7 @@
       let seen = 0;
       return {
         el,
+        resize: lay,
         update(now) {
           if (now - seen > 400) desk.invoke('git:refresh', true).then(take, () => {});
           seen = now;

@@ -227,6 +227,7 @@
 
       return {
         el,
+        resize: () => true,
         update(now) {
           if (!media) {
             // MusicPlaceholder: the element is placed, nothing plays.

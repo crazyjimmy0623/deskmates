@@ -23,6 +23,8 @@
       + `<path d="M19.4 13.8A7.6 7.6 0 0 1 6 16.8" ${S} stroke-width="2"/><path d="M4.6 20.4v-4.8h4.8" ${S} stroke-width="2"/>`,
     clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 5.5h2v7.5h-2zM13 11h4.6v2H13z"/>',
     sparkle: '<path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12C16.4 12.7 12.7 16.4 12 22.5C11.3 16.4 7.6 12.7 1.5 12C7.6 11.3 11.3 7.6 12 1.5Z"/>',
+    // square.dashed: a tab whose last element is in the hand
+    squareDashed: `<rect x="4" y="4" width="16" height="16" rx="3.6" ${S} stroke-width="1.9" stroke-dasharray="3.4 3"/>`,
     // camera.viewfinder
     viewfinder: `<path d="M3.5 8V6a2.5 2.5 0 0 1 2.5-2.5h2M16 3.5h2A2.5 2.5 0 0 1 20.5 6v2M20.5 16v2a2.5 2.5 0 0 1-2.5 2.5h-2M8 20.5H6A2.5 2.5 0 0 1 3.5 18v-2" ${S} stroke-width="1.9"/><path d="M8.6 9.4h1.3l.9-1.3h2.4l.9 1.3h1.3c.6 0 1 .4 1 1v4.2c0 .6-.4 1-1 1H8.6c-.6 0-1-.4-1-1v-4.2c0-.6.4-1 1-1z" ${S} stroke-width="1.6"/><circle cx="12" cy="12.4" r="1.6" ${S} stroke-width="1.5"/>`,
     timer: `<circle cx="12" cy="13" r="8.2" ${S} stroke-width="2"/><path d="M12 13l3.2-3.2M12 2.6v2.6" ${S} stroke-width="2"/>`,

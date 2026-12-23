@@ -142,6 +142,8 @@
     K = kit;
     const { ic } = kit;
     const el = kit.plate('shot', w);
+    const lay = (n) => { el.classList.toggle('wide', n >= 520); return true; }; // room for all five in one row
+    lay(w);
     el.innerHTML = '<div class="shot-pick"><div class="shot-head"><span class="t"></span><span class="sp"></span><span class="shot-delay"></span></div>'
       + '<div class="shot-row"></div><div class="shot-row"></div></div>'
       + `<div class="shot-rec hidden"><div class="rec-dot"><i></i><span></span></div><div class="rec-time"></div><div class="rec-stop" data-stop="1">${ic('shotStop')}<span></span></div></div>`;
@@ -192,6 +194,7 @@
     view.draw();
     return {
       el,
+      resize: lay,
       update() { view.draw(); },
       destroy() {
         clearTimeout(timer);

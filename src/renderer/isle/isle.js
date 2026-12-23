@@ -1,4 +1,4 @@
-/* global desk, Sprites, Common */
+/* global desk, Sprites, Common, IsleLayout */
 // The island: mates walk beside a black capsule at the top of the screen; touching it grows the
 // capsule into a card of pages. A copy of the macOS one (mac/Sources/Deskmates/Card): CardLayout and
 // the card's tabs and elements in Island.swift, widths in Layout.swift, the pomodoro in
@@ -20,7 +20,9 @@
   const LOBE = 76;
   const BAR = { half: ISLAND.w / 2 + LOBE, top: 3.5, h: 36 };
   const FEET = ISLAND.top + ISLAND.h;
-  const CARD = { half: 530, pad: 20, barPad: 30, gap: 12, margin: 5, tabsW: 520 };
+  // width: every page's, the settings' and while editing, so the tabs stay put and what you see while
+  // editing is what you get. The elements grow to fill it.
+  const CARD = { width: 1060, pad: 20, barPad: 30, gap: 12, margin: 5 };
   // The row under the tabs: 176 high, 330 on the mates page, 280 for settings (roomBody).
   const BODY = { mates: 330, settings: 280, route: 290 };
   let syncState = { available: false, on: false, status: 'idle' }; // 跨電腦同步 (its row is in the settings card)
@@ -55,15 +57,17 @@
     });
     return true;
   }
-  const pagesNow = () => pagesModel.map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) })).filter((p) => p.els.length);
+  // With something in the hand (hand, below): as they would be after letting go. A page it was the last of
+  // stays, empty, till then: its tab doesn't go from under the hand.
+  const pagesNow = () => (hand ? hand.draft : pagesModel).map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) }))
+    .filter((p) => p.els.length || (hand && !p.items.length));
   const homeId = () => pagesNow()[0]?.id;
   // Element.min, Element.grow, Element.spare.
   const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 600, clock: 240, tray: 240, shot: 250, ai: 250, wallpaper: 250 };
-  // Element.pref: how wide each would like to be; a page's natural width is these side by side.
-  const PREF = { music: 300, battery: 180, pomodoro: 190, git: 340, mates: 600, clock: 240, tray: 320, shot: 260, ai: 280, wallpaper: 300 };
-  const natural = (els) => els.reduce((s, e) => s + (PREF[e] || MIN[e] || 250), 0) + CARD.gap * Math.max(0, els.length - 1);
   const GROW = ['mates', 'git', 'ai', 'tray'];
-  const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];
+  // A page with none that grow: the first of these on it takes the room left. Every element that isn't in GROW
+  // is in here, so that one alone on its page fills it.
+  const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music', 'shot'];
 
   const shell = $('shell');
   const orbMotion = createOrbMotion({ shell, rim: shell.querySelector('.orb-rim'), ink: shell.querySelector('.orb-ink'), content: shell.querySelector('.content') });
@@ -175,13 +179,12 @@
   let orbAnchorY = 0;
   let cardOffset = 0;
   const mid = () => orbCenter == null ? innerWidth / 2 : Math.max(half() + 4, Math.min(innerWidth - half() - 4, orbCenter));
-  // The card's width (CardLayout.fit, IslandController.contentWidth): every page as wide as the widest
-  // one (Element.natural), at most 8 short of each screen edge; the settings card and editing the
-  // layout at least the old 1060. The tabs sit left of the island when they fit (a little short:
-  // the card grows for them), else they move to a row of their own under the island.
+  // The card's width (CardLayout.fit; layout.js): CARD.width, at most 8 short of each screen edge. The tabs
+  // sit left of the island, squeezed as far as they go (TAB_FITS) before the card grows for them or
+  // they move to a row of their own under the island.
   const ROW_H = 26;
   const maxHalf = () => window.innerWidth / 2 - 8;
-  let fitNow = { half: CARD.half, below: false };
+  let fitNow = { half: CARD.width / 2, below: false };
   const half = () => fitNow.half;
   const tabsBelow = () => fitNow.below;
   const cardTop = () => Math.max(1, ISLAND.top - CARD.margin);
@@ -1109,8 +1112,14 @@
 
   const MAKE = {
     clock(w) {
-      const compact = w < 330;
-      const el = plate(`clock${compact ? ' compact' : ''}`, w);
+      const el = plate('clock', w);
+      let compact;
+      const shape = (n) => { // alone and wide: in the middle
+        compact = n < 330;
+        el.classList.toggle('compact', compact);
+        el.classList.toggle('centered', n >= 640);
+      };
+      shape(w);
       const pic = document.createElement('canvas');
       const box = document.createElement('div');
       box.className = 'box';
@@ -1190,6 +1199,7 @@
             if (t) fitText(t, t.classList.contains('time') ? 0.45 : 0.6);
           }
         },
+        resize(n) { shape(n); key = text = ''; return true; },
       };
     },
     battery(w) {
@@ -1197,26 +1207,30 @@
       let key = '';
       return {
         el,
+        resize(n) { w = n; key = ''; return true; },
         update() {
           const b = power();
-          const devices = [...(b ? [{ ...b, name: L('本機', 'PC'), local: true }] : []), ...peripherals];
+          // Wide (batteryGrid): a row of big rings with their names, as many as go in (seven on a page of its own).
+          const big = w >= 480;
+          const room = w - 40;
+          const devices = [...(b ? [{ ...b, name: L('本機', 'PC'), local: true }] : []), ...peripherals].slice(0, big ? Math.max(4, Math.floor(room / 130)) : undefined);
           const k = JSON.stringify(devices);
           if (k === key) return;
           key = k;
+          el.classList.toggle('big', big);
           if (!devices.length) {
             el.innerHTML = `<div class="none">${ic('battery100')}</div>`;
             return;
           }
-          el.innerHTML = `<div class="grid devices${devices.length === 1 ? ' one' : ''}">` + devices.map(d => {
+          el.innerHTML = `<div class="${big ? 'line-up' : `grid devices${devices.length === 1 ? ' one' : ''}`}" style="--dev-w:${Math.min(room / devices.length, 180)}px">` + devices.map(d => {
             const tint = d.charging ? 'var(--green)' : d.pct <= 20 ? 'var(--red)' : 'rgba(145,219,105,.9)';
-            return `<div class="dev" title="${esc(d.name)}"><div class="ring">${ring(d.pct / 100, tint, 46, 5)}${ic(d.local ? 'laptop' : 'battery75')}</div>`
+            return `<div class="dev" title="${esc(d.name)}"><div class="ring">${big ? ring(d.pct / 100, tint, 80, 8) : ring(d.pct / 100, tint, 46, 5)}${ic(d.local ? 'laptop' : 'battery75')}</div>`
               + `<small>${d.charging ? ic('bolt') : ''}${d.pct}%</small><span class="dev-name">${esc(d.name)}</span></div>`;
           }).join('') + '</div>';
         },
       };
     },
     ai(w) {
-      const compact = w < 400;
       const el = plate('ai', w);
       el.innerHTML = `<div class="head">${ic('sparkle')}AI<span class="sp"></span><span class="hk"></span><span class="terms"></span></div><div class="serr hidden"></div><div class="snote hidden"></div><div class="list"></div>`;
       const list = el.querySelector('.list');
@@ -1294,6 +1308,7 @@
       let key = '';
       return {
         el,
+        resize(n) { w = n; key = ''; return true; },
         update(now) {
           const ago = (a) => {
             const m = Math.floor((now - (a.since || a.startedAt || now)) / 60000);
@@ -1331,7 +1346,7 @@
             const tip = kind === 'waiting' && a.label ? `<div class="note">${esc(a.label)}</div>` : '';
             const go = FOCUSABLE.has(a.source) ? ` data-focus="${esc(a.id)}" title="${esc(L('跳到它的視窗', 'Go to its window'))}"` : '';
             return `<div class="row${go ? ' go' : ''}"${go}><div class="line"><em>${ICON[kind]}</em>${agent}<b>${esc(a.name || 'AI')}</b><span class="sp"></span>`
-              + `${compact ? '' : `<u style="color:var(--${color})">${label}</u>`}<i>${ago(a)}</i></div>${tip}</div>`;
+              + `${w < 400 ? '' : `<u style="color:var(--${color})">${label}</u>`}<i>${ago(a)}</i></div>${tip}</div>`;
           }).join('') + reviews.map((r) => {
             const [icon, color, words] = REVIEW[r];
             return `<div class="row review"><div class="line"><em>${ic(icon, `color:${color}`)}</em><b>${esc(L(...words))}</b><span class="sp"></span><i>${L('跑著', 'running')}</i></div></div>`;
@@ -1341,7 +1356,7 @@
     },
     pomodoro(w) {
       const small = w < 440;
-      const el = plate(`pomo${small ? ' small' : ''}`, w);
+      const el = plate(`pomo${small ? ' small' : w >= 640 ? ' centered' : ''}`, w);
       const size = small ? 102 : 150;
       const sw = small ? 8 : 10;
       const opt = (k, title, list) => `<div class="opt" data-row="${k}"><span>${title}</span>${list.map((n) => `<div class="cap" data-k="${k}" data-n="${n}">${L(`${n} 分`, `${n} min`)}</div>`).join('')}</div>`;
@@ -1363,6 +1378,8 @@
       let key = '';
       return {
         el,
+        // (Small and big hold different things: from one to the other it is made anew.)
+        resize(n) { el.classList.toggle('centered', n >= 640); return n < 440 === small; },
         update(now) {
           const f = user()?.focus;
           const pomo = settings.pomodoro || { focus: 25, break: 5 };
@@ -1692,17 +1709,19 @@
 
   // ---- Editing the layout (Layout.swift) --------------------------------------------
   // Like a phone's home screen: long-press a tab or an element (0.45 s) and everything wiggles, with
-  // a red cross top-left to take it off. Drag an element along its row to reorder it, onto another
-  // tab to move it there, onto empty space in the tab row to make it a page of its own, below the row
-  // to take it off; drag a tab down onto the page to merge its page into this one. What isn't placed
-  // waits in a shelf below; 完成 ends it. Saved as settings.island.layout ([[element, ...], ...]).
+  // a red cross top-left to take it off, and it can be dragged at once. While something is in the hand the
+  // card is already as it would be after letting go (layout.js Lift): an element makes room for itself on
+  // this page, turns to another after a rest on its tab, becomes a page of its own between two tabs, comes
+  // off below the page; a page, by its tab, goes into another, or changes places between two. Saved on
+  // letting go, as settings.island.layout ([[element, ...], ...]). What isn't placed waits in a shelf
+  // below; 完成 ends it.
 
   const SHELF = { gap: 10, h: 34 };
   let editing = false;
   let reelHold = false; // the recorded tour keeps the card open while it edits
   let note = ''; // the shelf's reminder (no room there)
-  let hint = ''; // while dragging: what letting go would do
-  let drag = null; // { kind: 'e' | 't' | 's', name, el, x0, y0, moved }
+  let drag = null; // what is pressed: { kind: 'e' | 't' | 's', name, el, x0, y0 }
+  let hand = null; // picked up: a layout.js Lift, from the press moving to the release
   let press = null; // a long-press in progress
   let swallow = null; // the click catcher for the release of that long-press
   let draggedAt = 0; // when the last drag was let go
@@ -1713,95 +1732,76 @@
   document.querySelector('.content').append(editLayer, shelf);
 
   const need = (items) => items.reduce((s, e) => s + (MIN[e] || 250), 0) + CARD.gap * Math.max(0, items.length - 1);
-  const fits = (items) => need(items.filter(available)) <= bodyW();
-  const curPage = () => pagesModel.find((p) => p.id === page);
-  const offShelf = () => Object.keys(INFO).filter((e) => available(e) && !pagesModel.some((p) => p.items.includes(e)));
+  // Whether they go on one page (those not to be seen now too: they may be back).
+  const fits = (items) => need(items) <= Math.min(CARD.width, maxHalf() * 2) - CARD.pad * 2;
+  const curPage = () => pagesNow().find((p) => p.id === page);
+  const offShelf = () => Object.keys(INFO).filter((e) => available(e) && !pagesNow().some((p) => p.items.includes(e)));
+  // Already built from this: the settings coming back with it do not build the card again (that would cut
+  // short what is moving on it).
+  function keepLayout(pages) {
+    pagesModel = pages;
+    layoutKey = JSON.stringify(pagesModel.map((p) => p.items));
+    setIsland({ layout: pagesModel.map((p) => p.items) });
+  }
   // The pages become `pages`, seen happening when the card is open (relay). go: the page to show after
-  // it. still: at once, nothing moving. The rest: what relay takes.
-  function saveLayout(pages, { go: to = null, still = false, ...how } = {}) {
+  // it. still: at once, nothing moving. ms: how long it takes.
+  function saveLayout(pages, { go: to = null, still = false, ms } = {}) {
     const next = pages.filter((p) => p.items.length);
     const set = () => {
-      pagesModel = next;
-      // Already built from this: the settings coming back with it do not build the card again (that would
-      // cut short what is moving on it).
-      layoutKey = JSON.stringify(pagesModel.map((p) => p.items));
+      keepLayout(next);
       if (to != null && pagesModel.some((p) => p.id === to)) page = to;
-      if (!pagesModel.some((p) => p.id === page)) page = pagesNow()[0]?.id || page;
-      setIsland({ layout: pagesModel.map((p) => p.items) });
-      build();
+      build(true);
       drawEdit();
     };
     if (still || !open || !document.startViewTransition) {
-      how.drop?.();
       set();
       return;
     }
     // What is shown now and will still be shown: on the page shown after it.
     const shown = (next.find((p) => p.id === to) || next.find((p) => p.id === page) || next[0])?.items || [];
-    relay(set, { ...how, stay: [...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => el.dataset.e).filter((e) => shown.includes(e)) });
-  }
-  const without = (e, pages) => pages.map((p) => ({ ...p, items: p.items.filter((x) => x !== e) }));
-  // PageOps.put / split / merge / remove.
-  function put(e, id, slot, pages) {
-    const out = without(e, pages);
-    const p = out.find((q) => q.id === id);
-    if (!p) return pages;
-    const shown = p.items.filter(available);
-    if (slot !== null && slot < shown.length) p.items.splice(p.items.indexOf(shown[slot]), 0, e);
-    else p.items.push(e);
-    return out;
-  }
-  function split(e, pages) {
-    const out = without(e, pages);
-    const was = pages.find((p) => p.items.includes(e));
-    const id = was && was.items.length === 1 ? was.id : newPageId();
-    return [...out.filter((p) => p.items.length), { id, items: [e] }];
-  }
-  function merge(a, b, slot, pages) {
-    const src = pages.find((p) => p.id === a);
-    if (!src || a === b) return pages;
-    const out = pages.filter((p) => p.id !== a).map((p) => ({ ...p, items: [...p.items] }));
-    const dst = out.find((p) => p.id === b);
-    const shown = dst.items.filter(available);
-    const at = slot !== null && slot < shown.length ? dst.items.indexOf(shown[slot]) : dst.items.length;
-    dst.items.splice(at, 0, ...src.items);
-    return out;
+    relay(set, { ms, stay: [...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => el.dataset.e).filter((e) => shown.includes(e)) });
   }
 
   function startEdit() {
     if (editing) return;
     if (page === 'settings' || page === 'mates' || page === 'route') go(pagesNow()[0]?.id || 'settings');
-    editing = true;
     note = '';
     sticky = true;
     entered = true;
     setOpen(true);
-    shell.classList.add('editing');
-    layout();
-    drawEdit();
+    glide(() => {
+      editing = true;
+      shell.classList.add('editing');
+      build(true); // (music has a place while editing, playing or not)
+      drawEdit();
+    });
   }
   function endEdit() {
     if (!editing) return;
-    editing = false;
+    if (hand) putDown(); // folded away halfway: put down where it is seen to be
+    dropGhost();
     drag = null;
-    hint = note = '';
-    shell.classList.remove('editing');
-    layout();
-    drawEdit();
+    note = '';
+    glide(() => {
+      editing = false;
+      shell.classList.remove('editing');
+      build(true);
+      drawEdit();
+    });
   }
 
-  // A change of what the card holds, seen happening, nothing switched at once: an element dropped in
-  // another place, taken off, put back, moved to another page, music starting (a view transition:
+  // A change of what the card holds, seen happening, nothing switched at once: an element taken off, put
+  // back, the pages rearranged by the recorded tour, music starting (a view transition:
   // what has the same name before and after glides from where and how big it was to where and how big
-  // it is, the old look fading into the new one). Named: the card, every tab and what is in it, every
+  // it is, the old look fading into the new one). While something is in the hand it is glide() instead
+  // (below), which can be sent another way halfway. Named: the card, every tab and what is in it, every
   // element of the page and, in the ones that stay, each thing in them (the clock's mate, its time
   // and its date, the pomodoro's ring and its button...), so an element laying itself out again for
   // its new width is seen doing it. The plate of one that stays is drawn as a plain box getting wider
   // or narrower (a picture of it stretched would bend its corners and fade through a darker moment).
   // One that goes flies into where it went, shrinking into it: the tab of the page it is on now, else
   // its chip on the shelf under the card. One that comes flies out of where it was and grows into its
-  // place: that page's tab, its chip on the shelf, the hand that dropped it. What was in the hand
-  // starts from where the hand let go of it. One change still under way when the next starts is
+  // place: that page's tab, its chip on the shelf. One change still under way when the next starts is
   // finished at once.
   // What is named in an element that has more than one layout (the same thing has the same name in
   // each); in the others, what is directly in it.
@@ -1819,14 +1819,9 @@
   // given to the picture taken of them, a frame; then from the change made to the end of it.)
   let relayWait = false;
   // apply: makes the change. stay: the elements shown now that will still be shown after it (what is
-  // in them is named). drop: puts down what the hand held, just before the change. from: element ->
-  // the rect it comes out of (a chip in the hand). top: the element that was in the hand, over the rest.
-  function relay(apply, { stay = [], ms = MOVE_MS, drop = null, from = null, top = null } = {}) {
-    if (moving) {
-      const m = moving;
-      m.vt.skipTransition();
-      m.done();
-    }
+  // in them is named).
+  function relay(apply, { stay = [], ms = MOVE_MS } = {}) {
+    relayEnd();
     const pageEl = () => bodyEl.querySelector('.page.on');
     const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
     const GO = Math.round(ms * 0.62), COME = Math.round(ms * 0.68), LATE = ms - COME;
@@ -1899,23 +1894,16 @@
     const comes = new Map(); // element -> the same, for what it flies out of
     let after = null;
     let stilled = [];
-    const change = () => {
-      drop?.();
-      keepParts = new Map(parts.filter((p) => p.page === wasPage && p.el?.dataset.e && stay.includes(p.el.dataset.e)).map((p) => [p.el.dataset.e, p]));
-      try { apply(); } finally {
-        for (const p of keepParts.values()) p.destroy?.();
-        keepParts = null;
-      }
-    };
     const vt = document.startViewTransition(() => {
       unname();
       // (Ended before its change was made, by the next one: made all the same, and nothing else.)
       const waited = relayWait;
       relayWait = false;
-      if (me.over) { change(); relayWait = waited; return; }
+      me.made = true;
+      if (me.over) { apply(); relayWait = waited; return; }
       // The card takes its new width at once: the transition is what shows it getting there.
       shell.classList.add('snap');
-      change();
+      apply();
       tabsKey = '';
       drawTabs();
       stilled = [...bodyEl.querySelectorAll('.page')];
@@ -1937,7 +1925,7 @@
         if (before.map.has(e)) continue;
         const was = wasPages.find((p) => String(p.id) !== String(wasPage) && p.items.includes(e));
         const tab = was && wasTabs.has(String(was.id)) ? String(was.id) : null;
-        const chip = from?.get(e) || (tab == null ? wasChips.get(e) : null);
+        const chip = tab == null ? wasChips.get(e) : null;
         comes.set(e, chip ? { r: chip } : tab != null ? { r: wasTabs.get(tab), tab } : { r: wasTabs.get(here) || null, tab: here });
       }
       const css = [
@@ -1967,8 +1955,6 @@
         css.push(`::view-transition-group(el-${ident(e)}) { background: ${cs.backgroundColor}; border-radius: ${cs.borderRadius}; box-shadow: ${cs.boxShadow}; }`,
           `::view-transition-image-pair(el-${ident(e)}) { display: none; }`);
       }
-      // What was in the hand, over the rest.
-      if (top != null && after.map.has(top)) for (const n of after.names) if (n === `el-${ident(top)}` || n.startsWith(`el-${ident(top)}-`)) css.push(`::view-transition-group(${n}) { z-index: 4; }`);
       // In an element that stays: what it no longer has goes early, what it has new comes late.
       for (const n of before.names) if (!after.names.has(n) && /^(el-.+-|tabi-|chip-)/.test(n)) css.push(`::view-transition-old(${n}) { animation-duration: ${Math.round(ms * 0.35)}ms; }`);
       for (const n of after.names) if (!before.names.has(n) && /^(el-.+-|tabi-|chip-)/.test(n)) css.push(`::view-transition-new(${n}) { animation-duration: ${Math.round(ms * 0.45)}ms; animation-delay: ${Math.round(ms * 0.55)}ms; animation-fill-mode: both; }`);
@@ -2014,6 +2000,7 @@
     // of that name where this one ended).
     const me = {
       vt,
+      made: false, // the change itself (a frame after it is asked for)
       over: false,
       done() {
         if (me.over) return;
@@ -2034,6 +2021,12 @@
     moving = me;
     vt.finished.catch(() => {}).then(() => me.done());
   }
+  // One still under way: at its end, now.
+  function relayEnd() {
+    const m = moving;
+    m?.vt.skipTransition();
+    m?.done();
+  }
   // The recorded tour: this page's elements become `items` (2 beats apart, about 1 s: each change in 0.88 s).
   function morph(items, ms = 880) {
     const cur = curPage();
@@ -2042,73 +2035,233 @@
     return true;
   }
 
-  // Where the hand is: on a tab, on empty space in the tab row (a new page), on this page's row, below it.
-  function spot(x, y) {
-    const tr = tabsEl.getBoundingClientRect();
-    if (y >= tr.top - 14 && y <= tr.bottom + 14 && x >= tr.left - 8 && x <= tr.left + tabsW() + 8) {
-      const t = [...tabsEl.querySelectorAll('.tab[data-p]')].find((el) => {
-        const r = el.getBoundingClientRect();
-        return el.dataset.p !== 'mates' && el.dataset.p !== 'settings' && x >= r.left - 3 && x <= r.right + 3;
-      });
-      return t ? { kind: 'tab', id: t.dataset.p } : { kind: 'fresh' };
-    }
-    const row = bodyEl.querySelector('.page.on');
-    if (!row) return { kind: 'none' };
-    const r = row.getBoundingClientRect();
-    if (y > r.top + bodyH() + 6) return { kind: 'below' };
-    return x >= r.left - 8 && x <= r.right + 8 && y >= r.top ? { kind: 'page' } : { kind: 'none' };
+  // ---- What moves while something is in the hand ----
+  // Everything slides from where it is drawn now, halfway to somewhere else too, to where the change puts it:
+  // the elements shown, the tabs, the shelf's chips. Laid out at its new place at once and moved back by
+  // `translate`; as it gets wider or narrower the margin after it makes up for it, so what is beside it is
+  // laid out where it will be all along.
+  const GLIDE = { duration: 320, easing: 'cubic-bezier(0.3, 0.9, 0.3, 1)' };
+  const gliding = new WeakMap(); // element -> { run: its Animation, to: { x, w } }
+  const tiles = () => new Map([
+    ...[...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => [`e.${el.dataset.e}`, el]),
+    ...[...tabsEl.querySelectorAll('.row > *')].map((el) => [`t.${el.dataset.k}`, el]),
+    ...[...shelf.querySelectorAll('[data-s]')].map((el) => [`s.${el.dataset.s}`, el]),
+  ]);
+  // Where it is drawn, in its row (without the wiggle: that is `transform`).
+  const drawnAt = (el) => {
+    const s = getComputedStyle(el);
+    return { x: el.offsetLeft + (parseFloat(s.translate) || 0), w: parseFloat(s.width) || 0 };
+  };
+  // Where it is laid out, on the page: { left, top, width, height }.
+  function boxOf(el) {
+    const r = el.closest('.body, .tabs, .shelf').getBoundingClientRect();
+    const { x, w } = gliding.get(el)?.to || drawnAt(el);
+    return { left: r.left + x, top: r.top + el.offsetTop, width: w, height: el.offsetHeight };
   }
-  // The place in this page's row: how many elements are left of the hand.
-  const slotAt = (x) => [...bodyEl.querySelectorAll('.page.on > [data-e]')].filter((el) => el !== drag?.el && el.getBoundingClientRect().left + el.offsetWidth / 2 < x).length;
-  const itemsOf = (id) => pagesModel.find((p) => p.id === id)?.items || [];
+  // What goes fades here, under the rest.
+  const going = document.createElement('div');
+  going.className = 'going';
+  tabsEl.before(going);
+  function fadeOut(el, r, ms) {
+    const o = going.getBoundingClientRect();
+    Object.assign(el.style, { position: 'absolute', margin: 0, left: `${r.left - o.left}px`, top: `${r.top - o.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    going.append(el);
+    el.animate([{}, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
+  }
+  // An element as it looks now, to be shown somewhere else for a moment.
+  function copyOf(el) {
+    const copy = el.cloneNode(true);
+    const to = [copy, ...copy.querySelectorAll('*')];
+    [el, ...el.querySelectorAll('*')].forEach((a, i) => {
+      if (a.tagName === 'CANVAS' && a.width && a.height) to[i].getContext('2d').drawImage(a, 0, 0);
+      if (a.scrollLeft || a.scrollTop) requestAnimationFrame(() => to[i].scrollTo(a.scrollLeft, a.scrollTop));
+    });
+    return copy;
+  }
+  // turning: `change` shows another page. That one comes up whole, laid out as it will be; this one goes as it was.
+  function glide(change, turning = false) {
+    if (!open) { change(); return; }
+    const was = new Map([...tiles()].map(([k, el]) => [k, { el, ...drawnAt(el), box: k[0] === 's' ? null : boxOf(el) }]));
+    const old = turning && bodyEl.querySelector('.page.on');
+    if (old) {
+      const r = bodyEl.getBoundingClientRect();
+      const copy = copyOf(old);
+      copy.classList.remove('on');
+      fadeOut(copy, { left: r.left, top: r.top, width: r.width, height: r.height }, 100);
+    }
+    change();
+    // What the elements show (the time, the button) is there with them, not a frame later.
+    const time = Date.now();
+    for (const p of parts) if (p.page === page) p.update(time);
+    const now = tiles();
+    for (const el of now.values()) gliding.get(el)?.run.cancel();
+    const to = new Map([...now].map(([k, el]) => [k, drawnAt(el)]));
+    for (const [k, el] of now) {
+      const a = was.get(k), b = to.get(k);
+      if (turning && k[0] === 'e') continue;
+      if (!a) { el.animate([{ opacity: 0, scale: 0.9 }, {}], { duration: 200, easing: 'ease-out' }); continue; }
+      if (Math.abs(a.x - b.x) < 0.5 && Math.abs(a.w - b.w) < 0.5) continue;
+      const run = el.animate([{ translate: `${a.x - b.x}px`, width: `${a.w}px`, marginRight: `${b.w - a.w}px` }, { translate: '0px', width: `${b.w}px`, marginRight: '0px' }], GLIDE);
+      const entry = { run, to: b };
+      gliding.set(el, entry);
+      run.finished.catch(() => {}).then(() => { if (gliding.get(el) === entry) gliding.delete(el); });
+    }
+    for (const [k, a] of was) {
+      if (now.has(k) || !a.box || (turning && k[0] === 'e')) continue;
+      fadeOut(k[0] === 'e' ? copyOf(a.el) : a.el, { ...a.box, left: a.box.left - (gliding.get(a.el)?.to.x ?? a.x) + a.x, width: a.w }, 140);
+    }
+  }
 
-  function hintFor(x, y) {
-    const s = spot(x, y);
+  // ---- In the hand ----
+  // It is drawn over the card, apart from the page: turning to another page, the place it had there is gone.
+  // The whole element over a page; else a small capsule under the pointer, so as not to hide the tabs.
+  // Let go, it glides into its place.
+  let ghost = null; // { el, box, items, whole, name, gx, gy, part, w }
+  // The place it will have: a dashed outline. Empty while the hand holds the whole element, else the element, faint.
+  function drawSpot() {
+    const on = !ghost || (ghost.whole && !hand?.joining) ? [] : ghost.items; // (a page only changing places: nothing on the page shown is marked)
+    for (const { el } of parts) {
+      const here = on.includes(el.dataset.e);
+      el.classList.toggle('spot', here);
+      el.classList.toggle('bare', here && ghost.el.classList.contains('full'));
+      const rim = el.querySelector(':scope > .spot-rim');
+      if (here && !rim) el.insertAdjacentHTML('beforeend', '<svg class="spot-rim"><rect/></svg>');
+      if (!here) rim?.remove();
+    }
+  }
+  function moveGhost(x, y) {
+    ghost.el.style.translate = `${x}px ${y}px`;
+    // Hanging below the pointer over the tabs, so that how they make room can be seen; nearly under it further down.
+    ghost.el.style.setProperty('--dy', `${28 - 22 * Math.min(Math.max((y - cardOffset - 40) / 80, 0), 1)}px`);
+  }
+  function drawGhost() {
+    ghost.el.classList.toggle('full', !!hand.full);
+    const p = !ghost.whole && parts.find((q) => q.key === ghost.name && q.page === page);
+    if (p && (ghost.part !== p.el || ghost.w !== p.w)) {
+      ghost.part = p.el;
+      ghost.w = p.w;
+      const copy = copyOf(p.el);
+      copy.classList.remove('spot', 'bare');
+      copy.querySelector(':scope > .spot-rim')?.remove();
+      Object.assign(ghost.box.style, { width: `${boxOf(p.el).width}px`, height: `${p.el.offsetHeight}px` });
+      ghost.box.replaceChildren(copy);
+    }
+    drawSpot();
+  }
+  function dropGhost() {
+    if (!ghost) return;
+    ghost.el.remove();
+    ghost = null;
+    drawSpot();
+    shell.classList.remove('holding');
+    drawEdit();
+  }
+
+  const HINTS = () => ({
+    join: L('放開：整頁併進這一頁', 'Release to merge it into this page'),
+    off: L('放開：拿掉', 'Release to remove'),
+    'there-full': L('那一頁放不下了', 'No room on that page'),
+    'here-full': L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page'),
+    'all-full': L('這一頁放不下那麼多', 'This page has no room for all of it'),
+  });
+  const handEnv = {
+    row(x, y) {
+      const tr = tabsEl.getBoundingClientRect();
+      if (y >= tr.top - 14 && y <= tr.bottom + 14 && x >= tr.left - 8 && x <= tr.left + tabsW() + 8) return 'tabs';
+      const r = bodyEl.getBoundingClientRect();
+      if (y > r.top + bodyH() + 6) return 'below';
+      return x >= r.left - 8 && x <= r.right + 8 && y >= r.top && y <= r.top + bodyH() ? 'page' : null;
+    },
+    tabs: () => [...tabsEl.querySelectorAll('.row > *')].filter((el) => PAGES.some((p) => p.id === el.dataset.k)).map((el) => {
+      const r = boxOf(el);
+      return { id: el.dataset.k, left: r.left, right: r.left + r.width };
+    }),
+    slot: (x) => [...bodyEl.querySelectorAll('.page.on > [data-e]')].filter((el) => {
+      const r = boxOf(el);
+      return !hand.items.includes(el.dataset.e) && r.left + r.width / 2 < x;
+    }).length,
+    fits,
+    visible: available,
+    changed() {
+      const key = JSON.stringify([hand.show, hand.draft]);
+      if (key !== hand.drawn) {
+        hand.drawn = key;
+        const turning = hand.show !== null && hand.show !== page;
+        glide(() => {
+          if (turning) snapShell();
+          page = hand.show ?? page;
+          build(true);
+          drawEdit();
+        }, turning);
+      }
+      drawTabs();
+      drawGhost();
+      drawEdit();
+    },
+  };
+
+  function pickUp(d) {
+    // A change still on its way is finished first (asked for this very frame: with the next move).
+    if (moving && !moving.made) return;
+    relayEnd();
+    dropGhost();
     const cur = curPage();
-    if (drag.kind === 't') {
-      return s.kind === 'page' && cur && cur.id !== drag.name ? (fits([...cur.items, ...itemsOf(drag.name)]) ? L('放開：整頁併進這一頁', 'Release to merge it into this page') : L('這一頁放不下那麼多', 'This page has no room for all of it')) : '';
+    const shown = pagesNow();
+    const whole = d.kind === 't';
+    const items = whole ? pagesModel.find((p) => p.id === d.name)?.items : [d.name];
+    if (!items) return;
+    let target = { kind: 'off' };
+    let [gx, gy] = [0.5, 0.5]; // where the hand has hold of it
+    if (whole) target = { kind: 'fresh', before: shown[shown.findIndex((p) => p.id === d.name) + 1]?.id ?? null };
+    else if (cur?.els.includes(d.name)) {
+      target = { kind: 'page', id: cur.id, slot: cur.els.indexOf(d.name) };
+      const r = boxOf(bodyEl.querySelector(`.page.on > [data-e="${d.name}"]`));
+      gx = Math.min(Math.max((d.x0 - r.left) / r.width, 0), 1);
+      gy = Math.min(Math.max((d.y0 - r.top) / r.height, 0), 1);
     }
-    const e = drag.name;
-    if (s.kind === 'tab' && s.id !== cur?.id) return fits([...itemsOf(s.id), e]) ? L(drag.kind === 's' ? '放開：放進那一頁' : '放開：搬去那一頁', drag.kind === 's' ? 'Release to put it on that page' : 'Release to move it to that page') : L('那一頁放不下了', 'No room on that page');
-    if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) return L('放開：自己變成新的一頁', 'Release to make it a new page');
-    if (s.kind === 'below' && drag.kind === 'e') return L('放開：拿掉', 'Release to take it off');
-    if (s.kind === 'page' && drag.kind === 's') return fits([...(cur?.items || []), e]) ? L('放開：放進這一頁', 'Release to put it on this page') : L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page');
-    return '';
+    note = '';
+    const el = document.createElement('div');
+    el.className = 'held';
+    el.style.setProperty('--gx', gx);
+    el.style.setProperty('--gy', gy);
+    const seen = items.filter(available);
+    el.innerHTML = `<div class="held-block"></div><div class="cap on held-pill">${seen.map((e) => ic(INFO[e][0])).join('')}${seen.length === 1 ? `<span>${L(INFO[seen[0]][1], INFO[seen[0]][2])}</span>` : ''}</div>`;
+    document.body.append(el);
+    ghost = { el, box: el.firstChild, items, whole, name: d.name, gx, gy, part: null, w: 0 };
+    // How wide each tab is: one that is emptied stays so, or the ones after it would come up under the hand.
+    tabWidths = new Map([...tabsEl.querySelectorAll('.row > *')].map((t) => [t.dataset.k, boxOf(t).width]));
+    hand = new IsleLayout.Lift({ items, base: pagesModel, fresh: whole ? d.name : newPageId(), show: cur?.id ?? null, whole, target, full: target.kind === 'page' }, handEnv);
+    shell.classList.add('holding');
+    drawTabs();
+    drawGhost();
+    drawEdit();
   }
 
-  // What letting go here does: the pages after it (and the page to show), or nothing.
-  function dropAt(x, y) {
-    const s = spot(x, y);
-    const cur = curPage();
-    const all = pagesModel;
-    const lastOne = pagesNow().length === 1 && cur?.items.length === 1;
-    if (drag.kind === 't') {
-      if (s.kind !== 'page' || !cur || cur.id === drag.name) return null;
-      if (!fits([...cur.items, ...itemsOf(drag.name)])) { note = L('這一頁放不下那麼多，先拿掉一個', 'This page has no room for all of it. Remove something first'); return null; }
-      note = '';
-      return { next: merge(drag.name, cur.id, slotAt(x), all) };
+  // Let go: saved, and what was in the hand glides into its place (taken off, or a whole page: what it is made
+  // of is in its place already, the capsule just goes).
+  function putDown() {
+    const l = hand;
+    const pages = l.release();
+    hand = null;
+    draggedAt = performance.now();
+    glide(() => {
+      if (JSON.stringify(pages) !== JSON.stringify(l.base)) keepLayout(pages);
+      build(true);
+      drawEdit();
+    }, !pages.some((p) => p.id === page));
+    const g = ghost;
+    const slot = !l.whole && l.target.kind !== 'off' && bodyEl.querySelector(`.page.on > [data-e="${g.name}"]`);
+    g.el.classList.add('landing');
+    if (slot) {
+      const r = boxOf(slot);
+      g.el.classList.add('full');
+      g.el.style.translate = `${r.left + g.gx * r.width}px ${r.top + g.gy * r.height}px`;
     }
-    const e = drag.name;
-    if (s.kind === 'tab' && s.id !== cur?.id) {
-      if (!fits([...itemsOf(s.id), e])) { note = L('那一頁放不下了，先拿掉一個', 'No room on that page. Remove something first'); return null; }
-      note = '';
-      // Its page's last one: that page goes with it, the one it went to is shown.
-      return { next: put(e, s.id, null, all), go: drag.kind === 'e' && cur?.items.length === 1 ? s.id : null };
-    } else if (s.kind === 'fresh' && (drag.kind === 's' || cur?.items.length > 1)) {
-      note = '';
-      return { next: split(e, all) };
-    } else if (s.kind === 'below' && drag.kind === 'e' && !lastOne) {
-      note = '';
-      return { next: without(e, all) };
-    } else if (s.kind === 'page' && cur) {
-      if (drag.kind === 's' && !fits([...cur.items, e])) { note = L('這一頁放不下了，拖到最上面那排變成新的一頁', 'No room on this page. Drag it to the top row to make a new page'); return null; }
-      note = '';
-      return { next: put(e, cur.id, slotAt(x), all) };
-    }
-    return null;
+    drawSpot();
+    setTimeout(() => { if (ghost === g) dropGhost(); }, slot ? 300 : 180);
   }
 
-  // The crosses, the wiggle phases, the shelf.
+  // The crosses, the wiggle, the shelf.
   function drawEdit() {
     if (relayWait) return;
     editLayer.innerHTML = '';
@@ -2116,61 +2269,72 @@
     if (!editing) return;
     const content = document.querySelector('.content').getBoundingClientRect();
     const cross = (el, act) => {
-      const r = el.getBoundingClientRect();
+      const r = boxOf(el);
       const b = document.createElement('div');
       b.className = 'xbadge';
       b.innerHTML = ic('xmark');
       b.style.left = `${r.left - content.left - 6}px`;
       b.style.top = `${r.top - content.top - 6}px`;
+      // It wiggles as the corner it is on does: round the middle of the element.
+      b.style.transformOrigin = `${r.width / 2 + 6}px ${r.height / 2 + 6}px`;
+      for (const v of ['--phase', '--amp']) b.style.setProperty(v, el.style.getPropertyValue(v));
       b.addEventListener('pointerdown', (ev) => ev.stopPropagation());
       b.addEventListener('click', (ev) => { ev.stopPropagation(); note = ''; act(); });
       editLayer.append(b);
     };
+    // How far: the small ones more, the big ones less (EditTile amp).
+    const wiggle = (el, phase, amp) => { el.style.setProperty('--phase', `${-phase % 0.3}s`); el.style.setProperty('--amp', `${amp}deg`); };
     const shown = pagesNow();
-    const cur = curPage();
-    const last = shown.length === 1 && cur?.items.filter(available).length === 1;
+    const last = shown.length === 1 && curPage()?.els.length === 1;
     bodyEl.querySelectorAll('.page.on > [data-e]').forEach((el, i) => {
-      el.style.setProperty('--phase', `${-(i * 2.3) % 0.3}s`);
-      if (!last) cross(el, () => saveLayout(without(el.dataset.e, pagesModel)));
+      wiggle(el, i * 2.3, el.dataset.e === 'mates' ? 0.3 : 0.55);
+      if (!last) cross(el, () => saveLayout(IsleLayout.lift([el.dataset.e], { kind: 'off' }, null, pagesModel, available)));
     });
-    tabsEl.querySelectorAll('.tab[data-p]').forEach((el, i) => {
-      el.style.setProperty('--phase', `${-(i * 1.9) % 0.3}s`);
-      const id = el.dataset.p;
-      if (shown.length > 1 && shown.some((p) => p.id === id)) cross(el, () => saveLayout(pagesModel.map((p) => (p.id === id ? { ...p, items: p.items.filter((e) => !available(e)) } : p))));
+    [...tabsEl.querySelectorAll('.row > *')].filter((el) => shown.some((p) => p.id === el.dataset.k)).forEach((el, i) => {
+      const id = el.dataset.k;
+      wiggle(el, i * 1.9, el.matches('.pair') ? 1.5 : 2.2);
+      if (shown.length > 1) cross(el, () => saveLayout(pagesModel.map((p) => (p.id === id ? { ...p, items: p.items.filter((e) => !available(e)) } : p))));
     });
+    // All on one clock, whenever they were put up: a tab drawn again, a cross, does not start over.
+    for (const a of document.getAnimations()) if (a.animationName === 'wiggle') a.startTime = 0;
     const off = offShelf();
-    const tip = hint || note || L('拖到上面那排：搬去別頁，或自己變成新的一頁', 'Drag onto the top row to move it to another page, or to make a new page');
+    const hint = hand?.hint ? HINTS()[hand.hint] : '';
+    const tip = hint || note || L('拖到分頁上：搬去那一頁；拖到兩顆中間：自己一頁', 'Drag onto a tab to move it there, or between two tabs for a page of its own');
     shelf.style.top = `${bodyTop() + bodyH() + SHELF.gap}px`;
-    // The same chips: only the words change (a chip in the hand, or gliding back, is not put away).
+    // The same chips: only the words change.
     const chipsKey = `${off.join()}|${L('', 'en')}`;
-    const tipEl = shelf.querySelector('.shelf-tip');
-    if (tipEl && shelf.dataset.chips === chipsKey) {
-      tipEl.textContent = tip;
-      tipEl.classList.toggle('warn', !!(hint || note));
-      return;
+    if (shelf.dataset.chips !== chipsKey) {
+      shelf.dataset.chips = chipsKey;
+      shelf.innerHTML = `${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
+        + off.map((e) => `<div class="chip-off" data-s="${e}" title="${L(INFO[e][1], INFO[e][2])}">${ic('plusFill', 'color:var(--green)')}${ic(INFO[e][0])}<span>${L(INFO[e][1], INFO[e][2])}</span></div>`).join('')
+        + `<span class="shelf-tip"></span><div class="act pri" data-end="1">${L('完成', 'Done')}</div>`;
+      // Too many for their names: only the icons.
+      shelf.classList.remove('tight');
+      shelf.classList.toggle('tight', shelf.scrollWidth > shelf.clientWidth);
     }
-    shelf.dataset.chips = chipsKey;
-    shelf.innerHTML =`${off.length ? `<span class="shelf-t">${L('還沒放的', 'Not placed')}</span>` : ''}`
-      + off.map((e) => `<div class="chip-off" data-s="${e}">${ic('plusFill', 'color:var(--green)')}${ic(INFO[e][0])}<span>${L(INFO[e][1], INFO[e][2])}</span></div>`).join('')
-      + `<span class="shelf-tip${hint || note ? ' warn' : ''}">${esc(tip)}</span><div class="act pri" data-end="1">${L('完成', 'Done')}</div>`;
+    const tipEl = shelf.querySelector('.shelf-tip');
+    tipEl.textContent = tip;
+    tipEl.classList.toggle('warn', !!(hint || note));
+    // The one in the hand and on no page yet: its chip stays, faint.
+    for (const c of shelf.querySelectorAll('.chip-off')) c.classList.toggle('lifted', !!hand && hand.items.includes(c.dataset.s));
   }
   shelf.addEventListener('click', (e) => { if (e.target.closest('[data-end]')) endEdit(); });
 
   // Pointer handling: long-press to start, drag to move, tap a tab to turn to it, tap a shelf chip to add it.
   const grab = (target) => {
-    const t = target.closest('.tab[data-p]');
-    if (t && t.dataset.p !== 'mates' && t.dataset.p !== 'settings') return { kind: 't', name: t.dataset.p, el: t };
+    const t = target.closest('.tabs .row > *');
+    if (t && PAGES.some((p) => p.id === t.dataset.k)) return { kind: 't', name: t.dataset.k };
     const s = target.closest('.chip-off');
-    if (s) return { kind: 's', name: s.dataset.s, el: s };
+    if (s) return { kind: 's', name: s.dataset.s };
     const el = target.closest('.page.on > [data-e]');
-    if (el) return { kind: 'e', name: el.dataset.e, el };
+    if (el) return { kind: 'e', name: el.dataset.e };
     return null;
   };
   document.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('.xbadge, [data-end], input')) return;
     const g = grab(e.target);
     if (!g) return;
-    const start = { ...g, x0: e.clientX, y0: e.clientY, moved: false };
+    const start = { ...g, x0: e.clientX, y0: e.clientY };
     if (editing) {
       drag = start;
       e.preventDefault();
@@ -2180,7 +2344,7 @@
     // Not editing: hold still for 0.45 s to start, and keep dragging the same item.
     press = { ...start, timer: setTimeout(() => {
       startEdit();
-      drag = { ...start, el: g.kind === 't' ? tabsEl.querySelector(`.tab[data-p="${g.name}"]`) : bodyEl.querySelector(`.page.on > [data-e="${g.name}"]`) || g.el };
+      drag = start;
       press = null;
       // The release that ends this press must not click whatever is under it. Only that release:
       // after a drag no click comes, and a lingering catcher would eat the next one (完成 needing two).
@@ -2188,62 +2352,15 @@
       window.addEventListener('click', swallow, { capture: true, once: true });
     }, 450) };
   });
-  // LayoutUI.move: while the hand stays on its own row (lift: how far up or down still counts), the
-  // others slide out of the way as soon as it passes half of a neighbour, so you see where it lands.
-  // Nothing is saved until the release; the row is measured once, when the drag starts.
-  function liveRow(d) {
-    const ids = d.kind === 't' ? pagesNow().map((p) => String(p.id)) : null;
-    const els = d.kind === 'e' ? [...bodyEl.querySelectorAll('.page.on > [data-e]')]
-      : d.kind === 't' ? [...tabsEl.querySelectorAll('.tab[data-p]')].filter((el) => ids.includes(el.dataset.p)) : [];
-    const i = els.indexOf(d.el);
-    if (i < 0 || els.length < 2) return null;
-    const rs = els.map((el) => el.getBoundingClientRect());
-    const gap = i + 1 < rs.length ? rs[i + 1].left - rs[i].right : rs[i].left - rs[i - 1].right;
-    return { els, rs, i, step: rs[i].width + gap, lift: d.kind === 't' ? 22 : 70 };
-  }
-  function slide(d, dx, dy, x, y) {
-    const row = d.row;
-    if (!row) return;
-    const s = spot(x, y);
-    const own = Math.abs(dy) <= row.lift && (d.kind === 'e' ? s.kind === 'page' : s.kind === 'tab' || s.kind === 'fresh');
-    let t = null;
-    if (own) {
-      const mid = row.rs[row.i].left + row.rs[row.i].width / 2 + dx;
-      const prev = d.target ?? row.i;
-      // 4 px past a neighbour's middle before it changes sides: no flicker on the edge.
-      t = row.rs.filter((r, j) => {
-        if (j === row.i) return false;
-        const k = j < row.i ? j : j - 1;
-        return r.left + r.width / 2 + (k < prev ? -4 : 4) < mid;
-      }).length;
-    }
-    d.target = t;
-    row.els.forEach((el, j) => {
-      if (j === row.i) return;
-      const k = j < row.i ? j : j - 1; // its place among the others
-      const shift = t === null ? 0 : j > row.i && k < t ? -row.step : j < row.i && k >= t ? row.step : 0;
-      el.style.transition = 'translate 0.22s cubic-bezier(.2,.8,.3,1)';
-      el.style.translate = shift ? `${shift}px 0` : '';
-    });
-  }
-  function unslide(d) {
-    d.row?.els.forEach((el) => { el.style.translate = ''; setTimeout(() => { el.style.transition = ''; }, 240); });
-  }
   document.addEventListener('pointermove', (e) => {
     if (press && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) > 10) { clearTimeout(press.timer); press = null; }
     if (!drag) return;
-    const dx = e.clientX - drag.x0;
-    const dy = e.clientY - drag.y0;
-    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
-    if (!drag.moved) { drag.row = liveRow(drag); shell.classList.add('reordering'); drag.el.style.transition = ''; }
-    drag.moved = true;
-    drag.el.classList.add('dragging');
-    drag.el.style.transform = `translate(${dx}px, ${dy}px) scale(1.05)`;
-    slide(drag, dx, dy, e.clientX, e.clientY);
-    const h = hintFor(e.clientX, e.clientY);
-    if (h !== hint) { hint = h; drawEdit(); }
+    if (!hand && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) >= 3) pickUp(drag);
+    if (!hand) return;
+    moveGhost(e.clientX, e.clientY);
+    hand.move(e.clientX, e.clientY);
   });
-  document.addEventListener('pointerup', (e) => {
+  const released = (e) => {
     if (press) { clearTimeout(press.timer); press = null; }
     if (swallow) {
       const s = swallow;
@@ -2252,87 +2369,23 @@
     }
     if (!drag) return;
     const d = drag;
-    // The click that comes with letting go of a dragged tab does not turn to its page (and so does not
-    // draw the tabs again under what is gliding back).
-    if (d.moved) draggedAt = performance.now();
-    // Whatever goes wrong below, the hand is empty after this.
-    try { release(d, e); } finally {
-      if (drag === d) drag = null;
-      hint = '';
-      shell.classList.remove('reordering');
-      drawEdit();
-    }
-  });
-  function release(d, e) {
-    const letGo = () => {
-      d.el.classList.remove('dragging');
-      d.el.style.transition = '';
-      d.el.style.transform = '';
-      shell.classList.remove('reordering');
-    };
-    // Let go where nothing changes: it glides back into its place (and the others back into theirs),
-    // not there at once.
-    const back = () => {
-      shell.classList.remove('reordering');
-      unslide(d);
-      const el = d.el;
-      if (!d.moved || !el.isConnected || !el.style.transform) { letGo(); return; }
-      el.style.transition = 'transform 0.3s cubic-bezier(.2,.8,.3,1)';
-      el.style.transform = 'translate(0px, 0px) scale(1)';
-      let over = false;
-      const end = () => {
-        if (over) return;
-        over = true;
-        // Picked up again meanwhile: that drag has it now.
-        if (drag?.el === el) return;
-        letGo();
-      };
-      el.addEventListener('transitionend', end, { once: true });
-      setTimeout(end, 360);
-    };
-    let res = null; // the pages after this release (and the page to show), when it changes them
-    if (d.moved && d.target != null && d.row) {
-      // Let go on its own row: it takes the place the others made for it.
-      if (d.target !== d.row.i) {
-        note = '';
-        if (d.kind === 'e') res = { next: put(d.name, curPage().id, d.target, pagesModel) };
-        else {
-          // The pages that have a tab, in their new order; the others stay where they are.
-          const shown = pagesNow().map((p) => String(p.id));
-          const order = shown.filter((id) => id !== d.name);
-          order.splice(d.target, 0, d.name);
-          const queue = order.map((id) => pagesModel.find((q) => String(q.id) === id));
-          res = { next: pagesModel.map((p) => (shown.includes(String(p.id)) ? queue.shift() : p)) };
-        }
-      }
-    } else if (d.moved) res = dropAt(e.clientX, e.clientY);
+    drag = null;
+    if (hand) {
+      if (e.type === 'pointerup') hand.move(e.clientX, e.clientY);
+      putDown();
+    } else if (e.type !== 'pointerup') return;
     else if (d.kind === 't') go(d.name);
     else if (d.kind === 's') {
       // A tap on a shelf chip: onto this page, or a page of its own when there's no room.
       const cur = curPage();
-      if (cur && fits([...cur.items, d.name])) { note = ''; res = { next: put(d.name, cur.id, null, pagesModel) }; } else {
-        note = L('這一頁放不下，放到新的一頁了', 'No room on this page, so it got a new page');
-        const next = split(d.name, pagesModel);
-        res = { next, go: next[next.length - 1].id };
-      }
+      const here = !!cur && fits([...cur.items, d.name]);
+      const id = here ? cur.id : newPageId();
+      note = here ? '' : L('這一頁放不下，放到新的一頁了', 'No room on this page, so it got a new page');
+      saveLayout(IsleLayout.lift([d.name], here ? { kind: 'page', id, slot: null } : { kind: 'fresh', before: null }, id, pagesModel, available), { go: id });
     }
-    if (res) {
-      // A chip comes out of where the hand let go of it (drawn again meanwhile: from under the hand).
-      let chip = d.kind === 's' && d.el.isConnected ? d.el.getBoundingClientRect() : null;
-      if (d.kind === 's' && !chip?.width) chip = new DOMRect(e.clientX - 40, e.clientY - 13, 80, 26);
-      // What the hand held and what made room for it are let go when the change is made, so that it
-      // is seen going from where it was let go.
-      saveLayout(res.next, {
-        go: res.go,
-        top: d.kind === 'e' ? d.name : null,
-        from: chip ? new Map([[d.name, chip]]) : null,
-        drop: () => {
-          letGo();
-          d.row?.els.forEach((el) => { el.style.transition = ''; el.style.translate = ''; });
-        },
-      });
-    } else back();
-  }
+  };
+  document.addEventListener('pointerup', released);
+  document.addEventListener('pointercancel', released);
 
   // Recording a shortcut: the next key with at least one of Ctrl / Alt / Win becomes it.
   window.addEventListener('keydown', (e) => {
@@ -2412,29 +2465,20 @@
     const k = [editing, roomOpen, lang(), ...PAGES.map((p) => p.id + p.els.join())].join('|');
     if (k !== tightKey) {
       tightKey = k;
-      measure.innerHTML = tabRow('tight');
+      measure.innerHTML = tabRow(TAB_FITS.at(-1));
       tightW = measure.firstChild.offsetWidth;
     }
     return tightW;
   }
-  function computeFit() {
-    let widest = Math.max(0, ...PAGES.map((p) => natural(p.els)));
-    if (editing || page === 'settings' || page === 'route') widest = Math.max(widest, CARD.half * 2 - CARD.pad * 2);
-    const base = Math.min(Math.max(BAR.half, widest / 2 + CARD.pad), maxHalf());
-    const tabs = tightTabs();
-    const left = ISLAND.w / 2 + 12 + tabs + CARD.barPad;
-    if (left <= base + 40) return { half: Math.min(Math.max(base, left), maxHalf()), below: false };
-    return { half: Math.min(Math.max(base, tabs / 2 + CARD.pad), maxHalf()), below: true };
-  }
+  const computeFit = () => IsleLayout.fit({ width: CARD.width, bar: BAR.half, island: ISLAND.w, pad: CARD.pad, barPad: CARD.barPad, max: maxHalf() }, tightTabs(), hand ? fitNow.below : null);
 
   let builtHalf = 0; // the card's half width the pages were last built for
-  let keepParts = null; // relay: the shown page's elements that stay, by name, to be kept by build()
   let building = false;
   let sentOrbHeight = 0;
   function layout() {
     fitNow = computeFit();
     // A new width (the settings card, editing, another screen): lay the pages out again for it.
-    if (!building && !relayWait && Math.abs(fitNow.half - builtHalf) > 0.5 && parts.length) { build(); return; }
+    if (!building && !relayWait && Math.abs(fitNow.half - builtHalf) > 0.5 && parts.length) { build(true); return; }
     const s = document.documentElement.style;
     s.setProperty('--card-w', `${half() * 2}px`);
     s.setProperty('--h', `${cardH()}px`);
@@ -2460,11 +2504,17 @@
   }
 
   const musicSlots = () => PAGES.map((p) => p.els.includes('music') && musicSlot(p)).join();
-  function build() {
+  // Into another place on the page as it is: scrolled, its animations running.
+  const put = (box, el, before) => (el.isConnected && box.isConnected && box.moveBefore ? box.moveBefore(el, before) : box.insertBefore(el, before));
+  // keep: what is on the card is used again, at its new width (a part says with resize() whether it can;
+  // without, it is made anew for another width). Else all of it is made anew: another language, another screen.
+  function build(keep = false) {
     building = true;
-    bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
-    const kept = keepParts || new Map();
-    for (const p of parts) if (![...kept.values()].includes(p)) p.destroy?.();
+    const old = new Map(keep ? parts.map((p) => [p.key, p]) : []);
+    if (!keep) {
+      bodyEl.querySelectorAll('.page.made').forEach((p) => p.remove());
+      for (const p of parts) p.destroy?.();
+    }
     parts = [];
     PAGES.splice(0, PAGES.length, ...pagesNow());
     // Built for the music as it is now (playing or not): frame() has nothing to build again for it.
@@ -2476,60 +2526,49 @@
     layout();
     builtHalf = half();
     const total = bodyW();
-    for (const p of [...PAGES].reverse()) {
-      // Music takes a place only while something plays, or when it is alone on its page.
+    const boxes = new Set();
+    // A page of the card: [[key, width, make], ...] side by side.
+    const box = (id, list) => {
+      let pg = bodyEl.querySelector(`.page.made[data-id="${id}"]`);
+      if (!pg) {
+        pg = document.createElement('div');
+        pg.className = 'page made';
+        pg.dataset.id = id;
+        bodyEl.append(pg);
+      }
+      boxes.add(pg);
+      const els = list.map(([key, w, make]) => {
+        let part = old.get(key);
+        if (part && (part.w === w || part.resize?.(w))) {
+          old.delete(key);
+          part.el.style.width = `${Math.floor(w)}px`;
+        } else part = make(w);
+        parts.push(Object.assign(part, { page: id, key, w }));
+        return part.el;
+      });
+      els.forEach((el, i) => { if (pg.children[i] !== el) put(pg, el, pg.children[i] || null); });
+      while (pg.children.length > els.length) pg.lastChild.remove();
+    };
+    for (const p of PAGES) {
+      // Music takes a place only while something plays, while editing, or when it is alone on its page.
       const els = p.els.filter((e) => e !== 'music' || musicSlot(p));
       // Too many for the width: the last ones wait (Element.fitting).
       while (els.length > 1 && els.reduce((sum, e) => sum + MIN[e], 0) + CARD.gap * (els.length - 1) > total) els.pop();
       const w = widths(els, total);
-      const pg = document.createElement('div');
-      pg.className = 'page made';
-      pg.dataset.id = p.id;
-      for (const e of els) {
-        let part = MAKE[e] ? MAKE[e](w[e]) : ext(e).make(w[e], kit);
-        // One that stays on this page while its layout changes (relay) is kept as it is, at
-        // its new width, when it would be built the same way (the same kind of plate): what it shows,
-        // a song's cover or a picture drawn, does not start over. Laid out another way for its new
-        // width (the small clock, the pomodoro with its choices): the new one.
-        const old = p.id === page && kept.get(e);
-        if (old) {
-          kept.delete(e);
-          if (old.el.className === part.el.className) { part.destroy?.(); old.el.style.cssText = part.el.style.cssText; part = old; } else old.destroy?.();
-        }
+      box(p.id, els.map((e) => [e, w[e], (n) => {
+        const part = MAKE[e] ? MAKE[e](n) : ext(e).make(n, kit);
         part.el.dataset.e = e;
-        pg.append(part.el);
-        parts.push({ page: p.id, ...part });
-      }
-      bodyEl.prepend(pg);
+        return part;
+      }]));
     }
     // Settings: its own page, the whole width.
-    const sp = document.createElement('div');
-    sp.className = 'page made';
-    sp.dataset.id = 'settings';
-    const set = makeSettings(total);
-    sp.append(set.el);
-    parts.push({ page: 'settings', ...set });
-    bodyEl.append(sp);
+    box('settings', [['settings', total, makeSettings]]);
     // Mates taken off every page: still reachable (換角色…) on a page of its own, with no tab.
-    if (matesOn() && ext('mates')?.make && !PAGES.some((p) => p.els.includes('mates'))) {
-      const mp = document.createElement('div');
-      mp.className = 'page made';
-      mp.dataset.id = 'mates';
-      const m = ext('mates').make(total, kit);
-      mp.append(m.el);
-      parts.push({ page: 'mates', ...m });
-      bodyEl.append(mp);
-    }
+    if (matesOn() && ext('mates')?.make && !PAGES.some((p) => p.els.includes('mates'))) box('mates', [['mates', total, (n) => ext('mates').make(n, kit)]]);
     // The unlock route: a page of its own, opened from the level under the clock (RouteView).
-    if (matesOn() && ext('route')?.make) {
-      const rp = document.createElement('div');
-      rp.className = 'page made';
-      rp.dataset.id = 'route';
-      const r = ext('route').make(total, kit);
-      rp.append(r.el);
-      parts.push({ page: 'route', ...r });
-      bodyEl.append(rp);
-    }
+    if (matesOn() && ext('route')?.make) box('route', [['route', total, (n) => ext('route').make(n, kit)]]);
+    for (const p of old.values()) { p.destroy?.(); p.el.remove(); }
+    bodyEl.querySelectorAll('.page.made').forEach((p) => { if (!boxes.has(p)) p.remove(); });
     building = false;
     go(page);
     if (editing) requestAnimationFrame(drawEdit);
@@ -2537,7 +2576,7 @@
 
   // ---- Tabs: one per page; the page with the mates has 房間 joined on its left; the gear last ----
 
-  const musicSlot = (p) => !!ext('music')?.shown?.() || p.els.every((e) => e === 'music');
+  const musicSlot = (p) => editing || !!ext('music')?.shown?.() || p.els.every((e) => e === 'music');
   // A page of one element is called by it (the pomodoro's says whether it runs, the tray how full it
   // is, Git how many repos have changes); a page of several shows their icons, up to four.
   const tabTitle = (p) => {
@@ -2553,40 +2592,77 @@
     const icons = p.els.map((e) => INFO[e]?.[0] || 'sparkle');
     return icons.length > 4 ? [...icons.slice(0, 3), `+${icons.length - 3}`] : icons;
   };
-  // full: every one-element tab says its name; compact: only the chosen one; tight: none, packed.
+  // How tight the row is, the first of these that fits (TabFit): every one-element tab says its name; only
+  // the chosen one; none, closer; closer still.
+  const TAB_FITS = ['full', 'compact', 'tight', 'tiny'];
+  let tabWidths = new Map(); // how wide each tab was when something was picked up
   function tabRow(mode) {
-    const compact = mode !== 'full';
-    const tight = mode === 'tight';
-    const t = tight ? ' tight' : '';
+    const bare = mode === 'tight' || mode === 'tiny';
+    const t = bare ? ` ${mode}` : '';
     const button = (on, icons, title, attrs, seg = '') => `<div class="tab${seg}${t}${on ? ' sel' : ''}" ${attrs}>${icons.map((i) => (i[0] === '+' ? `<span>${i}</span>` : ic(i))).join('')}`
-      + `${title && !tight && (!compact || on) ? `<span class="t">${title}</span>` : ''}</div>`;
-    // CardBody.pageTab: 房間 isn't a page, it opens the house's window.
-    const tab = (p) => (p.els.includes('mates')
-      ? `<div class="pair">${button(roomOpen, ['house'], compact ? null : L('房間', 'Room'), 'data-room="1"', ' seg-l')}${button(page === p.id, tabIcons(p), tabTitle(p), `data-p="${p.id}"`, ' seg-r')}</div>`
-      : button(page === p.id, tabIcons(p), tabTitle(p), `data-p="${p.id}"`));
+      + `${title && !bare && (mode === 'full' || on) ? `<span class="t">${title}</span>` : ''}</div>`;
+    // CardBody.pageTab: 房間 isn't a page, it opens the house's window. A page in the hand: its tab, faint and dashed.
+    const tab = (p) => {
+      const lifted = hand?.whole && hand.fresh === p.id ? ' lifted' : '';
+      const at = `data-p="${p.id}"`;
+      if (!p.els.length) return button(page === p.id, ['squareDashed'], null, `${at} data-k="${p.id}" style="width:${tabWidths.get(p.id)}px"`, lifted);
+      if (!p.els.includes('mates')) return button(page === p.id, tabIcons(p), tabTitle(p), `${at} data-k="${p.id}"`, lifted);
+      return `<div class="pair${lifted}" data-k="${p.id}">${button(roomOpen, ['house'], mode === 'full' ? L('房間', 'Room') : null, 'data-room="1"', ' seg-l')}${button(page === p.id, tabIcons(p), tabTitle(p), at, ' seg-r')}</div>`;
+    };
     return `<div class="row${t}">${PAGES.map(tab).join('')}`
-      + `${editing ? `<div class="tab plusslot${t}">${ic('plus')}</div>` : button(page === 'settings', ['gear'], null, 'data-p="settings"')}</div>`;
+      + `${editing ? `<div class="tab plusslot${t}" data-k="plus">${ic('plus')}</div>` : button(page === 'settings', ['gear'], null, 'data-p="settings" data-k="settings"')}</div>`;
+  }
+  // The row becomes `row`; the buttons that stay are the same ones: pressed, under the pointer, on their way.
+  function putTabs(row) {
+    const now = tabsEl.firstElementChild;
+    if (!now) { tabsEl.append(row); return; }
+    now.className = row.className;
+    const plain = (el) => el.outerHTML.replace(/ style="[^"]*"/g, '');
+    const become = (a, b) => {
+      a.className = b.className;
+      a.style.width = b.style.width;
+      const left = [...a.children];
+      const want = [...b.children].map((c) => {
+        const i = left.findIndex((k) => plain(k) === plain(c));
+        if (i >= 0) return left.splice(i, 1)[0];
+        if (hand) c.animate([{ opacity: 0 }, {}], 180);
+        return c;
+      });
+      if (left.length || want.some((c, i) => c !== a.children[i])) a.replaceChildren(...want);
+    };
+    const had = new Map([...now.children].map((el) => [el.dataset.k, el]));
+    const next = [...row.children];
+    next.forEach((b, i) => {
+      let a = had.get(b.dataset.k);
+      if (!a || a.matches('.pair') !== b.matches('.pair')) a = b;
+      else if (a.matches('.pair')) {
+        a.className = b.className;
+        [...a.children].forEach((half, j) => become(half, b.children[j]));
+      } else become(a, b);
+      if (now.children[i] !== a) put(now, a, now.children[i] || null);
+    });
+    while (now.children.length > next.length) now.lastElementChild.remove();
   }
   let tabsKey = '';
   function drawTabs() {
     if (relayWait) return;
-    const k = [page, roomOpen, tabsW(), editing, ...PAGES.map((p) => p.id + tabTitle(p))].join('|');
+    const k = [page, roomOpen, tabsW(), editing, hand?.whole && hand.fresh, ...PAGES.map((p) => [p.id, p.els, tabTitle(p)])].join('|');
     if (k === tabsKey) return;
     tabsKey = k;
-    for (const mode of ['full', 'compact', 'tight']) {
+    for (const mode of TAB_FITS) {
       measure.innerHTML = tabRow(mode);
       if (measure.firstChild.offsetWidth <= tabsW()) break;
     }
-    // Only the selection moved: keep the buttons (and the one being pressed) and just move the
-    // highlight, instead of putting up a new row that drops the press and the hover mid-way.
-    const plain = (s) => s.replace(/ sel"/g, '"');
-    if (tabsEl.firstChild && plain(tabsEl.innerHTML) === plain(measure.innerHTML)) {
-      const want = [...measure.querySelectorAll('.tab')];
-      tabsEl.querySelectorAll('.tab').forEach((el, i) => el.classList.toggle('sel', want[i].classList.contains('sel')));
-    } else tabsEl.innerHTML = measure.innerHTML;
-    measure.innerHTML = '';
+    const row = measure.firstChild;
+    row.remove();
+    putTabs(row);
   }
 
+  // The card takes the new page's height at once.
+  function snapShell() {
+    shell.classList.add('snap');
+    requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.remove('snap')));
+  }
   // `arg`: for the mates page, its tab to turn to (e.g. 'recruit', 'equip:user'; mates.js open).
   function go(id, arg) {
     if ((id === 'mates' || id === 'route') && !matesOn()) id = 'settings'; // only the bar: where the mates would be, the switch to bring them back
@@ -2599,11 +2675,7 @@
     drawTabs();
     bodyEl.querySelectorAll('.page').forEach((p) => p.classList.toggle('on', p.dataset.id === id));
     if (id === 'settings') parts.find(p => p.page === id)?.update();
-    // The card takes the new page's height at once.
-    if (moved && open) {
-      shell.classList.add('snap');
-      requestAnimationFrame(() => requestAnimationFrame(() => shell.classList.remove('snap')));
-    }
+    if (moved && open) snapShell();
     layout();
     if (editing) requestAnimationFrame(drawEdit);
   }
@@ -2612,7 +2684,7 @@
     if (performance.now() - draggedAt < 400) return;
     // The room grows out of this button: where it is on the screen goes with the ask.
     const roomBtn = e.target.closest('[data-room]');
-    if (roomBtn) {
+    if (roomBtn && !editing) {
       const r = roomBtn.getBoundingClientRect();
       return desk.send('isle:room', { x: window.screenX + r.left, y: window.screenY + r.top, width: r.width, height: r.height });
     }
@@ -2848,7 +2920,12 @@
       const previewHeld = orbPreview && (!orbLeaveAt || now < orbLeaveAt);
       const held = previewHeld || (message && message.until > now) || (sticky && !entered) || pinned || reelHold || (editing && (nearCard || !!drag));
       if (!inside && !held) setOpen(false);
-      setIgnore(!(open && inside));
+      setIgnore(!(open && (inside || drag)));
+      // The release never came (let go over another window): put down where it is seen to be.
+      if (hand && sampled) {
+        if (down) hand.up = 0;
+        else if (hand.up !== undefined && ++hand.up >= 3) { drag = null; putDown(); }
+      }
     } else {
       // The lobes open it; a mate doesn't (mates can be picked up and dragged instead).
       if (onLobes(x, y) && !dragId && !handing) {
@@ -3133,7 +3210,7 @@
     setOpen(false);
     setIgnore(true); // the next mouse move says where the pointer really is
   });
-  window.addEventListener('resize', build);
+  window.addEventListener('resize', () => build());
   // Right-click on the card: change your character, edit the layout, quit.
   shell.addEventListener('contextmenu', async (e) => {
     if (!open || e.target.closest('input, textarea')) return;
@@ -3182,7 +3259,7 @@
     const slots = musicSlots();
     if (slots !== slotKey) {
       if (slotKey) {
-        if (open && document.startViewTransition && bodyEl.querySelector('.page.on > [data-e]')) relay(build, { stay: [...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => el.dataset.e) });
+        if (open && document.startViewTransition && bodyEl.querySelector('.page.on > [data-e]')) relay(() => build(true), { stay: [...bodyEl.querySelectorAll('.page.on > [data-e]')].map((el) => el.dataset.e) });
         else build();
       }
       slotKey = slots;
@@ -3543,7 +3620,7 @@
     if (isl.shotPlaced) return;
     const l = Array.isArray(isl.layout) && isl.layout.length ? isl.layout.map((p) => [...p]) : null;
     if (l && !l.some((p) => p.includes('shot'))) {
-      const room = CARD.half * 2 - CARD.pad * 2;
+      const room = CARD.width - CARD.pad * 2;
       const need = (els) => els.reduce((n, e) => n + (MIN[e] || 250), 0) + CARD.gap * Math.max(0, els.length - 1);
       const i = l.findIndex((p) => p.includes('tray'));
       if (i >= 0 && need([...l[i], 'shot']) <= room) l[i].push('shot'); else l.push(['shot']);
