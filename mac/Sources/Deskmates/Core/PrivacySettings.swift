@@ -165,13 +165,19 @@ final class PermissionGuide: NSObject, NSWindowDelegate {
     /// Not allowed yet: first clear what macOS may still keep from an older Deskmates (a switch that
     /// looks on but no longer counts; nothing is lost, as it isn't allowed now), once a launch, then open
     /// the pane. Both permissions go the same way: the card's icon is dragged into the list, which adds
-    /// Deskmates switched on. No macOS prompt on top (it only opens the same pane). Once a launch, so a
-    /// switch just turned on for screen recording (it counts only after a restart) isn't cleared again.
+    /// Deskmates switched on. No macOS prompt on top (it only opens the same pane). Once a launch; for
+    /// screen recording once a build, as a switch turned on there counts only after a restart: until then
+    /// it looks like not allowed, and clearing it would take back what the user just gave.
     private var cleaned = Set<String>()
     private func prepare(_ pane: PrivacySettings.Pane) {
         let allowed = pane == .accessibility ? AXIsProcessTrusted() : CGPreflightScreenCaptureAccess()
         guard !allowed, !cleaned.contains(pane.rawValue) else { reveal(pane); return }
         cleaned.insert(pane.rawValue)
+        if pane == .screenRecording {
+            let made = (try? FileManager.default.attributesOfItem(atPath: Bundle.main.executablePath ?? "")[.modificationDate] as? Date).map { "\($0.timeIntervalSince1970)" } ?? "-"
+            guard UserDefaults.standard.string(forKey: "screenCleanedFor") != made else { reveal(pane); return }
+            UserDefaults.standard.set(made, forKey: "screenCleanedFor")
+        }
         let token = generation
         (pane == .accessibility ? PermissionReset.accessibility : .screen).quietly { [weak self] in
             guard let self, self.generation == token else { return }

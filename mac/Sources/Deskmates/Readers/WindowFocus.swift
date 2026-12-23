@@ -145,7 +145,8 @@ struct TerminalApp {
 }
 
 // 開新終端：在指定螢幕開一個新桌面（指揮中心的「＋」）、切過去、開終端機的視窗填滿那個螢幕
-// 指揮中心的畫面在 WindowManager 程序裡：每個螢幕一個群組（位置＝螢幕左上角），最後一個子元件是空間列（桌面清單＋加入桌面按鈕）
+// 指揮中心的畫面在 WindowManager 程序裡（macOS 15 在 Dock 裡，識別碼 mc 的那一群）：每個螢幕一個群組（位置＝螢幕左上角），
+// 最後一個子元件是空間列（桌面清單＋加入桌面按鈕）
 enum NewTerminal {
     struct Target: Identifiable, Hashable { let id: CGDirectDisplayID; let label: String; let icon: String }
 
@@ -273,22 +274,21 @@ enum NewTerminal {
 
     // 打開指揮中心 → 那個螢幕按「加入桌面」→ 按新出來的桌面（會切過去並關掉指揮中心）
     private static func newDesktop(at origin: CGPoint) -> Bool {
-        guard let wm = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").first,
-              let mc = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.exposelauncher") else { return false }
-        let app = AXUIElementCreateApplication(wm.processIdentifier)
+        guard let mc = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.exposelauncher") else { return false }
         NSWorkspace.shared.openApplication(at: mc, configuration: NSWorkspace.OpenConfiguration())
         var bar: AXUIElement?
         for _ in 0..<30 {   // 等指揮中心出來
             usleep(100_000)
-            if let b = spaceBar(app, origin), addButton(b) != nil { bar = b; break }
+            if let b = spaceBar(origin), addButton(b) != nil { bar = b; break }
         }
         guard let bar, let add = addButton(bar) else { escape(); return false }
         let old = Set(desktops(bar).compactMap { str($0, kAXTitleAttribute) })
         AXUIElementPerformAction(add, kAXPressAction as CFString)
         waitFresh: for _ in 0..<30 {   // 等新桌面出現在清單裡
             usleep(100_000)
-            guard let b = spaceBar(app, origin) else { continue }
-            if let fresh = desktops(b).first(where: { t in str(t, kAXTitleAttribute).map { !old.contains($0) } ?? false }) {
+            guard let b = spaceBar(origin) else { continue }
+            // 新的排在最後。只有一個桌面時它就叫「桌面」，多了一個才變成「桌面 1」，所以從後面找
+            if let fresh = desktops(b).last(where: { t in str(t, kAXTitleAttribute).map { !old.contains($0) } ?? false }) {
                 usleep(300_000)
                 if AXUIElementPerformAction(fresh, kAXPressAction as CFString) == .success { return true }
                 break waitFresh
@@ -298,8 +298,12 @@ enum NewTerminal {
         return false
     }
 
-    private static func spaceBar(_ app: AXUIElement, _ origin: CGPoint) -> AXUIElement? {
-        for g in kids(app) where point(g, kAXPositionAttribute).map({ abs($0.x - origin.x) < 2 && abs($0.y - origin.y) < 2 }) ?? false {
+    private static func spaceBar(_ origin: CGPoint) -> AXUIElement? {
+        func top(_ id: String) -> [AXUIElement] {
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).first.map { kids(AXUIElementCreateApplication($0.processIdentifier)) } ?? []
+        }
+        let displays = top("com.apple.WindowManager") + top("com.apple.dock").filter { str($0, kAXIdentifierAttribute) == "mc" }.flatMap(kids)
+        for g in displays where point(g, kAXPositionAttribute).map({ abs($0.x - origin.x) < 2 && abs($0.y - origin.y) < 2 }) ?? false {
             if let bar = kids(g).last, kids(bar).contains(where: { str($0, kAXRoleAttribute) == "AXList" }) { return bar }
         }
         return nil

@@ -2,7 +2,7 @@ import AppKit
 import DeskArt
 import QuartzCore
 
-// 在島和房間視窗之間、在空中的角色（Windows 是 src/main/carry.js 和 src/renderer/room/carry.js）：一塊蓋住整個螢幕、點不到的透明面板。
+// 在島和房間視窗之間、在空中的角色（Windows 是 src/main/carry.js 和 src/renderer/room/carry.js）：每個螢幕一塊蓋滿、點不到的透明面板，飛到哪台就畫在哪台。
 // ・抓著的拖出原本那邊：掛在滑鼠下面晃，在房間視窗上面時是房間裡的大小，越靠近島越接近島上的大小（heldK）。
 //   放手在房間視窗裡＝從手上掉到下面最近的格子（DeskRoom.arrive）；其他地方＝飛回島邊站好。
 // ・打開房間：放進房間的人從島邊站的地方起飛，等房間長好就飛進去落地。關掉房間：從房間裡的位置飛回島邊，左右排開。
@@ -14,7 +14,7 @@ final class CarryLayer {
 
     weak var island: IslandController?
     private weak var desk: DeskmatesLink?
-    private var panel: NSPanel?
+    private var panels: [CGDirectDisplayID: NSPanel] = [:]      // 一個視窗跨不了兩台螢幕，所以一台一塊
     private var timer: Timer?
     private var fliers: [Flier] = []
     private var last = 0.0
@@ -30,7 +30,6 @@ final class CarryLayer {
         var hand: CGPoint                      // 手在螢幕的哪（頭頂下面 Walker.hold 點）
         var deg = 0.0
         var swing = Swing()
-        let born = CACurrentMediaTime()
         var held = false                       // 在滑鼠手上
         var waiting = false                    // 站在起飛的地方等房間長好
         var toRoom = false                     // 正飛進房間
@@ -186,7 +185,6 @@ final class CarryLayer {
                 if NSEvent.pressedMouseButtons & 1 == 0 { letGo(f); continue }
                 f.k += (heldK(f.hand) - f.k) * min(1, CGFloat(dt) * 14)
                 f.deg = f.swing.step(Double(f.hand.x), dt)
-                if let p = panel, !p.frame.contains(f.hand) { show(at: f.hand) }     // 拖到另一台螢幕
                 draw(f, "dangle", t)
             } else if let fl = f.flight {
                 let u = min(1, max(0, (t - fl.t0) / fl.time)), e = CGFloat(1 - pow(1 - u, 3))
@@ -203,12 +201,10 @@ final class CarryLayer {
     }
 
     private func add(_ f: Flier) {
-        show(at: f.hand)
         f.sprite.contentsGravity = .resize
         f.sprite.magnificationFilter = .nearest
         f.sprite.minificationFilter = .nearest
         f.sprite.isHidden = true
-        panel?.contentView?.layer?.addSublayer(f.sprite)
         fliers.append(f)
         if timer == nil {
             last = now
@@ -232,38 +228,43 @@ final class CarryLayer {
         fliers.removeAll { $0 === f }
     }
 
-    private func show(at p: CGPoint) {
-        guard let scr = NSScreen.screens.first(where: { $0.frame.contains(p) }) ?? NSScreen.main else { return }
-        if panel == nil {
+    /// p 那台螢幕的面板（螢幕中間的縫裡：最近的那台）
+    private func panel(at p: CGPoint) -> NSPanel? {
+        func gap(_ r: CGRect) -> CGFloat { hypot(max(r.minX - p.x, p.x - r.maxX, 0), max(r.minY - p.y, p.y - r.maxY, 0)) }
+        guard let scr = NSScreen.screens.min(by: { gap($0.frame) < gap($1.frame) }), let id = NewTerminal.displayID(scr) else { return nil }
+        let w = panels[id] ?? {
             let w = NSPanel(contentRect: scr.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             w.floatOverIsland(level: Int(CGWindowLevelForKey(.mainMenuWindow)) + 4)
             w.isReleasedWhenClosed = false
             let v = NSView(frame: CGRect(origin: .zero, size: scr.frame.size))
             v.wantsLayer = true
             w.contentView = v
-            panel = w
-        }
-        guard let w = panel else { return }
+            panels[id] = w
+            return w
+        }()
         if w.frame != scr.frame { w.setFrame(scr.frame, display: false) }
         if !w.isVisible { w.orderFrontRegardless() }
+        return w
     }
 
     private func stop() {
         timer?.invalidate()
         timer = nil
         opening = nil
-        panel?.orderOut(nil)
+        panels.values.forEach { $0.orderOut(nil) }
         if outlined.count > 60 { outlined = [:] }
     }
 
     /// 掛在手下面：頭頂在手上面 Walker.hold 點（跟島上抓著一樣），繞手轉 deg 度（順時針為正），k 倍大
     private func draw(_ f: Flier, _ pose: String, _ t: Double) {
-        guard let p = panel, let pic = outline(f.sheet.frame(pose, at: t - f.born), scale: p.backingScaleFactor) else { return }
+        // 動作從哪一格開始是跟島上同一張圖一起記的（MateSheet.playback），所以時間也要用同一種
+        guard let p = panel(at: f.hand), let pic = outline(f.sheet.frame(pose, at: Date().timeIntervalSinceReferenceDate), scale: p.backingScaleFactor) else { return }
         let w = f.sheet.size.width + 2, h = f.sheet.size.height + 2
         let hx = 1 + f.sheet.figure.midX, hy = 1 + f.sheet.figure.minY + Walker.hold      // 從圖的左上量
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let s = f.sprite
+        if let l = p.contentView?.layer, s.superlayer !== l { l.addSublayer(s) }       // 飛到另一台螢幕
         if (s.contents as AnyObject?) !== pic { s.contents = pic }
         s.bounds = CGRect(x: 0, y: 0, width: w, height: h)
         s.anchorPoint = CGPoint(x: hx / w, y: 1 - hy / h)

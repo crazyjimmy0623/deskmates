@@ -251,11 +251,11 @@ func checkCore(_ url: URL) -> Int32 {
         let old = dir.appendingPathComponent("old.json"), now = dir.appendingPathComponent("now.json")
         let oldText = #"{"settings":{"layoutVersion":9},"progress":{"coins":77},"room":{"zones":[]}}"#
         try? oldText.write(to: old, atomically: true, encoding: .utf8)
-        try? #"{"settings":{"layoutVersion":12},"progress":{"coins":5}}"#.write(to: now, atomically: true, encoding: .utf8)
+        try? #"{"settings":{"layoutVersion":13},"progress":{"coins":5}}"#.write(to: now, atomically: true, encoding: .utf8)
         let a = Store(url: old); a.flush()
         let b = Store(url: now); b.flush()
-        let kept = try? String(contentsOfFile: old.path + ".before-v12", encoding: .utf8)
-        let ok = kept == oldText && a.progress["coins"].int == 77 && a.room.isNull && !FileManager.default.fileExists(atPath: now.path + ".before-v12")
+        let kept = try? String(contentsOfFile: old.path + ".before-v13", encoding: .utf8)
+        let ok = kept == oldText && a.progress["coins"].int == 77 && a.room.isNull && !FileManager.default.fileExists(atPath: now.path + ".before-v13")
         if ok { print("✓ old save: kept beside itself before the upgrade") } else { bad += 1; print("✗ old save backup: kept \(kept ?? "nil")") }
         try? FileManager.default.removeItem(at: dir)
     }

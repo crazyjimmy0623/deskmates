@@ -9,7 +9,7 @@ const STARTER_ITEMS = ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.i
 
 const DEFAULTS = {
   settings: {
-    layoutVersion: 12,
+    layoutVersion: 13,
     alwaysOnTop: true,
     hideInFullscreen: true,
     timeOfDay: 'clock', // clock | day | dusk | night
@@ -206,6 +206,9 @@ class Store extends EventEmitter {
           ...(chars.residents || []).map((x) => [x, 'office'])]) if (slot?.skin === 'commander') slot.skin = usual;
       }
     }
+    // v13: nothing to change here. The catalog grew a lot after 0.1.14, which drops the items it doesn't know
+    // when it takes a synced save: the new number keeps the two from trading saves (sync.js).
+    if ((raw.settings?.layoutVersion || 0) < 13) s.layoutVersion = 13;
     // The starters again, for whatever a migration above took out.
     for (const id of STARTER_ITEMS) if (!this.data.progress.owned.includes(id)) this.data.progress.owned.push(id);
     // After the migrations, so none of them takes back what test mode unlocks.

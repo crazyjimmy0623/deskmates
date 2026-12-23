@@ -453,7 +453,7 @@ final class IslandController: NSObject {
             if state.on("git") { state.git.refresh(force: true) } else if anyPage("git") { state.git.refresh() }
             musicShown = false; batteryCardShown = false        // 歌、電量由 reads() 在那一格出現的那一拍讀
         }
-        if !v { closedAt = Date(); sticky = false; state.overMusic = false; state.settingsUI.recording = false; state.layoutUI.end(); (panel as? IslandPanel)?.endTyping() }
+        if !v { ShortcutUI.shared.letGo(); closedAt = Date(); sticky = false; state.overMusic = false; state.settingsUI.recording = false; state.layoutUI.end(); (panel as? IslandPanel)?.endTyping() }
         open.target = v ? 1 : 0
         open.response = 0.42
         open.damping = v ? 0.72 : 1      // 打開彈一下，收回不彈（不然在 0 附近閃）
@@ -532,7 +532,7 @@ final class IslandController: NSObject {
         let (lobe, under) = stepWalkers(dt, mouse: p)
         carryOut(p)
         underMouse = under
-        parcelUnder = expanded || state.desk.roomInWindow ? nil : state.crowd.screen?.parcel(at: p)
+        parcelUnder = expanded ? nil : state.crowd.screen?.parcel(at: p)
         let onSystem = pieces.contains { $0.contains(p) }
         let drawn = CardLayout.current(state.geo).rect
 

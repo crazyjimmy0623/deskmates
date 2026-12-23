@@ -49,6 +49,15 @@ import Testing
         #expect(LaunchEnv.markers(in: ["CLAUDE_CODE_USE_BEDROCK": "1", "PATH": "/usr/bin"]) == [])      // 從 Dock 打開：使用者自己設的不動
     }
 
+    /// 拖到一半卡片收起來：下次打開照樣能點、能拖
+    @Test @MainActor func halfADragIsForgottenWhenTheCardCloses() {
+        let ui = ShortcutUI.shared
+        ui.drag = (item: "/a.app", order: ["/b.app", "/a.app"], offset: CGSize(width: 40, height: 0))
+        ui.dragged = true
+        ui.letGo()
+        #expect(ui.drag == nil && !ui.dragged)
+    }
+
     @Test func appsAndFilesGoToDifferentPlaces() {
         func u(_ p: String) -> URL { URL(fileURLWithPath: p) }
         #expect(Shortcuts.onlyApps([u("/Applications/A.app"), u("/Applications/B.APP")]))

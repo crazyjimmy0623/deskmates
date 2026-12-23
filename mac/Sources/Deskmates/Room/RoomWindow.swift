@@ -209,6 +209,7 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         dragging = false
         resizeFrom = nil
         if !growing, !w.isZoomed { UserDefaults.standard.set(NSStringFromRect(w.frame), forKey: Self.frameKey) }
+        if let desk { CarryLayer.shared.roomClosing(desk) }     // 房子裡的人飛回島上：視窗還在時才量得到他們站在哪（screenPoint）
         window = nil
         w.delegate = nil
         growing = false
@@ -219,7 +220,6 @@ final class RoomWindow: NSObject, NSWindowDelegate {
         fitWork?.cancel()
         // 舊畫面馬上拆掉（它的 onDisappear 不能晚到、落在重開的視窗上）：拆之前留一張房子現在的樣子，
         // 縮回島上（房間按鈕看得到時縮回按鈕，打開時是從那裡長出來的）；沒有圖時剩下的空視窗淡出
-        if let desk { CarryLayer.shared.roomClosing(desk) }     // 房子裡的人飛回島上：畫面拆掉前量好他們在哪
         let snap = w.isMiniaturized || !w.isVisible ? nil : desk?.roomPlayer.snapshot()
         if let snap {
             // 人剛剛被拿出去自己飛了：重畫一張沒有他們的（畫不出來才用畫面上那張）

@@ -26,7 +26,7 @@ public final class Store {
         let n = { (v: Double) in JSON.number(v) }
         return o([
             "settings": o([
-                "layoutVersion": n(12), "alwaysOnTop": .bool(true), "hideInFullscreen": .bool(true),
+                "layoutVersion": n(13), "alwaysOnTop": .bool(true), "hideInFullscreen": .bool(true),
                 "timeOfDay": .string("clock"), "weather": .string("auto"),
                 "sources": o(["claude": .bool(true), "activity": .bool(true)]), "userName": .string("你"), "idleMinutes": n(5),
                 "appMap": o([:]),
@@ -70,8 +70,8 @@ public final class Store {
         data = JSON.merge(Store.defaults, raw)
         // An older save gets changed on the way in (rooms start over, some characters leave): keep the file as it was beside it, once.
         let version = raw["settings"]["layoutVersion"].int ?? 0
-        if raw.object?.isEmpty == false && version < 12 {
-            let keep = url.path + ".before-v12"
+        if raw.object?.isEmpty == false && version < 13 {
+            let keep = url.path + ".before-v13"
             // If the copy can't be made, nothing is written (same as a save that can't be read).
             if !FileManager.default.fileExists(atPath: keep), (try? FileManager.default.copyItem(atPath: url.path, toPath: keep)) == nil { readOnly = true }
         }
@@ -138,6 +138,9 @@ public final class Store {
             if !has, var p = c["projects"].object { for k in p.keys where p[k]?["skin"].string == "commander" { p[k]!["skin"] = .string("office") }; c["projects"] = .object(p) }
             data["settings"]["characters"] = c
         }
+        // Nothing to change here: the catalog grew a lot after 0.1.14, which drops the items it doesn't know when it
+        // takes a synced save. The new number keeps the two from trading saves (Sync).
+        if version < 13 { data["settings"]["layoutVersion"] = .number(13) }
     }
 
     public var settings: JSON { data["settings"] }

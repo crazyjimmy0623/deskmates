@@ -6,7 +6,8 @@ import Foundation
 // The engine lives on one serial queue: drawing a frame never holds up the main thread, and nothing
 // touches the engine from two threads. Coins, the save and the cast stay on the main thread; the
 // engine reaches them through the closures below (spending hops to main and waits for the answer).
-// The main thread only ever hands work to the queue asynchronously, so that wait cannot deadlock.
+// The main thread only ever hands work to the queue asynchronously, or waits for it with a time limit
+// (pictureNow, flush), so that wait cannot deadlock.
 public final class DeskRoom {
     public struct Frame {
         public let picture: RoomPicture?    // on a surface (straight to the screen), or an image when there was none to be had
@@ -138,9 +139,14 @@ public final class DeskRoom {
 
     /// The room as it is now, drawn at once and waited for on main (one picture, a few ms): the room window
     /// closing tucks it back into the island (Tuck), after the ones in it were lifted out to fly back themselves.
+    /// Waits at most 0.15 s, like flush(): the engine may be waiting on main to spend coins, and then neither would
+    /// ever go on. nil when it took longer.
     public func pictureNow() -> CGImage? {
         let now = Self.now()
-        return queue.sync { [engine] in engine.render(now: now) }
+        var picture: CGImage?
+        let sem = DispatchSemaphore(value: 0)
+        queue.async { [engine] in picture = engine.render(now: now); sem.signal() }
+        return sem.wait(timeout: .now() + 0.15) == .success ? picture : nil
     }
 
     /// Carried in and let go at (x, y) (0…1 of the picture): they drop from the hand onto the tile below,

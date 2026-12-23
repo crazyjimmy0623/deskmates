@@ -69,6 +69,12 @@ final class ShortcutUI: ObservableObject {
     @Published var drag: (item: String, order: [String], offset: CGSize)?
     var dragged = false          // 這一下是拖，放開不算點
 
+    /// 卡片收起來了：拖到一半的那個放回去。畫面拆掉後手勢不會說「放開了」，不清掉的話之後整格都按不動
+    func letGo() {
+        dragged = false
+        if drag != nil { drag = nil }
+    }
+
     func load(_ list: [String]) {
         var out: [String: Look] = [:]
         let have = TerminalApp.installed()

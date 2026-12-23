@@ -18,7 +18,7 @@ CHECK=$(swift build -c release --product deskart-check --show-bin-path)/deskart-
 PLUG=/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
 TESTARGS=(); [ -d "$PLUG" ] && TESTARGS=(-Xswiftc -plugin-path -Xswiftc "$PLUG")
 swift test ${TESTARGS[@]+"${TESTARGS[@]}"} >"$OUT/test.log" 2>&1 & TEST=$!
-(cd "$REPO" && node --test scripts/) >"$OUT/node.log" 2>&1 & NODE=$!
+(cd "$REPO" && node --test scripts/*.test.js) >"$OUT/node.log" 2>&1 & NODE=$!
 
 # 一種對照：先錄 JavaScript 的，再拿 Swift 的比。跑不起來是 3
 compare() {
