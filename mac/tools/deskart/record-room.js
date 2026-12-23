@@ -152,7 +152,7 @@ function page() {
   // The pictures, read the Node way (art.js in a page reads them with a request).
   ctx.Art = require(path.resolve(repo, 'src/shared/art.js'));
   vm.runInContext('Math.random = () => { __seed.v = (__seed.v * 16807) % 2147483647; return __seed.v / 2147483647; }; Date.now = () => __clock.now;', Object.assign(ctx, { __seed: { v: 1 }, __clock: clock }));
-  for (const f of ['src/shared/catalog.js', 'src/shared/sprites.js', 'src/shared/iso.js', 'src/renderer/glyphs.js', 'src/renderer/common.js', 'src/renderer/room/room.js', 'src/renderer/room/editor.js']) {
+  for (const f of ['src/shared/catalog.js', 'src/shared/words.js', 'src/shared/sprites.js', 'src/shared/iso.js', 'src/renderer/glyphs.js', 'src/renderer/common.js', 'src/renderer/room/room.js', 'src/renderer/room/editor.js']) {
     vm.runInContext(src(f), ctx, { filename: f });
   }
   return {
