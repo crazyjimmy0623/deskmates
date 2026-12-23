@@ -250,4 +250,5 @@ function processesAsync() {
   });
 }
 
-module.exports = { sessionPid, focusSession, windowFor, processes, processesAsync, commandLine, available: () => !!load() };
+// native, windows and raise: for opening a terminal's new window where it was asked for (terminals.js).
+module.exports = { sessionPid, focusSession, windowFor, processes, processesAsync, commandLine, available: () => !!load(), native: load, windows, raise };
