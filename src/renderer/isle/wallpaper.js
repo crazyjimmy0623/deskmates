@@ -75,7 +75,8 @@
       if (paths.length) call('wallpaper:add', paths);
     });
 
-    return wide ? makeWide(el, kit, act, call) : makeNarrow(el, kit, act, call);
+    // (The strip and the one picture are two different things: from one to the other it is made anew.)
+    return { ...(wide ? makeWide(el, kit, act, call) : makeNarrow(el, kit, act, call)), resize: (n) => n >= 520 === wide };
 
     // ---- Wide: CarouselBar + the strip ----
     function makeWide(root) {

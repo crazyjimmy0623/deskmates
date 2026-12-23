@@ -13,6 +13,10 @@
 .shot-tile.video svg.ic { color: rgba(255, 59, 48, 0.9); }
 .shot-tile span { font-size: var(--fs-small); font-weight: var(--fw-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 4px; }
 .shot-tile:active { transform: scale(0.94); }
+.shot.wide .shot-pick:not(.hidden) { display: grid; grid-template: 20px 1fr / 3fr 2fr; gap: 8px 10px; }
+.shot.wide .shot-head { grid-column: 1 / -1; }
+.shot.wide .shot-row { gap: 10px; }
+.shot.wide .shot-tile svg.ic { width: 28px; height: 28px; }
 .shot-tile.off { opacity: 0.45; pointer-events: none; }
 
 /* Recording: red dot and word, the time, the stop capsule. */

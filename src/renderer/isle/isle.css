@@ -62,10 +62,16 @@ canvas { image-rendering: pixelated; display: block; }
 /* No room left of the island: a row of their own under it, centred (CardLayout.rowH 26, 12 above the page). */
 .shell.below .tabs { left: 20px; top: calc(var(--body-top) - 38px); height: 26px; justify-content: center; }
 .tabs.measure { visibility: hidden; pointer-events: none; left: -9999px; width: auto; }
-.tabs .row { display: inline-flex; align-items: center; gap: 6px; }
+/* (.row is the AI list's too: none of its glow here, and the tabs' places are measured in .tabs.) */
+.tabs .row { position: static; display: inline-flex; align-items: center; gap: 6px; }
+.tabs .row::after { content: none; }
 .tabs .row.tight { gap: 3px; }
-.tab { position: relative; }
+.tabs .row.tiny { gap: 2px; }
+.tab { position: relative; overflow: clip; }
+/* (components.css .cap's, but the icons turn at half way: fading too, they would be as grey as the capsule there.) */
+.tab { transition: background 0.18s ease-in-out, color 0s 0.09s, box-shadow 0.18s ease-in-out, transform 0.2s var(--press), opacity 0.2s; }
 .tab.tight { padding: 0 7px; }
+.tab.tiny { padding: 0 4.5px; }
 .tab > * { position: relative; }
 .pair { display: flex; }
 .tab.seg-l { border-radius: 13px 0 0 13px; }
@@ -96,6 +102,9 @@ canvas { image-rendering: pixelated; display: block; }
 /* Clock */
 .clock { display: flex; align-items: center; gap: 18px; }
 .clock.compact { gap: 12px; }
+/* Alone on its page: in the middle. */
+.clock.centered { justify-content: center; }
+.clock.centered .box { flex: none; }
 .clock .box { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .clock .time { font-size: var(--fs-hero); font-weight: var(--fw-strong); line-height: 1.1; white-space: nowrap; transform-origin: 0 50%; }
 .clock .date { font-size: var(--fs-sub); color: var(--label-2); }
@@ -132,6 +141,14 @@ canvas { image-rendering: pixelated; display: block; }
 .ring svg.ic { width: 20px; height: 20px; color: var(--label); }
 .dev small { display: flex; align-items: center; gap: 2px; font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); }
 .dev small svg.ic { width: 9px; height: 9px; color: var(--green); }
+/* Wide (batteryGrid, from 480): one row of big rings, their names under them. */
+.line-up { display: flex; }
+.line-up .dev { width: var(--dev-w); gap: 5px; }
+.line-up .ring, .line-up .ring > svg:first-child { width: 80px; height: 80px; }
+.line-up .ring svg.ic { width: 32px; height: 32px; }
+.line-up small { font-size: var(--fs-sub); }
+.line-up small svg.ic { width: 11px; height: 11px; }
+.line-up .dev-name { max-width: calc(100% - 16px); margin-top: -3px; color: var(--label-2); }
 
 /* AI */
 .ai { display: flex; flex-direction: column; gap: 10px; }
@@ -172,6 +189,7 @@ canvas { image-rendering: pixelated; display: block; }
 
 /* Pomodoro */
 .pomo { display: flex; align-items: center; gap: 28px; }
+.pomo.centered { justify-content: center; }
 .pring { position: relative; width: 150px; height: 150px; display: grid; place-items: center; flex: none; }
 .pring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .pring .arc { transition: stroke-dasharray 1s linear; }
@@ -294,18 +312,21 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .shell.notch:not(.open) .lobes { top: 2px; }
 
 /* ---- Editing the layout (Layout.swift) ---- */
-@keyframes wiggle-e { 0%, 100% { transform: rotate(-0.55deg); } 50% { transform: rotate(0.55deg); } }
-@keyframes wiggle-t { 0%, 100% { transform: rotate(-2.2deg); } 50% { transform: rotate(2.2deg); } }
-.editing .page.on > [data-e] { animation: wiggle-e 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
+/* Each by its own angle and a little out of step (isle.js drawEdit), all on one clock. */
+@keyframes wiggle { 0%, 100% { transform: rotate(calc(var(--amp) * -1)); } 50% { transform: rotate(var(--amp)); } }
+.editing :is(.page.on, .going .page) > [data-e]:not(.spot), .editing .tabs .row > [data-k]:not(.plusslot, .lifted), .xbadge { animation: wiggle 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
 .editing .page.on > [data-e] * { pointer-events: none; }
-.editing .tabs .tab[data-p]:not([data-p="mates"]):not([data-p="settings"]) { animation: wiggle-t 0.3s ease-in-out infinite; animation-delay: var(--phase, 0s); }
-.reordering .editlayer { opacity: 0; }
-/* A change on its way (relay): nothing wiggles, the crosses wait. */
-.moving .editlayer { opacity: 0; }
-.moving .page.on > [data-e], .moving .tabs .tab { animation: none !important; }
-.editing .dragging {animation: none !important; z-index: 5; transition: none; opacity: 0.95; }
-.tab.plusslot { background: none; border: 1px dashed var(--label-3); color: var(--label-2); }
-.editlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+/* Something in the hand, or a change on its way (relay): the crosses wait; in relay nothing wiggles. */
+.editlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; transition: opacity 0.18s ease-in-out; }
+.holding .editlayer, .moving .editlayer { opacity: 0; }
+.moving .editlayer { transition: none; } /* (or they would be in the picture taken of the card) */
+/* (With the button down, whatever the hand passes over would look pressed. Let go, the next can be taken at once.) */
+.holding:not(.landing) .content *, .holding .editlayer > *, .moving .editlayer > * { pointer-events: none; }
+.moving .page.on > [data-e], .moving .tabs .row > * { animation: none !important; }
+/* (outline, not border: the slot is as wide as the gear it stands in for.) */
+.tab.plusslot { background: none; outline: 1px dashed var(--label-3); outline-offset: -1px; color: var(--label-2); }
+/* The tab of the page in the hand. */
+.tabs .lifted { opacity: 0.5; border-radius: 13px; outline: 1.5px dashed color-mix(in srgb, var(--accent) 85%, transparent); outline-offset: -1.5px; }
 .xbadge {
   position: absolute; width: 17px; height: 17px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35);
   display: grid; place-items: center; color: var(--label); pointer-events: auto; cursor: default;
@@ -314,9 +335,43 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .shelf { position: absolute; left: 24px; right: 24px; height: 34px; display: flex; align-items: center; gap: 8px; }
 .shelf-t { font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; }
 .chip-off { border: 1px dashed var(--fill-hi); }
-.chip-off.dragging { background: rgba(0, 0, 0, 0.6); }
+.chip-off.lifted { opacity: 0.35; }
+.shelf.tight .chip-off span { display: none; }
 .shelf-tip { flex: 1; text-align: right; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shelf-tip.warn { color: var(--accent); }
+/* What goes fades here (isle.js fadeOut). */
+.going { position: absolute; inset: 0; pointer-events: none; }
+.going .page { opacity: 1; transform: none; transition: none; }
+
+/* Where what is in the hand will land (LandingSpot): a dashed outline, the element faint in it, or nothing
+   while the hand holds all of it. */
+:is(.page, .going) > .spot { position: relative; }
+:is(.page, .going) > .spot > :not(.spot-rim) { opacity: 0.4; transition: opacity 0.18s ease-in-out; }
+:is(.page, .going) > .spot.bare > :not(.spot-rim) { opacity: 0; transition: none; } /* (at once: it is in the hand, not in two places) */
+body :is(.page, .going) > .plate.spot { background: rgba(0, 0, 0, 0.14); box-shadow: none; }
+body :is(.page, .going) > .plate.spot.bare { background: none; }
+.spot-rim { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.12s 0.16s; }
+.landing .spot-rim { opacity: 0; }
+.spot-rim rect {
+  x: 1px; y: 1px; width: calc(100% - 2px); height: calc(100% - 2px); rx: calc(var(--r-plate) - 1px);
+  fill: none; stroke: color-mix(in srgb, var(--accent) 85%, transparent); stroke-width: 2; stroke-dasharray: 7 5;
+}
+/* In the hand (GhostBlock): at the pointer, over everything. The whole element, held where it was taken hold
+   of, growing out of there; or a small capsule. Its plate is solid: see-through, it would run together with
+   what is under it. */
+.held { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; }
+.held-block {
+  position: absolute; left: 0; top: 0; translate: calc(var(--gx) * -100%) calc(var(--gy) * -100%); transform-origin: calc(var(--gx) * 100%) calc(var(--gy) * 100%);
+  opacity: 0; scale: 0.35; transition: opacity 0.18s ease-in-out, scale 0.28s var(--open), width 0.32s var(--close);
+}
+.held.full .held-block { opacity: 1; scale: 1.03; }
+.held-block > * { width: 100% !important; height: 100%; }
+.held .plate { transition: background 0.28s, box-shadow 0.28s; }
+body .held:not(.landing) .plate { background: #262626; box-shadow: inset 0 0 0 1px var(--fill), 0 6px 14px rgba(0, 0, 0, 0.45); }
+.held .held-pill { position: absolute; left: 0; top: var(--dy); translate: -50% -50%; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45); transition: opacity 0.18s ease-in-out, scale 0.28s var(--open); }
+.held:is(.full, .landing) .held-pill { opacity: 0; scale: 0.6; }
+.held.landing { transition: translate 0.28s var(--close); }
+.held.landing.full .held-block { scale: 1; }
 
 body.compact #shell { visibility: hidden; }
 body.compact #walkers, body.orb-mode #walkers { opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0s 0.25s; }
