@@ -41,6 +41,14 @@ import Testing
         for t in TerminalApp.known { if case .script = t.way { #expect(AutomationAccess.targets.contains(t.id)) } }   // 要控制它的，權限說明裡也要有
     }
 
+    @Test func launchedFromAToolLeavesNoMarks() {
+        let mine = ["PATH": "/usr/bin", "HOME": "/Users/x", "CLAUDE_CONFIG_DIR": "/x", "DESKMATES_PIN": "1"]
+        let marks = ["CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "x", "TERM": "xterm-ghostty", "GHOSTTY_RESOURCES_DIR": "/x", "SHLVL": "2"]
+        #expect(LaunchEnv.markers(in: mine.merging(marks) { a, _ in a }) == marks.keys.sorted())
+        #expect(LaunchEnv.markers(in: mine) == [])
+        #expect(LaunchEnv.markers(in: ["CLAUDE_CODE_USE_BEDROCK": "1", "PATH": "/usr/bin"]) == [])      // 從 Dock 打開：使用者自己設的不動
+    }
+
     @Test func appsAndFilesGoToDifferentPlaces() {
         func u(_ p: String) -> URL { URL(fileURLWithPath: p) }
         #expect(Shortcuts.onlyApps([u("/Applications/A.app"), u("/Applications/B.APP")]))

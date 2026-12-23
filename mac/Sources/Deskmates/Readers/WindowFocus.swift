@@ -161,15 +161,17 @@ enum NewTerminal {
         }
     }
 
-    // 在背景執行緒跑；開不了新桌面就不開終端，回傳原因。
+    // 在背景執行緒跑。中間哪一步做不到，至少把終端機叫到眼前，回傳要跟使用者說的話：
+    // 開不了新桌面＝開在現在的桌面；沒允許控制它、它不聽＝切到它現在的視窗。
     // desktop 是 false：不開新桌面、不填滿，只在那個螢幕現在的桌面上多一個視窗（點拖進來的終端機捷徑）
     static func open(on display: CGDirectDisplayID, with id: String, desktop: Bool = true) -> String? {
         let name = AutomationAccess.name(id)
         guard let app = TerminalApp.find(id), let url = TerminalApp.url(id) else { return L("找不到這個終端機", "That terminal isn't installed") }
         let origin = CGDisplayBounds(display).origin
-        if case .script = app.way, isRunning(id), !AutomationAccess.require(id) { return nil }
-        guard !desktop || newDesktop(at: origin) else { return L("開不了新桌面（指揮中心沒找到那個螢幕的「＋」）", "Couldn't add a desktop (no + button for that display in Mission Control)") }
-        if desktop { usleep(900_000) }   // 等切桌面的動畫跑完
+        if case .script = app.way, isRunning(id), !AutomationAccess.require(id) { bring(url); return nil }      // 怎麼允許由權限說明講
+        let fresh = desktop && newDesktop(at: origin)
+        if desktop { usleep(900_000) }   // 等切桌面（沒開成：關掉指揮中心）的動畫跑完
+        let note = desktop && !fresh ? L("開不了新桌面，先開在現在的桌面", "Couldn't add a desktop, so it opened on this one") : nil
         // 終端機沒開：先開起來，用它自己開的第一個視窗；開著：叫它開新視窗。
         // 不先 activate：系統「切到有這個 app 視窗的空間」會把畫面拉回舊桌面
         let running = isRunning(id)
@@ -187,7 +189,8 @@ enum NewTerminal {
             NSWorkspace.shared.openApplication(at: url, configuration: config)
         case .script(let line) where running:
             guard SessionFocus.okScript("tell application id \"\(id)\"\n\(line)\nreturn \"ok\"\nend tell") else {
-                return L("\(name) 沒有開新視窗", "\(name) didn't open a window")
+                bring(url)
+                return L("\(name) 沒有開新視窗，先切到它現在的視窗", "\(name) didn't open a new window, so here's the one it has")
             }
         case .link(let link) where running:
             guard let u = URL(string: link) else { return nil }
@@ -201,10 +204,14 @@ enum NewTerminal {
             if let w = windows(id).first(where: { !before.contains(CFHash($0)) }) { win = w; break }
             usleep(100_000)
         }
-        guard let win, let r = DispatchQueue.main.sync(execute: { fillRect(display) }) else { return desktop ? L("新桌面開好了，但沒抓到 \(name) 的視窗", "Desktop added, but the \(name) window didn't show up") : L("沒抓到 \(name) 的新視窗", "The new \(name) window didn't show up") }
+        guard let win, let r = DispatchQueue.main.sync(execute: { fillRect(display) }) else {
+            if fresh { return L("新桌面開好了，但沒抓到 \(name) 的視窗", "Desktop added, but the \(name) window didn't show up") }     // 這時切過去會被拉回舊桌面
+            bring(url)
+            return L("沒抓到 \(name) 的新視窗", "The new \(name) window didn't show up")
+        }
         leaveFullScreen(win)
         // 先搬到那個螢幕再放大（跨螢幕時一次設大小會被原本的螢幕夾住）
-        if let to = desktop ? r : place(rect(win), in: r) {
+        if let to = fresh ? r : place(rect(win), in: r) {
             set(win, kAXPositionAttribute, to.origin)
             set(win, kAXSizeAttribute, to.size)
             set(win, kAXPositionAttribute, to.origin)
@@ -213,8 +220,11 @@ enum NewTerminal {
         AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
         var pid: pid_t = 0
         if AXUIElementGetPid(win, &pid) == .success { NSRunningApplication(processIdentifier: pid)?.activate() }   // 新視窗已經在最前面，不會被拉走
-        return nil
+        return note
     }
+
+    /// 切到它現在的視窗；一個視窗都沒有時它自己會開一個。跟在 Dock 點它一樣，不用任何權限
+    private static func bring(_ url: URL) { NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) }
 
     /// 新視窗要不要搬：已經在那個螢幕上就不動（nil）；在別的螢幕就搬到中間，太大就縮到放得下
     static func place(_ w: CGRect, in r: CGRect) -> CGRect? {

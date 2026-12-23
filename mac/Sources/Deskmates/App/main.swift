@@ -69,6 +69,8 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "hook" {
     exit(0)
 }
 
+LaunchEnv.clean()      // 上面那些指令要用到原本的環境，所以等它們都過了才清
+
 // 已經有一隻開著就結束（開機自動啟動之後又手動點開）。用檔案鎖：同時開兩隻也只會留一隻。
 // exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
 let instanceLock: Int32 = {
