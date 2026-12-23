@@ -281,7 +281,7 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .sname { font-size: var(--fs-head); font-weight: var(--fw-strong); }
 .sver { font-size: var(--fs-body); color: var(--label-2); }
 .sbox {
-  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 14px;
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff38 transparent; padding: 4px 14px;
   border-radius: 16px;
 }
 /* A row: the icon and name on the left, the choices on the right; wrapped under when they don't fit. */
@@ -448,7 +448,7 @@ body.compact.line-alert::after {
   background: var(--accent, #fbb954); pointer-events: none;
 }
 .compact.line-alert #edge-guide::before { background: var(--accent, #fbb954); }
-.battery .devices { max-height: 100%; overflow-y: auto; align-content: safe center; }
+.battery .devices { max-height: 100%; overflow-y: auto; scrollbar-width: none; align-content: safe center; }
 .dev-name { max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-small); }
 
 /* A bug a mate fights and a parcel to open, on the island's edge (isle.js critters). */
