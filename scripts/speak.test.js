@@ -141,6 +141,9 @@ test('the title: the name in the transcript, else the prompt, else the folder', 
   await hook('UserPromptSubmit', { prompt: '這次問的' });
   await hook('Stop', {}, { s: 30, transcript: 'none' });
   assert.deepEqual(said, ['我取的 做完了！', '這次問的 做完了！']);
+  await hook('UserPromptSubmit', { prompt: '長'.repeat(200) });
+  await hook('Stop', {}, { s: 30 });
+  assert.equal(said[2], `${'長'.repeat(39)}… 做完了！`, 'a long one leaves room for the rest');
 });
 
 // ---- The page: isle.js say, sayNext ----

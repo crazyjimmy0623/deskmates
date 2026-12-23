@@ -83,7 +83,7 @@ class SessionNotices {
     s.state = state;
     s.since = now;
     if (state !== 'waiting' && !(ev.event === 'Stop' && long && !failed)) return;
-    const name = (transcript && await this.title(transcript)) || s.name || ev.project;
+    const name = clip((transcript && await this.title(transcript)) || s.name || ev.project, 40); // room for the rest
     if (state === 'done') return this.say(this.L(`${name} 做完了！`, `${name} is done!`));
     const asks = ev.message || [ev.tool, ev.detail].filter(Boolean).join(' · ');
     this.say(asks ? this.L(`${name}：${asks}`, `${name}: ${asks}`) : this.L(`${name} 在等你`, `${name} is waiting for you`));

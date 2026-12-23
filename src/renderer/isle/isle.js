@@ -1198,6 +1198,9 @@
             box.innerHTML = html;
             const t = box.querySelector('.time, .digits');
             if (t) fitText(t, t.classList.contains('time') ? 0.45 : 0.6);
+            // More than three lines of it: smaller, so that its end (done, or what is asked) is there too.
+            const m = box.querySelector('.msg:not(.hit)');
+            if (m) m.classList.toggle('long', m.scrollHeight > m.clientHeight + 1);
           }
         },
         resize(n) { shape(n); key = text = ''; return true; },
