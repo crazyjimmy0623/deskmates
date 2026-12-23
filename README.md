@@ -111,7 +111,7 @@ On Windows, pull the island down to turn it into a floating ball. Hover over the
 Deskmates doesn't record what you type or look inside windows. This is everything it reads and everything it sends over the network:
 
 - **Computer activity**: which app is in front, how long since the keyboard or mouse moved, and whether a key or mouse button was just pressed (only that one was, never which key).
-- **AI buddies**: hooks in Claude Code, Codex and Antigravity send events to `127.0.0.1` on your own computer; nothing leaves it. To spot Codex and Gemini reviews running in the background, it reads those two programs' command lines.
+- **AI buddies**: hooks in Claude Code, Codex and Antigravity send events to `127.0.0.1` on your own computer; nothing leaves it. To spot Codex and Gemini reviews running in the background, it reads those two programs' command lines. When a Claude is done or waiting for you, it looks up that conversation's title in the transcript Claude keeps on your computer, to tell you which one it is.
 - **Clipboard history**: when it's on, the last few things you copied, kept in memory only and gone when the app quits.
 - **Screen**: the frosted-glass cards blur the patch of screen behind them, in memory only, never saved. Screenshots and recordings happen only when you press for one, and go to your Pictures and Videos folders.
 - **Sync** (only if you turn it on): your save is encrypted with your sync code and uploaded to our server, `deskmates-sync.sunscargames.workers.dev`, which can't read it. It holds coins, the room, characters, your name and game settings, not which apps you use.
