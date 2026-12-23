@@ -122,7 +122,8 @@ if launchctl print "gui/$(id -u)/com.knightnotch.app" >/dev/null 2>&1; then
 fi
 
 # 裝了開機自動開（tools/login-item.sh）就順便重開，換成新編的
-if launchctl print "gui/$(id -u)/com.crazyjimmy0623.deskmates" >/dev/null 2>&1; then
+# （設定裡關掉「開機時啟動」會刪掉那個檔，launchd 要到登出才忘記它：這時候叫它重開，App 會自己結束）
+if [ -f "$HOME/Library/LaunchAgents/com.crazyjimmy0623.deskmates.plist" ] && launchctl print "gui/$(id -u)/com.crazyjimmy0623.deskmates" >/dev/null 2>&1; then
     launchctl kickstart -k "gui/$(id -u)/com.crazyjimmy0623.deskmates"
     echo "已重開 Deskmates"
 fi

@@ -3,6 +3,7 @@ import DeskArt
 import SwiftUI
 
 let notifyName = Notification.Name("com.crazyjimmy0623.deskmates.notify")
+let reopenName = Notification.Name("com.crazyjimmy0623.deskmates.reopen")   // 又開了一份 App：那一份結束，叫開著的這隻出來
 
 extension Notification.Name {
     static let deskToast = Notification.Name("deskToast")      // 引擎要說的話（Deskmates.swift → 島）
@@ -71,11 +72,20 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "hook" {
 
 LaunchEnv.clean()      // 上面那些指令要用到原本的環境，所以等它們都過了才清
 
-// 已經有一隻開著就結束（開機自動啟動之後又手動點開）。用檔案鎖：同時開兩隻也只會留一隻。
-// exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
+// 開機時啟動已經關掉，launchd 還照舊的那份把 App 叫起來（當掉之後）：不開（Core/LoginItem.swift）
+if LoginItem.stray { exit(0) }
+
+// 已經有一隻開著就結束，叫它把島打開（開機自動啟動之後又手動點開；LaunchAgent 自己開的不叫）。
+// 用檔案鎖：同時開兩隻也只會留一隻。exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
 let instanceLock: Int32 = {
     let fd = open(NSTemporaryDirectory() + "com.crazyjimmy0623.deskmates.lock", O_CREAT | O_RDWR, 0o600)
-    if fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0 { exit(0) }
+    if fd < 0 { exit(0) }
+    if flock(fd, LOCK_EX | LOCK_NB) != 0 {
+        if !LoginItem.isJob {
+            DistributedNotificationCenter.default().postNotificationName(reopenName, object: nil, userInfo: nil, deliverImmediately: true)
+        }
+        exit(0)
+    }
     return fd
 }()
 
@@ -261,9 +271,13 @@ struct Bunbun: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var island = IslandController()   // 動態島那隻邦邦（Island/IslandController.swift）
     var wallpaper: DesktopWallpaper?
+    private let openedAt = ProcessInfo.processInfo.systemUptime
+    private var started = false      // 島出來了（第一次用要先走完權限設定）
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        LoginItem.openedAsItem = LoginItem.isLoginEvent(NSAppleEventManager.shared().currentAppleEvent)
         NSApp.setActivationPolicy(.accessory)
+        DistributedNotificationCenter.default().addObserver(forName: reopenName, object: nil, queue: .main) { [weak self] _ in self?.reopened() }
         WheelSideways.shared.install()
         if SelfTest.testing || SelfTest.demo || SelfTest.flight || ProcessInfo.processInfo.environment["DESKMATES_PIN"] != nil {
             startFeatures()
@@ -275,7 +289,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// 開著的時候在 Finder、Spotlight 又點了一次
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        reopened()
+        return false
+    }
+
+    /// 又被打開一次：島打開給你看（Windows：index.js 的 second-instance）。還在權限設定那一步就把它拿到前面
+    private func reopened() {
+        guard LoginItem.answers(atLogin: LoginItem.isJob || LoginItem.openedAsItem, after: ProcessInfo.processInfo.systemUptime - openedAt) else { return }
+        if started { island.comeUp() } else { PermissionGuide.shared.begin() }
+    }
+
     private func startFeatures() {
+        started = true
+        DispatchQueue.global(qos: .utility).async { LoginItem.tidy() }
         // 睡醒：另一台電腦可能玩過了，馬上問一次
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             DeskmatesLink.engine?.sync.run()

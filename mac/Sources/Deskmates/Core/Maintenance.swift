@@ -109,13 +109,11 @@ enum AppMaintenance {
             let defaults = UserDefaults.standard
             defaults.setPersistentDomain(plan.preferences(defaults.persistentDomain(forName: domain) ?? [:]), forName: domain)
             if plan.mode == .uninstall {
+                if plan.removeAgent { LoginItem.forget() }      // macOS can only drop the login item while the app is still there.
                 try fm.trashItem(at: app, resultingItemURL: nil)
                 if plan.removeAgent && hasAgent {
                     // The job may own this process. Only unload it after the save and cleanup.
-                    let job = Process()
-                    job.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-                    job.arguments = ["bootout", "gui/\(getuid())/\(domain)"]
-                    try job.run()
+                    LoginItem.bootOut()
                 }
             } else {
                 try scheduleRestart()
