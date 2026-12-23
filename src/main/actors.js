@@ -249,10 +249,10 @@ class Actors extends EventEmitter {
         this.emit('permission', a);
         break;
       case 'Notification':
-        if (ev.notificationType === 'permission_prompt' || /permission/i.test(ev.message)) this.setState(a, 'wait', 'wait');
+        if (ev.notificationType === 'permission_prompt' || ev.notificationType === 'elicitation_dialog' || /permission/i.test(ev.message)) this.setState(a, 'wait', 'wait');
         else if (ev.notificationType === 'idle_prompt' || /waiting for your input/i.test(ev.message)) {
           if (a.state !== 'sleep') this.say(a, this.t('💬 等你回覆～', '💬 Waiting for your reply'), 6000);
-        } else if (ev.message) this.say(a, `🔔 ${ev.message}`, 5000);
+        } else if (ev.message) this.say(a, `🔔 ${clip(ev.message, 60)}`, 5000);
         break;
       case 'Stop':
         this.setState(a, 'done');

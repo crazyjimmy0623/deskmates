@@ -104,11 +104,16 @@ function boot() {
   // Recording the showreel: only its own made-up sessions; the AI tools really at work on this computer
   // say nothing in the video.
   const REEL = process.argv.includes('--showreel');
+  // An AI done after a long turn, or waiting for you: the island's card opens and says it, whichever form
+  // the island has (isle.js say). With the mates off too: it is about the work, not their game.
+  const { SessionNotices } = require('./session-notice');
+  const notices = new SessionNotices({ L, say: (text) => windows.broadcast('fx', { type: 'announce', text, loud: true }) });
   const dispatchClaude = (payload, { demo = false, meta = null } = {}) => {
     if (REEL && !demo) return;
     const ev = summarize(payload);
     if (debug) console.log('[deskmates] hook', ev?.event, ev?.project, ev?.tool || '');
     if (!ev) return;
+    if (!demo && store.settings.sources.claude) notices.hook(`claude:${ev.session}`, ev, { claude: true, transcript: payload.transcript_path });
     actors.claude(demo ? { ...ev, demo: true } : ev);
     if (!demo) notePid(`claude:${ev.session}`, meta);
   };
@@ -129,6 +134,8 @@ function boot() {
     if (!ev) return;
     if (!ev.cwd) ev.project = AGENT_NAMES[agent];
     if (debug) console.log('[deskmates] hook', agent, ev.event, ev.project, ev.tool || '');
+    const failed = agent === 'agy' && (!!p.error || p.terminationReason === 'error' || p.terminationReason === 'max_steps_exceeded');
+    if (!demo) notices.hook(`${agent}:${ev.session}`, ev, { failed });
     actors.claude(demo ? { ...ev, demo: true } : ev, agent);
     notePid(`${agent}:${ev.session}`, meta);
   };
@@ -162,14 +169,13 @@ function boot() {
   checkBattery(sendPower);
   if (process.platform === 'win32') {
     const fsPath = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Unity', 'Editor', 'Editor.log');
-    // Unity: its bubbles from Editor.log; whether it is compiling / in Play (the card's top-right chip)
-    // from the com.unity.pipeline package's server when there is one, else compiling from the log.
-    let logCompiling = false;
-    const readUnity = require('./unity-log').watch(fsPath, (event) => {
-      if (event === 'compile') logCompiling = true;
-      else if (event === 'compiled' || event === 'error') logCompiling = false;
-      windows.broadcast('isle', { unity: event });
-    });
+    // Unity: whether it is compiling / in Play (the card's top-right chip, 編譯中… beside your mate) from the
+    // com.unity.pipeline package's server when there is one, else compiling from Editor.log; how a compile
+    // went, and builds, from the log. With the mates off too, as on the Mac.
+    const unityNews = new (require('./unity-news').UnityNews)({ L,
+      bubble: (said) => windows.broadcast('isle', { unitySaid: said }),
+      card: (text) => windows.broadcast('fx', { type: 'announce', text }) });
+    const readUnity = require('./unity-log').watch(fsPath, (event, seconds) => unityNews.log(event, seconds));
     const unityStatus = require('./unity-status').watcher();
     // GPT / Gemini reviews (Mac: IslandController.readWatchers, Deskmates.forward(agents:)): a running
     // `codex exec` / `agy -p` walks out as a mate; done, it cheers and goes back in 20 s later. Not when a
@@ -207,7 +213,8 @@ function boot() {
           reviewers = running;
         }
         const u = await unityStatus(all);
-        const state = { compiling: u.known ? u.compiling : u.running && logCompiling, playing: u.known && u.playing };
+        await readUnity(true); // after it: a compile that is over has its errors in the log by now
+        const state = unityNews.state(u);
         const key = JSON.stringify(state);
         // Now and then again too, for a page that has just (re)loaded.
         if (key !== unitySent || ++watchTicks % 15 === 0) {
@@ -234,8 +241,7 @@ function boot() {
     };
     readPower();
     const powerTimer = setInterval(readPower, 60000);
-    const unityTimer = setInterval(() => readUnity(true), 1500);
-    app.once('will-quit', () => { clearInterval(powerTimer); clearInterval(unityTimer); });
+    app.once('will-quit', () => clearInterval(powerTimer));
   }
   // Settings as the windows get them: without the link to other computers (its code is the key to the save).
   const outward = (s) => { const { sync: _, ...rest } = s; return rest; };
@@ -260,6 +266,7 @@ function boot() {
         if (windows.isle && windows.isleHidden) {
           windows.isleOverride = true;
           windows.isle.show();
+          windows.tellUnseen();
         }
         windows.broadcast('isle', { hotkey: true });
         // Focused, so clicking anywhere else (the window losing focus) closes it again.
@@ -299,7 +306,9 @@ function boot() {
   activity.on('input', (kind) => {
     if (store.settings.sources.activity && store.settings.island?.mates !== false) windows.broadcast('fx', { type: 'input', kind });
   });
+  const screenWatch = require('./unseen').watchScreen({ powerMonitor, tell: (on) => windows.setScreenUnseen(on) });
   activity.on('idle', (seconds) => {
+    screenWatch.check(seconds);
     windows.setAway(seconds >= 300);
     if (store.settings.sources.activity) actors.setIdle(seconds);
   });
@@ -576,6 +585,7 @@ function boot() {
     return { ok: true };
   });
   if (process.platform === 'win32') {
+    try { require('./unseen').watchDisplay(windows.isle, (off) => screenWatch.set('off', off)); } catch (e) { note(`screen off: ${e.message}`); }
     trayIcon(windows, store);
     updater = require('./updater').setupUpdater({ note, onReady: updateReady });
   }

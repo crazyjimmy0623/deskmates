@@ -126,6 +126,7 @@ canvas { image-rendering: pixelated; display: block; }
 .clock .msg.hit { font-size: var(--fs-title); font-weight: var(--fw-strong); white-space: nowrap; transform-origin: 0 60%; animation: clock-hit 0.4s var(--press) both; }
 @keyframes clock-hit { from { opacity: 0; transform: scale(0.2); } }
 .clock .msg { font-size: var(--fs-head); font-weight: var(--fw-strong); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.clock .msg.long { font-size: var(--fs-sub); -webkit-line-clamp: 7; }
 .countdown { display: grid; gap: 4px; justify-items: start; }
 .countdown small { font-size: var(--fs-body); font-weight: var(--fw-strong); }
 .countdown .digits { font-size: var(--fs-hero); font-weight: var(--fw-strong); line-height: 1.05; }

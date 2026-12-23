@@ -465,6 +465,7 @@ class Windows {
   // it. Pulled off the bar it starts inside that range: nothing pulls until it has been out of it.
   // x, y: where the ball would go (Orb.step); null when the carry ends. Returns where it goes.
   dockPull(x, y, start) {
+    if (start || x == null) this.tellUnseen();
     if (start) { this.dockArmed = false; clearTimeout(this.slotOff); }
     if (x == null) { this.dockHint(0, false); return null; }
     const n = ORB_BALL.size, cx = x + n / 2, cy = y + n / 2;
@@ -712,6 +713,23 @@ class Windows {
       this.sentOrbMode = orbMode;
       w.webContents.send('isle', { compact, orbMode });
     }
+    if (force) this.sentUnseen = false; // (a page starts out seen)
+    this.tellUnseen();
+  }
+
+  // What the island has to say waits (isle.js sayNext) while nobody can see it: the screen locked, asleep or
+  // off (unseen.js), or a full-screen app over the island. And while the drop is in the hand: the card
+  // would open where it was picked up.
+  tellUnseen() {
+    const on = !!(this.screenUnseen || this.isleHidden || this.orb?.moving);
+    if (on === !!this.sentUnseen || !this.isle || this.isle.isDestroyed()) return;
+    this.sentUnseen = on;
+    this.isle.webContents.send('isle', { unseen: on });
+  }
+
+  setScreenUnseen(on) {
+    this.screenUnseen = on;
+    this.tellUnseen();
   }
 
   setForegroundCover(fullscreen, maximized, displayId, bounds) {

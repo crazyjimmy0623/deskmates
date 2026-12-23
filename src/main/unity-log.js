@@ -35,7 +35,7 @@ function watch(file, notify) {
           compiling = false;
           notify('compiled');
         } else if (/^Entering Playmode\b/i.test(line)) notify('play');
-        else if (/^Build completed with a result of '/.test(line)) notify(line.includes("'Succeeded'") ? 'built' : 'failed');
+        else if (/^Build completed with a result of '/.test(line)) notify(line.includes("'Succeeded'") ? 'built' : 'failed', Number(/ in (\d+) seconds/.exec(line)?.[1] || 0));
       }
     } catch { /* Editor absent, rotating, or briefly sharing the log exclusively. */ }
     finally { if (handle) await handle.close(); busy = false; }
