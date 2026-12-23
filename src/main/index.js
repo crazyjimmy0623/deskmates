@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, powerMonitor, screen, shell } = require('electron');
+require('./launch-env').clean(); // first: everything we open gets this environment
 const fs = require('fs');
 const path = require('path');
 
@@ -489,7 +490,6 @@ function boot() {
     ]);
     menu.popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => resolve(picked), 0) });
   }));
-  // The AI card's "＋ 終端": a new Windows Terminal (or a plain console without it).
   handle('settings:reveal', () => shell.showItemInFolder(store.file));
   // A row on the card's AI element: bring that session's window forward (Mac: IslandController.focus).
   // (handle() gives the event last: what the page sent comes first.)
@@ -497,28 +497,12 @@ function boot() {
     const a = actors.map.get(String(id));
     return !!a?.pid && sessionWindow.focusSession(a.pid);
   });
-  // 開新終端 (Mac: NewTerminal, a full-screen Ghostty in a new Space on that display): a new Windows
-  // Terminal window, maximized on the display asked for; cmd when there is no Windows Terminal.
-  handle('isle:displays', () => screen.getAllDisplays().map((d) => ({ id: d.id, internal: !!d.internal })));
-  handle('isle:terminal', (displayId) => {
-    const { spawn } = require('child_process');
-    const run = (cmd, args) => {
-      const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false });
-      p.unref();
-      return p;
-    };
-    const d = screen.getAllDisplays().find((x) => x.id === displayId);
-    // --pos takes physical pixels; any point inside that display's work area picks it, then -M fills it.
-    const at = d && screen.dipToScreenPoint({ x: d.workArea.x + 60, y: d.workArea.y + 60 });
-    const args = at ? ['-w', 'new', '--pos', `${Math.round(at.x)},${Math.round(at.y)}`, '-M'] : ['-w', 'new'];
-    run('wt.exe', args).on('error', () => run('cmd.exe', ['/c', 'start', 'cmd.exe']));
-  });
 
   // Island elements with a main-process side of their own (src/main/<name>.js setup()).
-  const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note,
+  const moduleCtx = { ipcMain, handle, broadcast: (c, d) => windows.broadcast(c, d), app, store, windows, note, L,
     onMedia: (m) => actors.setPresent('media', !!m?.playing) };
   const islandModules = [];
-  for (const name of ['git', 'media', 'tray', 'shot', 'wallpaper', 'room-window']) {
+  for (const name of ['git', 'media', 'tray', 'shortcuts', 'shot', 'wallpaper', 'room-window']) {
     try { islandModules.push(require(`./${name}`).setup(moduleCtx)); } catch (e) { note(`${name}: ${e.stack || e}`); }
   }
   ctx.islandModules = islandModules;

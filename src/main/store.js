@@ -57,6 +57,10 @@ const DEFAULTS = {
       shotPlaced: false, // the screenshot cell was put into a layout of your own once (isle.js placeShot)
       hotkey: 'ctrl+alt+space', // '' = none
       layout: null, // the card's pages: [[element, ...], ...], null = the default
+      // The shortcuts block, in order (shared/shortcuts.js): paths of apps, files and folders (~ is the home
+      // folder), 'terminal' (the first one installed) or 'terminal:wt' and so on. null = just the terminal,
+      // which had its button on the AI block before; a first run starts with none.
+      shortcuts: null,
       gitRoots: null, // folders to look for repos in, null = the usual places
     },
   },
@@ -121,6 +125,7 @@ class Store extends EventEmitter {
       }
     }
     this.data = mergeDefaults(DEFAULTS, raw);
+    if (this.firstRun) this.data.settings.island.shortcuts = [];
     for (const id of STARTER_ITEMS) if (!this.data.progress.owned.includes(id)) this.data.progress.owned.push(id);
     // Things taken out of the game (Bru and Okai) leave the collection, and whoever wore one
     // changes back to the usual look.

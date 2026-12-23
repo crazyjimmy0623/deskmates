@@ -163,6 +163,12 @@ button.addEventListener('pointerenter', e => {
   hoverTimer = setTimeout(() => { if (!press && !moving) desk.send('orb:gesture', 'hover'); }, 180);
 });
 button.addEventListener('pointerleave', () => { clearTimeout(hoverTimer); desk.send('orb:gesture', 'leave'); });
+// Files dragged onto it: the card opens at once, whichever way it usually does, to drop them on.
+document.addEventListener('dragenter', e => {
+  if (e.relatedTarget || moving || ![...(e.dataTransfer?.types || [])].includes('Files')) return;
+  desk.send('orb:gesture', 'hover', { files: true });
+});
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) desk.send('orb:gesture', 'leave'); });
 // ---- Dragging: a drop of water ------------------------------------------------------------------
 // The window follows the pointer (main, Orb.step, asked once a frame). The drop stretches along the
 // way it moves and trails a little behind; let go, it wobbles back round and settles with a squash.
