@@ -3,6 +3,7 @@
 // enough, the text copied lately beside it (Extras.swift ClipColumn). Files dragged onto the card go
 // in (Island.swift drop); new screenshots come in by themselves (the main side, tray.js). Click a
 // file to open it, drag it out to put it somewhere, right-click to show it in Explorer or take it out.
+// Icons only, both of them: what each one is, it says in its tooltip.
 (function () {
   const d = window.desk;
   // The SF Symbols this page uses that the island doesn't have, on its 24 grid.
@@ -14,6 +15,8 @@
     dropIn: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM10.9 6.4v7.5l-2.8-2.8-1.5 1.5 5.4 5.4 5.4-5.4-1.5-1.5-2.8 2.8V6.4z"/>',
     // doc.on.clipboard
     clipboard: `<path d="M8.6 20.6H6.2A2.2 2.2 0 0 1 4 18.4V6.4a2.2 2.2 0 0 1 2.2-2.2h8.2a2.2 2.2 0 0 1 2.2 2.2v1.5" ${S} stroke-width="1.7"/><rect x="7.4" y="2.4" width="5.8" height="3.6" rx="1.3"/><rect x="10.6" y="9.6" width="9.4" height="12" rx="1.9" ${S} stroke-width="1.7"/><path d="M13.3 13.8h4M13.3 17.2h4" ${S} stroke-width="1.5"/>`,
+    // text.quote
+    quote: `<path d="M3.2 5.5v13M7.6 6.6h13.2M7.6 12h13.2M7.6 17.4h8" ${S} stroke-width="2"/>`,
     // checkmark
     tick: `<path d="M5 12.8l4.4 4.4L19.2 7.2" ${S} stroke-width="2.4"/>`,
   };
@@ -136,23 +139,27 @@
     K = kit;
     kit.addIcons(ICONS);
     const ic = kit.ic;
-    // Wide enough (640): a 300-wide column of copied text on the right, 12 apart.
-    const wide = w >= 640 && limit > 0;
     const el = document.createElement('div');
     el.className = 'tray-wrap';
-    el.style.width = `${Math.floor(w)}px`;
+    // Wide enough (500): a column of copied text on the right, 12 apart; the tray has the rest.
+    const lay = (n) => {
+      el.style.width = `${Math.floor(n)}px`;
+      el.classList.toggle('two', n >= 500 && limit > 0);
+      el.style.setProperty('--clips-w', n >= 640 ? '300px' : '220px');
+      return true;
+    };
+    lay(w);
 
-    const plate = kit.plate('tray', wide ? w - 300 - 12 : w);
-    plate.innerHTML = `<div class="tray-head">${ic('tray')}<span class="t"></span><span class="sp"></span><span class="tray-sw"></span><span class="tray-clear"></span></div>`
-      + '<div class="tray-zone"><div class="tray-drop"><svg class="dash"><rect/></svg><div class="hint"><i></i><span></span></div></div>'
-      + '<div class="tray-list"></div></div>';
+    const plate = kit.plate('tray', w);
+    const top = (icon) => `<div class="tray-head"><i class="what">${ic(icon)}</i><span class="sp"></span><span class="tray-sw"></span><span class="fchip tray-clear">${ic('trash')}</span></div>`;
+    plate.innerHTML = top('tray')
+      + '<div class="tray-zone"><div class="tray-drop"><svg class="dash"><rect/></svg><i></i></div><div class="tray-list"></div></div>';
     el.append(plate);
-    const head = plate.querySelector('.tray-head .t');
+    const what = plate.querySelector('.what');
     const clear = plate.querySelector('.tray-clear');
     const sw = plate.querySelector('.tray-sw');
-    const headRow = plate.querySelector('.tray-head');
     // The tray's own two switches (TrayView.switches): screenshots come in by themselves, and the
-    // copied text on the right. With words when they fit, else just the icons.
+    // copied text on the right.
     sw.addEventListener('click', (e) => {
       const c = e.target.closest('[data-sw]');
       if (!c) return;
@@ -164,20 +171,15 @@
       const isl = kit.settings()?.island || {};
       const shots = isl.screenshotsToTray ?? true;
       const clipsOn = (isl.clipboardHistory ?? 8) > 0;
-      const k = [shots, clipsOn, kit.L('zh', 'en'), files.length].join('|');
+      const k = [shots, clipsOn, kit.L('zh', 'en')].join('|');
       if (k === swKey) return;
       swKey = k;
-      for (const words of [true, false]) {
-        sw.innerHTML = kit.chip('camera', words ? kit.L('截圖', 'Shots') : null, shots,
-          shots ? kit.L('截圖會自動放進托盤。按一下關掉', 'Screenshots land in the tray. Click to turn off') : kit.L('截圖不進托盤。按一下打開', 'Screenshots stay out of the tray. Click to turn on'), 'data-sw="shots"')
-          + kit.chip('clipboard', words ? kit.L('剪貼簿', 'Clipboard') : null, clipsOn,
-            clipsOn ? kit.L('記著剛剛複製的文字（托盤夠寬時在右邊）。按一下關掉', 'Keeps the text you copied (on the right when the tray is wide). Click to turn off') : kit.L('不記複製的文字。按一下打開', "Copied text isn't kept. Click to turn on"), 'data-sw="clips"');
-        if (headRow.scrollWidth <= headRow.clientWidth + 0.5) break;
-      }
+      sw.innerHTML = kit.chip('camera', null, shots,
+        shots ? kit.L('截圖會自動放進托盤。按一下關掉', 'Screenshots land in the tray. Click to turn off') : kit.L('截圖不進托盤。按一下打開', 'Screenshots stay out of the tray. Click to turn on'), 'data-sw="shots"')
+        + kit.chip('clipboard', null, clipsOn,
+          clipsOn ? kit.L('記著剛剛複製的文字（托盤夠寬時在右邊）。按一下關掉', 'Keeps the text you copied (on the right when the tray is wide). Click to turn off') : kit.L('不記複製的文字。按一下打開', "Copied text isn't kept. Click to turn on"), 'data-sw="clips"');
     };
     const drop = plate.querySelector('.tray-drop');
-    const hintIcon = drop.querySelector('.hint i');
-    const hintText = drop.querySelector('.hint span');
     const list = plate.querySelector('.tray-list');
 
     clear.addEventListener('click', () => kit.live(() => d.invoke('tray:clear')));
@@ -204,29 +206,25 @@
       e.preventDefault();
     }, { passive: false });
 
-    let col = null;
-    if (wide) {
-      col = kit.plate('clips', 300);
-      col.innerHTML = `<div class="tray-head">${ic('clipboard')}<span class="t"></span><span class="sp"></span><span class="tray-clear"></span></div>`
-        + '<div class="clip-empty"><span></span></div><div class="clip-list"></div>';
-      el.append(col);
-      col.querySelector('.tray-clear').addEventListener('click', () => kit.live(() => d.invoke('clip:clear')));
-      col.querySelector('.clip-list').addEventListener('click', (e) => {
-        const row = e.target.closest('.clip-row');
-        if (!row) return;
-        const s = row.text;
-        kit.live(() => {
-          d.invoke('clip:copy', s).catch(() => {});
-          copied = s;
-          clearTimeout(copiedTimer);
-          copiedTimer = setTimeout(() => {
-            if (copied === s) copied = null;
-            draw();
-          }, 1200);
+    const col = kit.plate('clips', 300);
+    col.innerHTML = `${top('clipboard')}<div class="clip-empty">${ic('quote')}</div><div class="clip-list"></div>`;
+    el.append(col);
+    col.querySelector('.tray-clear').addEventListener('click', () => kit.live(() => d.invoke('clip:clear')));
+    col.querySelector('.clip-list').addEventListener('click', (e) => {
+      const row = e.target.closest('.clip-row');
+      if (!row) return;
+      const s = row.text;
+      kit.live(() => {
+        d.invoke('clip:copy', s).catch(() => {});
+        copied = s;
+        clearTimeout(copiedTimer);
+        copiedTimer = setTimeout(() => {
+          if (copied === s) copied = null;
           draw();
-        });
+        }, 1200);
+        draw();
       });
-    }
+    });
 
     let first = true;
     let lang = '';
@@ -234,8 +232,6 @@
       draw() {
         const n = files.length;
         const words = kit.L('zh', 'en');
-        head.textContent = n ? kit.L(`托盤（${n}）`, `Tray (${n})`) : kit.L('托盤', 'Tray');
-        clear.textContent = kit.L('清空', 'Clear');
         clear.classList.toggle('hidden', !n);
         drawSwitches();
         // Empty, or files over the card: the dashed box that says what to do.
@@ -246,9 +242,13 @@
         const key = `${target}|${words}`;
         if (key !== lang) {
           lang = key;
-          hintIcon.innerHTML = ic(target ? 'dropIn' : 'trayIn');
-          hintText.textContent = target ? kit.L('放開就收進托盤', 'Drop to keep it in the tray')
-            : kit.L('把檔案拖到島上先放著，之後再拖出去', 'Drag files onto the island to keep them here, drag them out later');
+          what.title = kit.L('托盤', 'Tray');
+          clear.title = kit.L('清空托盤（檔案還在原本的地方）', 'Clear the tray (the files stay where they are)');
+          drop.querySelector('i').innerHTML = ic(target ? 'dropIn' : 'trayIn');
+          drop.title = kit.L('把檔案拖到島上先放著，之後再拖出去', 'Drag files onto the island to keep them here, drag them out later');
+          col.querySelector('.what').title = kit.L('剛剛複製的：點一下再複製一次', 'Recently copied. Click one to copy it again');
+          col.querySelector('.tray-clear').title = kit.L('清空複製的文字', 'Clear the copied text');
+          col.querySelector('.clip-empty').title = kit.L('複製的文字會出現在這裡，點一下再複製一次', 'Text you copy shows up here. Click to copy it again');
         }
         keyed(list, files.map((f) => f.path), (p) => {
           const it = document.createElement('div');
@@ -271,29 +271,22 @@
           if (it.lastChild.textContent !== f.name) it.lastChild.textContent = f.name;
         }, !first);
 
-        if (col) {
-          col.querySelector('.tray-head .t').textContent = kit.L('剛剛複製的', 'Recently copied');
-          const cc = col.querySelector('.tray-clear');
-          cc.textContent = kit.L('清空', 'Clear');
-          cc.classList.toggle('hidden', !clips.length);
-          const empty = col.querySelector('.clip-empty');
-          empty.classList.toggle('hidden', clips.length > 0);
-          empty.firstChild.textContent = kit.L('複製的文字會出現在這裡，點一下再複製一次', 'Text you copy shows up here. Click to copy it again');
-          keyed(col.querySelector('.clip-list'), clips, (s) => {
-            const row = document.createElement('div');
-            row.className = 'clip-row';
-            row.text = s;
-            // One line: trimmed, the first 200 characters, line breaks as ⏎.
-            row.innerHTML = `<span class="tx">${kit.esc([...s.trim()].slice(0, 200).join('').replace(/\r\n|\r|\n/g, ' ⏎ '))}</span><i></i>`;
-            return row;
-          }, (row, s) => {
-            const on = copied === s;
-            if (row.classList.contains('copied') !== on) {
-              row.classList.toggle('copied', on);
-              row.lastChild.innerHTML = on ? ic('tick') : '';
-            }
-          }, !first);
-        }
+        col.querySelector('.tray-clear').classList.toggle('hidden', !clips.length);
+        col.querySelector('.clip-empty').classList.toggle('hidden', clips.length > 0);
+        keyed(col.querySelector('.clip-list'), clips, (s) => {
+          const row = document.createElement('div');
+          row.className = 'clip-row';
+          row.text = s;
+          // One line: trimmed, the first 200 characters, line breaks as ⏎.
+          row.innerHTML = `<span class="tx">${kit.esc([...s.trim()].slice(0, 200).join('').replace(/\r\n|\r|\n/g, ' ⏎ '))}</span><i></i>`;
+          return row;
+        }, (row, s) => {
+          const on = copied === s;
+          if (row.classList.contains('copied') !== on) {
+            row.classList.toggle('copied', on);
+            row.lastChild.innerHTML = on ? ic('tick') : '';
+          }
+        }, !first);
         first = false;
       },
     };
@@ -303,6 +296,7 @@
     let seenAt = 0;
     return {
       el,
+      resize: lay,
       update(now) {
         drawSwitches(); // the settings changed (the chips themselves, or from another computer)
         // Just shown: files moved or deleted since drop out (setExpanded's tray.prune()).
