@@ -1533,6 +1533,10 @@
     const el = plate('settings', w);
     let key = '';
     let shown = false; // rendered since the card last closed
+    // 恢復初始設定 (MaintenanceGuide.swift), in the box's place while it is asked: what to keep, then once more with
+    // the choices written out and a box to tick. Folding the card away is Cancel. { save, wallpaper, settings: kept or
+    // not, sure: on the second step, seen: ticked, busy, error }
+    let resetPlan = null;
     const pill = (text, on, attrs) => `<div class="cap${on ? ' on' : ''}" ${attrs}>${text}</div>`;
     // A button that does something (not a choice): white words.
     const act = (text, attrs) => `<div class="act" ${attrs}>${text}</div>`;
@@ -1608,10 +1612,44 @@
         // Developer test (settings.devTools in the settings file): a bug or a parcel right now.
         return (s.devTools === true ? row('sparkle', '開發者測試', 'Developer test', act(L('來一隻蟲', 'Send a bug'), 'data-fxtest="bug"') + act(L('送個包裹', 'Send a parcel'), 'data-fxtest="chest"')) + SEP : '')
           + row('folder', '在檔案總管顯示', 'Show in File Explorer', act(esc(settingsFile), 'data-reveal="1"'))
-          + (windowsPlatform ? SEP + row('trash', '解除安裝', 'Uninstall', act(L('打開「應用程式」設定', 'Open Apps settings'), 'data-uninstall="1"'))
-            + note(L('在清單裡找到 Deskmates 再按解除安裝。存檔會留著，重新安裝後接著玩。', 'Find Deskmates in the list and uninstall it. Your save stays for when you come back.')) : '');
+          + (windowsPlatform ? SEP + row('restart', '恢復初始設定', 'Reset Deskmates', act(L('選擇保留項目', 'Choose what to keep'), 'data-reset="ask"'))
+            + note(L('下一步可選擇保留存檔和桌布。雲端存檔不受影響。', 'Choose what to keep before confirming. Cloud saves are unaffected.'))
+            + SEP + row('trash', '解除安裝', 'Uninstall', act(L('打開「應用程式」設定', 'Open Apps settings'), 'data-uninstall="1"'))
+            + note(L('在清單裡找到 Deskmates 再按解除安裝。AI 連接會一起移除；存檔會留著，重新安裝後接著玩。', 'Find Deskmates in the list and uninstall it. The AI connections go with it; your save stays for when you come back.')) : '');
       },
     };
+    const RESET = [['save', 'people', '角色、房間與遊戲進度', 'Characters, room and progress'], ['wallpaper', 'photo', '桌布與輪播設定', 'Wallpapers and rotation'], ['settings', 'sliders', '個人設定與版面', 'Preferences and layout']];
+    const resetHead = (p) => `<span class="sname">${p.sure ? L('確認變更', 'Review changes') : L('要保留哪些資料？', 'What do you want to keep?')}</span><span class="sp"></span>`
+      + (p.sure ? act(L('上一步', 'Back'), `data-reset="back"${p.busy ? ' data-off="1"' : ''}`) + `<div class="act stop" data-reset="go"${p.seen && !p.busy ? '' : ' data-off="1"'}>${L('重設並重新啟動', 'Reset and restart')}</div>`
+        : act(L('取消', 'Cancel'), 'data-reset="cancel"') + `<div class="act pri" data-reset="next">${L('下一步', 'Continue')}</div>`);
+    const resetBody = (p) => RESET.map(([k, icon, zh, en]) => row(icon, zh, en, p.sure
+      ? `<span class="skeep${p[k] ? ' on' : ''}">${p[k] ? L('保留', 'Keep') : L('移除', 'Remove')}</span>`
+      : pill(L('保留', 'Keep'), p[k], `data-keep="${k}:1"`) + pill(L('移除', 'Remove'), !p[k], `data-keep="${k}:"`))).join(SEP) + SEP
+      + (p.sure ? `<div class="srow stick" data-reset="seen"><div class="slab"><i class="${p.seen ? 'on' : ''}">${p.seen ? ic('check') : ''}</i><span>${L('我已確認要保留和移除的項目', 'I reviewed what to keep and remove')}</span></div></div>` : '<div class="sgap"></div>')
+      + (p.error ? note(p.error, true) : '')
+      + note(p.sure ? L('未保留的檔案和現在存檔的副本會移到資源回收筒。同步和 AI 連接會中斷，快取會清除，然後 Deskmates 重新啟動。',
+        'Unselected files and a copy of your save go to the Recycle Bin. Sync and AI connections stop, caches are cleared, and Deskmates restarts.')
+        : L('只影響這台電腦，雲端存檔會保留。同步和 AI 連接會中斷。未保留的檔案會移到資源回收筒。', 'Only this PC is affected. Cloud saves stay intact. Sync and AI connections will stop. Unselected files will move to the Recycle Bin.')
+        + (p.wallpaper ? '' : L('桌布會換回你原本的。', ' Your own wallpaper comes back.')));
+    function stepReset(what) {
+      if (what === 'ask') resetPlan = { save: true, wallpaper: true, settings: false };
+      else if (what === 'cancel') resetPlan = null;
+      else if (what === 'next') resetPlan.sure = true;
+      else if (what === 'back') resetPlan = { ...resetPlan, sure: false, seen: false, error: '' };
+      else if (what === 'seen') resetPlan.seen = !resetPlan.seen;
+      else if (what === 'go') {
+        const plan = resetPlan;
+        Object.assign(plan, { busy: true, error: '' });
+        // Done, Deskmates closes and opens again: an answer only matters when it is what went wrong.
+        const { save, wallpaper, settings: own } = plan;
+        desk.invoke('app:reset', { save, wallpaper, settings: own }).catch((err) => ({ error: String(err) })).then((r) => {
+          if (!r?.error) return;
+          Object.assign(plan, { busy: false, error: r.error });
+          key = '';
+          layout();
+        });
+      }
+    }
     function render() {
       const s = settings;
       const isl = s.island || {};
@@ -1620,8 +1658,8 @@
         + SECTIONS.map(([id, icon, zh, en]) => `<div class="sitem${id === section ? ' on' : ''}" data-sec="${id}">${ic(icon)}<span>${L(zh, en)}</span></div>`).join('')
         + `<div class="sp"></div><div class="sitem quit" data-quit="1">${ic('power')}<span>${L('結束 Deskmates', 'Quit Deskmates')}</span></div></div>`
         + '<div class="sdiv"></div><div class="smain">'
-        + `<div class="shead"><span class="sname">${L(name[2], name[3])}</span>${section === 'data' && version ? `<span class="sver">Deskmates ${esc(version)}</span>` : ''}<span class="sp"></span><div class="act pri" data-done="1">${L('完成', 'Done')}</div></div>`
-        + `<div class="sbox">${sections[section](s, isl)}</div></div>`;
+        + `<div class="shead">${resetPlan ? resetHead(resetPlan) : `<span class="sname">${L(name[2], name[3])}</span>${section === 'data' && version ? `<span class="sver">Deskmates ${esc(version)}</span>` : ''}<span class="sp"></span><div class="act pri" data-done="1">${L('完成', 'Done')}</div>`}</div>`
+        + `<div class="sbox">${resetPlan ? resetBody(resetPlan) : sections[section](s, isl)}</div></div>`;
       padDot();
     }
     // Dragging on the pad: the look follows at once; letting go saves it.
@@ -1657,12 +1695,12 @@
       pad.addEventListener('pointercancel', up);
     });
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-sec],[data-quit],[data-trigger],[data-launcher],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-auto],[data-done],[data-edit],[data-reveal],[data-fxtest],[data-uninstall],[data-sync],[data-mates],[data-back],[data-fps]');
+      const t = e.target.closest('[data-sec],[data-quit],[data-trigger],[data-launcher],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-auto],[data-done],[data-edit],[data-reveal],[data-fxtest],[data-uninstall],[data-sync],[data-mates],[data-back],[data-fps],[data-reset],[data-keep]');
       if (!t || t.dataset.off) return;
       const d = t.dataset;
       if (d.rec) { recording = !recording; key = ''; return; }
       recording = false;
-      if (d.sec) section = d.sec;
+      if (d.sec) { section = d.sec; resetPlan = null; }
       else if (d.quit) desk.invoke('app:quit');
       else if (d.mates) setIsland({ mates: d.mates === '1' });
       else if (d.launcher) setIsland({ launcher: d.launcher });
@@ -1683,6 +1721,11 @@
       else if (d.reveal) desk.invoke('settings:reveal');
       else if (d.fxtest) desk.invoke('fx:test', d.fxtest);
       else if (d.uninstall) { desk.invoke('app:uninstall'); sticky = false; setOpen(false); }
+      else if (d.reset) stepReset(d.reset);
+      else if (d.keep) {
+        const [k, v] = d.keep.split(':');
+        resetPlan[k] = !!v;
+      }
       else if (d.sync) syncDo(d.sync).then(() => { key = ''; layout(); });
       else if (d.edit) editLayout();
       else if (d.done) { sticky = false; message = null; setOpen(false); }
@@ -1693,7 +1736,7 @@
       el,
       update() {
         if (themePreview) return; // dragging on the pad: don't rebuild under the pointer
-        const k = [section, JSON.stringify(settings.island), orbMode, settings.language, recording, autostart, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy].join('|');
+        const k = [section, JSON.stringify(settings.island), orbMode, settings.language, recording, autostart, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy, JSON.stringify(resetPlan)].join('|');
         if (k === key) return;
         key = k;
         shown = true;
@@ -1701,6 +1744,7 @@
       },
       reset() {
         recording = false; syncNote = ''; key = '';
+        if (!resetPlan?.busy) resetPlan = null; // (being done: what went wrong is there when it opens again)
         // Read again after the page was up (it may have been switched in Windows' own settings since).
         if (windowsPlatform && shown) readAutostart();
         shown = false;

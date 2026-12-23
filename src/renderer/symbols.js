@@ -21,6 +21,8 @@
     // arrow.triangle.2.circlepath
     sync: `<path d="M4.6 10.2A7.6 7.6 0 0 1 18 7.2" ${S} stroke-width="2"/><path d="M19.4 3.6v4.8h-4.8" ${S} stroke-width="2"/>`
       + `<path d="M19.4 13.8A7.6 7.6 0 0 1 6 16.8" ${S} stroke-width="2"/><path d="M4.6 20.4v-4.8h4.8" ${S} stroke-width="2"/>`,
+    // arrow.counterclockwise
+    restart: `<path d="M5.3 8.4A8 8 0 1 1 4 12.8" ${S} stroke-width="2"/><path d="M4.4 3.8v5.2h5.2" ${S} stroke-width="2"/>`,
     clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM11 5.5h2v7.5h-2zM13 11h4.6v2H13z"/>',
     sparkle: '<path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12C16.4 12.7 12.7 16.4 12 22.5C11.3 16.4 7.6 12.7 1.5 12C7.6 11.3 11.3 7.6 12 1.5Z"/>',
     // square.dashed: a tab whose last element is in the hand

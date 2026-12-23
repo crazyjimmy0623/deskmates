@@ -296,13 +296,25 @@ class Store extends EventEmitter {
 
   flush() {
     clearTimeout(this.saveTimer);
-    if (this.readOnly) return;
+    if (!this.readOnly) this.write(this.data);
+  }
+
+  // 恢復初始設定 (reset.js): what is kept becomes the save, or with nothing kept there is none. Nothing is written
+  // after that: until Deskmates is opened again, what is in memory is still the old one.
+  startOver(kept) {
+    clearTimeout(this.saveTimer);
+    if (kept) this.write(kept);
+    else fs.rmSync(this.file, { force: true });
+    this.readOnly = true;
+  }
+
+  write(data) {
     const tmp = `${this.file}.tmp`;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     // On disk before the rename, so a power cut can't leave an empty save behind.
     const fd = fs.openSync(tmp, 'w');
     try {
-      fs.writeFileSync(fd, JSON.stringify(this.data, null, 2));
+      fs.writeFileSync(fd, JSON.stringify(data, null, 2));
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);

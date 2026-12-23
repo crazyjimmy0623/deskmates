@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, powerMonitor, screen, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, globalShortcut, ipcMain, powerMonitor, screen, session, shell } = require('electron');
 require('./launch-env').clean(); // first: everything we open gets this environment
 const fs = require('fs');
 const path = require('path');
@@ -543,6 +543,38 @@ function boot() {
   handle('app:quit', () => app.quit());
   // Settings › Data › Uninstall: Windows' own list of apps, where Deskmates' uninstaller is.
   handle('app:uninstall', () => (process.platform === 'win32' ? shell.openExternal('ms-settings:appsfeatures') : null));
+  // Settings › Data › 恢復初始設定 (reset.js): only the island's settings card asks, after its own two steps.
+  let resetting = false;
+  handle('app:reset', async (picked, e) => {
+    if (!fromIsle(e) || resetting) return null;
+    const keep = { save: picked?.save !== false, wallpaper: picked?.wallpaper !== false, settings: picked?.settings !== false };
+    if (testMode) return { error: L('測試模式玩的是存檔副本，不能重設', 'Test mode plays a copy of the save: nothing to reset') };
+    resetting = true;
+    note(`starting over, keeping ${JSON.stringify(keep)}`);
+    if (windows.rw?.open) windows.toggleIslandRoom(false); // or quitting writes down where it was again
+    const r = await require('./reset').startOver({
+      store, sync, keep, trash: (p) => shell.trashItem(p),
+      disconnect: () => hookWords(hooks.uninstall()).error || agentHooks.disconnect(),
+      wallpapersOff: async () => { for (const m of islandModules) await m?.leave?.(); },
+    }).catch((err) => ({ error: 'write', detail: err.message }));
+    if (r.error) {
+      resetting = false;
+      note(`starting over: ${r.error} ${r.detail}`);
+      return { error: r.error === 'hooks' ? r.detail : r.error === 'copy' ? L('存檔沒辦法先放一份到資源回收筒，沒有重設', "Couldn't put a copy of the save in the Recycle Bin. Nothing was reset")
+        : L('寫不進存檔，沒有重設完', "Couldn't write the save. The reset didn't finish") };
+    }
+    if (r.left.length) {
+      dialog.showErrorBox('Deskmates', `${L('這些沒有移到資源回收筒，可以自己刪掉：', "These didn't move to the Recycle Bin. You can delete them yourself:")}\n${r.left.join('\n')}`);
+    }
+    await session.defaultSession.clearCache().catch(() => {});
+    // An update that is waiting goes in now, and opens Deskmates itself.
+    if (updater?.ready()) updater.install();
+    else {
+      app.relaunch({ args: [...process.argv.slice(1).filter((a) => !a.startsWith('--open=')), '--open=settings'] });
+      app.quit();
+    }
+    return { ok: true };
+  });
   if (process.platform === 'win32') {
     trayIcon(windows, store);
     updater = require('./updater').setupUpdater({ note, onReady: updateReady });

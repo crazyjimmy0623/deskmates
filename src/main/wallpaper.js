@@ -8,7 +8,7 @@
 // their depth map made in the background (depth.js); the page's Wallpaper Engine pill copies in a
 // Workshop item Wallpaper Engine already downloaded (steam.js).
 //
-// setup(ctx) -> { stop() }. Channels: see the bottom of setup().
+// setup(ctx) -> { stop(), leave() }. Channels: see the bottom of setup().
 const { BrowserWindow, clipboard, dialog, nativeImage, powerMonitor, screen, session, shell } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
@@ -1088,7 +1088,13 @@ function setup(ctx) {
     powerMonitor.removeListener('resume', onUnlock);
   }
   app.once('will-quit', () => { if (!stopping) stop(); });
-  return { stop };
+  // 恢復初始設定 without the wallpapers (reset.js): ours off, the user's own back, and the files let go.
+  async function leave() {
+    await setEnabled(false).catch((e) => note(`wallpaper off: ${e.message}`));
+    stop();
+    await new Promise((r) => setTimeout(r, 600)); // a video that was playing is locked on Windows a little longer
+  }
+  return { stop, leave };
 }
 
 module.exports = { setup };
