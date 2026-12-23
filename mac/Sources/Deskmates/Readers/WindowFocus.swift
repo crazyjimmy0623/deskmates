@@ -145,7 +145,7 @@ struct TerminalApp {
 }
 
 // 開新終端：在指定螢幕開一個新桌面（指揮中心的「＋」）、切過去、開終端機的視窗填滿那個螢幕
-// 指揮中心的畫面在 WindowManager 程序裡（macOS 15 在 Dock 裡，識別碼 mc 的那一群）：每個螢幕一個群組（位置＝螢幕左上角），
+// 指揮中心的畫面在 WindowManager 程序裡（macOS 15、26 還在 Dock 裡，識別碼 mc 的那一群）：每個螢幕一個群組（位置＝螢幕左上角），
 // 最後一個子元件是空間列（桌面清單＋加入桌面按鈕）
 enum NewTerminal {
     struct Target: Identifiable, Hashable { let id: CGDirectDisplayID; let label: String; let icon: String }
