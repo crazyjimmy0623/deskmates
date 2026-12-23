@@ -72,6 +72,10 @@ jobs:
           security import "$RUNNER_TEMP/sign.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign
           rm "$RUNNER_TEMP/sign.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC" > /dev/null
+          # On macOS 15 codesign finds nothing in a keychain that isn't on the search list, --keychain or not.
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          # Tried on something small first: the build before the real signing takes minutes.
+          cp /bin/ls "$RUNNER_TEMP/try" && codesign --force --keychain "$KC" -s "Deskmates Release" "$RUNNER_TEMP/try"
           echo "DESKMATES_SIGN=Deskmates Release" >> "$GITHUB_ENV"
           echo "DESKMATES_KEYCHAIN=$KC" >> "$GITHUB_ENV"
       - run: bash mac/tools/release.sh
