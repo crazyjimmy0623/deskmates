@@ -274,3 +274,19 @@ test('a festival is announced once a year, the first minute at the computer duri
   p.festival(new Date(2027, 1, 15, 9));
   assert.equal(toasts.filter((t) => t.includes('情人節') || t.includes('春節')).length, 2);
 });
+
+test('a longer route gives its free pulls to whoever is past the new stops already, once', () => {
+  const { p, progress } = make({ level: 30 });
+  const added = Catalog.STAGES.map((s) => s.level).filter((l) => l > 10);
+  assert.deepEqual(progress.gifts, added);
+  assert.equal(progress.routeEnd, Catalog.TOP_LEVEL);
+  p.gift();
+  new Progress({ progress, touchProgress() {} }); // opened again
+  assert.deepEqual(progress.gifts, added.slice(1));
+  // Part of the way up: only the stops reached; the next one comes with its level, not twice.
+  const mid = make({ level: 13 });
+  assert.deepEqual(mid.progress.gifts, [11, 12, 13]);
+  mid.p.earn(0, xpFor(14) - mid.progress.xp, 'user');
+  assert.deepEqual(mid.progress.gifts, [11, 12, 13, 14]);
+  assert.deepEqual(make({ level: 10 }).progress.gifts, []);
+});

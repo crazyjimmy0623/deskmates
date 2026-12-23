@@ -30,6 +30,18 @@ class Progress extends EventEmitter {
     // The glass house block became the glass wall (walls are built by hand): whoever drew it keeps glass.
     const owned = this.p?.owned;
     if (Array.isArray(owned) && owned.includes('block:glass') && !owned.includes('wall:glass')) owned.push('wall:glass');
+    this.catchUp();
+  }
+
+  // The route got longer since this save last saw it: whoever is past the new stops already gets their free
+  // pulls too. `routeEnd` is the last stop it knew (0.1.14 kept none, its route ended at Lv10).
+  catchUp() {
+    const p = this.p;
+    if (!p || (p.routeEnd || 10) >= TOP_LEVEL) return;
+    if (!Array.isArray(p.gifts)) p.gifts = [];
+    const level = levelFor(p.xp);
+    for (let l = (p.routeEnd || 10) + 1; l <= Math.min(level, TOP_LEVEL); l++) if (stageAt(l) && !p.gifts.includes(l)) p.gifts.push(l);
+    p.routeEnd = TOP_LEVEL;
   }
 
   get p() { return this.store.progress; }

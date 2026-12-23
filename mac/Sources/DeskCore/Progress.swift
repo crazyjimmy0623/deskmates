@@ -26,6 +26,19 @@ public final class Progress {
         if owned.contains("block:glass") && !owned.contains("wall:glass") {
             store.editProgress { $0["owned"] = .array(($0["owned"].array ?? []) + [.string("wall:glass")]) }
         }
+        catchUp()
+    }
+
+    /// The route got longer since this save last saw it: whoever is past the new stops already gets their free pulls
+    /// too. `routeEnd` is the last stop it knew (0.1.14 kept none, its route ended at Lv10).
+    private func catchUp() {
+        let end = p["routeEnd"].int ?? 10, top = Catalog.stages.last?.level ?? 1, level = openLevel, had = gifts
+        guard end < top else { return }
+        let due = Catalog.stages.map(\.level).filter { $0 > end && $0 <= level && !had.contains($0) }
+        store.editProgress {
+            $0["gifts"] = .array((had + due).map { .number(Double($0)) })
+            $0["routeEnd"] = .number(Double(top))
+        }
     }
 
     public static func level(_ xp: Double) -> Int { Int((xp / 50).squareRoot().rounded(.down)) + 1 }
