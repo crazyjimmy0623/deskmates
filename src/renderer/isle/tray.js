@@ -72,7 +72,9 @@
   };
   const showTray = () => {
     const id = trayPage();
-    if (id && K && !toWallpaper() && K.page() !== id) K.show(id);
+    if (!id || !K) return;
+    if (!toWallpaper() && K.page() !== id) K.show(id);
+    else if (!K.isOpen()) K.show(K.page()); // onto the island with the card shut: it opens
   };
   const setTarget = (on) => {
     if (on === target) return;
@@ -84,13 +86,15 @@
     e.preventDefault();
     if (depth++ === 0) {
       setTarget(true);
-      showTray(); // dragged onto the card while it shows another page: over to the tray
+      // Dragged onto the card while it shows another page: over to the tray (an app: to the shortcuts).
+      if (!window.IsleShortcuts?.entering(e)) showTray();
     }
   });
   document.addEventListener('dragover', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault(); // or it can't be dropped here
     e.dataTransfer.dropEffect = 'copy';
+    setTarget(!window.IsleShortcuts?.over(e)); // over the shortcuts, it becomes one of those
   });
   document.addEventListener('dragleave', (e) => {
     if (!hasFiles(e)) return;
@@ -104,11 +108,16 @@
     e.preventDefault();
     depth = 0;
     setTarget(false);
-    if (!trayPage()) return;
     const wall = toWallpaper();
     const paths = [...e.dataTransfer.files].map(pathFor).filter((p) => p && !(wall && VIDEO.test(p)));
-    if (paths.length) d.invoke('tray:add', paths).catch(() => {});
-    showTray();
+    const keep = () => {
+      if (!trayPage()) return;
+      if (paths.length) d.invoke('tray:add', paths).catch(() => {});
+      showTray();
+    };
+    // On the tray itself anything is kept; elsewhere apps become shortcuts (shortcuts.js).
+    if (e.target.closest?.('.tray-wrap') || !window.IsleShortcuts) return keep();
+    window.IsleShortcuts.drop(e, paths).then((took) => { if (!took) keep(); });
   });
 
   // ---- Lists that keep their rows: only new ones pop in (Motion.pop) -------------------

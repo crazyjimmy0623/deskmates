@@ -27,11 +27,11 @@
   const WALK = 22; // px a second
   // What each page holds: Extras.swift's default layout. An element whose file isn't there is left out,
   // and a page left empty has no tab.
-  const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray', 'shot'], ['wallpaper'], ['pomodoro'], ['git'], ['mates']];
+  const LAYOUT = [['music', 'clock', 'battery', 'ai'], ['tray', 'shortcuts', 'shot'], ['wallpaper'], ['pomodoro'], ['git'], ['mates']];
   // Element.info: each one's icon and name.
   const INFO = {
     music: ['music', '音樂', 'Music'], clock: ['clock', '時鐘', 'Clock'], battery: ['battery75', '電量', 'Battery'], ai: ['sparkle', 'AI', 'AI'], tray: ['tray', '托盤', 'Tray'],
-    shot: ['viewfinder', '截圖', 'Screenshot'],
+    shortcuts: ['grid', '捷徑', 'Shortcuts'], shot: ['viewfinder', '截圖', 'Screenshot'],
     wallpaper: ['photo', '桌布', 'Wallpaper'], pomodoro: ['timer', '番茄鐘', 'Pomodoro'], git: ['branch', 'Git', 'Git'], mates: ['people', '夥伴', 'Mates'],
   };
   const ext = (e) => window.IsleElements?.[e];
@@ -58,12 +58,12 @@
   const pagesNow = () => pagesModel.map((p) => ({ id: p.id, items: p.items, els: p.items.filter(available) })).filter((p) => p.els.length);
   const homeId = () => pagesNow()[0]?.id;
   // Element.min, Element.grow, Element.spare.
-  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 600, clock: 240, tray: 240, shot: 250, ai: 250, wallpaper: 250 };
+  const MIN = { music: 300, battery: 180, pomodoro: 190, git: 300, mates: 600, clock: 240, tray: 240, shortcuts: 210, shot: 250, ai: 250, wallpaper: 250 };
   // Element.pref: how wide each would like to be; a page's natural width is these side by side.
-  const PREF = { music: 300, battery: 180, pomodoro: 190, git: 340, mates: 600, clock: 240, tray: 320, shot: 260, ai: 280, wallpaper: 300 };
+  const PREF = { music: 300, battery: 180, pomodoro: 190, git: 340, mates: 600, clock: 240, tray: 320, shortcuts: 240, shot: 260, ai: 280, wallpaper: 300 };
   const natural = (els) => els.reduce((s, e) => s + (PREF[e] || MIN[e] || 250), 0) + CARD.gap * Math.max(0, els.length - 1);
   const GROW = ['mates', 'git', 'ai', 'tray'];
-  const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music'];
+  const SPARE = ['wallpaper', 'clock', 'pomodoro', 'battery', 'music', 'shortcuts'];
 
   const shell = $('shell');
   const orbMotion = createOrbMotion({ shell, rim: shell.querySelector('.orb-rim'), ink: shell.querySelector('.orb-ink'), content: shell.querySelector('.content') });
@@ -1225,10 +1225,12 @@
       const terms = el.querySelector('.terms');
       const err = el.querySelector('.serr');
       const note = el.querySelector('.snote');
-      // 開新終端 (CardBody newTerminalButtons): one per screen; with one screen just "Terminal".
+      // 開新終端: one per screen; with one screen just "Terminal". Only while the shortcuts block, which has
+      // the terminals (as on the Mac), is on no page: a layout of your own keeps its button.
       let displays = [];
       desk.invoke('isle:displays').then((d) => { if (Array.isArray(d)) { displays = d; key = ''; } }).catch(() => {});
-      const termButtons = () => (displays.length > 1 ? displays : [{ id: displays[0]?.id ?? 0 }]).map((d) => {
+      const termsElsewhere = () => pagesModel.some((p) => p.items.includes('shortcuts'));
+      const termButtons = () => (termsElsewhere() ? [] : displays.length > 1 ? displays : [{ id: displays[0]?.id ?? 0 }]).map((d) => {
         const where = d.internal ? L('內建', 'built-in') : L('外接', 'external');
         const tip = displays.length > 1 ? L(`在${where}螢幕開新的終端機（放到最大）`, `New terminal, maximized, on the ${where} display`) : L('開新的終端機', 'New terminal');
         return `<div class="act term" data-term="${d.id}" title="${esc(tip)}">${ic('plus')}${displays.length > 1 ? ic(d.internal ? 'laptop' : 'display') : ic('terminal') + L('終端', 'Terminal')}</div>`;
@@ -1305,7 +1307,7 @@
             .map((a) => ({ a, kind: KIND[a.state] || 'done' }))
             .sort((x, y) => RANK[x.kind] - RANK[y.kind] || (y.a.since || 0) - (x.a.since || 0));
           const reviews = Object.keys(REVIEW).filter((k) => ai.some((a) => a.source === k && KIND[a.state] === 'working'));
-          const k = [hookOn, hookError, agentNote, JSON.stringify(agentsOn), JSON.stringify(displays), lang(), reviews.join(',')].join('~')
+          const k = [hookOn, hookError, agentNote, JSON.stringify(agentsOn), JSON.stringify(displays), termsElsewhere(), lang(), reviews.join(',')].join('~')
             + (rows.map(({ a, kind }) => [a.id, a.name, kind, a.label, ago(a)].join('~')).join('|') || 'none');
           if (k === key) return;
           key = k;
@@ -2833,8 +2835,9 @@
       }
       if (!sampled && !open) poll();
     }
+    const held = heldNear(x, y, sampled, down);
     if (compact && !open) {
-      setIgnore(true);
+      setIgnore(!held);
       return;
     }
     if (onIsland(x, y)) liftUntil = now + 600;
@@ -2856,9 +2859,42 @@
         setOpen(true);
       }
       // (Handed to the room's sheet with the button still down: the pointer stays this window's.)
-      setIgnore(!(open && inCard(x, y)) && !dragId && !handing && !onMate(x, y) && !onParcel(x, y) && !(canUndock() && onIsland(x, y)) && !undock);
+      setIgnore(!(open && inCard(x, y)) && !dragId && !handing && !onMate(x, y) && !onParcel(x, y) && !(canUndock() && onIsland(x, y)) && !undock && !held);
     }
   }
+  // Files dragged up from another window (IslandController's `approach`). Windows tells only a window that
+  // takes the mouse what is being dragged, so while a button pressed elsewhere is held near the island this
+  // one takes it. Files: the card opens (tray.js, shortcuts.js). Anything else dragged this way (a link, on
+  // its way to the browser under us) is let through; a window or a selection being dragged never comes
+  // here, its own window has the mouse.
+  let heldFrom = null; // where the pointer was when the button was first seen down
+  let heldAt = 0;
+  let upHere = false; // the button was seen up here: what is pressed after that is something under us
+  let notFiles = false;
+  function heldNear(x, y, sampled, down) {
+    const near = !open && !dragId && !handing && !undock && (compact ? y >= 0 && y <= 12 && Math.abs(x - mid()) <= Math.min(half(), innerWidth * 0.30)
+      : (Math.abs(x - mid()) <= 220 && y >= 0 && y <= FEET + 60) || (Math.abs(x - mid()) <= half() && y >= 0 && y <= FEET + 12));
+    if (!near) { heldFrom = null; heldAt = 0; notFiles = upHere = false; return false; }
+    if (sampled) {
+      if (!down) { heldFrom = null; heldAt = 0; notFiles = false; upHere = true; } else heldFrom ||= { x, y };
+    } else {
+      // A move of the pointer itself with no button down, some time after taking the mouse: it was let go
+      // (a drag from another window sends us none).
+      if (!down && heldAt && Date.now() - heldAt > 150) { heldFrom = null; heldAt = 0; upHere = true; }
+      nearUntil = Date.now() + 400;
+      poll();
+    }
+    // Pressed here, it has to move first: a click, or two, on what is under us stays there.
+    if (!heldFrom || notFiles || (upHere && Math.hypot(x - heldFrom.x, y - heldFrom.y) < 24)) return false;
+    heldAt ||= Date.now();
+    return true;
+  }
+  let nearUntil = 0; // the pointer was near the island just now: poll() asks whether a button is down
+  document.addEventListener('dragenter', (e) => {
+    if (open || [...(e.dataTransfer?.types || [])].includes('Files')) return;
+    notFiles = true;
+    setIgnore(true);
+  });
   // The bar's middle can be pulled off the top of the screen (Windows): it becomes the drop, which
   // goes where it is let go (main, isle:undock). A press without a pull opens the card.
   // Also from the open card's top middle (the island it grew out of), and when the bar was tucked away
@@ -3061,7 +3097,7 @@
     suckMates(0);
   }
   for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, undockUp, true);
-  document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY));
+  document.addEventListener('mousemove', (e) => pointer(e.clientX, e.clientY, false, !!(e.buttons & 1)));
   // Pick a mate up: it follows the pointer along the island's edge until let go.
   const mateAt = (x, y) => [...views.values()].reverse().find((v) => {
     if (v.el.classList.contains('hidden') || v.el.classList.contains('faded') || v.leaving) return false;
@@ -3117,7 +3153,7 @@
   async function poll() {
     if (polling) return;
     polling = true;
-    while ((!orbMode && compact) || dwell || open || Date.now() < liftUntil) {
+    while ((!orbMode && compact) || dwell || open || Date.now() < liftUntil || heldFrom || Date.now() < nearUntil) {
       const p = await desk.invoke('isle:cursor').catch(() => null);
       if (p) pointer(p.x, p.y, true, p.down);
       await new Promise((r) => setTimeout(r, compact && !open && !dwell ? 100 : 50));

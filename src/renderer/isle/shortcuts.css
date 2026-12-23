@@ -1,0 +1,76 @@
+/* The shortcuts block (shortcuts.js; Shortcuts.swift ShortcutsView). Sizes and colours from the Swift; the
+   cells' places and widths come from shared/shortcuts.js grid(). */
+.plate.shortcuts { display: flex; flex-direction: column; gap: 8px; }
+.sc-head { display: flex; align-items: center; gap: 6px; height: 20px; flex: none; }
+.sc-head > svg.ic { width: 15px; height: 15px; color: var(--accent); }
+/* What went wrong, for a moment: small, in the title's place. */
+.sc-say {
+  flex: 1; min-width: 0; font-size: var(--fs-small); color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transition: opacity 0.18s ease-in-out;
+}
+.sc-say.on { opacity: 1; }
+.sc-plus { width: var(--h-pill-sm); padding: 0; }
+
+/* The rest of the height: the dashed box or the icons, fading into each other (Motion.fade). */
+.sc-zone { position: relative; flex: 1; min-height: 0; }
+.sc-drop, .sc-grid { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 0.18s ease-in-out; }
+.sc-drop.on, .sc-grid.on { opacity: 1; pointer-events: auto; }
+.sc-drop { display: grid; place-items: center; color: rgba(255, 255, 255, 0.5); transition: opacity 0.18s ease-in-out, color 0.18s ease-in-out, transform 0.2s var(--press); }
+.sc-drop:active { transform: scale(0.985); }
+.sc-drop .dash { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sc-drop .dash rect {
+  x: 1px; y: 1px; width: calc(100% - 2px); height: calc(100% - 2px); rx: 13px;
+  fill: none; stroke: rgba(255, 255, 255, 0.2); stroke-width: 2; stroke-dasharray: 7 5; transition: stroke 0.18s ease-in-out;
+}
+.sc-drop i svg.ic { width: 32px; height: 32px; }
+.sc-drop.lit { color: rgba(255, 255, 255, 0.95); }
+.sc-drop.lit .dash rect { stroke: rgba(255, 255, 255, 0.7); }
+
+.sc-grid { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.sc-grid::-webkit-scrollbar { display: none; }
+.sc-in { position: relative; }
+
+/* One: the picture (44, or 34 with its name under it), 68 and 60 in a wide block. */
+.sc-cell { position: absolute; left: 0; top: 0; border-radius: var(--r-thumb); transition: translate 0.18s ease-in-out; }
+.sc-cell::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #fff; opacity: 0; transition: opacity 0.18s ease-in-out; pointer-events: none; }
+.sc-cell .face { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; transition: transform 0.2s var(--press), opacity 0.2s; }
+.sc-cell .pic { position: relative; width: 44px; height: 44px; flex: none; display: grid; place-items: center; }
+.sc-cell.named .pic { width: 34px; height: 34px; }
+.sc-cell .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sc-cell .pic > svg.ic { width: 66%; height: 66%; color: var(--label-2); } /* no picture of its own */
+.sc-cell .name { display: none; max-width: 100%; font-size: var(--fs-small); line-height: 13px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-cell.named .name { display: block; }
+.sc-grid.big .face { gap: 6px; }
+.sc-grid.big .pic { width: 68px; height: 68px; }
+.sc-grid.big .named .pic { width: 60px; height: 60px; }
+/* Moved or deleted: dim. */
+.sc-cell.gone .pic img, .sc-cell.gone .pic > svg.ic { opacity: 0.3; }
+.sc-cell.gone .name { color: var(--label-3); }
+/* Which display a terminal opens on. */
+.sc-cell .pic b {
+  position: absolute; right: -3px; bottom: -1px; min-width: 15px; height: 12px; padding: 0 2px; border-radius: 4px; background: #000; color: var(--label);
+  display: grid; place-items: center; font-size: 9px; line-height: 12px; font-weight: var(--fw-strong); font-variant-numeric: tabular-nums;
+}
+.sc-cell .pic b svg.ic { width: 9px; height: 9px; }
+
+/* The ✕ over one, as on a wallpaper: only the shortcut goes. */
+.sc-cell .x {
+  position: absolute; top: 0; right: 0; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; z-index: 1;
+  background: rgba(0, 0, 0, 0.62); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.35); color: #fff; opacity: 0; pointer-events: none;
+  transition: opacity 0.15s, transform 0.15s var(--press);
+}
+.sc-cell .x svg.ic { width: 8px; height: 8px; }
+.sc-cell .x:active { transform: scale(0.88); }
+@media (hover: hover) {
+  .sc-cell:hover::after { opacity: 0.09; }
+  .sc-cell:hover .x { opacity: 1; pointer-events: auto; }
+}
+.sc-cell:active .face { transform: scale(0.94); opacity: 0.8; }
+.sc-cell:has(.x:active) .face { transform: none; opacity: 1; }
+/* One in the hand: above the others, right under it, no glow and no ✕ anywhere. */
+.sc-cell.mine { z-index: 2; transition: none; }
+.sc-grid.moving .sc-cell::after, .sc-grid.moving .x { opacity: 0; }
+.sc-grid.moving .face { transform: none; opacity: 1; }
+/* Motion.pop: a new one. */
+.sc-cell.pop .face { animation: sc-pop 0.4s var(--open); }
+@keyframes sc-pop { from { opacity: 0; transform: scale(0.9); } }

@@ -113,7 +113,7 @@ class Windows {
       if (action === 'activate') this.toggleOrbCard();
       else if (action === 'hover') {
         clearInterval(this.leaveWatch);
-        if (!this.isleHidden && !this.orb.moving && !this.grabOnLoad && this.store.settings.island?.orbTrigger !== 'click') {
+        if (!this.isleHidden && !this.orb.moving && !this.grabOnLoad && (at?.files === true || this.store.settings.island?.orbTrigger !== 'click')) {
           this.isle?.webContents.send('isle', { orbHover: 'enter' });
           this.captureGlass(); // ready by the time the card has grown (isle.js wantGlass)
         }
