@@ -52,16 +52,20 @@ extension IslandController {
         }
     }
 
-    // Unity：編譯中小騎士站著等、旁邊說「編譯中…」，好了說一聲（編很久才跳卡片）；進 Play 說一聲；Build 做完跳卡片
+    // Unity：編譯中小騎士站著等、旁邊說「編譯中…」，好了、沒過都說一聲（編很久才跳卡片）；進 Play 說一聲；Build 做完跳卡片
     func applyUnity(_ u: UnityStatus, _ builds: [(ok: Bool, seconds: Int)]) {
         let prev = state.unity
         if u != prev { state.unity = u }
-        if u.compiling && !prev.compiling {
-            compileStart = Date()
-        } else if !u.compiling && prev.compiling && u.running && !u.lost {   // 編譯中把 Unity 關掉、伺服器失聯都不算編好
-            let secs = Int(Date().timeIntervalSince(compileStart ?? Date()))
-            flash(L("編譯好了！", "Compiled!"))
-            if secs >= 30 { say(L("Unity 編譯好了（\(secs) 秒）", "Unity compiled (\(secs)s)")) }
+        if u.compiling && !prev.compiling { compileStart = Date() }
+        if let end = u.finished(since: prev) {
+            let secs = prev.compiling ? Int(Date().timeIntervalSince(compileStart ?? Date())) : 0
+            if end == .failed {
+                flash(L("Unity 編譯失敗", "Unity compilation failed"))      // 跟 Windows 說的一樣
+                if secs >= 30 { say(L("Unity 編譯失敗", "Unity compilation failed")) }
+            } else {
+                flash(L("編譯好了！", "Compiled!"))
+                if secs >= 30 { say(L("Unity 編譯好了（\(secs) 秒）", "Unity compiled (\(secs)s)")) }
+            }
         }
         if u.playing && !prev.playing { flash("Play ▶") }
         if !u.running { tempBubble = nil }
