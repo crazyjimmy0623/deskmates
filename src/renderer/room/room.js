@@ -1,4 +1,4 @@
-/* global desk, Sprites, Iso, Catalog, Common, Art */
+/* global desk, Sprites, Iso, Catalog, Common, Art, Words */
 // The room: a little isometric street corner, drawn in the room window that comes out of the island
 // (window.js draws the window round it). Every character walks (and climbs the stairs) to the
 // furniture that matches what it is doing.
@@ -1003,7 +1003,12 @@ function replaceBill(now, next) {
   const back = Math.floor(Iso.roomCost(now, Catalog.priceOf, Infinity) / 2);
   return { missing, total, back, pay: total - back, short: total - back > (state.progress?.coins ?? 0) };
 }
-const missingText = (missing, n) => `還缺：${missing.slice(0, n).map((id) => Catalog.nameOf(id)).join('、')}${missing.length > n ? ` 等 ${missing.length} 樣` : ''}`;
+function missingText(missing, n) {
+  const names = missing.slice(0, n).map((id) => Catalog.nameOf(id));
+  const more = missing.length > n;
+  return Common.L(`還缺：${names.join('、')}${more ? ` 等 ${missing.length} 樣` : ''}`,
+    `Missing: ${names.map(Words.english).join(', ')}${more ? ` and more (${missing.length} in all)` : ''}`);
+}
 // Pays a replaceBill and puts the room up, saved.
 function putUpRoom(next, bill) {
   if (bill.pay) {

@@ -642,7 +642,7 @@
             title="${L('筆和橡皮擦會自動修掉斜線轉角多出的一格。畫直角時可關閉。', 'Trim extra corners on pen and eraser strokes. Turn off for square corners.')}">${ic('mt-pixel')}Pixel Perfect</button></div>`
         + `<div class="mt-pal">${DCOLORS.map((hex) => `<div class="mt-pc${d.color === hex && d.tool !== 'erase' ? ' on' : ''}" data-pen="${hex}"><i style="background:${hex}"></i></div>`).join('')}</div>`
         + `<div class="mt-pills">${pill(L('復原', 'Undo'), 'mt-undo', null, 'data-undo="1"')}${pill(L('空白重來', 'Clear'), 'mt-dashsq', null, 'data-clear="1"')}`
-        + `${pill(L('用現在的樣子', 'Start from current look'), 'person', null, 'data-look="1"')}${pill('PNG ↓', 'mt-grid', null, 'data-png="1" title="匯出 PNG / Export PNG"')}</div>`
+        + `${pill(L('用現在的樣子', 'Start from current look'), 'person', null, 'data-look="1"')}${pill('PNG ↓', 'mt-grid', null, `data-png="1" title="${esc(L('匯出 PNG', 'Export PNG'))}"`)}</div>`
         + `<div class="mt-save">${nameField(old?.name || L(`我畫的角色 ${mine + 1}`, `My drawing ${mine + 1}`))}${pill(d.saving ? L('存檔中…', 'Saving…') : L('完成，穿上', 'Done, wear it'), 'check', 'pri', 'data-save="1"')}`
         + `${d.note ? `<span>${esc(d.note)}</span>` : ''}</div>`;
     }

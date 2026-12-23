@@ -182,6 +182,45 @@
   // A name or line from the data tables: its English, or the text itself when there is none (Words.name).
   const english = (zh) => (typeof zh === 'string' && Object.hasOwn(TABLE, zh) ? TABLE[zh] : zh);
 
+  // Why the building rules (iso.js) refuse something. They answer in Chinese, compared with the Mac's to the
+  // letter (mac/tools/check-all.sh), so the English is looked up here where the answer is shown; the Mac
+  // has it next to each (IsoModel.swift). '#': a number, the same ones in the same order.
+  const REFUSALS = {
+    '外圍還有蓋好的東西，先拆掉才能換小塊的地': 'Something is still built near the edge. Remove it before switching to a smaller plot',
+    '外圍還有家具或植物，先收起來才能換小塊的地': 'Furniture or plants are still near the edge. Put them away before switching to a smaller plot',
+    沒有這一層: 'No such level',
+    '地最大 #×#，這邊鋪不出去了': "The ground can be #×# at most: it can't go further this way",
+    '上面有實心的地基，蓋不進去': 'A solid foundation above is in the way',
+    這裡已經有樓梯了: 'There are stairs here already',
+    會擋住另一座樓梯的上下口: 'That would block the end of another staircase',
+    樓梯要連接兩個不同高度的地方: 'Stairs join two places at different heights',
+    樓梯兩端都要是地板: 'Both ends of the stairs need floor',
+    '樓梯要走直線：兩端要在同一排': 'Stairs run straight: both ends must be in one row',
+    '太陡了：這個高度至少要隔 # 格': 'Too steep: this height needs at least # tiles between',
+    這裡放不了: "It can't go here",
+    太高了: 'Too high',
+    至少要留一格地: 'At least one square of ground has to stay',
+    指到地板的邊才能放欄杆: 'Point at the edge of a floor to put up a railing',
+    水池邊放不了欄杆: "A railing can't go on the edge of a pool",
+    指到地板的邊才能蓋牆: 'Point at the edge of a floor to build a wall',
+    先選一種牆: 'Pick a wall first',
+    '樓梯要放在地板上，旁邊要有比較高的地方': 'Stairs go on a floor with something higher next to it',
+    高台前面要有比較低的地板: 'There must be lower floor in front of the raised level',
+    '旁邊要有比較高的地方，樓梯才有地方爬': 'Stairs need something higher next to them to climb',
+    樓梯底下要有地板可以落腳: 'The foot of the stairs needs floor to stand on',
+    '太高了，樓梯前面要留更多地板': 'Too high: leave more floor in front of the stairs',
+    '旋轉樓梯要放在地板頂面上，旁邊要有比較高的地方': 'Spiral stairs go on top of a floor with something higher next to it',
+    '旁邊要有比較高的地方（最多五層）': 'There must be something higher next to it (five levels at most)',
+    旋轉樓梯旁邊要有同高的地板可以走進去: 'Spiral stairs need floor at the same height beside them to step in from',
+    這裡蓋不了旋轉樓梯: "Spiral stairs can't be built here",
+  };
+  // One of those in English, or the text itself when it isn't one.
+  const refusal = (zh) => {
+    const nums = String(zh).match(/\d+/g) || [];
+    const key = String(zh).replace(/\d+/g, '#');
+    return Object.hasOwn(REFUSALS, key) ? REFUSALS[key].replace(/#/g, () => nums.shift()) : zh;
+  };
+
   // The words in the language asked for, for code that knows it by a function: zh() true for Chinese.
   // t(zh, en) a sentence written in place; name(zh) one from the tables (Words.t and Words.name on the Mac).
   const speaker = (zh) => ({
@@ -189,5 +228,5 @@
     name: (zhText) => (zh() ? zhText : english(zhText)),
   });
 
-  return { TABLE, english, speaker };
+  return { TABLE, REFUSALS, english, refusal, speaker };
 });

@@ -96,7 +96,7 @@
   // from the top like the others.
   const btnSky = pill(null, ICON.sky, controls);
   btnSky.classList.add('rw-skybtn');
-  const btnEdit = pill('編輯', null, controls);
+  const btnEdit = pill(L('編輯', 'Edit'), null, controls);
   // The build bar, coming down from the top.
   const editBar = el('div', 'rw-edit', box);
   const row = el('div', 'rw-row', editBar);
@@ -1274,10 +1274,9 @@
     render(b);
   }
 
-  const SHELF_EN = { furniture: 'Furniture', lights: 'Lights', hang: 'Wall decor', yard: 'Outdoor', plants: 'Plants', terrain: 'Blocks', floor: 'Floors', wall: 'Walls' };
   // The shelves that build the house itself: blocks and stairs, floors, walls.
   const BUILD_SHELVES = ['terrain', 'floor', 'wall'];
-  const BUILD_NAMES = { terrain: '方塊', floor: '地板', wall: '牆' };
+  const BUILD_NAMES = { terrain: ['方塊', 'Blocks'], floor: ['地板', 'Floors'], wall: ['牆', 'Walls'] };
   function render(b) {
     const cur = b.shelves.find((s) => s.id === shelf) || b.shelves[0];
     hintEl.textContent = hint(b);
@@ -1286,8 +1285,8 @@
     chips.replaceChildren();
     const go = (id) => () => { shelf = id; confirm = null; RoomEditor.op({ op: 'shelf', id }); };
     const onPieces = !BUILD_SHELVES.includes(shelf) && shelf !== 'house';
-    for (const s of b.shelves) chip(lang === 'en' ? SHELF_EN[s.id] || s.name : s.name, onPieces && s.id === cur?.id, go(s.id));
-    if (b.build) for (const id of BUILD_SHELVES) chip(lang === 'en' ? SHELF_EN[id] : BUILD_NAMES[id], shelf === id, go(id));
+    for (const s of b.shelves) chip(s.name, onPieces && s.id === cur?.id, go(s.id));
+    if (b.build) for (const id of BUILD_SHELVES) chip(L(...BUILD_NAMES[id]), shelf === id, go(id));
     if (b.house) chip(L('房子', 'House'), shelf === 'house', go('house'));
     chips.scrollLeft = chipsAt;
     coinEl.innerHTML = `${ICON.coin(9)}<span>${b.coins}</span>`;
