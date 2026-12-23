@@ -267,6 +267,7 @@ function boot() {
         if (windows.isle && windows.isleHidden) {
           windows.isleOverride = true;
           windows.isle.show();
+          windows.tellUnseen();
         }
         windows.broadcast('isle', { hotkey: true });
         // Focused, so clicking anywhere else (the window losing focus) closes it again.
@@ -306,7 +307,9 @@ function boot() {
   activity.on('input', (kind) => {
     if (store.settings.sources.activity && store.settings.island?.mates !== false) windows.broadcast('fx', { type: 'input', kind });
   });
+  const screenWatch = require('./unseen').watchScreen({ powerMonitor, tell: (on) => windows.setScreenUnseen(on) });
   activity.on('idle', (seconds) => {
+    screenWatch.check(seconds);
     windows.setAway(seconds >= 300);
     if (store.settings.sources.activity) actors.setIdle(seconds);
   });
@@ -546,6 +549,7 @@ function boot() {
   // Settings › Data › Uninstall: Windows' own list of apps, where Deskmates' uninstaller is.
   handle('app:uninstall', () => (process.platform === 'win32' ? shell.openExternal('ms-settings:appsfeatures') : null));
   if (process.platform === 'win32') {
+    try { require('./unseen').watchDisplay(windows.isle, (off) => screenWatch.set('off', off)); } catch (e) { note(`screen off: ${e.message}`); }
     trayIcon(windows, store);
     updater = require('./updater').setupUpdater({ note, onReady: updateReady });
   }

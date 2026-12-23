@@ -1,6 +1,6 @@
 'use strict';
-// When the island speaks up: an AI done after a long turn or waiting for you (session-notice.js), and how
-// the page says it in each form (isle.js say).
+// When the island speaks up: an AI done after a long turn or waiting for you (session-notice.js), how
+// the page says it in each form (isle.js say), and what waits while nobody can see it (unseen.js).
 // Run with: node --test scripts/speak.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,8 +8,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
+const { EventEmitter } = require('events');
 const { summarize } = require('../src/main/summarize');
 const { SessionNotices, sessionTitle } = require('../src/main/session-notice');
+const { watchScreen, screenOff } = require('../src/main/unseen');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
@@ -209,6 +211,81 @@ test('several at once: one after another, nothing twice, five at most', () => {
   const heard = [];
   for (let n = 0; n < 40; n++) { if (i.shown() && heard.at(-1) !== i.shown()) heard.push(i.shown()); i.pass(1000); }
   assert.deepEqual(heard, ['a', 'b', 'c', 'd', 'e', 'f']);
+});
+
+test('nobody can see the island: held, in every form, and said one by one after', () => {
+  for (const orbMode of [false, true]) {
+    const i = island({ orbMode });
+    vm.runInContext('unseen = true', i.ctx);
+    for (const t of ['a', 'b', 'c', 'd', 'e', 'f']) i.say(t, true);
+    i.say('升級了');
+    i.pass(8 * 3600 * 1000);
+    assert.deepEqual([i.log, i.shown()], [[], null]);
+    vm.runInContext('unseen = false', i.ctx);
+    const heard = [];
+    for (let n = 0; n < 60; n++) { i.pass(500); if (i.shown() && heard.at(-1) !== i.shown()) heard.push(i.shown()); }
+    assert.deepEqual(heard, ['a', 'b', 'c', 'd', 'e'], 'the first five, however old, as the Mac keeps them');
+  }
+  const i = island({ orbMode: true });
+  vm.runInContext('unseen = true', i.ctx);
+  i.say('升級了');
+  i.pass(60000);
+  assert.deepEqual(i.log, []);
+  vm.runInContext('unseen = false', i.ctx);
+  i.pass(1000);
+  assert.deepEqual([i.log, i.shown()], [['pulse'], '升級了']);
+});
+
+test('the screen locked, asleep or off, till all of them are over; a notice that never came is made up for', () => {
+  const pm = Object.assign(new EventEmitter(), { state: 'active', getSystemIdleState: () => pm.state });
+  const told = [];
+  let t = 1e6;
+  const w = watchScreen({ powerMonitor: pm, tell: (on) => told.push(on), now: () => t });
+  pm.emit('lock-screen');
+  w.check(0); // the system hasn't got there yet
+  assert.deepEqual(told, [true]);
+  pm.state = 'locked';
+  t += 60000;
+  w.set('off', true);
+  pm.emit('suspend');
+  pm.emit('resume');
+  pm.state = 'active';
+  pm.emit('unlock-screen');
+  assert.deepEqual(told, [true], 'still off');
+  w.set('off', false);
+  assert.deepEqual(told, [true, false]);
+  // Unlock, resume or the screen coming on never heard of: the system's own word, and you at the keyboard.
+  pm.emit('lock-screen');
+  pm.emit('suspend');
+  w.set('off', true);
+  t += 6000;
+  w.check(300);
+  assert.equal(told.length, 3, 'nobody there yet');
+  t += 6000;
+  w.check(1);
+  assert.deepEqual(told, [true, false, true, false]);
+  pm.state = 'locked';
+  t += 6000;
+  w.check(1);
+  assert.equal(told.at(-1), true, 'locked, and nothing said so');
+});
+
+test('the message about the screen: off, on, dimmed; another setting is not ours', () => {
+  const m = (v, id = '5695e66f4a70a0478f24c28d936fda47') => Uint8Array.from([...Buffer.from(id, 'hex'), 4, 0, 0, 0, v, 0, 0, 0]);
+  assert.deepEqual([0, 1, 2].map((v) => screenOff(m(v))), [true, false, false]);
+  assert.equal(screenOff(m(0, '00'.repeat(16))), null);
+  assert.equal(screenOff(new Uint8Array(4)), null);
+});
+
+test('main says when the island can be seen: once each time it changes, and to a page that starts over', () => {
+  const src = read('src/main/windows.js');
+  const body = /^  tellUnseen\(\) \{[\s\S]*?^  \}/m.exec(src)[0];
+  const w = vm.runInNewContext(`({ ${body} })`);
+  const sent = [];
+  Object.assign(w, { isleHidden: false, isle: { isDestroyed: () => false, webContents: { send: (_c, m) => sent.push(m.unseen) } } });
+  const steps = [['screenUnseen', true], ['isleHidden', true], ['screenUnseen', false], ['isleHidden', false], ['orb', { moving: {} }], ['orb', { moving: false }]];
+  for (const [k, v] of steps) { w[k] = v; w.tellUnseen(); w.tellUnseen(); }
+  assert.deepEqual(sent, [true, false, true, false]);
 });
 
 test('the card open on another page, or a box being drawn for a picture: it waits', () => {

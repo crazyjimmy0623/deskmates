@@ -3477,13 +3477,15 @@
   // IslandController.say: what the engine has to say (a level up, an achievement, the focus reward,
   // the daily check-in, a new character, the save swapped for another computer's, the pomodoro) opens
   // the card on the clock and says it there for 4 s. One at a time (a level up and an achievement
-  // often come together), a short pause between; while the island is moving screens, or the card is
-  // open on a page without the clock (you are looking at something else), it waits.
+  // often come together), a short pause between; while nobody can see the island (main windows.js
+  // tellUnseen), while it is moving screens, or the card is open on a page without the clock (you are
+  // looking at something else), it waits.
   // As a ball or tucked away the island only pulses for these, and they are read when it is opened; what is
   // `loud` (an AI done, or waiting for you: main session-notice.js) opens the card there too.
   const sayQueue = []; // { text, loud }
   let saying = false;
   let sayRetry = null;
+  let unseen = false;
   function say(text, loud = false) {
     if (!text || (message?.text === text && message.until > Date.now()) || sayQueue.some((m) => m.text === text) || sayQueue.length >= 5) return;
     sayQueue.push({ text, loud });
@@ -3492,7 +3494,7 @@
   function sayNext() {
     if (saying || !sayQueue.length) return;
     const small = (orbMode || compact) && !open;
-    if (small && !sayQueue.some((m) => m.loud)) {
+    if (small && !unseen && !sayQueue.some((m) => m.loud)) {
       message = { text: sayQueue.pop().text, until: Date.now() + 10000 };
       sayQueue.length = 0;
       pulseLine();
@@ -3500,7 +3502,7 @@
     }
     const clockPage = pagesNow().find((p) => p.els.includes('clock'));
     const away = open && clockPage && page !== clockPage.id && !message;
-    if (shell.classList.contains('swap-out') || shell.classList.contains('swap-in') || away || dragId || window.IsleShot?.picking() || window.IsleShot?.recording()) {
+    if (unseen || shell.classList.contains('swap-out') || shell.classList.contains('swap-in') || away || dragId || window.IsleShot?.picking() || window.IsleShot?.recording()) {
       clearTimeout(sayRetry);
       sayRetry = setTimeout(sayNext, 1000);
       return;
@@ -3535,6 +3537,7 @@
   desk.on('isle', (s) => {
     if (s.glass) { showGlass(s.glass); return; }
     if (s.unityState) { unityNow = s.unityState; drawStatus(); return; }
+    if ('unseen' in s) { unseen = s.unseen; return; }
     if ('orbCenter' in s) {
       orbCenter = s.orbCenter;
       orbAnchorY = s.anchorY ?? 0;
