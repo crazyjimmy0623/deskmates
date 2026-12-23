@@ -285,6 +285,17 @@ test('no room: said so, and nothing moves', (t) => {
   assert.equal(items(down.release()), items(DEFAULT));
 });
 
+test('a page too full for a small screen: what was on it can go back there', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const c = card([{ id: 1, items: ['music', 'clock', 'battery', 'ai', 'git'] }, { id: 2, items: ['tray'] }]);
+  const h = c.pickBlock('clock');
+  rest(t, h, c.tab(2).mid);
+  assert.equal(h.show, 2);
+  rest(t, h, c.tab(1).mid);
+  assert.equal(h.show, 1);
+  assert.equal(h.hint, null);
+});
+
 test('a page by its tab: down onto the page shown it goes in at the hand; anywhere else it goes back', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const c = card(DEFAULT, { show: 2 });

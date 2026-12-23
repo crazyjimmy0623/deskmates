@@ -68,6 +68,8 @@ canvas { image-rendering: pixelated; display: block; }
 .tabs .row.tight { gap: 3px; }
 .tabs .row.tiny { gap: 2px; }
 .tab { position: relative; overflow: clip; }
+/* (components.css .cap's, but the icons turn at half way: fading too, they would be as grey as the capsule there.) */
+.tab { transition: background 0.18s ease-in-out, color 0s 0.09s, box-shadow 0.18s ease-in-out, transform 0.2s var(--press), opacity 0.2s; }
 .tab.tight { padding: 0 7px; }
 .tab.tiny { padding: 0 4.5px; }
 .tab > * { position: relative; }
@@ -317,8 +319,9 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 /* Something in the hand, or a change on its way (relay): the crosses wait; in relay nothing wiggles. */
 .editlayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; transition: opacity 0.18s ease-in-out; }
 .holding .editlayer, .moving .editlayer { opacity: 0; }
-/* (With the button down, whatever the hand passes over would look pressed.) */
-.holding .content *, .moving .editlayer > * { pointer-events: none; }
+.moving .editlayer { transition: none; } /* (or they would be in the picture taken of the card) */
+/* (With the button down, whatever the hand passes over would look pressed. Let go, the next can be taken at once.) */
+.holding:not(.landing) .content *, .holding .editlayer > *, .moving .editlayer > * { pointer-events: none; }
 .moving .page.on > [data-e], .moving .tabs .row > * { animation: none !important; }
 /* (outline, not border: the slot is as wide as the gear it stands in for.) */
 .tab.plusslot { background: none; outline: 1px dashed var(--label-3); outline-offset: -1px; color: var(--label-2); }
@@ -342,12 +345,13 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 
 /* Where what is in the hand will land (LandingSpot): a dashed outline, the element faint in it, or nothing
    while the hand holds all of it. */
-.page > .spot { position: relative; }
-.page > .spot > :not(.spot-rim) { opacity: 0.4; transition: opacity 0.18s ease-in-out; }
-.page > .spot.bare > :not(.spot-rim) { opacity: 0; }
-body .page > .plate.spot { background: rgba(0, 0, 0, 0.14); box-shadow: none; }
-body .page > .plate.spot.bare { background: none; }
-.spot-rim { position: absolute; inset: 0; width: 100%; height: 100%; }
+:is(.page, .going) > .spot { position: relative; }
+:is(.page, .going) > .spot > :not(.spot-rim) { opacity: 0.4; transition: opacity 0.18s ease-in-out; }
+:is(.page, .going) > .spot.bare > :not(.spot-rim) { opacity: 0; transition: none; } /* (at once: it is in the hand, not in two places) */
+body :is(.page, .going) > .plate.spot { background: rgba(0, 0, 0, 0.14); box-shadow: none; }
+body :is(.page, .going) > .plate.spot.bare { background: none; }
+.spot-rim { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.12s 0.16s; }
+.landing .spot-rim { opacity: 0; }
 .spot-rim rect {
   x: 1px; y: 1px; width: calc(100% - 2px); height: calc(100% - 2px); rx: calc(var(--r-plate) - 1px);
   fill: none; stroke: color-mix(in srgb, var(--accent) 85%, transparent); stroke-width: 2; stroke-dasharray: 7 5;

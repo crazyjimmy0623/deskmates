@@ -150,6 +150,7 @@
   let sticky = false; // opened from a menu: stays until the mouse has been in and out
   let pinned = false; // opened by the shortcut: stays until it is pressed again or the window loses focus
   let entered = false;
+  let rested = null; // { x, y }: where the mouse last was on the open card
   let closedAt = 0;
   let page = '';
   let message = null; // { text, until }
@@ -1807,7 +1808,9 @@
   // each); in the others, what is directly in it.
   const MOVE_IN = {
     clock: ['canvas', '.time', '.date', '.msg', '.countdown'],
+    battery: ['.ring', 'small', '.dev-name'],
     pomodoro: ['.pring', '.go', '.quiet.corner', '.quiet:not(.corner)', '.opt', '.today'],
+    shot: ['.shot-head .t', '.shot-delay', '.shot-tile', '.shot-tile > svg', '.shot-tile > span', '.shot-rec'],
   };
   // Text named by itself is as wide as what it says, not as its row (else the picture of it is
   // squeezed to the new row's width and the letters do not stay on each other).
@@ -2035,7 +2038,7 @@
     return true;
   }
 
-  // ---- What moves while something is in the hand ----
+  // ---- What moves while something is in the hand (and the tabs, always) ----
   // Everything slides from where it is drawn now, halfway to somewhere else too, to where the change puts it:
   // the elements shown, the tabs, the shelf's chips. Laid out at its new place at once and moved back by
   // `translate`; as it gets wider or narrower the margin after it makes up for it, so what is beside it is
@@ -2079,8 +2082,9 @@
     return copy;
   }
   // turning: `change` shows another page. That one comes up whole, laid out as it will be; this one goes as it was.
+  let inGlide = false;
   function glide(change, turning = false) {
-    if (!open) { change(); return; }
+    if (!open || inGlide) { change(); return; } // (part of a bigger change: that one has it)
     const was = new Map([...tiles()].map(([k, el]) => [k, { el, ...drawnAt(el), box: k[0] === 's' ? null : boxOf(el) }]));
     const old = turning && bodyEl.querySelector('.page.on');
     if (old) {
@@ -2088,8 +2092,11 @@
       const copy = copyOf(old);
       copy.classList.remove('on');
       fadeOut(copy, { left: r.left, top: r.top, width: r.width, height: r.height }, 100);
+      old.style.transition = 'none'; // the page itself, without what left it, is gone at once: the two would show through each other
     }
-    change();
+    inGlide = true;
+    try { change(); } finally { inGlide = false; }
+    if (old && getComputedStyle(old).opacity) old.style.transition = '';
     // What the elements show (the time, the button) is there with them, not a frame later.
     const time = Date.now();
     for (const p of parts) if (p.page === page) p.update(time);
@@ -2153,7 +2160,7 @@
     ghost.el.remove();
     ghost = null;
     drawSpot();
-    shell.classList.remove('holding');
+    shell.classList.remove('holding', 'landing');
     drawEdit();
   }
 
@@ -2220,8 +2227,9 @@
       gy = Math.min(Math.max((d.y0 - r.top) / r.height, 0), 1);
     }
     note = '';
+    const full = target.kind === 'page';
     const el = document.createElement('div');
-    el.className = 'held';
+    el.className = full ? 'held full' : 'held'; // (as it lies there, from the first moment)
     el.style.setProperty('--gx', gx);
     el.style.setProperty('--gy', gy);
     const seen = items.filter(available);
@@ -2230,7 +2238,7 @@
     ghost = { el, box: el.firstChild, items, whole, name: d.name, gx, gy, part: null, w: 0 };
     // How wide each tab is: one that is emptied stays so, or the ones after it would come up under the hand.
     tabWidths = new Map([...tabsEl.querySelectorAll('.row > *')].map((t) => [t.dataset.k, boxOf(t).width]));
-    hand = new IsleLayout.Lift({ items, base: pagesModel, fresh: whole ? d.name : newPageId(), show: cur?.id ?? null, whole, target, full: target.kind === 'page' }, handEnv);
+    hand = new IsleLayout.Lift({ items, base: pagesModel, fresh: whole ? d.name : newPageId(), show: cur?.id ?? null, whole, target, full }, handEnv);
     shell.classList.add('holding');
     drawTabs();
     drawGhost();
@@ -2250,6 +2258,7 @@
       drawEdit();
     }, !pages.some((p) => p.id === page));
     const g = ghost;
+    shell.classList.add('landing');
     const slot = !l.whole && l.target.kind !== 'off' && bodyEl.querySelector(`.page.on > [data-e="${g.name}"]`);
     g.el.classList.add('landing');
     if (slot) {
@@ -2429,7 +2438,8 @@
   }
 
   // What an element in a file of its own gets (window.IsleElements[name].make(width, kit) returns
-  // { el, update(now), destroy?() }; optional shown() and title() too).
+  // { el, update(now), destroy?(), resize?(width) }; optional shown() and title() too). resize: true when it
+  // took the new width as it is; without it, or false, it is made again.
   const kit = {
     ic, esc, mss, plate, ring, desk,
     // Every word on screen, both ways (Lang.swift L): the language setting picks one.
@@ -2655,7 +2665,8 @@
     }
     const row = measure.firstChild;
     row.remove();
-    putTabs(row);
+    // The tabs slide, as a name comes and goes on turning the page; not in a view transition, which has its own.
+    if (moving) putTabs(row); else glide(() => putTabs(row));
   }
 
   // The card takes the new page's height at once.
@@ -2858,6 +2869,7 @@
       sticky = false;
       pinned = false;
       entered = false;
+      rested = null;
       closedAt = Date.now();
       for (const p of parts) p.reset?.();
       endEdit();
@@ -2913,12 +2925,14 @@
     shell.classList.toggle('lift', !open && now < liftUntil);
     if (open) {
       const inside = inCard(x, y) || edge;
-      if (inside) entered = true;
+      if (inside) { entered = true; rested = { x, y }; }
+      // The card got smaller under a mouse that hasn't moved (完成, turning to a lower page): it stays.
+      const still = !!rested && Math.hypot(x - rested.x, y - rested.y) <= 2;
       // Editing: stays while the mouse is within 120 of the card (dragging often slips out a little).
       const nearCard = Math.abs(x - mid()) <= half() + 120 && y <= cardOffset + cardTop() + cardH() + 120;
       if (inside && orbPreview && orbLeaveAt) orbLeaveAt = now + 400;
       const previewHeld = orbPreview && (!orbLeaveAt || now < orbLeaveAt);
-      const held = previewHeld || (message && message.until > now) || (sticky && !entered) || pinned || reelHold || (editing && (nearCard || !!drag));
+      const held = previewHeld || (message && message.until > now) || (sticky && !entered) || pinned || reelHold || still || (editing && (nearCard || !!drag));
       if (!inside && !held) setOpen(false);
       setIgnore(!(open && (inside || drag)));
       // The release never came (let go over another window): put down where it is seen to be.

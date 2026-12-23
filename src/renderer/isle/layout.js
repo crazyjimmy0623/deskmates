@@ -154,6 +154,7 @@
 
     room(id) {
       const there = this.base.find((p) => p.id === id)?.items || [];
+      if (this.items.every((e) => there.includes(e))) return true; // where it was (on a small screen a page may hold more than it shows)
       return this.env.fits([...there.filter((e) => !this.items.includes(e)), ...this.items]);
     }
     // A whole page no longer going into another: back to its own tab.
