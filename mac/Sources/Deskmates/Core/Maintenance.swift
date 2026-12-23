@@ -28,10 +28,14 @@ struct MaintenancePlan {
     private static let wallpaperKeys: Set<String> = [
         "wallpaper", "live", "videoPath", "systemWallpaperFor", "carousel", "carouselSeconds", "carouselMinutes", "hidePixel", "showWorkshop"
     ]
+    /// The user's own wallpaper goes back: the app is leaving, or its wallpapers are.
+    var restoresWallpaper: Bool { mode == .uninstall || !keepWallpaper }
 
     func preferences(_ original: [String: Any]) -> [String: Any] {
         var kept = original.filter { key, _ in
             if Self.wallpaperKeys.contains(key) { return keepWallpaper }
+            // Not a preference: other Spaces still show ours until you switch to them, and get yours back then.
+            if key == OwnWallpaper.key { return keepWallpaper || mode == .reset }
             if key == PermissionSetup.key || key == PermissionSetup.appsKey || key == PermissionSetup.attemptsKey || key == "claudeHookEngineV2" { return false }
             if ["name.synced", "pomodoro.synced", "roomWindowFrame", "character"].contains(key) && !keepSave { return false }
             return keepSettings
@@ -104,6 +108,7 @@ enum AppMaintenance {
 
         let hasAgent = fm.fileExists(atPath: home.appendingPathComponent(MaintenancePlan.agent).path)
         DeskmatesLink.stopForMaintenance()
+        if plan.restoresWallpaper { OwnWallpaper.putBack() }
         do {
             try plan.moveFiles(home: home) { try fm.trashItem(at: $0, resultingItemURL: nil) }
             let defaults = UserDefaults.standard

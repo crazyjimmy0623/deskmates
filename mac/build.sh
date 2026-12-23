@@ -19,6 +19,8 @@ cp ../src/shared/{png,art,sprites,iso}.js "$APP/Contents/Resources/shared/"
 cp -R ../src/art "$APP/Contents/Resources/art"   # 遊戲的圖（DeskArt 的 Art.swift 和角色工作室都從這裡讀）
 mkdir -p "$APP/Contents/Resources/renderer/fonts"
 cp ../src/renderer/fonts/{GenSenRounded-M.woff2,GenSenRounded-B.woff2,OFL.txt} "$APP/Contents/Resources/renderer/fonts/"
+mkdir -p "$APP/Contents/Resources/renderer/wallpaper"
+cp ../src/renderer/wallpaper/campfire.js "$APP/Contents/Resources/renderer/wallpaper/"   # 內建的像素營火（Campfire.swift 跑它畫背景）
 cp ../src/creator/{index.html,editor.js,editor.css,model.js,Deskmates.aseprite} "$APP/Contents/Resources/creator/"
 cp LICENSE "$APP/Contents/Resources/LICENSE-Mac.txt"
 cp ../LICENSE "$APP/Contents/Resources/LICENSE-Deskmates.txt"

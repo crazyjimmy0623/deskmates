@@ -110,6 +110,8 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 
 ### Wallpapers
 
+The first tile is your own wallpaper: pick it to turn Deskmates wallpapers off and get yours back (Deskmates remembers it before changing the desktop; a moving or rotating macOS wallpaper is left alone underneath). The second is a pixel campfire.
+
 Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's copied in, switched to, and gets a depth map for mouse parallax automatically (the first time downloads a ~50 MB model). Everything lives in `~/.deskmates/wallpaper/` (hidden; press ⌘⇧. in Finder); click one to switch:
 
 - **Video:** any mp4 / mov, muted and looping under your desktop icons, paused when covered

@@ -110,6 +110,8 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 
 ### 換桌布
 
+第一格是你自己的桌布：點它就關掉 Deskmates 的桌布、換回你原本的（換之前會先記下來；macOS 會動的、輪流換的桌布不會去動它，只蓋在上面）。第二格是像素營火。
+
 在「桌布」分頁按「＋ 加影片」，或把影片直接拖到那一頁，就會放進去、換上，並自動做好深度圖（會跟著滑鼠動；第一次會下載約 50MB 的模型）。檔案都在 `~/.deskmates/wallpaper/`（隱藏資料夾，Finder 按 ⌘⇧. 看得到），點一下就換：
 
 - **影片**：任何 mp4／mov，靜音循環放在桌面圖示下面，被視窗蓋滿時暫停

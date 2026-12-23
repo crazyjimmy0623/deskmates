@@ -7,6 +7,7 @@ final class MaintenanceGuide: NSObject, ObservableObject, NSWindowDelegate {
     @Published var confirming = false { didSet { acknowledged = false } }
     @Published var acknowledged = false
     @Published var opensAtLogin = false        // 有「開機時啟動」可以拿掉（設定的開關或 login-item.sh 裝的）
+    @Published var ownWallpaper: Bool?         // 桌面現在是 Deskmates 的圖：換得回你原本的嗎；nil＝不是我們的圖
     private var panel: NSPanel?
 
     func show(_ mode: MaintenanceMode) {
@@ -15,6 +16,7 @@ final class MaintenanceGuide: NSObject, ObservableObject, NSWindowDelegate {
         confirming = false
         let login = LoginItem.read()
         opensAtLogin = login.agent || login.stale || login.app
+        ownWallpaper = OwnWallpaper.replaced ? OwnWallpaper.ready : nil
         let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 500),
                              styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
         window.title = mode.title
@@ -78,7 +80,11 @@ struct MaintenanceCard: View {
                                 .foregroundStyle(Palette.label2)
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Plate(radius: 17))
                     }
-                    if !guide.plan.keepWallpaper {
+                    if guide.plan.restoresWallpaper, guide.ownWallpaper == true {
+                        Text(L("桌面會換回你原本的桌布。別的桌面空間如果還是 Deskmates 的圖，請到系統設定換一張。",
+                               "Your own wallpaper comes back. If another Space still shows a Deskmates image, change it in System Settings."))
+                            .foregroundStyle(Palette.accent)
+                    } else if !guide.plan.keepWallpaper {
                         Text(L("如果正在使用 Deskmates 桌布，請先到系統設定換一張。", "If your desktop uses a Deskmates image, change it in System Settings first."))
                             .foregroundStyle(Palette.accent)
                     }

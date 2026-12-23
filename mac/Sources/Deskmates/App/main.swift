@@ -358,10 +358,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + (now - since > 1.6 ? 0 : 0.4), execute: check)
     }
 
-    // 有選影片就用影片（旁邊有深度圖就用會跟滑鼠互動的）、選 html 就用網頁，不然用像素桌布
+    // 選影片就用影片（旁邊有深度圖就用會跟滑鼠互動的）、選 html 就用網頁、選營火就用營火（有以前那份用以前那份），選自己的就什麼都不蓋
     func startWallpaper() {
         let old = wallpaper
-        wallpaper = LiveWallpaper() ?? VideoWallpaper() ?? WebWallpaper() ?? Wallpaper()
+        switch WallpaperChoice.now {
+        case OwnWallpaper.id: wallpaper = nil
+        case WallpaperChoice.pixel: wallpaper = Wallpaper() ?? Campfire()
+        default: wallpaper = LiveWallpaper() ?? VideoWallpaper() ?? WebWallpaper() ?? (WallpaperChoice.oldCampfire ? Wallpaper() : nil)
+        }
         wallpaper?.start()
         if let old { WallpaperTransition.run(old: old, new: wallpaper) }   // 新桌布準備好再淡出舊桌布
         WallpaperLibrary.shared.syncSystemWallpaper()
