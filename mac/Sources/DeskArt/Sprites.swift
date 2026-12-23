@@ -457,6 +457,7 @@ public enum Sprites {
     /// butterfly, a heart. w x h logical pixels.
     public static func fx(_ kind: String, _ frame: Int) -> (w: Int, h: Int, groups: [PGroup])? {
         guard let size = FX_SIZE[kind] else { return nil }
+        lock.lock(); defer { lock.unlock() }      // drawn on the room's queue (a UFO) and on main (the island's bug)
         let frames = Art.fx(kind) ?? [[]]
         let n = max(1, frames.count)
         let keys = frames.isEmpty ? [] : frames[((frame % n) + n) % n]

@@ -65,10 +65,18 @@ extension IslandController {
     }
 
     /// 房子視窗的解鎖路線上按了升級禮物：卡片打開（滑鼠不在島上也不收，跟快捷鍵一樣）、停在夥伴的招募頁
-    func openGift() {
+    func openGift() { openMates(.gacha) }
+
+    /// 房間裡在角色身上按右鍵選了「換角色…」（ActorMenu）：停在換裝頁，選好的是他
+    func openWardrobe(_ target: String) {
+        openMates(.wardrobe) { $0.target = target }
+    }
+
+    private func openMates(_ page: MatesUI.Page, _ set: (MatesUI) -> Void = { _ in }) {
         if moving || !Config.shared.matesOn { return }
         if !expanded { touchOpen(sticky: true) }
-        state.matesUI.page = .gacha
+        set(state.matesUI)
+        state.matesUI.page = page
         state.show("mates")
     }
 

@@ -163,7 +163,7 @@ public final class FastFrame {
             if wantGPU && gpu == nil { FastFrame.gpuFailed = true }
             onGPU = gpu != nil
             if onGPU {
-                // (O only for the editor's ghost and the sparks: made when they come, renderGPU.)
+                // (O only for the editor's ghost, the sparks and a UFO: made when they come, renderGPU.)
                 O = CanvasBitmap(0, 0); C = CanvasBitmap(0, 0); P = []; Q = []; F = []; S = []
                 T = CanvasBitmap(w, h); orbBoxes = []
             } else {
@@ -259,6 +259,7 @@ public final class FastFrame {
         O.px.withUnsafeMutableBufferPointer { o in F.withUnsafeBufferPointer { f in o.baseAddress!.update(from: f.baseAddress!, count: f.count) } }
         O.setTransform(1, 0, 0, 1, 0, 0)
         e.drawOrbs(O, now, z)
+        e.drawUfos(O, z, now)
         e.drawTop(O, z, now)
         return emit(pool, w, h) { O.writeBGRA($0, $1) }
     }
@@ -332,12 +333,13 @@ public final class FastFrame {
         }
         FastFrame.gpuFrames += 1
 
-        // The editor's ghost (and the sparks) can be anywhere: draw over the whole picture here, like the CPU way.
-        if e.editing || e.sparking {
+        // The editor's ghost (and the sparks, and a UFO) can be anywhere: draw over the whole picture here, like the CPU way.
+        if e.editing || e.sparking || e.flying {
             if O.width != w || O.height != h { O = CanvasBitmap(w, h) }
             O.px.withUnsafeMutableBufferPointer { $0.baseAddress!.update(from: g.finished, count: w * h * 4) }
             O.setTransform(1, 0, 0, 1, 0, 0)
             e.drawOrbs(O, now, z)
+            e.drawUfos(O, z, now)
             e.drawTop(O, z, now)
             return emit(pool, w, h) { O.writeBGRA($0, $1) }
         }

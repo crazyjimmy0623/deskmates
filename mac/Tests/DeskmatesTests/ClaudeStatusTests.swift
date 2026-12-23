@@ -30,6 +30,7 @@ import Testing
         #expect(list[1].title == "修 bug")
         #expect(list[1].tty == "/dev/ttys001")
         #expect(list[1].app == "com.apple.Terminal")
+        #expect(list[1].cwd == "/x/repo")                          // 有標題，資料夾也留著（房間的右鍵選單）
     }
 
     @Test func missingFolder() {

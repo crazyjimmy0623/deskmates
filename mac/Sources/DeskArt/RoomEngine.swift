@@ -138,6 +138,7 @@ public final class RoomEngine {
     var bits: [Bit] = []
     var bitsAt = 0.0
     var assembling: Assembly? = nil
+    var ufos: [Double] = []            // when each UFO now crossing the sky set out (room.js state.fx 'ufo')
     var later: [() -> Void] = []       // the page's setTimeout(…, 0): after the island call is done
 
     final class View {
@@ -729,10 +730,15 @@ public final class RoomEngine {
     static func drawMini(_ ctx: Ctx2D, _ unit: Double, _ x: Double, _ y: Double, _ a: RoomActor, _ pose: String, _ frame: Int, _ facing: Int) {
         let col = a.hue.map { ActorColors.hue($0) } ?? ActorColors.of(a.id)
         let groups = Sprites.buildMini(a.skin.isEmpty ? "office" : a.skin, pose, frame, col, accessory: a.accessory)
+        paint(ctx, unit, x, y, groups, facing, M.W)
+    }
+
+    /// sprites.js paint(): the groups with their top-left at (x, y); `width`: how wide the art is, to turn it round.
+    static func paint(_ ctx: Ctx2D, _ unit: Double, _ x: Double, _ y: Double, _ groups: [PGroup], _ facing: Int, _ width: Int) {
         ctx.save()
         ctx.translate(x, y)
         ctx.save()
-        if facing < 0 { let t = ctx.getTransform(); ctx.setTransform(-1, 0, 0, 1, D(M.W) * unit + t.e, t.f) }
+        if facing < 0 { let t = ctx.getTransform(); ctx.setTransform(-1, 0, 0, 1, D(width) * unit + t.e, t.f) }
         let f = unit / D(Sprites.RES)
         let o = max(1, jsRound(f))
         func px(_ v: Int) -> Double { jsRound(D(v) * f) }
@@ -1130,7 +1136,25 @@ public final class RoomEngine {
         let objState = moment(now)
         renderer.drawRoom(ctx, room, z, objState, extras(now).map(\.0) + bugItems(now), last: onTop)
         drawOrbs(ctx, now, z)
+        drawUfos(ctx, z, now)
         drawTop(ctx, z, now)
+    }
+
+    // A UFO over the room when an AI compacts its context (room.js onFx 'ufo', drawn at the end of draw).
+    static let UFO_MS = 6000.0
+    /// One sets out from the right now. (Those gone by while nobody was looking are dropped here.)
+    public func ufo(now: Double) { ufos = ufos.filter { now - $0 < RoomEngine.UFO_MS } + [now] }
+    /// One is crossing now (the frame draws it over the finished picture).
+    var flying: Bool { !ufos.isEmpty }
+    /// Right to left along the top, bobbing, over everything; past its time it is dropped.
+    func drawUfos(_ ctx: Ctx2D, _ z: Double, _ now: Double) {
+        ufos.removeAll { now - $0 >= RoomEngine.UFO_MS }
+        for start in ufos {
+            guard let art = Sprites.fx("ufo", Int(jsFloor(now / 200)) % 2) else { return }
+            let t = (now - start) / RoomEngine.UFO_MS
+            let x = jsRound((D(width) / z) * (1 - t) - 32 * t) * z
+            RoomEngine.paint(ctx, 2 * z, x, jsRound(4 + JSMath.sin(t * 12) * 4) * z, art.groups, -1, art.w)
+        }
     }
 
     // Glowing orbs drifting around the diorama, like dust in neon light.

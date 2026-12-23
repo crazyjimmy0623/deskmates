@@ -7,11 +7,11 @@ import CoreGraphics
 // deskart-check <dir>: draws every case in <dir>/cases.json with DeskArt and compares the fills
 // with <dir>/js.txt (made by tools/deskart/record.js from Deskmates' JavaScript).
 var args = Array(CommandLine.arguments.dropFirst())
-// deskart-check shot <out.png> <room.json> [day|evening|night] [station] [skin] [fling]: a room drawn as the room window
-// (fling: asleep, picked up and thrown to the right, drawn lying where they were knocked over)
+// deskart-check shot <out.png> <room.json> [day|evening|night] [station] [skin] [fling|ufo]: a room drawn as the room window
+// (fling: asleep, picked up and thrown to the right, drawn lying where they were knocked over; ufo: one half way over)
 // draws it, a mate working at the station, to look at (a themed room for a preview, say).
 if args.first == "shot" {
-    guard args.count >= 3, let json = try? String(contentsOfFile: args[2], encoding: .utf8) else { print("usage: deskart-check shot <out.png> <room.json> [day|evening|night][+weather][@seconds] [station] [skin] [fling]"); exit(2) }
+    guard args.count >= 3, let json = try? String(contentsOfFile: args[2], encoding: .utf8) else { print("usage: deskart-check shot <out.png> <room.json> [day|evening|night][+weather][@seconds] [station] [skin] [fling|ufo]"); exit(2) }
     let e = RoomEngine(roomJSON: json)
     var seed: Int64 = 7
     e.random = { seed = (seed * 16807) % 2147483647; return Double(seed) / 2147483647 }
@@ -35,6 +35,7 @@ if args.first == "shot" {
         for _ in 0..<400 { now += 16; e.step(dt: 0.016, now: now); if e.tumbling("claude:a1") { down += 1; if down > 70 { break } } }
         print(down > 70 ? "knocked over" : "not knocked over (\(down) frames tumbling)")
     }
+    if args.count > 6 && args[6] == "ufo" { e.ufo(now: now); now += 3000 }
     guard let img = e.render(now: now), CanvasBitmap.writePNG(img, URL(fileURLWithPath: args[1])) else { print("could not draw the room"); exit(1) }
     print("wrote \(args[1])")
     exit(0)

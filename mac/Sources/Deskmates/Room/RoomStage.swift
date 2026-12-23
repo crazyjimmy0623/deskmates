@@ -799,6 +799,7 @@ final class RoomCamera: ObservableObject {
     var pointer: CGPoint?
     var box: CGSize = .zero
     var monitor: Any?
+    var menuMonitor: Any?
     // 換一級大小時名牌的銜接（EngineRoomView.tagGrow）：記住的那一級、這一段從多大開始、什麼時候開始
     var stepUnit: CGFloat = 0
     var stepFrom: CGFloat = 1
@@ -952,10 +953,12 @@ struct EngineRoomView: View {
             cam.stepUnit = unit
             player.appear(room)
             installScrollMonitor()
+            installMenuMonitor()
         }
         .onDisappear {
             player.disappear()
             if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+            if let m = cam.menuMonitor { NSEvent.removeMonitor(m); cam.menuMonitor = nil }
             ui.confirm = nil
             ui.routeOpen = false
             ui.skyOpen = false
@@ -1186,6 +1189,21 @@ struct EngineRoomView: View {
                 follow = nil
                 zoom(to: s, from: scale, offset: offset, at: p, animated: true)
             }
+            return nil
+        }
+    }
+
+    // 右鍵（或按著 Control 點）：指到的那個角色的選單（ActorMenu）。蓋房子時沒有；點到包裹、空的地方照舊。
+    // SwiftUI 的 contextMenu 不知道按在哪一點上，所以自己收；位置照這一下的，滑鼠還沒動過也對
+    private func installMenuMonitor() {
+        guard cam.menuMonitor == nil else { return }
+        cam.menuMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { e in
+            guard e.type == .rightMouseDown || e.modifierFlags.contains(.control), let w = e.window, w === player.host,
+                  !editing, cam.carrying == nil else { return e }
+            let p = CGPoint(x: e.locationInWindow.x - cam.origin.x, y: w.frame.height - e.locationInWindow.y - cam.origin.y)     // RoomWindow.roomPoint 同一套
+            guard p.y > inset, Hover.shared.key?.hasPrefix("parcel:") != true, let t = hit(p) else { return e }
+            arrow()
+            ActorMenu.show(for: t.id, desk: desk)
             return nil
         }
     }

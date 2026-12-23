@@ -94,10 +94,12 @@ extension IslandController {
         showBubble()
     }
 
+    // 你的小人自己說的（歡迎回來、包裹送到）不在這裡：CrowdScreen 每拍跟引擎要，照 Crowd.yours 排
     func showBubble() {
         let rec = state.shot.recordingSince.map { "● " + L("錄影中 ", "Recording ") + ShotTool.elapsed($0, Date()) }
-        let b = rec ?? shotSaid ?? (state.unity.compiling ? L("編譯中…", "Compiling…") : tempBubble)
+        let b = rec ?? shotSaid ?? (state.unity.compiling ? nil : tempBubble)
         if state.crowd.bubble != b { state.crowd.bubble = b }
+        state.crowd.compiling = state.unity.compiling ? L("編譯中…", "Compiling…") : nil
     }
 
     // 所有裝置的電量（背景；卡片打開時、每分鐘）

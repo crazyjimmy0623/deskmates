@@ -506,28 +506,32 @@ struct MatesView: View {
                               _ skins: [DeskCollection.Item], _ accs: [DeskCollection.Item]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // 誰：你、AI 夥伴（大家預設穿的）、每個專案的 AI 夥伴、居民。人多了左右捲
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(c.people, id: \.target) { p in
-                        tile(on: p.target == person.target) { ui.target = p.target } content: {
-                            VStack(spacing: 2) {
-                                PixelIcon(icons: icons, id: Self.skinID(p.skin))
-                                HStack(spacing: 2) {
-                                    if p.target.hasPrefix("project:") { Image(systemName: "folder.fill").font(.system(size: 8)).opacity(0.6) }
-                                    Text(p.name).font(.ui(.small, true)).lineLimit(1).truncationMode(.middle)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(c.people, id: \.target) { p in
+                            tile(on: p.target == person.target) { ui.target = p.target } content: {
+                                VStack(spacing: 2) {
+                                    PixelIcon(icons: icons, id: Self.skinID(p.skin))
+                                    HStack(spacing: 2) {
+                                        if p.target.hasPrefix("project:") { Image(systemName: "folder.fill").font(.system(size: 8)).opacity(0.6) }
+                                        Text(p.name).font(.ui(.small, true)).lineLimit(1).truncationMode(.middle)
+                                    }
+                                    .frame(maxWidth: 64)
                                 }
-                                .frame(maxWidth: 64)
                             }
-                        }
-                        .help(Self.whoHelp(p))
-                        .contextMenu {
-                            if p.target.hasPrefix("project:"), p.own == true {
-                                Button(L("改回跟 AI 夥伴一樣", "Same as AI Mate again")) { desk.forgetProject(String(p.target.dropFirst(8))) }
+                            .help(Self.whoHelp(p))
+                            .contextMenu {
+                                if p.target.hasPrefix("project:"), p.own == true {
+                                    Button(L("改回跟 AI 夥伴一樣", "Same as AI Mate again")) { desk.forgetProject(String(p.target.dropFirst(8))) }
+                                }
                             }
                         }
                     }
-                }
-            }.frame(height: 82)
+                }.frame(height: 82)
+                .onAppear { proxy.scrollTo(person.target) }      // 從房間選了「換角色…」的那個，可能排在看不到的地方
+                .onChange(of: person.target) { _, who in withAnimation(Motion.snap) { proxy.scrollTo(who) } }
+            }
             row(L("角色", "Look"), selection: person.skin) {
                 ForEach(skins, id: \.id) { i in
                     let key = String(i.id.dropFirst(5))

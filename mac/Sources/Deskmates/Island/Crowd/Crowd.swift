@@ -5,7 +5,8 @@ import SwiftUI
 final class Crowd: ObservableObject {
     var walkers: [Walker] = []
     @Published var half: CGFloat = 0          // 看得到的島半寬（亮麥克風小點時比讀到的寬），不含兩邊的電量、時間
-    var bubble: String?                       // 小騎士旁邊的話（Unity 編譯中之類）
+    var bubble: String?                       // 你（或小騎士）旁邊一下下的話：錄影秒數、截圖存好了、編譯好了
+    var compiling: String?                    // Unity 編譯中：一直在，有別的話時讓一下（yours）
     var talk: Talk?                           // 哪隻 AI 正在說它在做什麼（一次只一隻）
     weak var screen: CrowdScreen?             // 畫角色的那一層
     var emergeAt: CFTimeInterval = 0          // 島到新螢幕的那一刻：大家從島後面彈出來
@@ -19,6 +20,19 @@ final class Crowd: ObservableObject {
     struct Suck: Equatable { var k: CGFloat; var x: CGFloat; var y: CGFloat }     // 拉了多少（0…1）、水滴在哪（面板座標）
 
     struct Talk: Equatable { let id: String; let text: String }
+
+    /// 你旁邊說哪一句，一次一句：被甩的時候喊的 → 錄影、截圖、編譯好了 → 你的小人說的（歡迎回來、包裹送到、你打的指令：
+    /// DeskCore Actors 的 say）→ 編譯中…。前三個跟 Windows 同一個順序（isle.js placeBubbles）；
+    /// 編譯中是狀態，不是一句話，墊在最後：你說完它又回來
+    static func yours(quip: String?, note: String?, say: String?, compiling: String?) -> String? {
+        quip ?? note ?? say ?? compiling
+    }
+
+    /// 另一個泡泡是誰說的：別人被甩時喊的先說，沒有才是 AI 在做什麼。你自己喊的在你旁邊，AI 的照樣在
+    static func theirs(quip: Talk?, talk: Talk?, me: String?) -> Talk? {
+        if let quip, quip.id != me { return quip }
+        return talk
+    }
     var quip: Quip?                           // 小人自己喊的話（被甩、落地、撞到）：比 talk 優先，時間到就收
     var mouse: CGPoint?                       // 滑鼠在哪（跟 WalkingLayer.frame 同一種座標）：你腳下的條靠近才清楚
     struct Quip: Equatable { let id: String; let text: String; let until: CFTimeInterval }

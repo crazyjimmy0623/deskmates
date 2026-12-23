@@ -218,13 +218,14 @@ final class DeskmatesLink: ObservableObject {
                         if live { post(text) } else { held.append(text) }
                     }
                 }
-                // bug、包裹（夥伴關掉時不來）：島邊、房間畫；bug 那隻在房間裡停下來打
+                // bug、包裹（夥伴關掉時不來）：島邊、房間畫；bug 那隻在房間裡停下來打；幽浮從房間上面飛過去
                 d.fx.on = { Config.shared.matesOn }
                 d.fx.onEvent = { [weak self, weak d] e in
                     DispatchQueue.main.async {
                         guard let self, let d, Self.engine === d else { return }
                         self.critters.take(e)
                         if case let .bug(_, actor, until) = e { d.room.fight(actor, until: until) }
+                        if case .ufo = e { d.room.ufo() }
                     }
                 }
                 // 賺到了：那一隻頭上冒出來（島邊、房間）
@@ -596,6 +597,18 @@ final class DeskmatesLink: ObservableObject {
         localCollection(d); localRead(d)
     }
 
+    /// 請一個居民搬走、叫一個 AI 下班（房間裡按右鍵，ActorMenu）。AI 之後又做事的話會再來上工
+    func moveOut(_ resident: String) {
+        guard let d = engine else { return }
+        d.cast.removeResident(resident)
+        localCollection(d); localRead(d)
+    }
+
+    func sendHome(_ id: String) { engine?.actors.remove(id) }
+
+    /// 你的小人現在在說的（沒在說＝nil）。直接問引擎：mates 隔一下才讀一次，三秒的話會晚出來、晚收
+    var yourLine: String? { engine?.actors.map["user"]?.saying }
+
     func pull(_ count: Int, done: @escaping ([PullResult], String?) -> Void) {
         guard let d = engine else { return done([], L("還在準備，等一下再抽", "Still getting ready. Try again in a moment")) }
         let r = d.progress.pull(count == 10 ? 10 : 1)
@@ -671,6 +684,7 @@ final class DeskmatesLink: ObservableObject {
             d.actors.api(["id": id, "name": session.agent + " · " + session.title,
                           "source": id.hasPrefix("hook-codex-") ? "codex" : "agy",
                           "state": status, "label": session.note.isEmpty ? session.label : session.note])
+            d.actors.map["api:\(id)"]?.cwd = session.cwd      // 房間裡按右鍵可以開他的專案資料夾（ActorMenu）
         }
         for id in hookSessions.keys where current[id] == nil {
             d.actors.api(["id": id, "state": "end"])

@@ -215,6 +215,7 @@ public final class Actors {
     public var onFailure: (Actor) -> Void = { _ in }
     public var onPermission: (Actor) -> Void = { _ in }
     public var onHelpers: (Actor) -> Void = { _ in }
+    public var onCompact: (Actor) -> Void = { _ in }
     public var onActiveMinute: (String?) -> Void = { _ in }
     public var onTalk: (Actor, Actor) -> Void = { _, _ in }
     private var pending = false
@@ -412,6 +413,8 @@ public final class Actors {
         case "SubagentStop":
             a.helpers = max(0, a.helpers - 1)
             changed()
+        case "PreCompact":
+            onCompact(a)
         default:
             break
         }

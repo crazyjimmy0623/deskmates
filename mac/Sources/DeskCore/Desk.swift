@@ -53,6 +53,7 @@ public final class Desk {
         }
         actors.onPermission = { [weak self] a in if !a.demo { self?.progress.onPermission() } }
         actors.onHelpers = { [weak self] a in if !a.demo { self?.progress.onHelpers(a.helpers) } }
+        actors.onCompact = { [weak self] a in self?.fx.ufo(a) }
         actors.onActiveMinute = { [weak self] st in
             self?.progress.onActiveMinute(station: st, focusing: self?.actors.focusPhase != nil)
             self?.fx.minute()

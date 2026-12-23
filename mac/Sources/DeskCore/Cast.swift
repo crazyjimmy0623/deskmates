@@ -131,6 +131,15 @@ public final class Cast {
         }
     }
 
+    /// A resident asked to move out: off the list, and out of the door (Actors.syncResidents). As removeResident in index.js.
+    public func removeResident(_ id: String) {
+        editCharacters { chars in
+            guard let all = chars["residents"].array, all.contains(where: { $0["id"].string == id }) else { return false }
+            chars["residents"] = .array(all.filter { $0["id"].string != id })
+            return true
+        }
+    }
+
     public func saveCustom(id: String?, name: String, recipe: JSON) -> (id: String?, error: String?) {
         var out: (String?, String?) = (nil, nil)
         editCharacters { chars in

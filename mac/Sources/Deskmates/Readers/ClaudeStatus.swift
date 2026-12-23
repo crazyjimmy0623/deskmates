@@ -33,7 +33,7 @@ enum ClaudeState: Equatable {
             let title = [3, 2].lazy.filter { $0 < f.count && !f[$0].isEmpty }.map { String(f[$0]) }.first ?? "Claude"
             let field = { (i: Int) in i < f.count && f[i] != "-" ? String(f[i]) : "" }
             list.append(ClaudeSession(id: n, title: title, state: state, since: Date(timeIntervalSince1970: ts),
-                                      tty: field(5), app: field(6), note: field(7), agent: field(8)))
+                                      tty: field(5), app: field(6), note: field(7), agent: field(8), cwd: field(2)))
         }
         list.sort { ($0.rank, $1.since, $0.id) < ($1.rank, $0.since, $1.id) }   // 同狀態新的在前，再照檔名，順序不跳
         return list
@@ -49,6 +49,7 @@ struct ClaudeSession: Equatable, Identifiable {
     var app = ""               // 終端機 app 的 bundle id
     var note = ""              // 等你時在問什麼（Notification hook 的那句）
     var agent = ""             // 哪個 AI（Deskmates status 回報的；Claude 的 hook 不寫＝Claude）
+    var cwd = ""               // 專案資料夾（Codex、Antigravity 寫整個路徑；Claude 的 hook 只寫名字）
 
     var rank: Int {
         switch state {
