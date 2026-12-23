@@ -874,6 +874,8 @@
   // ('command') till it's caught, then the coin pops up (gainAt). A parcel: on the ground beside its mate,
   // where it dropped, until it's clicked open (its coins pop up the same way) or goes.
   const critters = new Map(); // id -> { kind, v, x, side, el, frame }
+  // A parcel whose mate is in the room is there with them (room.js layParcels), not here.
+  const parcelAway = (c) => actors.some((a) => a.id === c.actorId && a.place === 'room');
   const stillParcel = matchMedia('(prefers-reduced-motion: reduce)');
   function drawCritter(c, frame) {
     const u = unit(1);
@@ -921,6 +923,7 @@
     // (A step further out than a bug would be, so the two never stand on each other.)
     const x = v && shownAt(v, size.w) ? v.x + side * (size.w / 2 + 50) : side * (HALF + 56);
     const c = addCritter(f.id, 'chest', v, x, side);
+    c.actorId = f.actorId;
     c.el.title = L('打開包裹', 'Open the parcel');
     c.el.addEventListener('click', () => desk.invoke('chest:open', f.id));
   }
@@ -939,7 +942,12 @@
         x = mid() + v.x + c.side * (size.w / 2 + w / 2 - 2) - w / 2;
         const frame = Math.floor(now / 200) % 2;
         if (frame !== c.frame) drawCritter(c, frame);
-      } else x = mid() + c.x - w / 2;
+      } else {
+        const away = parcelAway(c);
+        c.el.classList.toggle('hidden', away);
+        if (away) continue;
+        x = mid() + c.x - w / 2;
+      }
       // A parcel: now and then a little hop and a gold glow, to say "click me" (Common.beckon; not under the pointer).
       let hop = 0;
       if (c.kind === 'chest') {
@@ -951,7 +959,7 @@
     }
   }
   const onParcel = (x, y) => [...critters.values()].some((c) => {
-    if (c.kind !== 'chest' || roomOpen) return false;
+    if (c.kind !== 'chest' || parcelAway(c)) return false;
     const r = c.el.getBoundingClientRect();
     return x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2;
   });

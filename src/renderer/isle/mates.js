@@ -43,6 +43,7 @@
     recipe: { head: 'face', hat: 'hair', body: 'shirt', extra: 'none' }, colors: {},
     deleting: null, // the home-made character asking 刪掉？ (for 3 s)
     stage: null, // the stop of the unlock route opened (its level), null: the whole route
+    road: null, // how far along the route is scrolled, null: just opened, to where you are (placeRoad)
   };
   let deleteTimer = null;
   // MatesUI.askDelete: the red 刪掉？ on one home-made tile, gone again after 3 s.
@@ -1278,8 +1279,22 @@
       row.scrollLeft += e.deltaY;
       e.preventDefault();
     }, { passive: false });
+    el.addEventListener('scroll', (e) => { if (e.target.classList?.contains('mt-road')) ui.road = e.target.scrollLeft; }, true);
     let key = '';
     let xpKey = '';
+    let placed = false; // the road drawn last is scrolled to where it should be
+    // The whole road is wider than the card: drawn again it would start over at Lv1, so it goes back to where
+    // it was; just opened, the last stop reached is in the middle (the next one beside it).
+    function placeRoad() {
+      const road = body.querySelector('.mt-road');
+      if (!road?.clientWidth) return false; // a stop open instead of it, or not laid out yet
+      if (ui.road === null) {
+        const at = [...road.querySelectorAll('.mt-st.done')].at(-1);
+        ui.road = at ? Math.max(0, at.offsetLeft + at.offsetWidth / 2 - road.clientWidth / 2) : 0;
+      }
+      road.scrollLeft = ui.road;
+      return true;
+    }
     // Over the route: the level and how far to the next stop; a stop open, the way back to the route
     // (narrow: the stop's name and how much of it is found, in the line).
     function routeHead(m) {
@@ -1309,13 +1324,19 @@
     // holds; on it a dot for each stop, the road lit as far as you've come (into the next stop by the
     // XP to the next level) with your character standing at the end of it; under it, how much of a
     // stop reached is collected, or the level that opens it. Reached ones lit, the next one glowing.
-    function route(m) {
+    // (How far that is, 0 to 1: update() moves it on with the XP.)
+    function roadAt(m) {
       const n = m.route.length;
       const last = m.route.reduce((k, st, i) => (st.state === 'done' ? i : k), 0);
       const span = m.levelCeil - m.levelFloor;
       const p = last >= n - 1 ? 0 : span > 0 ? Math.max(0, Math.min(1, (m.xp - m.levelFloor) / span)) : 0;
-      const at = n > 1 ? (last + p) / (n - 1) : 1;
-      const me = m.people.find((x) => x.target === 'user');
+      return n > 1 ? (last + p) / (n - 1) : 1;
+    }
+    const meOf = (m) => m.people.find((x) => x.target === 'user');
+    function route(m) {
+      const n = m.route.length;
+      const at = roadAt(m);
+      const me = meOf(m);
       const sel = selected(m);
       const fit = (id) => `<i class="mt-ic" data-ic="${esc(id)}" data-fit="1"></i>`;
       return `<div class="mt-road" style="--n:${n};--at:${at.toFixed(4)}"><i class="mt-track"><b></b></i>`
@@ -1352,18 +1373,21 @@
     const api = {
       el,
       // Opened again: the whole route, not the stop that was open last time.
-      reset() { ui.stage = null; },
+      reset() { ui.stage = null; ui.road = null; },
       update() {
         const m = collection(kit);
-        const k = m ? [m.keys.route, ui.stage, m.xp, L('zh', 'en'), window.devicePixelRatio, looksRev].join('|') : `none|${L('zh', 'en')}`;
+        const me = m && meOf(m);
+        const k = m ? [m.keys.route, ui.stage, me?.skin, me?.accessory, L('zh', 'en'), window.devicePixelRatio, looksRev].join('|') : `none|${L('zh', 'en')}`;
         if (k !== key) {
           key = k;
           xpKey = '';
+          placed = false;
           body.innerHTML = !m ? `<div class="mt-loading">${esc(L('讀取中…', 'Loading…'))}</div>`
             : routeHead(m) + (narrow ? (ui.stage ? stopItems(m) : route(m)) : route(m) + stopItems(m, selected(m)));
           fillIcons(body);
         }
-        // The bar and "還差 N" follow the XP without drawing the page again.
+        if (!placed || ui.road === null) placed = placeRoad();
+        // The bar, "還差 N" and how far along the road you are follow the XP without drawing the page again.
         const xk = m ? [m.xp, m.level, key].join('|') : '';
         if (!m || xk === xpKey) return;
         xpKey = xk;
@@ -1373,6 +1397,7 @@
         if (bar) bar.style.width = `${(span > 0 ? Math.max(0, Math.min(100, (got / span) * 100)) : 100).toFixed(1)}%`;
         const left = body.querySelector('[data-xp-left]');
         if (left) left.textContent = String(Math.max(0, Math.ceil(span - got)));
+        body.querySelector('.mt-road')?.style.setProperty('--at', roadAt(m).toFixed(4));
       },
     };
     return api;

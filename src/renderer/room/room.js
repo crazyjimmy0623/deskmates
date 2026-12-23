@@ -31,6 +31,7 @@ const state = {
   editing: false,
   open: new Set(), // walkable cell ids
   everyone: [], // the whole cast as main last sent it, wherever each is (carry.js finds the ones in the air here)
+  parcels: new Map(), // id -> whose: every parcel not opened yet, wherever its mate is (layParcels)
   arrivals: new Map(), // id -> { x, y } on the canvas: where one coming down from the air lands (syncActors)
   spots: [],
   claims: new Map(), // spot cell id -> actor id
@@ -239,9 +240,11 @@ function bugStep(v, b, dt, now) {
   b.facing = Math.sign((v.x - v.y) - (b.x - b.y)) || b.facing;
   const near = Math.abs(v.x - b.x) + Math.abs(v.y - b.y) <= 1.6 && Math.abs(v.z - b.z) < 4 && !v.path.length && !v.dragging;
   if (!b.swatUntil && near) b.swatUntil = now + SWAT_MS;
-  if (b.swatUntil && now >= b.swatUntil) {
+  // (Its tile taken away meanwhile, building: it stays put till fightUntil.)
+  const from = b.swatUntil && now >= b.swatUntil && cellOf(b.cell);
+  if (from) {
     b.swatUntil = 0;
-    const to = bugTile(cellOf(b.cell), v, 4);
+    const to = bugTile(from, v, 4);
     if (to) b.path = findPath(b.cell, to.id) || [];
   }
 }
@@ -409,6 +412,7 @@ function syncActors(list) {
     if (!state.fades) removeView(v);
     else if (v.leftAt === null) { v.leftAt = Date.now(); v.path = []; releaseSpot(v); }
   }
+  layParcels();
 }
 
 // Characters fade in when they arrive and out once they have left the list (RoomEngine.swift fade).
@@ -737,6 +741,35 @@ function tileScreen(c) {
   return Iso.project(state.room, (c.x + 0.5) * TU, (c.y + 0.5) * TU, c.z);
 }
 
+// A parcel waiting to be opened is where its mate is, in one place at a time: on the floor near them while
+// they are in the room, else by the island (isle.js parcelAway). So one that dropped before they came in is
+// put down here as they do, and taken up again when they leave.
+function layParcels() {
+  const mateOf = (id) => { const v = state.views.get(state.parcels.get(id)); return v && v.leftAt === null ? v : null; };
+  for (const c of state.fx.filter((o) => o.type === 'chest' && !o.open && !mateOf(o.id))) {
+    c.hit.remove();
+    state.fx = state.fx.filter((o) => o !== c);
+  }
+  for (const id of state.parcels.keys()) {
+    const v = mateOf(id);
+    if (!v || state.fx.some((o) => o.id === id)) continue;
+    const here = cellOf(v.cell);
+    // A free tile near them that nothing stands in front of (Iso.parcelSpot), not where a mate or another parcel is.
+    const taken = new Set([...[...state.views.values()].map((o) => o.cell), ...state.fx.filter((o) => o.type === 'chest').map((o) => o.cell)]);
+    const tile = here && Iso.parcelSpot(state.room, state.open, here, taken);
+    if (!tile) continue;
+    const hit = document.createElement('div');
+    hit.className = 'chest-hit';
+    hit.title = Common.L('打開包裹', 'Open the parcel');
+    const c = { type: 'chest', id, cell: tile.id, x: tile.x, y: tile.y, z: tile.z, open: false, hit, at: Date.now(), hover: false };
+    hit.addEventListener('click', () => desk.invoke('chest:open', id));
+    hit.addEventListener('pointerenter', () => { c.hover = true; });
+    hit.addEventListener('pointerleave', () => { c.hover = false; });
+    overlay.append(hit);
+    state.fx.push(c);
+  }
+}
+
 function onFx(f) {
   const v = f.actorId ? state.views.get(f.actorId) : null;
   switch (f.type) {
@@ -749,25 +782,12 @@ function onFx(f) {
       }
       break;
     case 'bug': if (v) fight(v, Date.now() + f.duration); break;
-    case 'chest': {
-      if (!v) break;
-      const here = cellOf(v.cell);
-      // A free tile near them that nothing stands in front of (Iso.parcelSpot), not where a mate or another parcel is.
-      const taken = new Set([...[...state.views.values()].map((o) => o.cell), ...state.fx.filter((o) => o.type === 'chest').map((o) => o.cell)]);
-      const tile = here && Iso.parcelSpot(state.room, state.open, here, taken);
-      if (!tile) break;
-      const hit = document.createElement('div');
-      hit.className = 'chest-hit';
-      hit.title = Common.L('打開包裹', 'Open the parcel');
-      const c = { type: 'chest', id: f.id, cell: tile.id, x: tile.x, y: tile.y, z: tile.z, open: false, hit, at: Date.now(), hover: false };
-      hit.addEventListener('click', () => desk.invoke('chest:open', f.id));
-      hit.addEventListener('pointerenter', () => { c.hover = true; });
-      hit.addEventListener('pointerleave', () => { c.hover = false; });
-      overlay.append(hit);
-      state.fx.push(c);
+    case 'chest':
+      state.parcels.set(f.id, f.actorId);
+      layParcels();
       break;
-    }
     case 'chest-open': {
+      state.parcels.delete(f.id);
       const c = state.fx.find((e) => e.id === f.id);
       if (!c || c.open) break;
       Object.assign(c, { open: true, openAt: Date.now(), hover: false });
@@ -778,6 +798,7 @@ function onFx(f) {
       break;
     }
     case 'chest-gone': {
+      state.parcels.delete(f.id);
       const c = state.fx.find((e) => e.id === f.id);
       c?.hit.remove();
       state.fx = state.fx.filter((e) => e !== c);

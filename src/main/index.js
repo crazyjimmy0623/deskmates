@@ -492,14 +492,15 @@ function boot() {
   // The AI card's "＋ 終端": a new Windows Terminal (or a plain console without it).
   handle('settings:reveal', () => shell.showItemInFolder(store.file));
   // A row on the card's AI element: bring that session's window forward (Mac: IslandController.focus).
-  handle('ai:focus', (_e, id) => {
+  // (handle() gives the event last: what the page sent comes first.)
+  handle('ai:focus', (id) => {
     const a = actors.map.get(String(id));
     return !!a?.pid && sessionWindow.focusSession(a.pid);
   });
   // 開新終端 (Mac: NewTerminal, a full-screen Ghostty in a new Space on that display): a new Windows
   // Terminal window, maximized on the display asked for; cmd when there is no Windows Terminal.
   handle('isle:displays', () => screen.getAllDisplays().map((d) => ({ id: d.id, internal: !!d.internal })));
-  handle('isle:terminal', (_e, displayId) => {
+  handle('isle:terminal', (displayId) => {
     const { spawn } = require('child_process');
     const run = (cmd, args) => {
       const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: false });

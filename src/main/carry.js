@@ -95,7 +95,11 @@ function setup({ ipcMain, handle, store, actors, windows, sendActors }) {
     push();
   }
 
-  const later = (ids) => setTimeout(() => { for (const id of ids) if (carried.has(id) && id !== handed) land(id); }, SAFETY_MS);
+  // (Nobody in the air any more and the sheet never said so: it is put down too, or it would stay up for good.)
+  const later = (ids) => setTimeout(() => {
+    for (const id of ids) if (carried.has(id) && id !== handed) land(id);
+    if (!carried.size && windows.rw.carrying) windows.carryTop(false);
+  }, SAFETY_MS);
 
   // The room opens: the ones who live in it take off from the island (lifted first, so the room doesn't
   // get them at its door), and the sheet flies them in once the room has grown.
@@ -114,6 +118,7 @@ function setup({ ipcMain, handle, store, actors, windows, sendActors }) {
       const gone = ids.filter((id) => !list.some((s) => s.id === id));
       for (const id of gone) carried.delete(id);
       if (list.length) toSheet({ op: 'wait', spots: list.map((s) => ({ id: s.id, dir: s.dir, k: s.k, ...onSheet(fromIsle(s)) })) });
+      if (list.length && !roomOpen) toSheet({ op: 'closing', ids: [] }); // closed before the island answered: straight back
       if (gone.length) push();
       later(list.map((s) => s.id));
     });
@@ -125,8 +130,9 @@ function setup({ ipcMain, handle, store, actors, windows, sendActors }) {
     if (!roomOpen) return;
     const cast = roomCast();
     const ids = shown ? actors.list().map((a) => a.id).filter((id) => cast.has(id) && !carried.has(id)) : [];
+    // (With nobody down in it yet too: the ones still on their way in turn back, room/carry.js closing.)
+    toSheet({ op: 'closing', ids });
     if (ids.length) {
-      toSheet({ op: 'closing', ids });
       for (const id of ids) carried.add(id);
       windows.rw.carrying = true; // the sheet stays up till they are back (windows.js carryTop)
       later(ids);

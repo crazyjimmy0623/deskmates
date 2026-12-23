@@ -9,7 +9,7 @@ const INVOKE = new Set([
   'creator:open', 'drawing:save', 'isle:cursor', 'isle:terminal', 'isle:displays', 'ai:focus', 'isle:menu', 'git:list', 'git:refresh', 'git:open', 'git:menu', 'media:get', 'media:cmd',
   'tray:get', 'tray:add', 'tray:open', 'tray:clear', 'tray:prune', 'clip:copy', 'clip:clear',
   'wallpaper:state', 'wallpaper:select', 'wallpaper:step', 'wallpaper:enable', 'wallpaper:carousel', 'wallpaper:engine', 'wallpaper:add', 'wallpaper:thumb', 'wallpaper:import', 'wallpaper:remove','room:win', 'settings:reveal', 'secret:try',
-  'shot:take', 'shot:area', 'shot:rec', 'sync:state', 'sync:isle', 'carry:spot',
+  'shot:take', 'shot:area', 'shot:rec', 'sync:state', 'sync:isle', 'carry:spot', 'carry:home',
 ]);
 const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:menu', 'isle:room', 'isle:undock', 'isle:undock-drop', 'isle:docked', 'orb:gesture', 'orb:alert', 'orb:height', 'orb:glass', 'orb:badge', 'orb:shape', 'tray:drag', 'tray:menu', 'shot:picked', 'carry']);
 const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'dock:open', 'island', 'isle', 'power', 'git', 'media', 'tray', 'clips', 'wallpaper', 'sync', 'shot', 'carry']);

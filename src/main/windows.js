@@ -682,7 +682,8 @@ class Windows {
     for (const w of this.overlays) this.applySpaces(w);
     this.updateIsleCover();
     for (const w of this.overlays) {
-      if (w === this.room && this.rw.closing) continue; // fading out: it hides itself
+      // Closing, or the ones who were in it still flying home on its sheet (carryTop): it hides itself.
+      if (w === this.room && (this.rw.closing || (!this.rw.open && this.rw.carrying))) continue;
       // The island itself is always there; only the room waits to be called.
       const show = w === this.isle ? !this.isleHidden : this.shouldShow();
       if (show && !w.isVisible()) w.showInactive();
