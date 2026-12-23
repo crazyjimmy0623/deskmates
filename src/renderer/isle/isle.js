@@ -1252,23 +1252,18 @@
       const terms = el.querySelector('.terms');
       const err = el.querySelector('.serr');
       const note = el.querySelector('.snote');
-      // 開新終端: one per screen; with one screen just "Terminal". Only while the shortcuts block, which has
-      // the terminals (as on the Mac), is on no page: a layout of your own keeps its button.
-      let displays = [];
-      desk.invoke('isle:displays').then((d) => { if (Array.isArray(d)) { displays = d; key = ''; } }).catch(() => {});
+      // 開新終端, on the island's display. Only while the shortcuts block, which has the terminals (as on
+      // the Mac), is on no page: a layout of your own keeps its button.
       const termsElsewhere = () => pagesModel.some((p) => p.items.includes('shortcuts'));
-      const termButtons = () => (termsElsewhere() ? [] : displays.length > 1 ? displays : [{ id: displays[0]?.id ?? 0 }]).map((d) => {
-        const where = d.internal ? L('內建', 'built-in') : L('外接', 'external');
-        const tip = displays.length > 1 ? L(`在${where}螢幕開新的終端機（放到最大）`, `New terminal, maximized, on the ${where} display`) : L('開新的終端機', 'New terminal');
-        return `<div class="act term" data-term="${d.id}" title="${esc(tip)}">${ic('plus')}${displays.length > 1 ? ic(d.internal ? 'laptop' : 'display') : ic('terminal') + L('終端', 'Terminal')}</div>`;
-      }).join('');
+      const termButton = () => (termsElsewhere() ? ''
+        : `<div class="act term" data-term title="${esc(L('開新的終端機，放到最大', 'New terminal, maximized'))}">${ic('plus')}${ic('terminal')}${L('終端', 'Terminal')}</div>`);
       const flip = (fn) => kit.live(() => fn().then(() => { key = ''; }));
       el.addEventListener('click', (e) => {
         const t = e.target.closest('[data-hook],[data-agent],[data-term],[data-focus]');
         if (!t) return;
         if (t.dataset.hook) flip(flipHook);
         else if (t.dataset.agent) flip(() => flipAgent(t.dataset.agent));
-        else if (t.dataset.term !== undefined) desk.invoke('isle:terminal', Number(t.dataset.term) || null);
+        else if (t.dataset.term !== undefined) desk.invoke('isle:terminal', null, null);
         else if (t.dataset.focus && !editing) {
           // 點一下跳到那個 Claude 的視窗 (IslandController.focus): the card closes, its window comes forward.
           sticky = false;
@@ -1297,7 +1292,7 @@
             : L(`關著：島看不到 ${name} 在做什麼。按一下打開`, `Off: the island can't see what ${name} is doing. Click to turn on`);
           return chip('radio', short ? (k === 'codex' ? 'Codex' : 'Agy') : L(`${name} 狀態`, `${name} status`), agentsOn[k], tip, `data-agent="${k}"`);
         };
-        terms.innerHTML = termButtons();
+        terms.innerHTML = termButton();
         const tries = [
           () => chip('activity', L('Claude 狀態', 'Claude status'), hookOn, claudeTip, 'data-hook="1"') + agent('codex') + agent('agy'),
           () => chip('activity', 'Claude', hookOn, claudeTip, 'data-hook="1"') + agent('codex', true) + agent('agy', true),
@@ -1335,7 +1330,7 @@
             .map((a) => ({ a, kind: KIND[a.state] || 'done' }))
             .sort((x, y) => RANK[x.kind] - RANK[y.kind] || (y.a.since || 0) - (x.a.since || 0));
           const reviews = Object.keys(REVIEW).filter((k) => ai.some((a) => a.source === k && KIND[a.state] === 'working'));
-          const k = [hookOn, hookError, agentNote, JSON.stringify(agentsOn), JSON.stringify(displays), termsElsewhere(), lang(), reviews.join(',')].join('~')
+          const k = [hookOn, hookError, agentNote, JSON.stringify(agentsOn), termsElsewhere(), lang(), reviews.join(',')].join('~')
             + (rows.map(({ a, kind }) => [a.id, a.name, kind, a.label, ago(a)].join('~')).join('|') || 'none');
           if (k === key) return;
           key = k;
@@ -1528,6 +1523,8 @@
   let version = '';
   let autostart = null; // 開機時啟動, asked of main at start and after the settings were shown
   const readAutostart = () => desk.invoke('autostart:get').then((on) => { autostart = !!on; layout(); }).catch(() => {});
+  let hotkeyTaken = false; // another program has the card's shortcut: pressing it does nothing here
+  const readHotkey = () => desk.invoke('hotkey:taken').then((on) => { hotkeyTaken = !!on; layout(); }).catch(() => {});
   // The section on show (Settings.swift SettingsSection): stays as it was the next time the card opens.
   let section = 'general';
   const SECTIONS = [
@@ -1584,6 +1581,7 @@
             : row('display', '動態島位置', 'Island display', pill(L('主螢幕', 'Main'), isl.islandScreen !== 'mouse', 'data-screen=""') + pill(L('跟著滑鼠', 'Follow pointer'), isl.islandScreen === 'mouse', 'data-screen="mouse"')))
           + SEP + row('command', '展開卡片', 'Open the card', pill(recording ? L('按下新的組合鍵…', 'Press a shortcut…') : (isl.hotkey ?? 'ctrl+alt+space') ? prettyKey(isl.hotkey ?? 'ctrl+alt+space') : L('設定快捷鍵', 'Set shortcut'), recording, 'data-rec="1"')
             + ((isl.hotkey ?? 'x') ? pill(L('關閉快捷鍵', 'Disable'), false, 'data-keyoff="1"') : ''))
+          + (hotkeyTaken && !recording ? note(L('這組鍵被別的程式用走了，按了沒有反應。點它換一組', 'Another program uses this shortcut, so it does nothing here. Click it to pick another'), true) : '')
           + (windowsPlatform && autostart !== null ? SEP + row('laptop', '開機時啟動', 'Open at login', pill(L('開啟', 'On'), autostart, 'data-auto="1"') + pill(L('關閉', 'Off'), !autostart, 'data-auto="0"')) : '');
       },
       appearance(s, isl) {
@@ -1728,7 +1726,7 @@
         const [k, v] = d.fps.split(':');
         setIsland({ [k]: v || null });
       }
-      else if (d.keyoff) setIsland({ hotkey: '' });
+      else if (d.keyoff) { setIsland({ hotkey: '' }); readHotkey(); }
       else if (d.auto) autostart = await desk.invoke('autostart:set', d.auto === '1').then(() => desk.invoke('autostart:get')).catch(() => autostart);
       else if (d.reveal) desk.invoke('settings:reveal');
       else if (d.fxtest) desk.invoke('fx:test', d.fxtest);
@@ -1748,7 +1746,7 @@
       el,
       update() {
         if (themePreview) return; // dragging on the pad: don't rebuild under the pointer
-        const k = [section, JSON.stringify(settings.island), orbMode, settings.language, recording, autostart, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy, JSON.stringify(resetPlan)].join('|');
+        const k = [section, JSON.stringify(settings.island), orbMode, settings.language, recording, hotkeyTaken, autostart, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy, JSON.stringify(resetPlan)].join('|');
         if (k === key) return;
         key = k;
         shown = true;
@@ -1759,6 +1757,7 @@
         if (!resetPlan?.busy) resetPlan = null; // (being done: what went wrong is there when it opens again)
         // Read again after the page was up (it may have been switched in Windows' own settings since).
         if (windowsPlatform && shown) readAutostart();
+        if (shown) readHotkey();
         shown = false;
       },
     };
@@ -2465,6 +2464,7 @@
     const k = e.code === 'Space' ? 'space' : e.code.replace(/^Key|^Digit/, '').toLowerCase();
     recording = false;
     setIsland({ hotkey: [...mods, k].join('+') });
+    readHotkey();
   }, true);
 
   // Element.widths: everyone at their narrowest; the clock goes wide (330) with 90 to spare; the
@@ -3770,6 +3770,7 @@
     if (init.settingsFile) settingsFile = init.settingsFile;
     version = init.version || '';
     if (windowsPlatform) readAutostart();
+    readHotkey();
     useLooks(settings);
     placeShot();
     placeMates();

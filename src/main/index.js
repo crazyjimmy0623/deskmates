@@ -248,12 +248,13 @@ function boot() {
   store.on('progress',() => windows.broadcast('progress', progress.snapshot()));
   store.on('room', (room) => windows.broadcast('room', room));
   // The shortcut that opens the island's card (and keeps it open until pressed again).
-  let hotkey = null;
+  let hotkey = null, hotkeyTaken = false;
   const applyHotkey = () => {
     const want = store.settings.island?.hotkey || '';
     if (want === hotkey) return;
     if (hotkey) globalShortcut.unregister(accelerator(hotkey));
     hotkey = want;
+    hotkeyTaken = false;
     if (!want) return;
     try {
       const fire = () => {
@@ -272,7 +273,8 @@ function boot() {
         // Focused, so clicking anywhere else (the window losing focus) closes it again.
         if (windows.isle && !windows.isle.isDestroyed()) windows.isle.focus();
       };
-      if (!globalShortcut.register(accelerator(want), fire)) note(`shortcut ${want} is taken`);
+      hotkeyTaken = !globalShortcut.register(accelerator(want), fire);
+      if (hotkeyTaken) note(`shortcut ${want} is taken`);
     } catch (e) { note(`shortcut ${want}: ${e.message}`); }
   };
   applyHotkey();
@@ -470,6 +472,11 @@ function boot() {
     }
   }
   handle('agents:set', (agent, on) => agentHooks.set(String(agent), !!on));
+  // Another program has the card's shortcut (it may have been closed since: tried again when asked).
+  handle('hotkey:taken', () => {
+    if (hotkeyTaken) { hotkey = null; applyHotkey(); }
+    return hotkeyTaken;
+  });
   handle('autostart:get', () => app.getLoginItemSettings(loginItemOptions()).openAtLogin);
   handle('autostart:set', (on) => app.setLoginItemSettings({ openAtLogin: !!on, ...loginItemOptions() }));
 
