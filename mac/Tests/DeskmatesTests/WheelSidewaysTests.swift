@@ -32,7 +32,8 @@ import Testing
         #expect(s.contentView.bounds.minX == 200)
     }
 
-    @Test func animatedNotchesAddUp() throws {
+    // 螢幕睡著時系統不跑動畫，捲不到底
+    @Test(.enabled(if: CGDisplayIsAsleep(CGMainDisplayID()) == 0)) func animatedNotchesAddUp() throws {
         let w = window(strip(500))
         let root = try #require(w.contentView)
         let s = try #require(WheelSideways.row(at: CGPoint(x: 100, y: 100), in: root))
