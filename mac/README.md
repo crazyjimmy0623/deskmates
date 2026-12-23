@@ -17,13 +17,13 @@ On a Mac with a Dynamic Island it grows from the system island. On a notch Mac i
 | **Home** | Now playing (click the cover to jump to the player or browser tab; two-finger scroll for volume and skipping), time, battery for all your devices, the AI list |
 | **AI status** | One pixel character per Claude Code session: wandering = working, hopping with `!` = waiting for you (the list shows what it's asking), cheering = done. Click to jump to its terminal. Running GPT / Gemini reviews show up too, and any other agent can report with a command |
 | **Tray** | Park files by dragging them onto the island; new screenshots land here; recent copied text on the side |
-| **Shortcuts** | Drop an app from the Dock or Finder anywhere on the island to add it (dragging from the Dock needs Accessibility; files and folders go on this card itself), then click to open, or to get another window if it is a terminal that is already running; drag to reorder, hover and press ✕ to remove. "+" can also add a terminal: a click adds a desktop on the island's display and opens full screen there, a right click picks another display. Works with Terminal, Ghostty, iTerm2, Warp, WezTerm, kitty and Alacritty |
+| **Shortcuts** | Drop an app from the Dock or Finder anywhere on the island to add it (dragging from the Dock needs Accessibility; files and folders go on this card itself), then click to open, or to get another window if it is a terminal that is already running; drag to reorder, hover and press ✕ to remove. "+" can also add a terminal: a click adds a desktop on the island's display and opens full screen there, a right click picks another display. Works with Terminal and Ghostty; iTerm2, Warp, WezTerm, kitty and Alacritty are supported but not tested on a real Mac yet |
 | **Pomodoro** | Ring countdown, focus / break lengths, today's rounds; characters stay still while you focus; finishing a focus pays coins for Mates |
 | **Mates** | You and every AI agent are pixel characters: change outfits, build or draw your own (you can name it; to delete one, point at it on the outfit page and press the ✕), spend coins to recruit characters and furniture, collect achievements |
 | **Room** | The little house your mates live in, in its own window: they walk around and show what they are doing in bubbles; pick a character up and drop it, double-click to follow one, press Edit to place furniture or change the land. When the pointer is not over the window it turns transparent and only the house stays on your desktop |
 | **Git** | Every repo in your folders: yellow = changes, orange = unpushed, green = clean; click to open in GitHub Desktop |
 | **Wallpaper** | Video and web wallpapers; rotation; depth maps add mouse parallax and click ripples |
-| **Unity** | Compiling / playing; your character tells you when a compile or build finishes |
+| **Unity** | Your character tells you when a compile finishes or fails, when you enter Play mode and when a build is done. Play mode and a compile that went well need Unity's `com.unity.pipeline` package in the project, and the project in `~/Documents/GitHub` |
 
 `⌃⌥Space` opens or closes the card from anywhere.
 
@@ -37,7 +37,7 @@ Needs macOS 14+; Apple silicon and Intel Macs both work.
 2. If macOS cannot verify the developer and you trust the download source, go to System Settings → Privacy & Security and choose Open Anyway for Deskmates. The included `INSTALL.txt` has the installation and permission steps.
 3. To start it at login: the island's gear → General → Open at login. If you turned Deskmates off under System Settings → Login Items before, macOS wants it turned on there once.
 
-After updating a downloaded build, macOS may ask for permission again. The island’s settings show whether the running copy has Accessibility access. Choose “Show this app” to select that copy in Finder.
+After updating a downloaded build, macOS may ask for permission again. The gear → Permissions shows what the running copy has been allowed.
 
 ### Build it yourself
 
@@ -60,7 +60,7 @@ On a Dynamic Island Mac, set System Settings → Menu Bar → "Automatically hid
 
 ## First launch
 
-The island opens a **settings card**: language, accent colour (six ready-made ones, or mix your own on the colour pad next to them), the island style for screens without a notch, the shortcut, and sync between computers.
+The first launch walks you through the permissions. After that, the ⚙ at the end of the tabs opens the **settings card**: language, accent colour (six ready-made ones, or mix your own on the colour pad next to them), the island style for screens without a notch, the shortcut, and sync between computers.
 
 Each feature's switch sits on its own card, lit when on: screenshots to tray and clipboard history on the Tray card's title, quiet while focusing on Pomodoro, and Claude status on the AI card (turning it on installs the Claude Code hook for you; when that card is too narrow to show the switch, right-click its title).
 
@@ -123,9 +123,9 @@ Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's co
 
 ## AI status
 
-**Claude Code:** press Claude Code under "Connect AI" in the settings card (or "Claude status" on the AI tile). It backs up `~/.claude/settings.json` to `settings.json.deskmates.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
+**Claude Code:** press Claude Code under Connections in the settings card (or "Claude status" on the AI tile). It backs up `~/.claude/settings.json` to `settings.json.deskmates.bak` before editing it. Needs `jq` (built in since macOS 15; otherwise `brew install jq`).
 
-**Codex, Antigravity:** one click under "Connect AI" in the settings card. It edits their `hooks.json`, backs up the original to `hooks.json.deskmates-backup` the first time, and leaves other hooks alone. No Python or jq needed: the hook runs Deskmates itself. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks`. Antigravity needs a restart.
+**Codex, Antigravity:** one click under Connections in the settings card. It edits their `hooks.json`, backs up the original to `hooks.json.deskmates-backup` the first time, and leaves other hooks alone. No Python or jq needed: the hook runs Deskmates itself. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks`. Antigravity needs a restart.
 
 **Other agents or scripts:** report with a command. They appear in the same list, labeled:
 

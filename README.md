@@ -21,7 +21,7 @@ Made in Taiwan by [Sunscar Games](https://sunscargames.com).<br>Free for Windows
 
 ## Your buddy follows along
 
-Open a code editor and your buddy starts typing. Start typing yourself and your buddy by the island pulls out a little keyboard and types along, a key lighting up with each of yours, then goes back to strolling when you stop. The coins you earn hop into the island one by one, and it shows how many you have. Switch to a drawing app and out comes an easel. Step away for a while and your buddy nods off. Turn on Computer activity to use these animations without connecting an AI tool.
+Open a code editor and your buddy starts typing. Start typing yourself and your buddy by the island pulls out a little keyboard and types along, a key lighting up with each of yours, then goes back to strolling when you stop. The coins you earn hop into the island one by one, and it shows how many you have. Switch to a drawing app and out comes an easel. Step away for a while and your buddy nods off. None of this needs an AI tool.
 
 <p align="center"><img src="docs/images/swing.gif" width="760" alt="Drag a buddy and let go to toss them"></p>
 
@@ -100,11 +100,12 @@ On Windows, pull the island down to turn it into a floating ball. Hover over the
 
 | Source | What happens |
 |---|---|
-| Claude Code | Press "Connect" in settings. Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
+| Claude Code | Turn it on in settings, under Connections. Every conversation you open adds one buddy. When you give it a task, your person walks over and talks to it |
 | Computer activity | Looks at the app you are using: VS Code and Unity are coding, Photoshop and Aseprite are drawing, a browser is browsing, Spotify makes him dance. To change which app counts as what, edit `appMap` in `deskmates.json`. When you leave the computer he goes to sleep; watching a video, listening to music or in a call (the microphone in use), you count as there without touching the keyboard or mouse, for up to two hours |
 | Pomodoro | Counts down while you focus, goes for coffee on breaks |
+| Unity | Says when a compile finishes or fails, when you enter Play mode and when a build is done. Play mode (and, on a Mac, a compile that went well) needs Unity's `com.unity.pipeline` package in the project, and the project in `Documents/GitHub` |
 | Your own programs | Any program can control a buddy by POSTing to `http://127.0.0.1:47321/api/event` |
-| Codex, Antigravity | Press "Connect" in settings. They walk around and jump up when they need you, just like Claude. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks` |
+| Codex, Antigravity | Turn them on in the same place. They walk around and jump up when they need you, just like Claude. The first time, Codex asks whether to trust the new hooks: trust them in `/hooks` |
 
 ### Privacy
 

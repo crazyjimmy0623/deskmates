@@ -17,13 +17,13 @@ Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走�
 | **主頁** | 正在播的歌（點封面跳到播放的 app 或分頁；兩指上下滑調音量、左右滑切歌）、時間、所有裝置的電量、AI 清單 |
 | **AI 狀態** | 每個 Claude Code 一隻小人：走來走去＝做事中、跳＋驚嘆號＝等你（清單寫出它在問什麼）、舉手＝做完。點一下跳到那個終端機。GPT／Gemini 複查在跑也會列出來，別的 AI 用指令回報 |
 | **托盤** | 檔案拖到島上先放著；新截圖自動進來；右邊記最近複製的文字 |
-| **捷徑** | 把常用的 App 從 Dock 或 Finder 拖到島上就會加進來（從 Dock 拖要開「輔助使用」；檔案、資料夾要放在這一格上），點一下打開；已經開著的終端機會多開一個視窗；拖著換順序，滑過去按 ✕ 拿掉。「＋」裡還能放終端機：點一下，在島的這個螢幕開一個新桌面、全螢幕打開；按右鍵選別的螢幕。支援 Mac 內建的終端機、Ghostty、iTerm2、Warp、WezTerm、kitty、Alacritty |
+| **捷徑** | 把常用的 App 從 Dock 或 Finder 拖到島上就會加進來（從 Dock 拖要開「輔助使用」；檔案、資料夾要放在這一格上），點一下打開；已經開著的終端機會多開一個視窗；拖著換順序，滑過去按 ✕ 拿掉。「＋」裡還能放終端機：點一下，在島的這個螢幕開一個新桌面、全螢幕打開；按右鍵選別的螢幕。支援 Mac 內建的終端機和 Ghostty；iTerm2、Warp、WezTerm、kitty、Alacritty 也做了，但還沒在真的 Mac 上試過 |
 | **番茄鐘** | 大圈倒數、選專注／休息幾分、今天做完幾輪；專注時小人安靜；專注做完給夥伴的金幣 |
 | **夥伴** | 你和每個 AI 都是一個像素角色：換裝、自己捏或自己畫一個（可以取名字；不要了在換裝頁指著它按叉叉刪掉）、用金幣招募新角色和家具、看成就 |
 | **房間** | 夥伴住的小房子，開成自己的視窗：角色在裡面走動、做事時頭上冒泡泡；可以把角色抓起來放、點兩下跟著他、按「編輯」擺家具換地。滑鼠不在視窗上時視窗是透明的，只剩房子站在桌面上 |
 | **Git** | 資料夾裡每個 repo：黃＝有改動、橘＝沒推、綠＝乾淨；點一下用 GitHub Desktop 開 |
 | **桌布** | 影片、網頁桌布；輪播；有深度圖的會跟著滑鼠視差、點一下起漣漪 |
-| **Unity** | 編譯中、Play 中；編好、Build 完小人會說 |
+| **Unity** | 編好、沒編過、進 Play、Build 做完，小人會說。進 Play 和編好要專案裡裝了 Unity 的 `com.unity.pipeline` 套件，專案也要放在 `~/Documents/GitHub` 底下 |
 
 快捷鍵 `⌃⌥Space` 隨時打開／收起卡片。
 
@@ -37,7 +37,7 @@ Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走�
 2. 若 macOS 提示無法驗證開發者，確認下載來源後，到「系統設定 → 隱私權與安全性」，在 Deskmates 旁按「強制打開」。壓縮檔內的 `INSTALL.txt` 有完整的安裝與權限步驟。
 3. 想要開機自動開：島的齒輪 →「一般」→「開機時啟動」。以前在系統設定的「登入項目」關掉過 Deskmates 的話，macOS 會要你在那裡打開一次。
 
-下載版更新後，macOS 可能會要求重新授權。島的齒輪設定會顯示目前執行的 Deskmates 是否已取得「輔助使用」。「顯示目前的 App」會在 Finder 選取這一份。
+下載版更新後，macOS 可能會要求重新授權。齒輪 › 系統權限會顯示目前執行的這一份拿到了哪些權限。
 
 ### 自己編
 
@@ -60,7 +60,7 @@ tools/login-item.sh      # 想要開機自動開、當掉自己重開（拿掉�
 
 ## 第一次打開
 
-島會自己長出**設定卡**：選語言、主題色（六個現成的，或在旁邊的調色盤自己調）、沒有瀏海時島的樣子、打開卡片的快捷鍵、跨電腦同步。
+第一次打開會先帶你設定權限。之後按分頁最後面的 ⚙ 打開**設定卡**：選語言、主題色（六個現成的，或在旁邊的調色盤自己調）、沒有瀏海時島的樣子、打開卡片的快捷鍵、跨電腦同步。
 
 每個功能的開關在它自己那一格上，亮著＝開：截圖進托盤、剪貼簿紀錄在托盤的標題上，專注時小人安靜在番茄鐘，Claude 狀態在 AI 那一格（打開會自動裝好 Claude Code 的 hook；那一格太窄放不下開關時，在標題上按右鍵）。
 
@@ -123,9 +123,9 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 
 ## AI 狀態
 
-**Claude Code**：設定卡「連接 AI」按 Claude Code（或 AI 那一格的「Claude 狀態」）就裝好了（改 `~/.claude/settings.json` 前會備份成 `settings.json.deskmates.bak`）。要 `jq`（macOS 15 以後內建，舊的 `brew install jq`）。
+**Claude Code**：設定卡「連接與同步」按 Claude Code（或 AI 那一格的「Claude 狀態」）就裝好了（改 `~/.claude/settings.json` 前會備份成 `settings.json.deskmates.bak`）。要 `jq`（macOS 15 以後內建，舊的 `brew install jq`）。
 
-**Codex、Antigravity**：設定卡「連接 AI」按一下就裝好（改它們的 `hooks.json`，第一次改之前備份成 `hooks.json.deskmates-backup`，別人的 hook 不動）。不用 Python 也不用 jq：hook 跑的是 Deskmates 自己。Codex 第一次會問要不要信任新的 hook，在 `/hooks` 按信任；Antigravity 要重開才生效。
+**Codex、Antigravity**：設定卡「連接與同步」按一下就裝好（改它們的 `hooks.json`，第一次改之前備份成 `hooks.json.deskmates-backup`，別人的 hook 不動）。不用 Python 也不用 jq：hook 跑的是 Deskmates 自己。Codex 第一次會問要不要信任新的 hook，在 `/hooks` 按信任；Antigravity 要重開才生效。
 
 **其他 AI 或腳本**：用指令回報，會跟 Claude 列在同一張清單、標出是哪個：
 

@@ -1,6 +1,5 @@
 // What Unity has to say (Mac: IslandController+Readers.swift applyUnity): small, beside your mate, when a
-// compile is done or it goes into Play; on the card for a compile of 30 s or more and for a build. The log
-// tells of compile errors here, which the Mac can't: said the same way as a compile that went well.
+// compile is done or failed, or it goes into Play; on the card for a compile of 30 s or more and for a build.
 const LONG_S = 30;
 // Without the pipeline package a compile's end is only a line in the log. One that never comes (nothing was
 // left to compile after all) must not leave it compiling for good.
