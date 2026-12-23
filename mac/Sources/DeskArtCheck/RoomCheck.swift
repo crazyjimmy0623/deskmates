@@ -146,6 +146,9 @@ private final class Scene {
             } else if let t = st["talk"] {
                 log("talk \(t["id"]!.string!)")
                 e.talk(t["id"]!.string!, to: t["target"]!.string!, duration: t["duration"]!.number!, now: clock)
+            } else if st["ufo"] != nil {
+                log("ufo")
+                e.ufo(now: clock)
             } else if let c = st["coins"]?.number {
                 coins = Int(c)
                 log("coins \(coins)")
@@ -370,6 +373,7 @@ private func gpuSweep(_ rooms: [String]) -> Int {
                 let cast = [RoomActor(id: "user", kind: "user", name: "吉米", skin: "commander", hue: 35),
                             RoomActor(id: "claude:a1", name: "Deskmates", state: "work", station: "code", skin: "knight", hue: 200, label: "Edit", icon: "💻", helpers: 1)]
                 A.sync(cast, now: now); B.sync(cast, now: now)
+                if weather == "clear" { A.ufo(now: now); B.ufo(now: now) }      // coming in from the right, over the card's picture
                 for k in 0..<10 {
                     now += 100
                     A.step(dt: 0.1, now: now); B.step(dt: 0.1, now: now)

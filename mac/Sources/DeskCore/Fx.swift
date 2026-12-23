@@ -1,16 +1,17 @@
 import DeskArt
 import Foundation
 
-/// Random events (src/main/fx.js): a bug when an AI's tool fails, a parcel after a long turn; and while you're at the
-/// computer, now and then a bug your mate fights by itself and a parcel to open, so something happens while it's open,
-/// with or without AI. The island and the room show them (Deskmates Critters); a bug pays when it's caught, a parcel when
-/// it's opened.
+/// Random events (src/main/fx.js): a bug when an AI's tool fails, a parcel after a long turn, a UFO over the room when an
+/// AI compacts its context; and while you're at the computer, now and then a bug your mate fights by itself and a parcel
+/// to open, so something happens while it's open, with or without AI. The island and the room show them (Deskmates
+/// Critters; the UFO only the room); a bug pays when it's caught, a parcel when it's opened.
 public final class Fx {
     public enum Event: Equatable {
         case bug(id: String, actor: String, until: Date)
         case chest(id: String, actor: String)
         case chestOpen(id: String, actor: String, coins: Int)
         case chestGone(id: String)
+        case ufo(id: String, actor: String)
     }
 
     static let bugTime: TimeInterval = 3.5
@@ -101,5 +102,12 @@ public final class Fx {
         let coins = progress.onChest(actorId: who)
         onEvent(.chestOpen(id: id, actor: who, coins: coins))
         return coins
+    }
+
+    /// A UFO crosses the sky over the room. It counts whether the room is open or not (a demo's doesn't), as in fx.js
+    func ufo(_ a: Actor) {
+        guard enabled else { return }
+        onEvent(.ufo(id: nextId("ufo"), actor: a.id))
+        if !a.demo { progress.onUfo() }
     }
 }

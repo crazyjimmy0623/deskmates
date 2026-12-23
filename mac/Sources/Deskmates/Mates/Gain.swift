@@ -83,6 +83,7 @@ final class Critters: ObservableObject {
             parcels.append(Parcel(id: id, actor: actor))
         case let .chestOpen(id, _, _), let .chestGone(id):
             parcels.removeAll { $0.id == id }
+        case .ufo: break        // 只在房間的天上飛（RoomEngine.drawUfos），島邊沒有它，跟 Windows 一樣
         }
     }
 

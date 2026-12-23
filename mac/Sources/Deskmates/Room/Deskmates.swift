@@ -218,13 +218,14 @@ final class DeskmatesLink: ObservableObject {
                         if live { post(text) } else { held.append(text) }
                     }
                 }
-                // bug、包裹（夥伴關掉時不來）：島邊、房間畫；bug 那隻在房間裡停下來打
+                // bug、包裹（夥伴關掉時不來）：島邊、房間畫；bug 那隻在房間裡停下來打；幽浮從房間上面飛過去
                 d.fx.on = { Config.shared.matesOn }
                 d.fx.onEvent = { [weak self, weak d] e in
                     DispatchQueue.main.async {
                         guard let self, let d, Self.engine === d else { return }
                         self.critters.take(e)
                         if case let .bug(_, actor, until) = e { d.room.fight(actor, until: until) }
+                        if case .ufo = e { d.room.ufo() }
                     }
                 }
                 // 賺到了：那一隻頭上冒出來（島邊、房間）

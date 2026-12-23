@@ -177,6 +177,12 @@ public final class DeskRoom {
         queue.async { [engine] in engine.fight(id, until: ms) }
     }
 
+    /// A UFO flies over the room (Fx): seen when the window is open, gone by before it is opened later
+    public func ufo() {
+        let now = Self.now()
+        queue.async { [engine] in engine.ufo(now: now) }
+    }
+
     public static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     // ---- Pictures ---------------------------------------------------------------------------

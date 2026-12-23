@@ -430,6 +430,20 @@ const scenes = [
     steps: [{ sync: [user, ai] }, { run: 60, dt: 0.05, every: 20 }],
   },
   {
+    // A UFO (an AI compacted its context) all the way over and gone, over the orbs and under the editor's ghost.
+    name: 'shop-ufo', room: shopRoom(), limit: { w: 560, h: 320 }, settings: { timeOfDay: 'night', weather: 'clear' },
+    progress: { coins: 0, owned: [] }, seed: 37,
+    steps: [
+      { sync: [user, ai] },
+      { run: 3, dt: 0.05, every: 1 },
+      { ufo: true },
+      { run: 126, dt: 0.05, every: 7 },
+      { ufo: true },
+      { build: { op: 'edit', on: true } },
+      { run: 8, dt: 0.05, every: 4 },
+    ],
+  },
+  {
     name: 'shop-fireflies', room: shopRoom(), limit: { w: 560, h: 320 }, settings: { timeOfDay: 'night', weather: 'fireflies' },
     progress: { coins: 0, owned: ['sky:fireflies'] }, seed: 17,
     steps: [
@@ -552,6 +566,9 @@ for (const sc of scenes) {
     } else if (st.talk) {
       log(`talk ${st.talk.id}`);
       ctx.onFx({ type: 'talk', actorId: st.talk.id, targetId: st.talk.target, duration: st.talk.duration });
+    } else if (st.ufo) {
+      log('ufo');
+      ctx.onFx({ type: 'ufo' });
     } else if (st.coins !== undefined) {
       S.progress.coins = st.coins;
       log(`coins ${st.coins}`);
