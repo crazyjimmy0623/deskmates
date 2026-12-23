@@ -35,7 +35,7 @@ Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走�
 
 1. 到 [Releases](https://github.com/crazyjimmy0623/deskmates/releases) 下載 `Deskmates-<版本>-mac.dmg`，打開，把 Deskmates 拖進旁邊的「應用程式」，再從「應用程式」打開。也可以下載同一版的 zip，解開後一樣拖進「應用程式」。第一次打開被擋時，打開 DMG 視窗裡的「Install Guide」看動畫教學（[官網](https://sunscargames.com/deskmates/zh/#mac)也有）。
 2. 若 macOS 提示無法驗證開發者，確認下載來源後，到「系統設定 → 隱私權與安全性」，在 Deskmates 旁按「強制打開」。壓縮檔內的 `INSTALL.txt` 有完整的安裝與權限步驟。
-3. 想要開機自動開：「系統設定 → 一般 → 登入項目與延伸功能」按「＋」選 Deskmates。
+3. 想要開機自動開：島的齒輪 →「一般」→「開機時啟動」。以前在系統設定的「登入項目」關掉過 Deskmates 的話，macOS 會要你在那裡打開一次。
 
 下載版更新後，macOS 可能會要求重新授權。島的齒輪設定會顯示目前執行的 Deskmates 是否已取得「輔助使用」。「顯示目前的 App」會在 Finder 選取這一份。
 
@@ -47,7 +47,7 @@ Mac 上方的小島。像素小人（可以換成你的角色）在島兩邊走�
 tools/setup-signing.sh   # 只要一次：本機簽名，之後重編權限不會掉
 ./build.sh
 open build/Deskmates.app
-tools/login-item.sh      # 想要開機自動開（拿掉：tools/login-item.sh remove）
+tools/login-item.sh      # 想要開機自動開、當掉自己重開（拿掉：tools/login-item.sh remove，或設定裡的開關）
 ```
 
 讀島的大小、開新桌面和傳送媒體鍵會用到「輔助使用」。若提示需要權限，把引導視窗的 App 圖示拖進「輔助使用」清單，在清單中開啟 Deskmates。若清單裡的 Deskmates 已開啟仍無效，移除舊項目，按「複製 App 路徑」，再按清單的「＋」和 ⇧⌘G 貼上路徑，加入目前這份 App 並開啟權限。回到島上重試即可。
@@ -109,6 +109,8 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 ```
 
 ### 換桌布
+
+第一格是你自己的桌布：點它就關掉 Deskmates 的桌布、換回你原本的（換之前會先記下來；macOS 會動的、輪流換的桌布不會去動它，只蓋在上面）。第二格是像素營火。
 
 在「桌布」分頁按「＋ 加影片」，或把影片直接拖到那一頁，就會放進去、換上，並自動做好深度圖（會跟著滑鼠動；第一次會下載約 50MB 的模型）。檔案都在 `~/.deskmates/wallpaper/`（隱藏資料夾，Finder 按 ⌘⇧. 看得到），點一下就換：
 

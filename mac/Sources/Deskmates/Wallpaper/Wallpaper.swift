@@ -1,10 +1,10 @@
 import AppKit
+import DeskArt
 
-// 會動的像素桌布：讀 ~/.deskmates/wallpaper/ 的 static.png（不動的背景）和 layout.json（會動的東西在哪）
+// 會動的像素桌布。背景和會動的東西在哪：內建的那張（Campfire.swift），或以前自己放在 ~/.deskmates/wallpaper/ 的 static.png 和 layout.json
 // 星星眨眼、火在跳、火星往上飄、鍋子冒煙、螢火蟲飛，邦邦坐在營火旁邊。
 // 背景一格＝螢幕 4 點，邦邦一格＝2 點（跟動態島下面那隻一樣細）。每秒 10 格，被視窗全部蓋住時不畫。
 // 只交出原尺寸的背景，放大交給顯示卡；邦邦是另一層，換格時才更新。
-// 關掉：defaults write com.crazyjimmy0623.deskmates wallpaper -bool false
 
 typealias RGB = (UInt8, UInt8, UInt8)
 
@@ -21,16 +21,19 @@ final class Wallpaper: DesktopWallpaper {
     private var sparks: [(x: Double, y: Double, age: Int, life: Int)] = []
     private let bunbunAt: (x: Int, y: Int)
     private let bunbunFrames: [(CGImage, Double)]
+    private let drawnBunbun: Bool          // 內建的邦邦：圖比以前那些細一倍
+    private let space: CGColorSpace
+    private let only: CGSize?              // 只放在這麼大的螢幕（內建的照螢幕大小畫）；nil＝每個螢幕
     private var windows: [(win: NSWindow, bun: CALayer)] = []
     private var bunIndex = -1
     private var timer: Timer?
     private var frame = 0
     private var occlusion: Any?
 
-    init?() {
+    /// 以前那份：~/.deskmates/wallpaper/ 裡的。沒有就是 nil
+    convenience init?() {
         let dir = Art.dir.appendingPathComponent("wallpaper")
-        guard UserDefaults.standard.object(forKey: "wallpaper") as? Bool ?? true,
-              let data = try? Data(contentsOf: dir.appendingPathComponent("layout.json")),
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("layout.json")),
               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let size = j["size"] as? [Int], size.count == 2, (32...4096).contains(size[0]), (32...4096).contains(size[1]),
               let img = NSImage(contentsOf: dir.appendingPathComponent("static.png"))?
@@ -46,10 +49,22 @@ final class Wallpaper: DesktopWallpaper {
                       bytesPerRow: w * 4, space: cs, bitmapInfo: info)?
                 .draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
         }
-        W = w
-        H = h
-        base = pixels
-        buf = pixels
+        let idle = Art.idle.map { a in
+            zip(a.frames, a.durs).compactMap { img, d in img.cgImage(forProposedRect: nil, context: nil, hints: nil).map { ($0, d) } }
+        }
+        self.init(CampfireArt(w: w, h: h, pixels: pixels, layout: j), bunbun: idle, space: cs)
+    }
+
+    init(_ art: CampfireArt, on size: CGSize? = nil, bunbun: [(CGImage, Double)]? = nil, space cs: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!) {
+        W = art.w
+        H = art.h
+        base = art.pixels
+        buf = art.pixels
+        space = cs
+        only = size
+        bunbunFrames = bunbun ?? Campfire.bunbun
+        drawnBunbun = bunbun == nil
+        let j = art.layout
 
         for (k, v) in j["colors"] as? [String: String] ?? [:] {
             let n = rgbValue(v) ?? 0
@@ -72,13 +87,6 @@ final class Wallpaper: DesktopWallpaper {
         }
         let b = (j["bunbun"] as? [Int]).flatMap { $0.count >= 2 ? $0 : nil } ?? [fx - 27, fy + 6]
         bunbunAt = (min(max(b[0], -W), 2 * W), min(max(b[1], -H), 2 * H))
-        if let idle = Art.idle {
-            bunbunFrames = zip(idle.frames, idle.durs).compactMap { img, d in
-                img.cgImage(forProposedRect: nil, context: nil, hints: nil).map { ($0, d) }
-            }
-        } else {
-            bunbunFrames = []
-        }
     }
 
     func start() {
@@ -105,7 +113,7 @@ final class Wallpaper: DesktopWallpaper {
     func buildWindows() {
         windows.forEach { $0.win.orderOut(nil) }
         bunIndex = -1
-        windows = NSScreen.screens.map { scr in
+        windows = NSScreen.screens.filter { only == nil || $0.frame.size == only }.map { scr in
             let size = scr.frame.size
             let w = makeDesktopWindow(for: scr)
             let root = w.contentView!.layer!
@@ -118,7 +126,8 @@ final class Wallpaper: DesktopWallpaper {
             bun.magnificationFilter = .nearest
             bun.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
             if let first = bunbunFrames.first?.0 {
-                let bw = CGFloat(first.width) * s / 2, bh = CGFloat(first.height) * s / 2
+                let k = bunbunScale(s, pixels: scr.backingScaleFactor)
+                let bw = CGFloat(first.width) * k, bh = CGFloat(first.height) * k
                 bun.frame = CGRect(x: ox + CGFloat(bunbunAt.x) * s - bw / 2,
                                    y: oy + CGFloat(H - bunbunAt.y) * s, width: bw, height: bh)
             }
@@ -150,14 +159,42 @@ final class Wallpaper: DesktopWallpaper {
 
     private func tick() {
         guard seen else { return }
-        frame += 1
         let t = Date().timeIntervalSinceReferenceDate
+        draw(t)
+        present(t)
+    }
+
+    /// 畫下一格到 buf
+    func draw(_ t: Double) {
+        frame += 1
         buf = base
         drawStars(t)
         drawFire()
         drawSteam()
         drawFlies(t)
-        present(t)
+    }
+
+    /// 邦邦的圖一點放大成幾點（s＝背景一格幾點）；內建的對齊螢幕的像素，才不會有粗有細
+    private func bunbunScale(_ s: CGFloat, pixels: CGFloat) -> CGFloat {
+        drawnBunbun ? max(1, (s / 4 * pixels).rounded()) / pixels : s / 2
+    }
+
+    /// 不動的一張，照比例塞滿 size（像素）：先畫幾格，火和煙才在（Windows：wall.js 的 still）
+    func picture(_ size: CGSize) -> CGImage? {
+        let w = Int(size.width), h = Int(size.height)
+        for i in 0..<12 { draw(Double(i) / 10) }
+        guard let ctx = Painter.context(w, h), let img = image() else { return nil }
+        ctx.interpolationQuality = .none
+        let s = max(CGFloat(w) / CGFloat(W), CGFloat(h) / CGFloat(H))
+        let ox = (CGFloat(w) - CGFloat(W) * s) / 2, oy = (CGFloat(h) - CGFloat(H) * s) / 2
+        ctx.draw(img, in: CGRect(x: ox, y: oy, width: CGFloat(W) * s, height: CGFloat(H) * s))
+        if let bun = bunbunFrames.first?.0 {
+            let k = drawnBunbun && s >= 4 ? (s / 4).rounded() : s / (drawnBunbun ? 4 : 2)
+            let bw = CGFloat(bun.width) * k, bh = CGFloat(bun.height) * k
+            if k < 1 { ctx.interpolationQuality = .high }      // 小圖：縮小要順，不然臉會缺一塊
+            ctx.draw(bun, in: CGRect(x: ox + CGFloat(bunbunAt.x) * s - bw / 2, y: oy + CGFloat(H - bunbunAt.y) * s, width: bw, height: bh))
+        }
+        return ctx.makeImage()
     }
 
     // 星星：大部分時間是自己的顏色，偶爾亮一下（十字星亮的時候伸出四條光）、偶爾暗掉
@@ -237,13 +274,15 @@ final class Wallpaper: DesktopWallpaper {
         }
     }
 
+    func image() -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(buf) as CFData) else { return nil }
+        return CGImage(width: W, height: H, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: W * 4,
+                       space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
     private func present(_ t: Double) {
-        let cs = CGColorSpaceCreateDeviceRGB()
-        guard let provider = CGDataProvider(data: Data(buf) as CFData),
-              let img = CGImage(width: W, height: H, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: W * 4,
-                                space: cs, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-                                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        else { return }
+        guard let img = image() else { return }
 
         var idx = 0
         if !bunbunFrames.isEmpty {

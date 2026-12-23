@@ -56,6 +56,8 @@ struct WallpaperCard: View {
                         .aspectRatio(contentMode: .fill)
                         .id(item.id)
                         .transition(.opacity)
+                } else if item?.kind == .own, !lib.ownReady {
+                    Image(systemName: "gearshape").font(.system(size: 26)).foregroundStyle(Palette.label2)
                 } else {
                     Image(systemName: "photo.on.rectangle").font(.system(size: 26)).foregroundStyle(Palette.label2)
                 }
@@ -98,7 +100,7 @@ struct WallpaperCard: View {
                 .padding(6)
         }
         .buttonStyle(PressScale())
-        .disabled(lib.items.count < 2)
-        .opacity(lib.items.count < 2 ? 0.3 : 1)
+        .disabled(lib.stops.count < 2)
+        .opacity(lib.stops.count < 2 ? 0.3 : 1)
     }
 }

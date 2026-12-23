@@ -35,7 +35,7 @@ Needs macOS 14+; Apple silicon and Intel Macs both work.
 
 1. Get `Deskmates-<version>-mac.dmg` from [Releases](https://github.com/crazyjimmy0623/deskmates/releases), open it, drag Deskmates onto the Applications folder beside it and open it from Applications. The same release also has a zip. If macOS blocks the first launch, open "Install Guide" in the DMG window (or the [steps on the website](https://sunscargames.com/deskmates/#mac)).
 2. If macOS cannot verify the developer and you trust the download source, go to System Settings → Privacy & Security and choose Open Anyway for Deskmates. The included `INSTALL.txt` has the installation and permission steps.
-3. To start it at login: System Settings → General → Login Items & Extensions → "+" → Deskmates.
+3. To start it at login: the island's gear → General → Open at login. If you turned Deskmates off under System Settings → Login Items before, macOS wants it turned on there once.
 
 After updating a downloaded build, macOS may ask for permission again. The island’s settings show whether the running copy has Accessibility access. Choose “Show this app” to select that copy in Finder.
 
@@ -47,7 +47,7 @@ Needs macOS 14+ and the Command Line Tools (`xcode-select --install`).
 tools/setup-signing.sh   # once: a local signing identity so permissions survive rebuilds
 ./build.sh
 open build/Deskmates.app
-tools/login-item.sh      # start at login (undo: tools/login-item.sh remove)
+tools/login-item.sh      # start at login, and again after a crash (undo: tools/login-item.sh remove, or the switch in settings)
 ```
 
 Reading the island’s size, creating a desktop and sending media keys use Accessibility. When prompted, drag the app icon from the guide into the Accessibility list and turn on Deskmates in the list. If the entry is already enabled and the prompt persists, remove the old entry. Click Copy app path in the guide, click +, press ⇧⌘G and paste the path to add the running copy. Enable it and try the action again.
@@ -109,6 +109,8 @@ uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --sc
 ```
 
 ### Wallpapers
+
+The first tile is your own wallpaper: pick it to turn Deskmates wallpapers off and get yours back (Deskmates remembers it before changing the desktop; a moving or rotating macOS wallpaper is left alone underneath). The second is a pixel campfire.
 
 Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's copied in, switched to, and gets a depth map for mouse parallax automatically (the first time downloads a ~50 MB model). Everything lives in `~/.deskmates/wallpaper/` (hidden; press ⌘⇧. in Finder); click one to switch:
 

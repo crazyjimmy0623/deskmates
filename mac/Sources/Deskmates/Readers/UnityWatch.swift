@@ -5,12 +5,45 @@ import SwiftUI
 
 // Unity 在編譯、在 Play：問 Unity 的 com.unity.pipeline 套件開的本機伺服器（只聽 127.0.0.1，要帶它寫在專案
 // Library/Pipeline/.unity-pipeline-port 裡的 token）。重新載入程式時伺服器會關掉、那個檔會刪掉，也算在編譯。
-// Build 做完看 Editor.log 的「Build completed with a result of ...」。只在背景佇列上用
+// Build 做完、編譯有沒有過看 Editor.log（「Build completed with a result of ...」、CompileLog）。只在背景佇列上用
 struct UnityStatus: Equatable {
     var running = false
     var compiling = false
     var playing = false
     var lost = false         // 伺服器太久沒回來，不知道在幹嘛（這時候不算「編譯好了」）
+    var failed = false       // 上一次編譯有錯、沒過（Editor.log 說的；開始編下一次就清掉）
+    var failures = 0         // 沒過幾次了
+
+    enum Compiled: Equatable { case ok, failed }
+    /// 跟上一次讀到的比：編譯剛結束的話，有沒有過。編譯中把 Unity 關掉、伺服器失聯都不算結束；
+    /// 太短、伺服器沒問到「編譯中」的（或沒裝那個套件），沒過也要說
+    func finished(since old: UnityStatus) -> Compiled? {
+        guard running, !lost, !compiling else { return nil }
+        if old.compiling { return failed ? .failed : .ok }
+        return failed && failures > old.failures ? .failed : nil
+    }
+}
+
+/// Editor.log 裡編譯的那幾行（規則跟 Windows 的 src/main/unity-log.js 一樣）：開始編了才看結果，以前的錯誤訊息不算
+struct CompileLog: Equatable {
+    private(set) var compiling = false
+    private(set) var failed = false
+    private(set) var failures = 0
+    private static let error = try! NSRegularExpression(pattern: "error CS\\d{4}:")
+
+    mutating func read(_ line: Substring) {
+        if line.hasPrefix("[ScriptCompilation] Requested script compilation") {
+            compiling = true
+            failed = false
+        } else if compiling, line.hasPrefix("Scripts have compiler errors")
+                    || (line.contains("error CS") && Self.error.firstMatch(in: String(line), range: NSRange(location: 0, length: line.utf16.count)) != nil) {
+            compiling = false
+            failed = true
+            failures += 1
+        } else if compiling, line.hasPrefix("Reloading assemblies after finishing script compilation") || line.hasPrefix("- Finished resetting the current domain,") {
+            compiling = false
+        }
+    }
 }
 
 final class UnityWatch {
@@ -22,6 +55,8 @@ final class UnityWatch {
     private var last = UnityStatus()
     private var logOffset: UInt64?
     private var logFile: Int?              // Editor.log 的檔案編號：Unity 重開換新檔就從頭讀
+    private var compile = CompileLog()
+    private var waited = false             // 伺服器說編完了、Editor.log 還沒寫結果：等過一次了
     private let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Unity/Editor.log")
 
     /// 現在的狀態，加上這次讀到的 build 結果（成功？、幾秒）
@@ -30,7 +65,9 @@ final class UnityWatch {
         guard !pids.isEmpty else {
             last = UnityStatus()
             seenPid = 0
-            return (last, builds())
+            let done = builds()
+            compile = CompileLog()
+            return (last, done)
         }
         var s = UnityStatus(running: true)
         let d = findDescriptor(pids)
@@ -53,8 +90,15 @@ final class UnityWatch {
                 nextScan = .distantPast
             }
         }
+        let done = builds()
+        // 伺服器先說編完了、結果還沒寫進 Editor.log：等下一次（2 秒）再說，不然會先說好了
+        let early = last.compiling && !s.compiling && !s.lost && compile.compiling && !waited
+        waited = early
+        if early { s.compiling = true }
+        s.failed = compile.failed
+        s.failures = compile.failures
         last = s
-        return (s, builds())
+        return (s, done)
     }
 
     // 專案在 ~/Documents/GitHub 底下一兩層。檔案裡的 pid 要是現在開著的 Unity 才算（換專案、舊檔留著都不會卡住）
@@ -114,7 +158,7 @@ final class UnityWatch {
         guard let fh = try? FileHandle(forReadingFrom: log) else { return [] }
         defer { try? fh.close() }
         let size = (try? fh.seekToEnd()) ?? 0
-        if id != logFile { logOffset = logFile == nil ? size : 0; logFile = id }   // 第一次跳到最後；換新檔從頭
+        if id != logFile { logOffset = logFile == nil ? size : 0; logFile = id; compile = CompileLog() }   // 第一次跳到最後；換新檔從頭
         guard var from = logOffset else { logOffset = size; return [] }
         if size < from { from = 0 }
         if size - from > 4_000_000 { from = size - 4_000_000 }
@@ -123,6 +167,7 @@ final class UnityWatch {
         guard let data = try? fh.read(upToCount: Int(size - from)), let nl = data.lastIndex(of: 0x0A) else { return [] }
         logOffset = from + UInt64(nl - data.startIndex + 1)    // 最後沒寫完的那行下次再讀
         let text = String(decoding: data[data.startIndex...nl], as: UTF8.self)
+        for line in text.split(whereSeparator: \.isNewline) { compile.read(line) }
         var out: [(Bool, Int)] = []
         for m in Self.buildLine.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let r1 = Range(m.range(at: 1), in: text), let r2 = Range(m.range(at: 2), in: text) else { continue }

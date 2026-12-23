@@ -30,6 +30,23 @@ final class SettingsUI: ObservableObject {
             ? L("下次打開 Codex 時，它會問要不要信任新的 hook：在 /hooks 裡按信任", "Next time you open Codex it asks about the new hooks: trust them in /hooks")
             : L("重開 Antigravity 之後生效", "Takes effect after restarting Antigravity")
     }
+    /// 開機時啟動（Core/LoginItem.swift）。讀到才畫；在系統設定也改得到，所以每次打開設定卡都重讀
+    @Published var login: Bool?
+    @Published var loginNote: String?
+    func readLogin() {
+        loginNote = nil
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let on = LoginItem.read().on
+            DispatchQueue.main.async { if let self, self.login != on { self.login = on } }
+        }
+    }
+    func setLogin(_ on: Bool) {
+        guard login != on else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let why = LoginItem.set(on), now = LoginItem.read().on
+            DispatchQueue.main.async { self?.login = now; self?.loginNote = why }
+        }
+    }
     var editLayout: () -> Void = {}           // 「編輯版面」：回到某一頁進編輯
     var done: () -> Void = {}                 // 「完成」：收起卡片
 
@@ -210,6 +227,7 @@ struct SettingsPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Plate(radius: 16))
                 }
+                .defaultScrollAnchor(ui.loginNote == nil ? nil : .bottom)      // 最下面那排多了一行說明：捲到看得見
                 .id(ui.section)
                 .transition(.opacity)
             }
@@ -217,7 +235,7 @@ struct SettingsPage: View {
         .font(.ui(.body, true))
         .foregroundStyle(.white)
         .buttonStyle(.plain)
-        .onAppear { ui.readSync() }
+        .onAppear { ui.readSync(); ui.readLogin() }
     }
 
     private func row<Content: View>(_ icon: String, _ title: String, @ViewBuilder controls: () -> Content) -> some View {
@@ -281,6 +299,14 @@ struct SettingsPage: View {
             if !store.c.hotkeySpec.isEmpty {
                 pill(L("關閉快捷鍵", "Disable"), false) { ui.recording = false; store.update { $0.hotkey = "" } }
             }
+        }
+        if let on = ui.login {
+            Divider()
+            row("laptopcomputer", L("開機時啟動", "Open at login")) {
+                pill(L("開啟", "On"), on) { ui.setLogin(true) }
+                pill(L("關閉", "Off"), !on) { ui.setLogin(false) }
+            }
+            if let why = ui.loginNote { note(why) }
         }
     }
 

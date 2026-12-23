@@ -19,6 +19,8 @@ cp ../src/shared/{png,art,sprites,iso}.js "$APP/Contents/Resources/shared/"
 cp -R ../src/art "$APP/Contents/Resources/art"   # 遊戲的圖（DeskArt 的 Art.swift 和角色工作室都從這裡讀）
 mkdir -p "$APP/Contents/Resources/renderer/fonts"
 cp ../src/renderer/fonts/{GenSenRounded-M.woff2,GenSenRounded-B.woff2,OFL.txt} "$APP/Contents/Resources/renderer/fonts/"
+mkdir -p "$APP/Contents/Resources/renderer/wallpaper"
+cp ../src/renderer/wallpaper/campfire.js "$APP/Contents/Resources/renderer/wallpaper/"   # 內建的像素營火（Campfire.swift 跑它畫背景）
 cp ../src/creator/{index.html,editor.js,editor.css,model.js,Deskmates.aseprite} "$APP/Contents/Resources/creator/"
 cp LICENSE "$APP/Contents/Resources/LICENSE-Mac.txt"
 cp ../LICENSE "$APP/Contents/Resources/LICENSE-Deskmates.txt"
@@ -122,7 +124,8 @@ if launchctl print "gui/$(id -u)/com.knightnotch.app" >/dev/null 2>&1; then
 fi
 
 # 裝了開機自動開（tools/login-item.sh）就順便重開，換成新編的
-if launchctl print "gui/$(id -u)/com.crazyjimmy0623.deskmates" >/dev/null 2>&1; then
+# （設定裡關掉「開機時啟動」會刪掉那個檔，launchd 要到登出才忘記它：這時候叫它重開，App 會自己結束）
+if [ -f "$HOME/Library/LaunchAgents/com.crazyjimmy0623.deskmates.plist" ] && launchctl print "gui/$(id -u)/com.crazyjimmy0623.deskmates" >/dev/null 2>&1; then
     launchctl kickstart -k "gui/$(id -u)/com.crazyjimmy0623.deskmates"
     echo "已重開 Deskmates"
 fi

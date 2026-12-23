@@ -3,6 +3,7 @@
 # 用法：tools/login-item.sh          裝好並馬上開
 #       tools/login-item.sh remove   拿掉（之後要自己開）
 # 當掉會自己重開；右鍵「結束 Deskmates」就真的關掉，下次登入才再開
+# 設定裡的「開機時啟動」看得到這一個，在那裡關掉也會拿掉它；兩邊都開的話 App 打開時會只留這一個
 set -e
 cd "$(dirname "$0")/.."
 

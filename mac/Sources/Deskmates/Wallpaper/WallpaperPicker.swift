@@ -7,13 +7,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // 卡片裡的換桌布：一排小圖，點一下就換；兩邊的箭頭換上一張／下一張，觸控板兩指左右滑也能捲。
-// 掃 ~/.deskmates/wallpaper：mp4/mov 是影片、有 index.html 的資料夾是網頁桌布、static.png 是像素桌布。
-// 縮圖：影片抓第 3 秒、網頁用資料夾裡的 preview.*、像素用 static.png；只在記憶體留著。
+// 第一張是你自己的桌布（OwnWallpaper.swift），第二張是內建的像素營火（Campfire.swift），
+// 其他掃 ~/.deskmates/wallpaper：mp4/mov 是影片、有 index.html 的資料夾是網頁桌布。
+// 縮圖：影片抓第 3 秒、網頁用資料夾裡的 preview.*、營火和你的那張自己畫；只在記憶體留著。
 // 卡片的底色（CardBackdrop）用目前那張的縮圖，先模糊好存成小圖，卡片開關動畫時只是放大貼上去。
 
 struct WallpaperItem: Identifiable, Equatable {
-    enum Kind { case pixel, video, web }
-    let id: String          // 檔案路徑；像素桌布是 "pixel"
+    enum Kind { case own, pixel, video, web }
+    let id: String          // 檔案路徑；你自己的是 "system"，像素營火是 "pixel"
     let name: String
     let kind: Kind
     var workshop = false
@@ -23,7 +24,10 @@ final class WallpaperLibrary: ObservableObject {
     static let shared = WallpaperLibrary()
     @Published private(set) var items: [WallpaperItem] = []
     @Published private(set) var thumbs: [String: NSImage] = [:]
-    @Published private(set) var current = "pixel"
+    @Published private(set) var current = WallpaperChoice.now
+    /// 「你的桌布」換得回去嗎（OwnWallpaper.ready）；換不回去時那一格改成到系統設定選
+    @Published private(set) var ownReady = true
+    private var ownTile: (path: String, kept: Bool)?
     /// 島所在的螢幕：大小、島的面板左邊離螢幕左邊多遠（卡片拿這個對齊底下的桌布）
     @Published private(set) var carousel = UserDefaults.standard.bool(forKey: "carousel")      // 輪播：每隔一段時間自己換下一張
     @Published private(set) var carouselSeconds: Int = {   // 舊版存分鐘（carouselMinutes），讀得到就換算
@@ -51,18 +55,24 @@ final class WallpaperLibrary: ObservableObject {
         showWorkshop.toggle()
         UserDefaults.standard.set(showWorkshop, forKey: "showWorkshop")
         rebuild()
-        if !showWorkshop, workshop.contains(where: { $0.id == current }), let next = items.first { select(next) }
+        if !showWorkshop, workshop.contains(where: { $0.id == current }), let next = ours.first ?? items.first { select(next) }
     }
 
     func setPixelHidden(_ hidden: Bool) {
         hidePixel = hidden
         UserDefaults.standard.set(hidden, forKey: "hidePixel")
         rebuild()
-        if hidden, current == "pixel", let next = items.first { select(next) }
+        if hidden, current == WallpaperChoice.pixel, let next = ours.first ?? items.first { select(next) }
     }
 
+    /// Deskmates 的桌布（輪播、移除之後接哪一張只看這些）
+    private var ours: [WallpaperItem] { items.filter { $0.kind != .own } }
+    /// 左右箭頭會停的：換不回去時不停在你自己的那格（那一格要打開系統設定）
+    var stops: [WallpaperItem] { ownReady ? items : ours }
+
     private func rebuild() {
-        items = local.filter { !hidePixel || $0.kind != .pixel } + (showWorkshop ? workshop : [])
+        let own = WallpaperItem(id: OwnWallpaper.id, name: ownReady ? L("你的桌布", "Your wallpaper") : L("在系統設定選", "Pick in Settings"), kind: .own)
+        items = [own] + local.filter { !hidePixel || $0.kind != .pixel } + (showWorkshop ? workshop : [])
         for item in items where !item.workshop && thumbs[item.id] == nil { makeThumb(item) }
     }
 
@@ -71,11 +81,12 @@ final class WallpaperLibrary: ObservableObject {
     }
 
     func refresh() {
-        current = WallpaperChoice.path ?? "pixel"
-        var found: [WallpaperItem] = []
-        if FileManager.default.fileExists(atPath: Art.dir.appendingPathComponent("wallpaper/static.png").path) {   // 像素營火只認原本那個資料夾
-            found.append(WallpaperItem(id: "pixel", name: L("像素營火", "Pixel campfire"), kind: .pixel))
-        }
+        current = WallpaperChoice.now
+        ownReady = OwnWallpaper.ready
+        let mine = OwnWallpaper.tile      // 你換過了：小圖重做
+        if mine?.path != ownTile?.path { thumbs[OwnWallpaper.id] = nil }
+        ownTile = mine
+        var found = [WallpaperItem(id: WallpaperChoice.pixel, name: L("像素營火", "Pixel campfire"), kind: .pixel)]
         let fm = FileManager.default
         if let e = fm.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey],
                                  options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
@@ -113,11 +124,9 @@ final class WallpaperLibrary: ObservableObject {
 
     func select(_ item: WallpaperItem) {
         if item.workshop && !FileManager.default.fileExists(atPath: item.id) { refresh(); return }
-        if item.kind == .pixel {
-            WallpaperChoice.path = nil
-        } else {
-            WallpaperChoice.path = item.id
-        }
+        if item.kind == .own, !OwnWallpaper.ready { OwnWallpaper.openSettings() }      // 換不回去：關掉我們的，打開系統設定讓你選
+        if item.kind != .own, WallpaperChoice.now == OwnWallpaper.id { OwnWallpaper.putBack() }     // 要換上我們的了：先記住你現在這張
+        WallpaperChoice.path = item.id
         current = item.id
         (NSApp.delegate as? AppDelegate)?.startWallpaper()
     }
@@ -125,18 +134,44 @@ final class WallpaperLibrary: ObservableObject {
     /// 系統桌布也換成同一張的靜態圖：影片沒蓋到時（切 Space、全螢幕切換、App 還沒開）露出來的也是它。
     /// 系統一次只換「現在這個 Space」，別的 Space 還記著之前那張：所以每張桌布的靜態圖用固定檔名留著，
     /// 別的 Space 記的檔案一直在、不會退回系統預設圖；切到哪個 Space 再補換（App 收到切 Space 就叫這裡）。
-    /// 圖存在 ~/.deskmates/system-wallpaper/（wallpaper/ 外面，清單不會掃到）
+    /// 圖存在 ~/.deskmates/system-wallpaper/（wallpaper/ 外面，清單不會掃到）。
+    /// 你原本的那張先記下來；選了「你的桌布」就換回去（OwnWallpaper.swift）
     func syncSystemWallpaper() {
-        let path = WallpaperChoice.path ?? "pixel"
-        guard path != "pixel", !path.lowercased().hasSuffix(".html") else { return }  // Never reuse cached web thumbnails as system wallpaper.
+        let path = WallpaperChoice.now
+        if path == OwnWallpaper.id {
+            if !OwnWallpaper.putBack(), OwnWallpaper.ready {      // 記得、檔案也在，macOS 卻不換
+                WallpaperImport.shared.fail(L("換不回你原本的桌布，請到系統設定選", "Couldn't put your wallpaper back. Pick it in System Settings"))
+            }
+            return
+        }
+        guard !path.lowercased().hasSuffix(".html") else { return }  // Never reuse cached web thumbnails as system wallpaper.
         let dir = Art.dir.appendingPathComponent("system-wallpaper")
+        if path == WallpaperChoice.pixel {      // 營火照螢幕的大小畫，一種大小一張
+            for scr in NSScreen.screens {
+                let size = scr.frame.size, pixels = CGSize(width: size.width * scr.backingScaleFactor, height: size.height * scr.backingScaleFactor)
+                let url = Self.campfireStill(pixels, scale: scr.backingScaleFactor, in: dir)
+                sync(url, on: [scr], in: dir) { [queue] done in queue.async { done(Campfire.picture(screen: size, pixels: pixels)) } }
+            }
+            return
+        }
         guard let url = Self.still(for: path, in: dir) else { return }   // 桌布檔不見了
-        if FileManager.default.fileExists(atPath: url.path) { setSystem(url); return }
+        sync(url, on: NSScreen.screens, in: dir) { done in
+            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
+            gen.appliesPreferredTrackTransform = true
+            gen.generateCGImageAsynchronously(for: CMTime(seconds: 3, preferredTimescale: 600)) { cg, _, _ in
+                withExtendedLifetime(gen) { done(cg) }
+            }
+        }
+    }
+
+    /// 這些螢幕的系統桌布換成 url 那張靜態圖；還沒有就先叫 draw 畫（不在主執行緒回來）
+    private func sync(_ url: URL, on screens: [NSScreen], in dir: URL, draw: (@escaping (CGImage?) -> Void) -> Void) {
+        if FileManager.default.fileExists(atPath: url.path) { screens.forEach { OwnWallpaper.replace(on: $0, with: url) }; return }
         let key = url.lastPathComponent
         guard !makingStill.contains(key) else { return }
         makingStill.insert(key)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let apply: (CGImage?) -> Void = { cg in
+        draw { cg in
             // 先寫到暫存檔再換成正式檔名：寫到一半的檔不會被拿去當桌布
             var made = false
             if let cg {
@@ -154,18 +189,8 @@ final class WallpaperLibrary: ObservableObject {
                 self.makingStill.remove(key)
                 guard made else { return }      // 沒做出來：下次換桌布或切 Space 再試
                 self.pruneStills(in: dir, keep: url)
-                // 做的時候又換了桌布、或影片檔被換掉（檔名變了）：照現在的重來一次
-                if WallpaperChoice.path == path, Self.still(for: path, in: dir) == url {
-                    self.setSystem(url)
-                } else {
-                    self.syncSystemWallpaper()
-                }
+                self.syncSystemWallpaper()      // 圖有了，這次就換上；做的時候又換了桌布、影片檔被換掉（檔名變了），就照現在的
             }
-        }
-        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
-        gen.appliesPreferredTrackTransform = true
-        gen.generateCGImageAsynchronously(for: CMTime(seconds: 3, preferredTimescale: 600)) { cg, _, _ in
-            withExtendedLifetime(gen) { apply(cg) }
         }
     }
 
@@ -177,11 +202,11 @@ final class WallpaperLibrary: ObservableObject {
         return dir.appendingPathComponent(digest.prefix(10).map { String(format: "%02x", $0) }.joined() + ".jpg")
     }
 
-    /// 每個螢幕「現在這個 Space」的系統桌布不是這張就換掉
-    private func setSystem(_ url: URL) {
-        for scr in NSScreen.screens where NSWorkspace.shared.desktopImageURL(for: scr)?.standardizedFileURL.path != url.standardizedFileURL.path {
-            try? NSWorkspace.shared.setDesktopImageURL(url, for: scr, options: [:])
-        }
+    /// 營火的靜態圖：有以前那份照那份的檔案，內建的照 App 的版本（圖可能改過）；大小不同就是另一張
+    static func campfireStill(_ pixels: CGSize, scale: CGFloat, in dir: URL, version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) -> URL {
+        let old = still(for: Art.dir.appendingPathComponent("wallpaper/static.png").path, in: dir)?.lastPathComponent
+        let digest = SHA256.hash(data: Data("campfire|\(old ?? version ?? "-")|\(Int(pixels.width))x\(Int(pixels.height))@\(scale)".utf8))
+        return dir.appendingPathComponent(digest.prefix(10).map { String(format: "%02x", $0) }.joined() + ".jpg")
     }
 
     /// 別的 Space 可能還記著任何一張（看不到是哪張），所以不照清單刪：超過 60 張才刪最舊的（一張約 1–2MB）
@@ -208,8 +233,8 @@ final class WallpaperLibrary: ObservableObject {
         guard carousel else { return }
         watchScreenOff()
         let t = Timer(timeInterval: TimeInterval(carouselSeconds), repeats: true) { [weak self] _ in
-            guard let self, !self.asleep, !self.locked else { return }
-            self.step(1)
+            guard let self, !self.asleep, !self.locked, WallpaperChoice.now != OwnWallpaper.id else { return }     // 用你自己的桌布時不輪播
+            self.step(1, oursOnly: true)
         }
         RunLoop.main.add(t, forMode: .common)
         carouselTimer = t
@@ -230,13 +255,13 @@ final class WallpaperLibrary: ObservableObject {
     /// 小圖按右鍵「移除」：自己加的影片（連同旁邊的 .depth.png / .live.json）或網頁桌布的資料夾丟到垃圾桶。
     /// 像素營火不能移除。正在用的那張被移除，就換成前一張。
     func remove(_ item: WallpaperItem) {
-        guard !item.workshop, item.kind != .pixel else { return }
+        guard !item.workshop, item.kind != .pixel, item.kind != .own else { return }
         let fm = FileManager.default
         let url = URL(fileURLWithPath: item.id)
         guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/") else { return }
-        if item.id == current, let i = items.firstIndex(of: item) {
-            let rest = items.filter { $0 != item }
-            if let next = rest.isEmpty ? nil : rest[max(0, i - 1)] { select(next) }
+        if item.id == current, let i = ours.firstIndex(of: item) {
+            let rest = ours.filter { $0 != item }
+            if let next = rest.isEmpty ? items.first : rest[max(0, i - 1)] { select(next) }      // 一張都沒有了：換回你自己的
         }
         let base = url.deletingPathExtension()
         let gone = item.kind == .web ? [url.deletingLastPathComponent()]
@@ -246,18 +271,23 @@ final class WallpaperLibrary: ObservableObject {
         refresh()
     }
 
-    func step(_ d: Int) {
+    func step(_ d: Int, oursOnly: Bool = false) {
         if items.isEmpty { refresh() }
-        guard !items.isEmpty else { return }
-        let n = items.count
-        let i = items.firstIndex { $0.id == current } ?? (d > 0 ? -1 : 0)
-        select(items[((i + d) % n + n) % n])
+        let list = oursOnly ? ours : stops
+        guard !list.isEmpty else { return }
+        let n = list.count
+        let i = list.firstIndex { $0.id == current } ?? (d > 0 ? -1 : 0)
+        select(list[((i + d) % n + n) % n])
     }
 
     private func makeThumb(_ item: WallpaperItem) {
         switch item.kind {
+        case .own:
+            guard let own = ownTile else { return }
+            queue.async { self.publish(item.id, OwnWallpaper.thumb(own.path, kept: own.kept)) }
         case .pixel:
-            queue.async { self.publish(item.id, NSImage(contentsOf: self.dir.appendingPathComponent("static.png"))) }
+            let size = NSScreen.screens.first?.frame.size ?? CGSize(width: 1440, height: 900)
+            queue.async { self.publish(item.id, Campfire.thumb(screen: size)) }
         case .web:
             let folder = URL(fileURLWithPath: item.id).deletingLastPathComponent()
             queue.async {
@@ -315,7 +345,7 @@ struct WallpaperPickerView: View {
                                 .contextMenu {
                                     if item.kind == .pixel {
                                         Button(L("從清單隱藏", "Hide from list")) { lib.setPixelHidden(true) }
-                                    } else if !item.workshop {
+                                    } else if !item.workshop, item.kind != .own {
                                         Button(L("移除（丟到垃圾桶）", "Remove (to the Trash)")) { lib.remove(item) }
                                     }
                                 }
@@ -351,7 +381,7 @@ struct WallpaperPickerView: View {
     /// 滑過小圖時右上角的 ✕，按一下就拿掉（跟右鍵選單一樣）：自己加的丟到垃圾桶，像素營火從清單隱藏；
     /// 訂閱的桌布不是我們的檔案，沒有 ✕
     @ViewBuilder private func cross(_ item: WallpaperItem) -> some View {
-        if item.kind == .pixel || !item.workshop {
+        if item.kind != .own, item.kind == .pixel || !item.workshop {
             Button {
                 lib.hovered = nil
                 if item.kind == .pixel { lib.setPixelHidden(true) } else { lib.remove(item) }
@@ -375,13 +405,13 @@ struct WallpaperPickerView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13 * k, weight: .bold))
-                .foregroundColor(.white.opacity(lib.items.count > 1 ? 0.75 : 0.2))
+                .foregroundColor(.white.opacity(lib.stops.count > 1 ? 0.75 : 0.2))
                 .frame(width: 24 * k, height: tileH)
                 .contentShape(Rectangle())
                 .offset(y: -7 * k)   // 對齊小圖，不是連名字一起的中間
         }
         .buttonStyle(.plain)
-        .disabled(lib.items.count < 2)
+        .disabled(lib.stops.count < 2)
     }
 
     private func tile(_ item: WallpaperItem) -> some View {
@@ -394,6 +424,8 @@ struct WallpaperPickerView: View {
                         .resizable()
                         .interpolation(item.kind == .pixel ? .none : .medium)
                         .aspectRatio(contentMode: .fill)
+                } else if item.kind == .own {      // 拿不到圖（會動的桌布）、或換不回去
+                    Image(systemName: lib.ownReady ? "photo" : "gearshape").font(.system(size: 14 * k)).foregroundColor(.white.opacity(0.6))
                 }
             }
             .frame(width: tileW, height: tileH)
@@ -407,6 +439,10 @@ struct WallpaperPickerView: View {
                 .frame(width: tileW)
         }
         .contentShape(Rectangle())
+        .help(item.kind != .own ? "" : lib.ownReady
+              ? L("關掉 Deskmates 的桌布，換回你原本的", "Turn off Deskmates wallpapers and put your own back")
+              : L("Deskmates 換掉你的桌布時還沒有記下來，換不回去。按一下會關掉 Deskmates 的桌布，到系統設定選一張",
+                  "Deskmates changed your wallpaper before it knew how to remember it, so it can't put it back. Click to turn off Deskmates wallpapers and pick one in System Settings"))
     }
 }
 

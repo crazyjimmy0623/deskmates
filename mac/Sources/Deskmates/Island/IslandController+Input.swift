@@ -93,6 +93,11 @@ extension IslandController {
         }
     }
 
+    /// App 又被打開一次：跟按快捷鍵打開一樣；已經開著就留著，不收
+    func comeUp() {
+        if !expanded { toggleByKey() }
+    }
+
     // 音樂小卡上兩指滑：上下調音量、左右切歌
     func musicScroll(_ e: NSEvent) {
         if e.phase == .began || Date().timeIntervalSince(scrollAt) > 0.4 { scrollAcc = .zero; scrollSkipped = false }
