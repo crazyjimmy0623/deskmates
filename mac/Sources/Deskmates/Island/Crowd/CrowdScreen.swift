@@ -125,6 +125,9 @@ final class CrowdScreen: NSView {
         pull = crowd.suck.map { (m: pow(PeelLayer.ease($0.k), 1.4), to: CGPoint(x: $0.x, y: $0.y)) }
         if let m = pull?.m, m <= 0 { pull = nil }
         defer { pull = nil }
+        // 小人自己喊的（被甩、落地、撞到）
+        let quip = crowd.quip.flatMap { clock < $0.until ? Crowd.Talk(id: $0.id, text: $0.text) : nil }
+        var mine: CGRect?           // 你旁邊的泡泡在哪：AI 的不蓋在上面
 
         for c in list {
             guard let p = parts[c.id] else { continue }
@@ -186,7 +189,13 @@ final class CrowdScreen: NSView {
             } else {
                 hide(p.badge)
             }
-            if pull == nil, c.knight || c.id == "mate:user", let b = crowd.bubble { bubble(p.bubble, b, f, g) } else { hide(p.bubble) }
+            let me = c.knight || c.id == "mate:user", here = WalkingLayer.shown(c, half: half, bun: bun)
+            if pull == nil, me, let b = Crowd.yours(quip: here && quip?.id == c.id ? quip?.text : nil, note: crowd.bubble,
+                                                   say: here && !c.knight ? s.desk.yourLine : nil, compiling: crowd.compiling) {
+                mine = bubble(p.bubble, b, f, g)
+            } else {
+                hide(p.bubble)
+            }
             // 你：腳下到下一枚金幣的條（頭上是螢幕頂端）；抓著、在飛、倒下、你離開了不畫
             if c.id == "mate:user", pull == nil, let fill = s.desk.gains.fill, !c.up, !c.air, c.knockUntil == 0 {
                 let sz = EarnBar.size, y = o.y + f.height + 2 + dy
@@ -207,10 +216,9 @@ final class CrowdScreen: NSView {
         critters(list, half: half, bun: bun, g: g)
         inside = 1
         drawTrails(clock, alive: Set(ids))
-        // 小人自己喊的（被甩、落地、撞到）先說，沒有才是 AI 在做什麼
-        let quip = crowd.quip.flatMap { clock < $0.until ? Crowd.Talk(id: $0.id, text: $0.text) : nil }
-        if pull == nil, let say = quip ?? crowd.talk, let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
-            bubble(talk, say.text, WalkingLayer.frame(c, island: g.seen, bun: bun), g)
+        let me = list.first { $0.knight || $0.id == "mate:user" }?.id
+        if pull == nil, let say = Crowd.theirs(quip: quip, talk: crowd.talk, me: me), let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
+            bubble(talk, say.text, WalkingLayer.frame(c, island: g.seen, bun: bun), g, clear: mine)
         } else {
             hide(talk)
         }
@@ -259,7 +267,8 @@ final class CrowdScreen: NSView {
     }
     private var captions: [ObjectIdentifier: Caption] = [:]
 
-    private func bubble(_ l: CALayer, _ text: String, _ f: CGRect, _ g: IslandGeo) {
+    /// clear：已經有泡泡的地方，不蓋上去。回它在哪
+    @discardableResult private func bubble(_ l: CALayer, _ text: String, _ f: CGRect, _ g: IslandGeo, clear: CGRect? = nil) -> CGRect? {
         let key = ObjectIdentifier(l)
         let maxWidth = min(410, max(80, bounds.width * 0.45))
         if l.isHidden || captions[key]?.text != text || captions[key]?.maxWidth != maxWidth {
@@ -297,16 +306,24 @@ final class CrowdScreen: NSView {
             l.sublayers = layers
             captions[key] = Caption(text: text, maxWidth: maxWidth, width: width + 2, height: y + 20)
         }
-        guard let c = captions[key] else { return }
-        var left = f.midX < g.seen.midX
-        if f.minX < c.width + 6 { left = false }
-        if f.maxX + c.width + 6 > bounds.width { left = true }
-        let x = min(bounds.width - c.width - 2, max(2, left ? f.minX - c.width - 4 : f.maxX + 4))
-        let y = min(bounds.height - c.height, max(f.minY + 2, g.island.minY + 7))
+        guard let c = captions[key] else { return nil }
+        let r = Self.beside(f, CGSize(width: c.width, height: c.height), middle: g.seen.midX, top: g.island.minY + 7, in: bounds.size, clear: clear)
         l.bounds = CGRect(x: 0, y: 0, width: c.width, height: c.height)
-        l.position = CGPoint(x: px(x + c.width / 2), y: px(bounds.height - y - c.height / 2))
+        l.position = CGPoint(x: px(r.midX), y: px(bounds.height - r.midY))
         l.opacity = Float(inside)
         l.isHidden = false
+        return r
+    }
+
+    /// 泡泡放在 f 旁邊的哪裡（面板座標）；會碰到 clear（你旁邊那個）就往下讓一行
+    static func beside(_ f: CGRect, _ size: CGSize, middle: CGFloat, top: CGFloat, in box: CGSize, clear: CGRect?) -> CGRect {
+        var left = f.midX < middle
+        if f.minX < size.width + 6 { left = false }
+        if f.maxX + size.width + 6 > box.width { left = true }
+        let x = min(box.width - size.width - 2, max(2, left ? f.minX - size.width - 4 : f.maxX + 4))
+        var r = CGRect(origin: CGPoint(x: x, y: min(box.height - size.height, max(f.minY + 2, top))), size: size)
+        if let clear, r.intersects(clear) { r.origin.y = min(box.height - size.height, clear.maxY) }
+        return r
     }
 
     private func hide(_ l: CALayer) { if !l.isHidden { l.isHidden = true } }

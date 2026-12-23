@@ -606,6 +606,9 @@ final class DeskmatesLink: ObservableObject {
 
     func sendHome(_ id: String) { engine?.actors.remove(id) }
 
+    /// 你的小人現在在說的（沒在說＝nil）。直接問引擎：mates 隔一下才讀一次，三秒的話會晚出來、晚收
+    var yourLine: String? { engine?.actors.map["user"]?.saying }
+
     func pull(_ count: Int, done: @escaping ([PullResult], String?) -> Void) {
         guard let d = engine else { return done([], L("還在準備，等一下再抽", "Still getting ready. Try again in a moment")) }
         let r = d.progress.pull(count == 10 ? 10 : 1)
