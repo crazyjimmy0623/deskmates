@@ -227,6 +227,7 @@ struct SettingsPage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Plate(radius: 16))
                 }
+                .defaultScrollAnchor(ui.loginNote == nil ? nil : .bottom)      // 最下面那排多了一行說明：捲到看得見
                 .id(ui.section)
                 .transition(.opacity)
             }
