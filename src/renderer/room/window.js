@@ -1256,7 +1256,7 @@
       if (!on) return L('選一種地板，再點房子的地板換上去', 'Pick a floor, then click the house to lay it');
       return L('點一格換一格；按住 Shift 點，整層一起換', 'Click a tile to change it; Shift-click to change the whole storey');
     }
-    return b.tool ? L('點房子放下去，點房子裡的東西可以搬', 'Click the house to place it. Click something in the house to move it') : L('選一樣下面的零件，再點房子放下去', 'Pick a piece below, then click the house to place it');
+    return b.tool ? L('點房子放下去，點房子裡的東西可以搬', 'Click the house to place it. Click something in the house to move it') : L('選一樣零件，再點房子放下去', 'Pick a piece, then click the house to place it');
   }
 
   // The editor changed something (editor.js refresh): building on or off, and the bar redrawn if it shows something new.

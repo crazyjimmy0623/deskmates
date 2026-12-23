@@ -315,7 +315,7 @@ extension RoomEngine {
     /// Floors: one tile at a time, or with Shift the whole storey.
     func paintDown(_ p: (x: Double, y: Double)) {
         if tab == "wall" { wallDown(p); return }
-        guard let id = paint[tab] else { note = Words.t("先選一樣下面的樣式", "Pick a style below first"); return }
+        guard let id = paint[tab] else { note = Words.t("先選一種樣式", "Pick a style first"); return }
         guard let at = renderer.tileAt(room, p.x, p.y) else { return }
         let nm = name("floor:\(id)")
         if shiftKey {

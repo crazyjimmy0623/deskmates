@@ -289,7 +289,7 @@
     if (tab === 'wall') { wallDown(e); return; }
     const p = RoomApp.finePoint(e);
     const id = paint[tab];
-    if (!id) { islandNote = L('先選一樣下面的樣式', 'Pick a style below first'); return; }
+    if (!id) { islandNote = L('先選一種樣式', 'Pick a style first'); return; }
     const at = Iso.tileAt(room(), p.x, p.y);
     if (!at) return;
     const name = itemName(`floor:${id}`);

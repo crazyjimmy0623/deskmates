@@ -219,7 +219,7 @@ test('building away: the same notes in either language, no Chinese left in Engli
     ['樓梯蓋好了（花了 # 金幣）', 'Stairs built (spent # coins)'],
     ['旋轉樓梯蓋好了（花了 # 金幣）', 'Spiral stairs built (spent # coins)'],
     ['旁邊要有比較高的地方（最多五層）', 'There must be something higher next to it (five levels at most)'],
-    ['先選一樣下面的樣式', 'Pick a style below first'],
+    ['先選一種樣式', 'Pick a style first'],
     ['這格換成「木地板」了', 'This tile is now Wood Floor'],
     ['草地整層換成「木地板」了', 'Grass is now all Wood Floor'],
     ['這層整層換成「草地」了', 'This storey is now all Grass'],
