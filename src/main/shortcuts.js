@@ -9,8 +9,8 @@
 //                                  on the block itself, where anything becomes one
 //   'shortcuts:plus' ()            the ＋ menu
 //   'shortcuts:menu' (item)        a shortcut's right-click menu
-//   'isle:displays' ()             -> [{ id, internal }]
-//   'isle:terminal' (display, id)  a new window of that terminal there (no id: the first one installed)
+//   'isle:terminal' (display, id)  a new window of that terminal there (no display: the island's; no id:
+//                                  the first one installed)
 // Paths come only from what you drop, pick or wrote in the settings; one is opened only if it is in the
 // saved list, through the shell itself (openPath), never as a command line.
 const { app, BrowserWindow, Menu, dialog, nativeImage, screen, shell } = require('electron');
@@ -45,10 +45,10 @@ function setup(ctx) {
   let here = {}, hereAt = 0; // the terminals installed: id -> program, and when they were looked for
   let sent = '';
 
-  const state = () => (SHOWREEL ? { looks: {}, terminals: [], displays: [], hidden: true } : {
+  const state = () => (SHOWREEL ? { looks: {}, terminals: [], displays: 1, hidden: true } : {
     looks: Object.fromEntries(looks),
     terminals: Object.keys(here).map((id) => ({ id, name: L(...terminals.KNOWN[id].name), icon: iconOf(id) })),
-    displays: S.displays(screen.getAllDisplays().map((d) => ({ id: d.id, internal: d.internal, name: d.label, x: d.bounds.x, y: d.bounds.y }))),
+    displays: screen.getAllDisplays().length,
   });
   const plain = new Map(); // terminal -> its icon at 32 px, until the sharp one is there
   const iconOf = (id) => sharp.get(`terminal:${id}`)?.icon || plain.get(id) || null;
@@ -182,8 +182,8 @@ function setup(ctx) {
     if (!Object.keys(here).length) here = terminals.installed(); // clicked before the first look round
     const use = S.which(id ? `${S.TERMINAL}:${id}` : S.TERMINAL, Object.keys(here));
     if (!use) { say(['找不到這個終端機', "That terminal isn't installed"]); refresh(); return; }
-    // The display may be gone by now: then the one the pointer is on.
-    const d = screen.getAllDisplays().find((x) => x.id === displayId) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    // The island's own, also when the one asked for is gone by now.
+    const d = screen.getAllDisplays().find((x) => x.id === displayId) || ctx.windows.isleDisplay();
     const area = screen.dipToScreenRect(null, d.workArea);
     line = line.then(async () => {
       const go = (t) => terminals.openOn(t, here[t], area, (url) => shell.openExternal(url));
@@ -223,9 +223,20 @@ function setup(ctx) {
       ...more.map((t) => ({ label: t.name, icon: picture(t.icon), click: () => save([...saved(), `${S.TERMINAL}:${t.id}`]) })),
     ]).popup({ window: BrowserWindow.fromWebContents(e.sender) || undefined });
   }
+  // A terminal opens on the island's display; the menu has them all, left to right.
+  function places(item) {
+    const all = S.displays(screen.getAllDisplays().map((d) => ({ id: d.id, internal: d.internal, name: d.label, x: d.bounds.x, y: d.bounds.y })));
+    const id = S.which(item, Object.keys(here));
+    if (all.length < 2 || !id) return [];
+    return [...all.map((d) => ({
+      label: d.internal ? L('開在內建螢幕', 'Open on the built-in display')
+        : L(`開在${d.n ? `螢幕 ${d.n}` : '外接螢幕'}${d.name ? `（${d.name}）` : ''}`, `Open on ${d.n ? `display ${d.n}` : 'the external display'}${d.name ? ` (${d.name})` : ''}`),
+      click: () => openTerminal(d.id, id),
+    })), { type: 'separator' }];
+  }
   function menu(item, e) {
     Menu.buildFromTemplate([
-      ...(S.isTerminal(item) ? [] : [{ label: L('在檔案總管中顯示', 'Show in Explorer'), click: () => shell.showItemInFolder(S.pathOf(item, HOME)) }]),
+      ...(S.isTerminal(item) ? places(item) : [{ label: L('在檔案總管中顯示', 'Show in Explorer'), click: () => shell.showItemInFolder(S.pathOf(item, HOME)) }]),
       { label: L('從捷徑拿掉', 'Remove from shortcuts'), click: () => save(saved().filter((i) => i !== item)) },
     ]).popup({ window: BrowserWindow.fromWebContents(e.sender) || undefined });
   }
@@ -249,7 +260,6 @@ function setup(ctx) {
   });
   handle('shortcuts:plus', (e) => plus(e));
   handle('shortcuts:menu', (item, e) => { if (mine(item)) menu(item, e); });
-  handle('isle:displays', () => screen.getAllDisplays().map((d) => ({ id: d.id, internal: !!d.internal })));
   handle('isle:terminal', (displayId, id) => openTerminal(displayId, typeof id === 'string' && S.TERMINALS.includes(id) ? id : null));
 
   // ---- Keeping up -------------------------------------------------------------------------------

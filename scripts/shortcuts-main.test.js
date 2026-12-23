@@ -66,7 +66,7 @@ function start(t, shortcuts, { windows = true, terminals = { wt: 'C:\\wt.exe', c
     settings: { island: { shortcuts, theme: 'sky' } },
     updateSettings(patch) { this.settings = { ...this.settings, ...patch }; this.emit('settings', this.settings); },
   });
-  const part = setup({ handle: (c, fn) => { handlers[c] = fn; }, broadcast: (c, d) => sent.push([c, d]), store, L: (_zh, en) => en, note: (n) => sent.push(['note', n]) });
+  const part = setup({ handle: (c, fn) => { handlers[c] = fn; }, broadcast: (c, d) => sent.push([c, d]), store, windows: { isleDisplay: () => electron.screen.getAllDisplays()[1] }, L: (_zh, en) => en, note: (n) => sent.push(['note', n]) });
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); };
   t.after(async () => {
     part.stop();
@@ -172,7 +172,7 @@ test('right click: shown in Explorer, taken off; a terminal has no file', (t) =>
   said.menus[0][1].click();
   assert.deepEqual(s.list(), ['terminal']);
   s.call('shortcuts:menu', 'terminal');
-  assert.equal(said.menus[1].length, 1);
+  assert.ok(!said.menus[1].some((i) => /Explorer/.test(i.label)));
 });
 
 test('what they look like: names, sharp pictures, what is missing', async (t) => {
@@ -196,7 +196,7 @@ test('what they look like: names, sharp pictures, what is missing', async (t) =>
     'C:\\Dead.lnk': ['Dead', true, true, 'data:image/png;base64,small'],
   });
   assert.deepEqual(terminals.map((x) => [x.id, x.name, x.icon]), [['wt', 'Windows Terminal', 'data:image/png;base64,big:terminal:wt'], ['cmd', 'Command Prompt', 'data:image/png;base64,big:terminal:cmd']]);
-  assert.deepEqual(displays.map((d) => [d.id, d.internal]), [[1, true], [2, false]]);
+  assert.equal(displays, 2);
   assert.deepEqual(s.sent.filter(([c]) => c === 'note'), []);
   // Asked for once, not every time the card opens.
   const before = asked;
@@ -212,10 +212,19 @@ test('a terminal: on the display asked for, and a word when it went another way'
   let how = () => 'new';
   T.openOn = async (id, file, area) => { went.push([id, file, area.x]); return how(id); };
   s.call('isle:terminal', 2, 'cmd');
-  s.call('isle:terminal', 1); // the AI block's button: the first one there is
-  s.call('isle:terminal', 99, 'wt'); // a display that is gone: the one the pointer is on
+  s.call('isle:terminal', 1, 'cmd');
+  s.call('isle:terminal', null, null); // the AI block's button: the first one there is, where the island is
+  s.call('isle:terminal', null, 'cmd'); // a click: where the island is
+  s.call('isle:terminal', 99, 'wt'); // a display that is gone: there too
   await s.settle();
-  assert.deepEqual(went, [['cmd', 'C:\\cmd.exe', 1536], ['wt', 'C:\\wt.exe', 0], ['wt', 'C:\\wt.exe', 0]]);
+  assert.deepEqual(went, [['cmd', 'C:\\cmd.exe', 1536], ['cmd', 'C:\\cmd.exe', 0], ['wt', 'C:\\wt.exe', 1536], ['cmd', 'C:\\cmd.exe', 1536], ['wt', 'C:\\wt.exe', 1536]]);
+  // Its right-click menu: every display, then taking it off.
+  said.menus.length = went.length = 0;
+  s.call('shortcuts:menu', 'terminal');
+  assert.deepEqual(said.menus[0].map((i) => i.label || i.type), ['Open on the built-in display', 'Open on the external display (DELL)', 'separator', 'Remove from shortcuts']);
+  said.menus[0][0].click();
+  await s.settle();
+  assert.deepEqual(went, [['wt', 'C:\\wt.exe', 0]]);
   assert.deepEqual(s.toasts(), []);
   how = () => 'old';
   s.call('isle:terminal', 1, 'wt');

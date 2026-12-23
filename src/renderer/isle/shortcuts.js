@@ -1,6 +1,6 @@
 // The island's shortcuts block (mac/Sources/Deskmates/Card/Shortcuts.swift ShortcutsView): the apps, files
 // and folders you use, a click opens one. Let go of something on the block and it is added; an app may be
-// let go anywhere on the card but the tray. ＋ picks one, or adds a terminal (one button a display). Drag
+// let go anywhere on the card but the tray. ＋ picks one, or adds a terminal. Drag
 // one to put it elsewhere, the others make room; ✕ or a right click takes it off (only the shortcut goes).
 // The rules are in shared/shortcuts.js; pictures, opening and the menus in main/shortcuts.js.
 (function () {
@@ -19,7 +19,7 @@
   const TAB_WAIT = 220; // files held on a tab this long turn to its page (Lift.dwellTime)
 
   let K = null; // the island's kit, from the first make()
-  let state = { looks: {}, terminals: [], displays: [] }; // main's state()
+  let state = { looks: {}, terminals: [], displays: 1 }; // main's state()
   let ver = 0;
   let near = false; // files are being dragged over the card
   let over = false; // letting go now makes a shortcut
@@ -47,14 +47,11 @@
   };
   const remove = (item) => save(saved().filter((i) => i !== item));
 
-  // Nothing known about the displays yet: one.
-  const displays = () => (state.displays.length ? state.displays : [{ id: 0, internal: false, name: '', n: 0 }]);
-  const span = (item) => (R.isTerminal(item) ? displays().length : 1);
-  // What is drawn: a cell for each, a terminal's one for each display.
+  // What is drawn: a cell for each, a terminal's with which one it is.
   const cellsOf = (order) => order.flatMap((item) => {
     if (!R.isTerminal(item)) return [{ k: item, item }];
     const t = state.terminals.find((x) => x.id === R.which(item, state.terminals.map((y) => y.id)));
-    return t ? displays().map((s) => ({ k: `${item}#${s.id}`, item, term: t, on: s })) : [];
+    return t ? [{ k: item, item, term: t }] : [];
   });
 
   // ---- Files dragged in from other windows ----------------------------------------------------
@@ -147,29 +144,24 @@
     const tip = (c) => {
       const L = kit.L, name = nameOf(c), zh = R.among(name);
       if (!c.term) return state.looks[c.item]?.missing ? L(`找不到「${name}」了`, `“${name}” is gone`) : name;
-      if (displays().length < 2) return L(`開新的${zh}視窗，放到最大`, `New ${name} window, maximized`);
-      const n = c.on.n ? ` ${c.on.n}` : '', model = c.on.name;
-      const where = c.on.internal ? [L('內建', 'built-in'), ''] : [L(`外接${n}`, `external${n}`), model && n ? L(`（${model}）`, ` (${model})`) : ''];
-      return L(`在${where[0]}螢幕${where[1]}開新的${zh}視窗，放到最大`, `New ${name} window, maximized, on the ${where[0]} display${where[1]}`);
+      return L(`開新的${zh}視窗，放到最大`, `New ${name} window, maximized`)
+        + (state.displays > 1 ? L('。按右鍵選別的螢幕', '. Right-click for another display') : '');
     };
-    // A terminal's little mark: which display it opens on; with one display ＋ (so it isn't taken for a
-    // shortcut to the app itself).
-    const badge = (c) => (displays().length < 2 ? ic('plus') : c.on.n ? String(c.on.n) : ic(c.on.internal ? 'laptop' : 'display'));
 
     function fill(n, c) {
       const look = state.looks[c.item];
       // An app is known by its picture (its name is in the tooltip); files and folders all look alike.
       const named = !c.term && !(look ? look.app : ['exe', 'lnk'].includes(R.ext(c.item)));
       const icon = (c.term ? c.term.icon : look?.icon) || '';
-      const k = JSON.stringify([nameOf(c), named, !!look?.missing, c.term ? badge(c) : '', tip(c), icon.length, icon.slice(-24)]);
+      const k = JSON.stringify([nameOf(c), named, !!look?.missing, tip(c), icon.length, icon.slice(-24)]);
       if (n.dataset.key === k) return;
       n.dataset.key = k;
       n.classList.toggle('named', named);
       n.classList.toggle('gone', !!look?.missing);
       n.title = tip(c);
       n.setAttribute('aria-label', nameOf(c));
-      const pic = n.querySelector('.pic');
-      pic.innerHTML = (icon ? `<img src="${esc(icon)}" alt="" draggable="false">` : c.term ? ic('terminal') : look ? ic('scFile') : '') + (c.term ? `<b>${badge(c)}</b>` : '');
+      const pic = n.querySelector('.pic'); // (a terminal's ＋: not a shortcut to the app itself)
+      pic.innerHTML = (icon ? `<img src="${esc(icon)}" alt="" draggable="false">` : c.term ? ic('terminal') : look ? ic('scFile') : '') + (c.term ? `<b>${ic('plus')}</b>` : '');
       n.querySelector('.name').textContent = named ? nameOf(c) : '';
     }
 
@@ -226,7 +218,7 @@
       if (e.target.closest('.x')) return remove(c.item);
       if (c.term) {
         kit.close();
-        d.invoke('isle:terminal', c.on.id, c.term.id).catch(() => {});
+        d.invoke('isle:terminal', null, c.term.id).catch(() => {});
       } else if (state.looks[c.item]?.missing) {
         say(kit.L(`找不到「${nameOf(c)}」了，按 ✕ 可以拿掉`, `“${nameOf(c)}” is gone. Press ✕ to remove it`));
         d.invoke('shortcuts:check').catch(() => {}); // back again meanwhile: the next click opens it
@@ -249,7 +241,7 @@
     // Dragging one to another place: the others make room, the one in the hand follows it.
     let hold = null; // { item, x, y, from, id }
     const slot = (item, order) => {
-      const n = order.slice(0, order.indexOf(item)).reduce((s, i) => s + span(i), 0);
+      const n = order.indexOf(item);
       return { x: n % g.cols, y: Math.floor(n / g.cols) };
     };
     box.addEventListener('pointerdown', (e) => {
@@ -271,7 +263,7 @@
       if (!now.includes(hold.item)) return letGo();
       const pw = g.w + R.GAP, ph = g.h + R.GAP;
       const from = slot(hold.item, now);
-      const order = R.order(now, hold.item, { x: from.x + dx / pw, y: from.y + dy / ph }, g.cols, span);
+      const order = R.order(now, hold.item, { x: from.x + dx / pw, y: from.y + dy / ph }, g.cols);
       const to = slot(hold.item, order);
       drag = { item: hold.item, order, dx: dx - (to.x - from.x) * pw, dy: dy - (to.y - from.y) * ph };
       draw();

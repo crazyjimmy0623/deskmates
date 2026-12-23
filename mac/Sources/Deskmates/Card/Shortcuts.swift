@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // 捷徑那一格：放常用的 App、檔案、資料夾，點一下打開。
 // 拖到這一格放開就加一個；拖的是 App 的話，放在卡片哪裡都算（除了托盤那一格），檔案、資料夾放在別的地方就進托盤；標題上的「＋」從檔案挑；拖著圖示換順序；滑過去按 ✕ 或右鍵拿掉（只拿掉捷徑，不動檔案）。
-// 終端機也可以放（好幾種都行，TerminalApp）：開新桌面、全螢幕打開，一個螢幕一顆。第一次用的人預設不放，從「＋」加。
+// 終端機也可以放（好幾種都行，TerminalApp）：開新桌面、全螢幕打開，在島的那個螢幕，按右鍵選別的。第一次用的人預設不放，從「＋」加。
 // 存在設定檔的 shortcuts（Config.swift）：照順序，App、檔案、資料夾寫路徑，終端機寫 "terminal:它的 bundle id"（只寫 "terminal"＝裝了的第一個）
 enum Shortcuts {
     static let terminal = "terminal"
@@ -45,16 +45,14 @@ enum Shortcuts {
 
     static func columns(_ width: CGFloat) -> Int { max(1, Int((width + gap) / (cellMin + gap))) }
 
-    /// 拖著 item 時要排成怎樣：試每一個位置，挑它那一格離手最近的（at＝手把它帶到第幾欄、第幾列，可以是小數）。
-    /// span：每個佔幾格（終端機一個螢幕一格）
-    static func order(_ list: [String], moving item: String, to at: CGPoint, columns: Int, span: (String) -> Int) -> [String] {
+    /// 拖著 item 時要排成怎樣：試每一個位置，挑它那一格離手最近的（at＝手把它帶到第幾欄、第幾列，可以是小數）
+    static func order(_ list: [String], moving item: String, to at: CGPoint, columns: Int) -> [String] {
         let rest = list.filter { $0 != item }
         guard rest.count < list.count else { return list }
-        var best = list, far = CGFloat.infinity, before = 0
+        var best = list, far = CGFloat.infinity
         for k in 0...rest.count {
-            let d = hypot(CGFloat(before % columns) - at.x, CGFloat(before / columns) - at.y)
+            let d = hypot(CGFloat(k % columns) - at.x, CGFloat(k / columns) - at.y)
             if d < far - 0.001 { far = d; best = rest; best.insert(item, at: k) }
-            if k < rest.count { before += span(rest[k]) }
         }
         return best
     }
@@ -97,28 +95,23 @@ struct ShortcutsView: View {
     var near = false                          // 檔案拖到卡片上了
     var over = false                          // 現在放開就會進這一格
     var locked = false                        // 編輯版面中：不算點
-    var displays = NewTerminal.targets()
-    let terminal: (CGDirectDisplayID, String) -> Void
+    let terminal: (CGDirectDisplayID?, String) -> Void      // nil＝島的那個螢幕
     let open: (URL) -> Void
     let save: ([String]) -> Void
     @ObservedObject var ui = ShortcutUI.shared
     @ObservedObject private var hover = Hover.shared
 
-    /// 一格；終端機的帶著在哪個螢幕開、是哪一個
+    /// 一格；終端機的帶著是哪一個
     private struct Cell: Identifiable {
         let id: String
         let item: String
-        var terminal: (display: NewTerminal.Target, bundle: String)? = nil
-        var name: String { terminal.map { AutomationAccess.name($0.bundle) } ?? Shortcuts.name(item) }
+        var terminal: String? = nil
+        var name: String { terminal.map { AutomationAccess.name($0) } ?? Shortcuts.name(item) }
     }
 
     private var list: [String] { saved.filter { !Shortcuts.isTerminal($0) || Shortcuts.bundle($0, installed: ui.terminals) != nil } }
     private var cells: [Cell] {
-        (ui.drag?.order ?? list).flatMap { i -> [Cell] in
-            guard Shortcuts.isTerminal(i) else { return [Cell(id: "k." + i, item: i)] }
-            guard let b = Shortcuts.bundle(i, installed: ui.terminals) else { return [] }
-            return displays.map { Cell(id: "k.\(i)#\($0.id)", item: i, terminal: ($0, b)) }
-        }
+        (ui.drag?.order ?? list).map { Cell(id: "k." + $0, item: $0, terminal: Shortcuts.bundle($0, installed: ui.terminals)) }
     }
     /// 這一格很寬、一排就放得下：圖示放大（跟托盤的一樣大）
     private static let bigW: CGFloat = 88, bigH: CGFloat = 92
@@ -185,14 +178,14 @@ struct ShortcutsView: View {
         let side: CGFloat = named ? (big ? 60 : 34) : (big ? 68 : 44)
         return Button {
             guard !locked, !ui.dragged else { return }
-            if let t = c.terminal { terminal(t.display.id, t.bundle) } else { open(Shortcuts.url(c.item)) }
+            if let t = c.terminal { terminal(nil, t) } else { open(Shortcuts.url(c.item)) }
         } label: {
             VStack(spacing: big ? 6 : 3) {
                 Group {
                     if let look { Image(nsImage: look.image).resizable().interpolation(.high).opacity(gone ? 0.3 : 1) } else { Color.clear }
                 }
                 .frame(width: side, height: side)
-                .overlay(alignment: .bottomTrailing) { if let t = c.terminal { badge(displays.count > 1 ? t.display.icon : "plus") } }
+                .overlay(alignment: .bottomTrailing) { if c.terminal != nil { plus } }
                 if named { Text(c.name).font(.ui(.small)).foregroundStyle(gone ? Palette.label3 : Palette.label2).lineLimit(1) }
             }
             .frame(width: cellW, height: cellH)
@@ -206,7 +199,13 @@ struct ShortcutsView: View {
         .help(tip(c, gone))
         .accessibilityLabel(c.name)
         .contextMenu {
-            if c.terminal == nil {
+            if let t = c.terminal {
+                let all = NewTerminal.targets()
+                if all.count > 1 {
+                    ForEach(all) { d in Button(d.label) { if !locked { terminal(d.id, t) } } }
+                    Divider()
+                }
+            } else {
                 Button(L("在 Finder 顯示", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([Shortcuts.url(c.item)]) }
             }
             Button(L("從捷徑拿掉", "Remove from shortcuts")) { remove(c.item) }
@@ -214,7 +213,10 @@ struct ShortcutsView: View {
     }
 
     private func tip(_ c: Cell, _ gone: Bool) -> String {
-        if let t = c.terminal { return L("在\(t.display.label)螢幕開新桌面，全螢幕打開 \(c.name)", "\(c.name), full screen on a new desktop on the \(t.display.label) display") }
+        if c.terminal != nil {
+            return L("開新桌面，全螢幕打開 \(c.name)", "\(c.name), full screen on a new desktop")
+                + (NSScreen.screens.count > 1 ? L("。按右鍵選別的螢幕", ". Right-click for another display") : "")
+        }
         return gone ? L("找不到「\(c.name)」了", "“\(c.name)” is gone") : c.name
     }
 
@@ -231,9 +233,9 @@ struct ShortcutsView: View {
         .help(L("從捷徑拿掉", "Remove from shortcuts"))
     }
 
-    /// 終端機右下角的小記號：開在哪個螢幕；只有一個螢幕時是「＋」（跟直接打開那個 App 的捷徑分得出來）
-    private func badge(_ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.label)
+    /// 終端機右下角的「＋」：跟直接打開那個 App 的捷徑分得出來
+    private var plus: some View {
+        Image(systemName: "plus").font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.label)
             .frame(width: 15, height: 12)
             .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(.black))
             .offset(x: 3, y: 1)
@@ -244,10 +246,9 @@ struct ShortcutsView: View {
     private func remove(_ item: String) { withAnimation(Motion.fade) { save(saved.filter { $0 != item }) } }
 
     private func first(_ item: String, in order: [String]) -> CGPoint {
-        let n = order.prefix { $0 != item }.reduce(0) { $0 + span($1) }
+        let n = order.firstIndex(of: item) ?? 0
         return CGPoint(x: CGFloat(n % cols), y: CGFloat(n / cols))
     }
-    private func span(_ item: String) -> Int { Shortcuts.isTerminal(item) ? displays.count : 1 }
 
     /// 拖著換順序：別的讓開，手上這個跟著手
     private func move(_ c: Cell, _ t: CGSize) {
@@ -255,7 +256,7 @@ struct ShortcutsView: View {
         ui.dragged = true
         let pw = cellW + Shortcuts.gap, ph = cellH + Shortcuts.gap
         let from = first(c.item, in: list)
-        let order = Shortcuts.order(list, moving: c.item, to: CGPoint(x: from.x + t.width / pw, y: from.y + t.height / ph), columns: cols, span: span)
+        let order = Shortcuts.order(list, moving: c.item, to: CGPoint(x: from.x + t.width / pw, y: from.y + t.height / ph), columns: cols)
         let now = first(c.item, in: order)
         let next = (item: c.item, order: order, offset: CGSize(width: t.width - (now.x - from.x) * pw, height: t.height - (now.y - from.y) * ph))
         if ui.drag?.order != order { withAnimation(Motion.fade) { ui.drag = next } } else { ui.drag = next }

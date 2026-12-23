@@ -178,6 +178,7 @@ final class IslandController: NSObject {
         }
         state.openTerminal = { [weak self] d, app in
             guard PrivacySettings.requireAccessibility() else { return }
+            let d = d ?? self?.screen.flatMap(NewTerminal.displayID) ?? CGMainDisplayID()
             self?.touchClose()
             self?.setExpanded(false)
             self?.terminalQueue.async {

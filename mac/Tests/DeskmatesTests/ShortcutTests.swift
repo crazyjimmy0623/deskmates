@@ -73,23 +73,27 @@ import Testing
 
     /// 拖著換順序：挑離手最近的位置
     @Test func draggingPutsItWhereTheHandIs() {
-        func one(_: String) -> Int { 1 }
         let l = ["a", "b", "c", "d", "e"]      // 三欄：a b c／d e
-        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 0.2, y: 0.1), columns: 3, span: one) == l)
-        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 2.1, y: 0), columns: 3, span: one) == ["b", "c", "a", "d", "e"])
-        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 0, y: 1), columns: 3, span: one) == ["b", "c", "d", "a", "e"])
-        #expect(Shortcuts.order(l, moving: "e", to: CGPoint(x: 0, y: -2), columns: 3, span: one) == ["e", "a", "b", "c", "d"])
-        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 9, y: 9), columns: 3, span: one) == ["b", "c", "d", "e", "a"])
-        #expect(Shortcuts.order(l, moving: "zzz", to: .zero, columns: 3, span: one) == l)
-        // 兩個螢幕的終端機佔兩格
-        #expect(Shortcuts.order(["terminal", "a", "b"], moving: "a", to: .zero, columns: 3) { $0 == "terminal" ? 2 : 1 } == ["a", "terminal", "b"])
+        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 0.2, y: 0.1), columns: 3) == l)
+        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 2.1, y: 0), columns: 3) == ["b", "c", "a", "d", "e"])
+        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 0, y: 1), columns: 3) == ["b", "c", "d", "a", "e"])
+        #expect(Shortcuts.order(l, moving: "e", to: CGPoint(x: 0, y: -2), columns: 3) == ["e", "a", "b", "c", "d"])
+        #expect(Shortcuts.order(l, moving: "a", to: CGPoint(x: 9, y: 9), columns: 3) == ["b", "c", "d", "e", "a"])
+        #expect(Shortcuts.order(l, moving: "zzz", to: .zero, columns: 3) == l)
+    }
+
+    /// 終端機右鍵選單裡的螢幕：只有一個外接的不編號，兩個以上才編
+    @Test func displaysAreToldApart() {
+        let one = NewTerminal.labels([("Color LCD", true), ("DELL", false)]), two = NewTerminal.labels([("DELL", false), ("Color LCD", true), ("DELL", false)])
+        #expect(one == [L("開在內建螢幕", "Open on the built-in display"), L("開在外接螢幕（DELL）", "Open on the external display (DELL)")])
+        #expect(two == [L("開在螢幕 1（DELL）", "Open on display 1 (DELL)"), L("開在內建螢幕", "Open on the built-in display"), L("開在螢幕 2（DELL）", "Open on display 2 (DELL)")])
     }
 
     /// 照「第幾格」拖過去，放開後就在那一格（全部是一格寬的時候）
     @Test func everySlotIsReachable() {
         let l = (0..<8).map(String.init)
         for item in l { for to in l.indices {
-            let got = Shortcuts.order(l, moving: item, to: CGPoint(x: to % 3, y: to / 3), columns: 3) { _ in 1 }
+            let got = Shortcuts.order(l, moving: item, to: CGPoint(x: to % 3, y: to / 3), columns: 3)
             #expect(got.firstIndex(of: item) == to)
             #expect(got.filter { $0 != item } == l.filter { $0 != item })
         } }

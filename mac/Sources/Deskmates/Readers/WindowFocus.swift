@@ -148,18 +148,23 @@ struct TerminalApp {
 // 指揮中心的畫面在 WindowManager 程序裡（macOS 15、26 還在 Dock 裡，識別碼 mc 的那一群）：每個螢幕一個群組（位置＝螢幕左上角），
 // 最後一個子元件是空間列（桌面清單＋加入桌面按鈕）
 enum NewTerminal {
-    struct Target: Identifiable, Hashable { let id: CGDirectDisplayID; let label: String; let icon: String }
+    struct Target: Identifiable, Hashable { let id: CGDirectDisplayID; let label: String }
 
-    // 現在接著的螢幕，一個一顆按鈕
+    /// 現在接著的螢幕，從左到右：捷徑那一格終端機的右鍵選單（Windows：src/main/shortcuts.js 的 places）
     static func targets() -> [Target] {
-        NSScreen.screens.compactMap { s in
-            guard let id = displayID(s) else { return nil }
-            let name = s.localizedName
-            if CGDisplayIsBuiltin(id) != 0 { return Target(id: id, label: L("內建", "built-in"), icon: "laptopcomputer") }
-            if name.localizedCaseInsensitiveContains("sidecar") || name.localizedCaseInsensitiveContains("ipad") {
-                return Target(id: id, label: "iPad", icon: "ipad.landscape")
-            }
-            return Target(id: id, label: L("外接", "external"), icon: "display")
+        let all = NSScreen.screens.sorted { ($0.frame.minX, -$0.frame.maxY) < ($1.frame.minX, -$1.frame.maxY) }
+            .compactMap { s in displayID(s).map { (id: $0, name: s.localizedName, builtin: CGDisplayIsBuiltin($0) != 0) } }
+        return zip(all, labels(all.map { ($0.name, $0.builtin) })).map { Target(id: $0.id, label: $1) }
+    }
+    /// 外接的不只一個才編號，不然兩個會長一樣
+    static func labels(_ all: [(name: String, builtin: Bool)]) -> [String] {
+        let several = all.filter { !$0.builtin }.count > 1
+        var n = 0
+        return all.map { d in
+            if d.builtin { return L("開在內建螢幕", "Open on the built-in display") }
+            n += 1
+            let zh = several ? "螢幕 \(n)" : "外接螢幕", en = several ? "display \(n)" : "the external display"
+            return L("開在\(zh)" + (d.name.isEmpty ? "" : "（\(d.name)）"), "Open on \(en)" + (d.name.isEmpty ? "" : " (\(d.name))"))
         }
     }
 

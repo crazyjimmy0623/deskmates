@@ -93,19 +93,17 @@
   }
 
   // The order while `item` is dragged: of every place it could take, the one whose cell is nearest the
-  // hand. at: the column and row the hand has it over, fractions and all. span: how many cells an entry
-  // takes (a terminal one a display).
-  function order(list, item, at, cols, span = () => 1) {
+  // hand. at: the column and row the hand has it over, fractions and all.
+  function order(list, item, at, cols) {
     const rest = list.filter((s) => s !== item);
     if (rest.length === list.length) return list;
-    let best = list, far = Infinity, before = 0;
+    let best = list, far = Infinity;
     for (let k = 0; k <= rest.length; k++) {
-      const d = Math.hypot((before % cols) - at.x, Math.floor(before / cols) - at.y);
+      const d = Math.hypot((k % cols) - at.x, Math.floor(k / cols) - at.y);
       if (d < far - 0.001) {
         far = d;
         best = [...rest.slice(0, k), item, ...rest.slice(k)];
       }
-      if (k < rest.length) before += span(rest[k]);
     }
     return best;
   }

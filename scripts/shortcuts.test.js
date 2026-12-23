@@ -107,8 +107,6 @@ test('dragging puts it where the hand is', () => {
   assert.deepEqual(S.order(l, 'e', { x: 0, y: -2 }, 3), ['e', 'a', 'b', 'c', 'd']);
   assert.deepEqual(S.order(l, 'a', { x: 9, y: 9 }, 3), ['b', 'c', 'd', 'e', 'a']);
   assert.deepEqual(S.order(l, 'zzz', { x: 0, y: 0 }, 3), l);
-  // A terminal with two displays takes two places.
-  assert.deepEqual(S.order(['terminal', 'a', 'b'], 'a', { x: 0, y: 0 }, 3, (s) => (s === 'terminal' ? 2 : 1)), ['a', 'terminal', 'b']);
 });
 
 test('every place can be reached', () => {

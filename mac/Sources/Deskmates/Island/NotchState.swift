@@ -54,7 +54,7 @@ final class NotchState: ObservableObject {
     @Published var orbMode = false                  // 拖曳模式：島是一顆圓球（設定卡多一列「圓球開啟方式」）
     var dismissTap: () -> Void = {}
     var focusSession: (ClaudeSession) -> Void = { _ in }   // 點清單裡的 Claude：跳到它的視窗
-    var openTerminal: (CGDirectDisplayID, String) -> Void = { _, _ in }   // 捷徑的「終端機」：在那個螢幕開新桌面＋全螢幕終端
+    var openTerminal: (CGDirectDisplayID?, String) -> Void = { _, _ in }   // 捷徑的「終端機」：在那個螢幕（nil＝島的這個）開新桌面＋全螢幕終端
     var openShortcut: (URL) -> Void = { _ in }      // 點捷徑：打開那個 App、檔案（Card/Shortcuts.swift）
     var seekTarget: (snap: NowPlaying, at: Date)?        // 剛點進度條後畫面上的樣子：系統的「正在播放」要一下下才更新，這段時間讀到舊位置先不蓋掉
     @Published var scrub: Double? = nil             // 按著進度條：拖到哪（0…1），放開才跳

@@ -65,7 +65,7 @@ Each Claude Code, Codex or Antigravity session gets a buddy. When a task needs a
 
 ## Tools at the top of your screen
 
-Hover over the island to skip a song, set a focus timer or check your battery and Git projects. The tray holds your screenshots and recent clipboard entries. Drag an app onto the island to keep it as a shortcut, one click to open (files and folders go on the Shortcuts card itself); "+" also adds a terminal, one button per display.
+Hover over the island to skip a song, set a focus timer or check your battery and Git projects. The tray holds your screenshots and recent clipboard entries. Drag an app onto the island to keep it as a shortcut, one click to open (files and folders go on the Shortcuts card itself); "+" also adds a terminal, and a right click picks the display it opens on.
 
 <p align="center"><img src="docs/images/open.gif" width="760" alt="Playing music from the island"></p>
 
