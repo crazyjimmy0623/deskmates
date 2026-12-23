@@ -1264,13 +1264,14 @@ function fps() {
 }
 function tick(t) {
   // The next frame is booked first: one bad frame must not leave the room blank for good. With the
-  // window closed or minimized (state.hidden, window.js) the characters still walk, a step every
-  // 40 ms, and nothing is drawn.
-  if (state.hidden) setTimeout(() => tick(performance.now()), 40);
+  // window closed or minimized (state.hidden, window.js), or wholly under other windows (state.covered),
+  // the characters still walk, a step every 40 ms, and nothing is drawn.
+  const unseen = state.hidden || state.covered;
+  if (unseen) setTimeout(() => tick(performance.now()), 40);
   else requestAnimationFrame(tick);
   // (4 ms short of a frame: 60 on a 60 Hz screen is every beat, 30 on a 120 Hz one every fourth. Paused,
   // only the first picture after it comes out.)
-  if (state.hidden) drawn = 0;
+  if (unseen) drawn = 0;
   else if (drawn && t - drawn < 1000 / fps() - 4) return;
   else drawn = t;
   const dt = Math.min(0.05, (t - last) / 1000);
@@ -1279,7 +1280,7 @@ function tick(t) {
   try {
     state.onFrame?.(dt, now); // the room window's camera, before the name tags are placed
     updateViews(dt, now);
-    if (!state.hidden) draw(now);
+    if (!unseen) draw(now);
   } catch (err) {
     // Said once, not sixty times a second.
     if (String(err) !== tickError) console.error(err);

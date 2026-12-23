@@ -35,6 +35,7 @@
   let pressing = false;
   let chrome = true; // glass, traffic lights and buttons showing (mouse over it, building, just opened)
   let hovering = false;
+  let over = []; // other programs' windows lying over it, on the sheet: { x, y, w, h } (windows.js lookOver)
   let hideTimer = null;
   let showUntil = 0;
   let editing = false;
@@ -136,6 +137,8 @@
     if ('battery' in m) state.battery = !!m.battery;
     if ('away' in m) state.away = !!m.away;
     if ('fullApp' in m) state.fullApp = !!m.fullApp;
+    if ('covered' in m) state.covered = !!m.covered;
+    if (m.over) over = m.over;
     if (!own) return;
     if ('zoomed' in m) zoomed = !!m.zoomed;
     if ('open' in m && !!m.open !== open) {
@@ -489,10 +492,13 @@
   }
   root.classList.add('chrome');
 
-  // Where clicks go: the window (glass, edges) takes them; the shadow margin lets them through.
+  // Where clicks go: the window (glass, edges) takes them; the shadow margin lets them through. Under
+  // another program's window is not on it, though this page hears the mouse move there too (a sheet that
+  // lets clicks fall through is told every move over it, whatever lies on top).
+  const under = (x, y) => over.some((r) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h);
   const inFrame = (x, y, pad) => {
     const r = rect || { x: margin, y: margin, w: window.innerWidth - 2 * margin, h: window.innerHeight - 2 * margin };
-    return x >= r.x - pad && y >= r.y - pad && x < r.x + r.w + pad && y < r.y + r.h + pad;
+    return x >= r.x - pad && y >= r.y - pad && x < r.x + r.w + pad && y < r.y + r.h + pad && !under(x, y);
   };
   window.addEventListener('mousemove', (e) => {
     if (!own) return;
@@ -1152,7 +1158,7 @@
     }
     cursorAt(p);
     if (!editing || onUi(e)) return;
-    const f = p.y > g.st.top ? fraction(p) : null;
+    const f = p.y > g.st.top && !under(e.clientX, e.clientY) ? fraction(p) : null;
     if (f) RoomEditor.op({ op: 'hover', x: f.x, y: f.y, shift: e.shiftKey });
     else RoomEditor.op({ op: 'leave' });
   });

@@ -81,7 +81,7 @@ test('the sheet is not hidden under the ones flying home, and is once they are d
   const room = { isVisible: () => true, hide: () => calls.push('hide'), showInactive: () => calls.push('show') };
   const refresh = (rw) => {
     calls.length = 0;
-    Windows.prototype.refreshVisibility.call({ room, isle: null, rw, overlays: [room], applySpaces() {}, updateIsleCover() {}, shouldShow: () => rw.open });
+    Windows.prototype.refreshVisibility.call({ room, isle: null, rw, overlays: [room], applySpaces() {}, updateIsleCover() {} });
     return calls.join();
   };
   assert.equal(refresh({ open: false, closing: true, carrying: false }), '', 'fading out');
