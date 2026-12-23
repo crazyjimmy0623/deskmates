@@ -77,6 +77,9 @@
   // narrow for it beside the island (the bubbles say it then).
   const statusEl = $('status');
   let unityNow = { compiling: false, playing: false };
+  // Beside your mate (IslandController showBubble): 編譯中… for as long as it lasts, else what was just said.
+  let unitySaid = null; // { text, until }
+  const unityLine = (now) => (unityNow.compiling ? L('編譯中…', 'Compiling…') : unitySaid?.until > now ? unitySaid.text : null);
   function drawStatus() {
     const room = half() - ISLAND.w / 2 - 12 - CARD.barPad;
     const want = room < 150 ? '' : unityNow.compiling ? 'compiling' : unityNow.playing ? 'playing' : '';
@@ -416,7 +419,7 @@
       return true;
     }
     if (v.mode === 'type') startWalk(v);
-    if (sleeping) { // away from the keyboard, or focusing: stand just outside
+    if (sleeping) { // away from the keyboard, focusing, or waiting for Unity: stand just outside
       v.goal = null;
       if (Math.abs(v.x) < inner + 4) walkTo(v, sideOf(v) * (inner + 8), dt, v.fast);
       else { v.mode = 'idle'; v.fast = 1; face(v, look); }
@@ -548,7 +551,8 @@
       if (!v.dy) v.x = Math.min(Math.max(v.x, -outer), outer); // a narrower screen pulls everyone back in
       const waiting = v.state === 'waiting' && !v.leaving;
       const hush = quiet && v.state === 'working' && !v.leaving;
-      if (!stepMate(v, dt, inner, outer, w, waiting ? slot : 0, v.asleep || hush, look)) {
+      const busy = v.actor.kind === 'user' && !!unityLine(now); // waiting for Unity: stands there saying so
+      if (!stepMate(v, dt, inner, outer, w, waiting ? slot : 0, v.asleep || hush || busy, look)) {
         v.el.remove();
         views.delete(v.id);
         continue;
@@ -1058,8 +1062,9 @@
     const me = [...views.values()].find((v) => v.actor.kind === 'user');
     const q = quip && quip.until > now ? quip : null;
     const qv = q && views.get(q.id);
-    const mine = me && (qv === me ? q.text : window.IsleShot?.line() || (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text));
+    const mine = me && (qv === me ? q.text : window.IsleShot?.line() || unityLine(now) || (message && message.until > now ? message.text : Common.bubbleFor(me.actor, now)?.text));
     const lines = [[me, mine], qv && qv !== me ? [qv, q.text] : [views.get(talk.id), talk.text]];
+    let first = null; // where the first of the two is: [from, to] across
     lines.forEach(([who, text], i) => {
       const h = bubbleOf[i], b = h.bubble;
       const on = !!(who && text && (shownAt(who, size.w) || who.up));
@@ -1077,7 +1082,11 @@
       if (left && fx - 4 - bw < 4) left = false;
       else if (!left && fx + size.w + 4 + bw > window.innerWidth - 4) left = true;
       const top = FEET - size.h + size.rim + (v.sink || 0) + (v.dy || 0);
-      b.style.top = `${Math.max(top + 2, ISLAND.top + 7)}px`;
+      // Beside each other they would be written over one another: the second a line lower.
+      const from = left ? fx - 4 - bw : fx + size.w + 4;
+      const under = first && from < first[1] && from + bw > first[0];
+      first ||= [from, from + bw];
+      b.style.top = `${Math.max(top + 2, ISLAND.top + 7) + (under ? 17 : 0)}px`;
       b.style.left = left ? '' : `${Math.round(fx + size.w + 4)}px`;
       b.style.right = left ? `${Math.round(window.innerWidth - fx + 4)}px` : '';
       b.style.transformOrigin = left ? '100% 50%' : '0% 50%'; // out of the head's side
@@ -3540,6 +3549,13 @@
   desk.on('isle', (s) => {
     if (s.glass) { showGlass(s.glass); return; }
     if (s.unityState) { unityNow = s.unityState; drawStatus(); return; }
+    if (s.unitySaid) {
+      // As a ball or tucked away nobody stands here to say it: only an error is told, the quiet way.
+      // (An error stays longer: a mate caught behind the island has to walk out with it first.)
+      if (!orbMode && !compact) unitySaid = { text: s.unitySaid.text, until: Date.now() + (s.unitySaid.error ? 8000 : 3000) };
+      else if (s.unitySaid.error) say(s.unitySaid.text);
+      return;
+    }
     if ('unseen' in s) { unseen = s.unseen; return; }
     if ('orbCenter' in s) {
       orbCenter = s.orbCenter;
@@ -3554,13 +3570,6 @@
     // Moving to another screen (following the mouse): the mates hide behind the island, the island
     // shrinks to a point here; on the new screen it grows from a point with a little overshoot and
     // the mates come back out.
-    if (s.unity) {
-      const labels = { compile: ['Unity 編譯中…', 'Unity compiling…'], compiled: ['Unity 編譯完成', 'Unity compiled'],
-        error: ['Unity 編譯失敗', 'Unity compilation failed'], play: ['Unity 進入 Play', 'Unity entered Play'],
-        built: ['Unity Build 完成', 'Unity build succeeded'], failed: ['Unity Build 未完成', 'Unity build did not succeed'] };
-      if (labels[s.unity]) say(L(...labels[s.unity]));
-      return;
-    }
     if (s.dismiss) { setOpen(false); setIgnore(true); if (s.dismiss === 'drag') orbMotion.cut(); return; }
     if (s.orbHover) {
       if (!orbMode) return;

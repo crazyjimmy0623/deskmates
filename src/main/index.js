@@ -169,14 +169,13 @@ function boot() {
   checkBattery(sendPower);
   if (process.platform === 'win32') {
     const fsPath = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Unity', 'Editor', 'Editor.log');
-    // Unity: its bubbles from Editor.log; whether it is compiling / in Play (the card's top-right chip)
-    // from the com.unity.pipeline package's server when there is one, else compiling from the log.
-    let logCompiling = false;
-    const readUnity = require('./unity-log').watch(fsPath, (event) => {
-      if (event === 'compile') logCompiling = true;
-      else if (event === 'compiled' || event === 'error') logCompiling = false;
-      windows.broadcast('isle', { unity: event });
-    });
+    // Unity: whether it is compiling / in Play (the card's top-right chip, 編譯中… beside your mate) from the
+    // com.unity.pipeline package's server when there is one, else compiling from Editor.log; how a compile
+    // went, and builds, from the log. With the mates off too, as on the Mac.
+    const unityNews = new (require('./unity-news').UnityNews)({ L,
+      bubble: (said) => windows.broadcast('isle', { unitySaid: said }),
+      card: (text) => windows.broadcast('fx', { type: 'announce', text }) });
+    const readUnity = require('./unity-log').watch(fsPath, (event, seconds) => unityNews.log(event, seconds));
     const unityStatus = require('./unity-status').watcher();
     // GPT / Gemini reviews (Mac: IslandController.readWatchers, Deskmates.forward(agents:)): a running
     // `codex exec` / `agy -p` walks out as a mate; done, it cheers and goes back in 20 s later. Not when a
@@ -214,7 +213,8 @@ function boot() {
           reviewers = running;
         }
         const u = await unityStatus(all);
-        const state = { compiling: u.known ? u.compiling : u.running && logCompiling, playing: u.known && u.playing };
+        await readUnity(true); // after it: a compile that is over has its errors in the log by now
+        const state = unityNews.state(u);
         const key = JSON.stringify(state);
         // Now and then again too, for a page that has just (re)loaded.
         if (key !== unitySent || ++watchTicks % 15 === 0) {
@@ -241,8 +241,7 @@ function boot() {
     };
     readPower();
     const powerTimer = setInterval(readPower, 60000);
-    const unityTimer = setInterval(() => readUnity(true), 1500);
-    app.once('will-quit', () => { clearInterval(powerTimer); clearInterval(unityTimer); });
+    app.once('will-quit', () => clearInterval(powerTimer));
   }
   // Settings as the windows get them: without the link to other computers (its code is the key to the save).
   const outward = (s) => { const { sync: _, ...rest } = s; return rest; };
