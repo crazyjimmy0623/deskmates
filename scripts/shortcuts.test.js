@@ -269,7 +269,7 @@ test('the marks go before anything else is loaded', () => {
 // ---- The pictures' script ----
 
 test('the picture script fits on a command line, and PowerShell leaves its C# alone', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'shortcut-icons.ps1'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'shortcut-icons.ps1'), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(Buffer.from(src, 'utf16le').toString('base64').length < 32000); // Windows' limit is 32,767 with the rest
   const cs = src.split('@"\n')[1].split('\n"@')[0];
   assert.ok(cs.includes('class ShortcutIcon'));
