@@ -631,15 +631,15 @@ function trayIcon(windows, store) {
   tray.on('right-click', () => tray.popUpContextMenu(menu()));
 }
 
-// A newer version is downloaded: the tray's icon says so once; it goes in when Deskmates quits, or
-// now from the tray menu.
+// A newer version is downloaded: the tray's icon says so once; it goes in when Deskmates quits or
+// next starts, or now from the tray menu.
 function updateReady(version) {
   if (!tray) return;
-  tray.setToolTip(`Deskmates · ${trayLang(`${version} 已下載，結束時更新`, `${version} downloaded, updates on quit`)}`);
+  tray.setToolTip(`Deskmates · ${trayLang(`${version} 已下載，結束或下次打開時更新`, `${version} downloaded, updates on quit or next start`)}`);
   try {
     tray.displayBalloon({
       title: trayLang(`Deskmates ${version} 已經下載好`, `Deskmates ${version} is ready`),
-      content: trayLang('結束 Deskmates 時會自動更新；也可以在這個圖示按右鍵，馬上重新啟動更新。', 'It goes in when Deskmates quits, or right-click this icon to restart into it now.'),
+      content: trayLang('結束 Deskmates 或下次打開時會自動更新；也可以在這個圖示按右鍵，馬上重新啟動更新。', 'It goes in when Deskmates quits or next opens, or right-click this icon to restart into it now.'),
       iconType: 'info',
     });
   } catch { /* no balloons here */ }
@@ -663,6 +663,8 @@ function islandRunning() {
   });
 }
 app.whenReady().then(async () => {
+  // Windows: a version downloaded earlier goes in first, and opens Deskmates again (updater.js).
+  if (process.platform === 'win32' && await require('./updater').installWaiting({ note })) return app.exit(0);
   if (await islandRunning()) {
     dialog.showMessageBoxSync({ message: 'Deskmates 已經住進島裡了', detail: '角色、房子、金幣現在由螢幕上方的島自己跑，用同一份存檔。這邊不用再開。' });
     return app.exit(0);
