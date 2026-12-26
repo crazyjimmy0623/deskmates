@@ -112,7 +112,7 @@ Claude Code、Codex 和 Antigravity 的每個對話都有一位小人。需要�
 - **同步**（開了才有）：存檔用你的同步碼加密後上傳到我們的伺服器 `deskmates-sync.sunscargames.workers.dev`，伺服器解不開。傳的是金幣、房間、角色、名字和遊戲設定；你用哪些程式不會傳。
 - **景深模型**：第一次做影片桌布的景深圖時，從 Hugging Face（連不上時用 hf-mirror.com）下載 Depth Anything V2 Small，大約 50MB。
 - **Wallpaper Engine**：只讀你電腦上已經訂閱下載的桌布，不登入 Steam。
-- **更新**：每 6 小時問一次 GitHub 有沒有新版本，不帶你的任何資料。Windows 會自己下載，結束 Deskmates 時裝好；Mac 會跳提示，附下載鍵。
+- **更新**：每 6 小時問一次 GitHub 有沒有新版本，不帶你的任何資料。Windows 會自己下載，結束 Deskmates 時或下次打開時裝好；Mac 會跳提示，附下載鍵。
 
 除了同步，其他東西都只存在你自己的電腦。沒有廣告，也不收集使用統計。
 
