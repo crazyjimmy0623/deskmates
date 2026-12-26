@@ -3,7 +3,7 @@ export const REPO = 'https://github.com/crazyjimmy0623/deskmates';
 export const LINKS = {
   repo: REPO,
   releases: `${REPO}/releases/latest`,
-  macDownload: `${REPO}/releases/download/v0.1.15/Deskmates-0.1.15-mac.dmg`,
+  macDownload: `${REPO}/releases/download/v0.1.16/Deskmates-0.1.16-mac.dmg`,
   itch: 'https://sunscargames.itch.io/deskmates',
   discord: 'https://discord.gg/Jk2nzcXU4P',
   studio: 'https://sunscargames.com',
