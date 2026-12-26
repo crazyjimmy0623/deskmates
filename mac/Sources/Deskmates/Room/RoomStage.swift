@@ -820,7 +820,7 @@ final class RoomCamera: ObservableObject {
     var handed = false
 }
 
-/// 零件、藍圖的小圖（引擎畫，一格一像素）
+/// 零件、藍圖的小圖（引擎畫，一格一像素；四周的空白切掉，小東西才不會縮在一大格中間）
 final class RoomThumbs: ObservableObject {
     @Published private(set) var images: [String: NSImage] = [:]
     private var asking: Set<String> = []
@@ -832,15 +832,30 @@ final class RoomThumbs: ObservableObject {
         room.icon(id) { [weak self] cg in
             guard let self else { return }
             self.asking.remove(id)
-            if let cg { self.images[id] = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height)) }
+            // 天氣是整張風景，不切
+            if let cg = id.hasPrefix("sky:") ? cg : cg.map(Self.trimmed) { self.images[id] = NSImage(cgImage: cg, size: CGSize(width: cg.width, height: cg.height)) }
         }
         return nil
+    }
+
+    /// 只留有畫東西的那一塊（整張空的就照原樣）。Windows 是 window.js trimmed
+    static func trimmed(_ cg: CGImage) -> CGImage {
+        let w = cg.width, h = cg.height
+        guard w > 0, h > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return cg }
+        c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let px = c.data?.assumingMemoryBound(to: UInt8.self) else { return cg }
+        var x0 = w, y0 = h, x1 = -1, y1 = -1
+        for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 8 { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) } }
+        guard x1 >= x0 else { return cg }
+        return cg.cropping(to: CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)) ?? cg
     }
 }
 
 struct EngineRoomView: View {
-    /// 上面拉下來的那一塊（編輯工具列、點左上等級的解鎖路線）多高
-    static let editBarH: CGFloat = 132
+    /// 上面拉下來的那一塊多高：編輯工具列高一點（東西的圖要看得清楚），解鎖路線、時間天氣一樣高
+    static let editBarH: CGFloat = 160
+    static let sideBarH: CGFloat = 132
     /// 上面拉下來的三條（編輯、路線、時間天氣）的底：黑 0.38、細白邊。Windows 是 window.css .rw-edit, .rw-route, .rw-skybar
     static var barGround: some View {
         RoundedRectangle(cornerRadius: Radius.plate, style: .continuous).fill(.black.opacity(0.38))
@@ -870,7 +885,7 @@ struct EngineRoomView: View {
     /// 上面拉下來的解鎖路線開著（編輯時讓給工具列）
     private var routing: Bool { ui.routeOpen && !editing }
     /// 上面那一塊現在拉下來幾點（視窗跟著長高時照視窗現在多高算，RoomUI.barAt）
-    private var inset: CGFloat { ui.barShown == .none ? 0 : (Self.editBarH * ui.barAt(box.height)).rounded() }
+    private var inset: CGFloat { ui.barShown == .none ? 0 : (ui.barShown.height * ui.barAt(box.height)).rounded() }
     /// 圖多少像素（還沒畫出第一張時用引擎說的大小）
     private var pixels: CGSize {
         player.pixels == .zero ? (desk.roomSize.map { CGSize(width: $0.width * dpr, height: $0.height * dpr) } ?? .zero) : player.pixels
@@ -937,7 +952,7 @@ struct EngineRoomView: View {
                     Group {
                         if ui.barShown == .edit, let b = desk.build { editBar(b) } else if ui.barShown == .route { routeBar } else if ui.barShown == .sky { skyBar }
                     }
-                    .offset(y: inset - Self.editBarH)
+                    .offset(y: inset - ui.barShown.height)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -1318,7 +1333,7 @@ struct EngineRoomView: View {
         .help(L("時間和天氣", "Time and weather"))
     }
 
-    /// 時間天氣：跟編輯工具列同一種底、一樣高，一排往旁邊捲，先「時間」再「天氣」。每格一個 SF Symbol 和名字（Windows 照同一個符號畫）
+    /// 時間天氣：跟編輯工具列同一種底，一排往旁邊捲，先「時間」再「天氣」。每格一個 SF Symbol 和名字（Windows 照同一個符號畫）
     private var skyBar: some View {
         let now = desk.roomSky
         return ScrollView(.horizontal, showsIndicators: false) {
@@ -1354,7 +1369,7 @@ struct EngineRoomView: View {
         .padding(.horizontal, 8)
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .frame(width: box.width, height: Self.editBarH)
+        .frame(width: box.width, height: Self.sideBarH)
         .background(Self.barGround)
     }
 
@@ -1384,7 +1399,7 @@ struct EngineRoomView: View {
             .buttonStyle(PressScale())
     }
 
-    /// 解鎖路線（從上面拉下來，跟編輯工具列同一種底、一樣高，一排往旁邊捲）。升級禮物要到島上的招募頁抽
+    /// 解鎖路線（從上面拉下來，跟編輯工具列同一種底，一排往旁邊捲）。升級禮物要到島上的招募頁抽
     private var routeBar: some View {
         RouteView(desk: desk, ui: ui.routeUI, icons: DeskIcons.shared, narrow: true) {
             NotificationCenter.default.post(name: .deskOpenGift, object: nil)
@@ -1392,7 +1407,7 @@ struct EngineRoomView: View {
         .padding(.horizontal, 8)
         .padding(.top, 10)
         .padding(.bottom, 6)
-        .frame(width: box.width, height: Self.editBarH)
+        .frame(width: box.width, height: Self.sideBarH)
         .background(Self.barGround)
     }
 
@@ -1507,7 +1522,7 @@ struct EngineRoomView: View {
                 }
                 .padding(.horizontal, 2)
             }
-            .frame(height: 86)
+            .frame(height: 114)
         }
         .padding(.horizontal, 8)
         .padding(.top, 10)
@@ -1516,10 +1531,10 @@ struct EngineRoomView: View {
         .background(Self.barGround)
     }
 
-    private func tile<Content: View>(on: Bool, dim: Bool = false, width: CGFloat = 76, help: String, _ action: @escaping () -> Void, @ViewBuilder _ content: () -> Content) -> some View {
+    private func tile<Content: View>(on: Bool, dim: Bool = false, width: CGFloat = 76, height: CGFloat = 84, help: String, _ action: @escaping () -> Void, @ViewBuilder _ content: () -> Content) -> some View {
         Button(action: action) {
             VStack(spacing: 3) { content() }
-                .frame(width: width, height: 84)
+                .frame(width: width, height: height)
                 .tileLook(on: on)
                 .opacity(dim ? 0.45 : 1)
         }
@@ -1527,10 +1542,13 @@ struct EngineRoomView: View {
         .help(help)
     }
 
+    /// 編輯工具列一格多大（Windows 是 window.js PIECE、window.css .rw-edit .rw-tile）
+    static let pieceW: CGFloat = 96, pieceH: CGFloat = 112
+
     private func partTile(_ i: BuildState.Item, _ b: BuildState) -> some View {
         let on = b.tool?.type == i.type && b.mode != "erase"
-        return tile(on: on, help: i.name, { ui.confirm = nil; desk.buildOp("pick", ["type": i.type]) }) {
-            thumb("obj:\(i.type)", w: 64, h: 54)
+        return tile(on: on, width: Self.pieceW, height: Self.pieceH, help: i.name, { ui.confirm = nil; desk.buildOp("pick", ["type": i.type]) }) {
+            thumb("obj:\(i.type)", w: 84, h: 84)
             price(i.price, on: on)
         }
     }
@@ -1538,10 +1556,10 @@ struct EngineRoomView: View {
     // 方塊、樓梯：點了之後點房子蓋上去
     private func buildTile(_ k: BuildState.Piece, _ b: BuildState) -> some View {
         let on = k.on && b.mode != "erase"
-        return tile(on: on, dim: !k.have, help: k.have ? k.name : L("還沒解鎖「\(k.name)」，到招募抽抽看", "Not unlocked yet. Try Recruit"), {
+        return tile(on: on, dim: !k.have, width: Self.pieceW, height: Self.pieceH, help: k.have ? k.name : L("還沒解鎖「\(k.name)」，到招募抽抽看", "Not unlocked yet. Try Recruit"), {
             ui.confirm = nil; desk.buildOp("block", ["kind": k.kind, "id": k.id])
         }) {
-            thumb("block:\(k.id)", w: 64, h: 54)
+            thumb("block:\(k.id)", w: 84, h: 84)
             price(k.price, on: on)
         }
     }
@@ -1549,10 +1567,10 @@ struct EngineRoomView: View {
     // 地板：點了之後點房子的某一層換上去；牆：點了之後點地板的邊一面一面蓋
     private func styleTile(_ k: BuildState.Piece, _ b: BuildState) -> some View {
         let on = k.on && b.mode != "erase"
-        return tile(on: on, dim: !k.have, help: k.have ? k.name : L("還沒解鎖「\(k.name)」，到招募抽抽看", "Not unlocked yet. Try Recruit"), {
+        return tile(on: on, dim: !k.have, width: Self.pieceW, height: Self.pieceH, help: k.have ? k.name : L("還沒解鎖「\(k.name)」，到招募抽抽看", "Not unlocked yet. Try Recruit"), {
             ui.confirm = nil; desk.buildOp("paint", ["key": k.kind, "id": k.id])
         }) {
-            thumb("\(k.kind):\(k.id)", w: 64, h: 54)
+            thumb("\(k.kind):\(k.id)", w: 84, h: 84)
             Text(k.name).font(.ui(.small, true)).lineLimit(1).foregroundStyle(Palette.label)
         }
     }
@@ -1563,11 +1581,11 @@ struct EngineRoomView: View {
         let asking = ui.confirm == p.id
         let line = asking ? (p.pay > 0 ? L("再點一下：付 \(p.pay)", "Click again: pay \(p.pay)") : p.pay < 0 ? L("再點一下：退 \(-p.pay)", "Click again: \(-p.pay) back") : L("再點一下蓋", "Click again to build"))
             : !p.fits ? L("要 \(p.need)×\(p.need) 的地", "Needs a \(p.need)×\(p.need) plot") : p.missing > 0 ? L("還缺 \(p.missing) 樣", "\(p.missing) missing") : p.on ? L("現在住這間", "Living here") : L("\(p.total) 金幣", "\(p.total) coins")
-        return tile(on: p.on, dim: !ok, width: 112, help: p.desc, {
+        return tile(on: p.on, dim: !ok, width: 140, height: Self.pieceH, help: p.desc, {
             if !ok { ui.confirm = nil; desk.buildOp("plan", ["id": p.id, "dry": true]); return }
             if asking { ui.confirm = nil; desk.buildOp("plan", ["id": p.id, "pay": p.pay]) } else { ui.confirm = p.id }
         }) {
-            thumb("bp:\(p.id)", w: 100, h: 46, smooth: true)
+            thumb("bp:\(p.id)", w: 128, h: 68, smooth: true)
             Text(p.name).font(.ui(.small, true)).lineLimit(1)
                 .foregroundStyle(Palette.label)
             Text(line).font(.ui(.small, true)).monospacedDigit().lineLimit(1)
@@ -1584,12 +1602,12 @@ struct EngineRoomView: View {
         }
     }
 
-    /// 小圖：放大整數倍塞進格子（像素不糊）；太大的（整間房子）照比例縮
+    /// 小圖：放大塞進格子，一格畫整數個螢幕像素（不糊），最多 3 倍（小杯子不會比沙發還大）；太大的（整間房子）照比例縮
     private func thumb(_ id: String, w: CGFloat, h: CGFloat, smooth: Bool = false) -> some View {
         Group {
             if let img = thumbs.image(id, room: room) {
                 let s = img.size, k0 = min(w / max(1, s.width), h / max(1, s.height))
-                let k = k0 >= 1 && !smooth ? k0.rounded(.down) : k0
+                let k = k0 >= 1 && !smooth ? min(3, (k0 * dpr).rounded(.down) / dpr) : k0
                 Image(nsImage: img).resizable().interpolation(k >= 1 && !smooth ? .none : .medium)
                     .frame(width: s.width * k, height: s.height * k)
             } else {

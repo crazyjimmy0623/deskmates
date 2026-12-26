@@ -6,11 +6,11 @@ import SwiftUI
 // 視窗可以拉大小，房子照視窗重新縮放；編輯工具列在視窗下面。
 
 final class RoomWindow: NSObject, NSWindowDelegate {
-    /// 從紅綠燈那條下面拉下來的那一塊：編輯工具列、解鎖路線（點左上的等級）、時間天氣（點「編輯」旁邊的雲）。都一樣高（EngineRoomView.editBarH）；
+    /// 從紅綠燈那條下面拉下來的那一塊：編輯工具列、解鎖路線（點左上的等級）、時間天氣（點「編輯」旁邊的雲）。編輯工具列高一點（EngineRoomView.editBarH、sideBarH）；
     /// 拉下來時視窗往上多長那麼高（下緣不動，房子在螢幕上不動），也至少 520 寬
     enum Bar: Equatable {
         case none, edit, route, sky
-        var height: CGFloat { self == .none ? 0 : EngineRoomView.editBarH }
+        var height: CGFloat { self == .none ? 0 : self == .edit ? EngineRoomView.editBarH : EngineRoomView.sideBarH }
         var minWidth: CGFloat { self == .none ? RoomWindow.minSize.width : 520 }
     }
 
@@ -312,10 +312,15 @@ final class RoomWindow: NSObject, NSWindowDelegate {
     private func fit(_ size: CGSize, bar: Bar) {
         // 視窗正慢慢縮到包住房子：中間的大小不問引擎（問了房子會跟著換級，又要重包一次），縮完再問
         if hugging, lastFit?.1 == bar { return }
-        // 上面那一塊拉下來、收起來（編輯工具列和路線互換：同樣高，只換畫的那塊）
+        // 上面那一塊拉下來、收起來、換一塊（路線和時間天氣互換：同樣高，只換畫的那塊）
         if let last = lastFit, last.1 != bar, let ui {
-            if bar != .none { ui.barShown = bar }
-            if (last.1 == .none) != (bar == .none) {
+            if bar != .none {
+                // 換成不一樣高的那塊：從原本拉下來的高度接著，房子不會跳一下
+                let was = ui.barShown.height
+                ui.barShown = bar
+                if was > 0, was != bar.height { ui.barTrack = nil; ui.barK *= was / bar.height }
+            }
+            if last.1.height != bar.height {
                 let down = bar != .none
                 if slide(bar, down: down) { return }
                 // 視窗不能跟著動（放大到整個桌面、正在拉邊、正在長出來）：那一塊自己拉下來，房子讓位

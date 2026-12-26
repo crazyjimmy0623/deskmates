@@ -13,10 +13,11 @@
   const { state, canvas, viewport } = RoomApp;
   const TITLE = 28; // RoomWindowView.titleBar: the traffic lights' strip, for dragging the window
   const SIDE = 4; // RoomWindowView.side
-  const EDIT_H = 132; // EngineRoomView.editBarH
+  const EDIT_H = 160; // EngineRoomView.editBarH: higher than the others, for the pieces' pictures
+  const SIDE_H = 132; // EngineRoomView.sideBarH
   // What comes down from the top, under the traffic lights (RoomWindow.Bar): the build bar, or the unlock
-  // route (the level clicked). Both as high, and the window at least this wide while one is down.
-  const BAR = { edit: { h: EDIT_H, w: 520 }, route: { h: EDIT_H, w: 520 }, sky: { h: EDIT_H, w: 520 } };
+  // route (the level clicked), or the time and weather. The window is at least this wide while one is down.
+  const BAR = { edit: { h: EDIT_H, w: 520 }, route: { h: SIDE_H, w: 520 }, sky: { h: SIDE_H, w: 520 } };
   const MAX_SCALE = 4;
   const MIN = { w: 280, h: 220 }; // RoomWindow.minSize
   const html = document.documentElement;
@@ -779,7 +780,10 @@
   function startEd(ms) {
     edWait = false;
     const to = barNow() ? 1 : 0;
+    // Another bar, not as high: on from as far down as the last one was, so the room doesn't jump.
+    const was = barH();
     if (to) shownBar = barNow();
+    if (was && barH() !== was) edK *= was / barH();
     edTween = edK === to ? null : { from: edK, to, t0: performance.now(), ms };
   }
   function stepEd() {
@@ -1324,7 +1328,8 @@
     c.addEventListener('click', click);
   }
 
-  function tile({ on, dim = false, width = 76, help, click }) {
+  const PIECE = 96; // a tile of the build bar (RoomStage pieceW; window.css .rw-edit .rw-tile is its height)
+  function tile({ on, dim = false, width = PIECE, help, click }) {
     const t = el('button', `rw-tile${on ? ' on' : ''}${dim ? ' dim' : ''}`, tiles);
     t.style.width = `${width}px`;
     t.title = help;
@@ -1338,7 +1343,7 @@
   function partTile(i, b) {
     const on = b.tool?.type === i.type && b.mode !== 'erase';
     const t = tile({ on, help: i.name, click: () => { confirm = null; RoomEditor.op({ op: 'pick', type: i.type }); } });
-    t.append(thumb(`obj:${i.type}`, 64, 54));
+    t.append(thumb(`obj:${i.type}`, 84, 84));
     price(i.price, t);
   }
   function buildTile(k, b) {
@@ -1347,7 +1352,7 @@
       on, dim: !k.have, help: k.have ? k.name : L(`還沒解鎖「${k.name}」，到招募抽抽看`, 'Not unlocked yet. Try Recruit'),
       click: () => { confirm = null; RoomEditor.op({ op: 'block', kind: k.kind, id: k.id }); },
     });
-    t.append(thumb(`block:${k.id}`, 64, 54));
+    t.append(thumb(`block:${k.id}`, 84, 84));
     price(k.price, t);
   }
   function styleTile(k, b) {
@@ -1356,7 +1361,7 @@
       on, dim: !k.have, help: k.have ? k.name : L(`還沒解鎖「${k.name}」，到招募抽抽看`, 'Not unlocked yet. Try Recruit'),
       click: () => { confirm = null; RoomEditor.op({ op: 'paint', key: k.kind, id: k.id }); },
     });
-    t.append(thumb(`${k.kind}:${k.id}`, 64, 54));
+    t.append(thumb(`${k.kind}:${k.id}`, 84, 84));
     el('div', 'rw-n', t).textContent = k.name;
   }
   function landTile(l) {
@@ -1365,7 +1370,7 @@
       help: l.have ? L(`換成 ${l.n}×${l.n} 的地`, `Switch to a ${l.n}×${l.n} plot`) : L('還沒解鎖，到招募抽抽看', 'Not unlocked yet. Try Recruit'),
       click: () => { confirm = null; RoomEditor.op({ op: 'land', n: l.n }); },
     });
-    t.append(thumb(`land:${l.n}`, 64, 54, true));
+    t.append(thumb(`land:${l.n}`, 84, 84, true));
     el('div', 'rw-n', t).textContent = `${l.n}×${l.n}`;
   }
   // A blueprint: one click asks what it costs, a second click builds the whole house (with the price
@@ -1376,21 +1381,47 @@
     const line = asking ? (p.pay > 0 ? L(`再點一下：付 ${p.pay}`, `Click again: pay ${p.pay}`) : p.pay < 0 ? L(`再點一下：退 ${-p.pay}`, `Click again: ${-p.pay} back`) : L('再點一下蓋', 'Click again to build'))
       : !p.fits ? L(`要 ${p.need}×${p.need} 的地`, `Needs a ${p.need}×${p.need} plot`) : p.missing > 0 ? L(`還缺 ${p.missing} 樣`, `${p.missing} missing`) : p.on ? L('現在住這間', 'Living here') : L(`${p.total} 金幣`, `${p.total} coins`);
     const t = tile({
-      on: p.on, dim: !ok, width: 112, help: p.desc,
+      on: p.on, dim: !ok, width: 140, help: p.desc,
       click: () => {
         if (!ok) { confirm = null; RoomEditor.op({ op: 'plan', id: p.id, dry: true }); return; }
         if (asking) { confirm = null; RoomEditor.op({ op: 'plan', id: p.id, pay: p.pay }); } else { confirm = p.id; changed(); }
       },
     });
     t.classList.toggle('asking', asking);
-    t.append(thumb(`bp:${p.id}`, 100, 46, true));
+    t.append(thumb(`bp:${p.id}`, 128, 68, true));
     el('div', 'rw-name', t).textContent = p.name;
     el('div', `rw-line ${asking ? 'asking' : p.on ? '' : ok ? 'ok' : 'no'}`, t).textContent = line;
   }
 
-  // Pictures of the pieces (the room page's own, 1 tile pixel = 1 px): whole screen pixels when they fit
-  // bigger, scaled down smoothly otherwise (whole houses, plots).
+  // Pictures of the pieces (the room page's own, 1 tile pixel = 1 px), less the empty space round them:
+  // whole screen pixels when they fit bigger, up to 3 times (a mug is not to be bigger than a sofa),
+  // scaled down smoothly otherwise (whole houses, plots).
   const thumbs = new Map(); // id -> { url, w, h }
+  // Only the part with something drawn on it (as it is when there is none). RoomThumbs.trimmed on the Mac.
+  function trimmed(img) {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0);
+    const { data } = x.getImageData(0, 0, w, h);
+    let [x0, y0, x1, y1] = [w, h, -1, -1];
+    for (let i = 3, n = 0; i < data.length; i += 4, n += 1) {
+      if (data[i] <= 8) continue;
+      const px0 = n % w;
+      const py0 = (n - px0) / w;
+      x0 = Math.min(x0, px0); x1 = Math.max(x1, px0);
+      y0 = Math.min(y0, py0); y1 = Math.max(y1, py0);
+    }
+    if (x1 < x0) return null;
+    const out = document.createElement('canvas');
+    out.width = x1 - x0 + 1;
+    out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(c, -x0, -y0);
+    return { url: out.toDataURL('image/png'), w: out.width, h: out.height };
+  }
   function thumb(id, W, H, smooth = false) {
     const wrap = el('div', 'rw-thumb');
     wrap.style.width = `${W}px`;
@@ -1405,22 +1436,29 @@
     const img = el('img', '', wrap);
     img.draggable = false;
     const size = () => {
-      t.w = img.naturalWidth;
-      t.h = img.naturalHeight;
-      const k = Math.floor(Math.min((W * DPR) / t.w, (H * DPR) / t.h));
-      if (!smooth && k >= 1) {
+      const k0 = Math.min(W / t.w, H / t.h);
+      if (!smooth && k0 >= 1) {
+        const k = Math.floor(Math.min(3, k0) * DPR);
         img.style.width = `${(t.w * k) / DPR}px`;
         img.style.height = `${(t.h * k) / DPR}px`;
         img.style.imageRendering = 'pixelated';
       } else {
-        const k0 = Math.min(W / t.w, H / t.h);
         img.style.width = `${t.w * k0}px`;
         img.style.height = `${t.h * k0}px`;
       }
     };
+    if (t.w) {
+      img.src = t.url;
+      size();
+      return wrap;
+    }
+    img.addEventListener('load', () => {
+      // (A sky is a whole view: nothing to take off.)
+      if (!t.w) Object.assign(t, (!id.startsWith('sky:') && trimmed(img)) || { w: img.naturalWidth, h: img.naturalHeight });
+      size();
+      if (img.src !== t.url) img.src = t.url;
+    }, { once: true });
     img.src = t.url;
-    if (t.w) size();
-    else img.addEventListener('load', size, { once: true });
     return wrap;
   }
 
