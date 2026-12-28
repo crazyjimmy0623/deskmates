@@ -20,7 +20,7 @@
     "login-item": "node scripts/login-item.js"
   },
   "devDependencies": {
-    "electron": "^44.7.2",
+    "electron": "^44.13.3",
     "electron-builder": "^26.15.3"
   },
   "build": {
