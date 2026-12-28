@@ -86,6 +86,9 @@ function boot() {
   const activity = new ActivityMonitor();
   const windows = new Windows(store);
   const sync = new Sync(store, { note });
+  sync.joined = (level) => progress.joined(level);
+  // The room page saves a moment after a change: what it still holds goes in first. A page that doesn't answer is not waited for.
+  sync.beforeTake = () => Promise.race([windows.askRoom('window.RoomApp?.sendRoom()'), new Promise((done) => setTimeout(done, 1000))]);
   const assets = loadCustomAssets();
   actors.customSkins = new Set(assets.characters.map((c) => c.id));
 
@@ -393,10 +396,15 @@ function boot() {
     return null;
   });
   sync.on('state', (s) => windows.broadcast('sync', s));
-  sync.on('took', ({ losing }) => windows.broadcast('fx', {
-    type: 'toast',
-    text: losing ? L('🔄 另一台電腦的進度比較新，換成那一份了', '🔄 The other computer was ahead: took its save') : L('🔄 已同步另一台電腦的進度', '🔄 Synced with your other computer'),
-  }));
+  // With both computers on, saves are joined every few minutes: that is not news. What is: the first of it
+  // after a while apart, and a room changed on both, of which only one can stay.
+  sync.on('took', ({ room, late }) => {
+    if (!room && !late) return;
+    windows.broadcast('fx', {
+      type: 'toast',
+      text: room ? L('🔄 兩台電腦都改了房間，留下最後改的那一間', '🔄 The room was changed on both computers: kept the latest') : L('🔄 已同步另一台電腦的進度', '🔄 Synced with your other computer'),
+    });
+  });
   powerMonitor.on('resume', () => sync.run());
   sync.start();
   // The character studio's name box: a secret name brings its character (once into the collection)
@@ -408,7 +416,7 @@ function boot() {
     equip({ target: typeof target === 'string' ? target : 'user', skin });
     return { skin, fresh, name: require('../shared/catalog').ITEMS.find((i) => i.id === `skin:${skin}`)?.name || skin };
   });
-  handle('room:set', (room) => store.setRoom(room));
+  handle('room:set', (room, how) => store.setRoom(room, { auto: how === 'auto' }));
   handle('gacha:pull', (count) => progress.pull(count === 10 ? 10 : 1));
   handle('gacha:gift', () => progress.gift());
   // The room window's route: the level-up gift is pulled at the island's 招募.

@@ -167,11 +167,20 @@ public final class Progress {
             onToast(Words.t("🎉 團隊升到 Lv.\(level)！", "🎉 The team reached Lv.\(level)!"), actorId)
             return
         }
-        store.editProgress { $0["gifts"] = .array(($0["gifts"].array ?? []) + [.number(Double(level))]) }
+        if !gifts.contains(level) { store.editProgress { $0["gifts"] = .array(($0["gifts"].array ?? []) + [.number(Double(level))]) } }
         // Two short lines: the island says one at a time, in a few words.
         onToast(Words.t("🎉 團隊升到 Lv.\(level)！解鎖「\(stage.name)」", "🎉 The team reached Lv.\(level)! Unlocked: \(Words.name(stage.name))"), actorId)
         onToast(stage.land.map { Words.t("🎁 招募送一抽，地也能擴到 \($0)×\($0)", "🎁 A free pull waits at Recruit, and the plot can grow to \($0)×\($0)") }
                 ?? Words.t("🎁 招募送你一次免費抽", "🎁 A free pull waits at Recruit"), actorId)
+    }
+
+    /// This save was just joined with another computer's (Sync), which had come to level `from` at most: the
+    /// levels and achievements only the two together reach.
+    public func joined(from: Int) {
+        let now = Self.level(xp)
+        if now > from { for level in (from + 1)...now { levelUp(level, "user") } }
+        catchUp()
+        commit()
     }
 
     /// Achievements reached pay out, then the save is written.
@@ -322,6 +331,7 @@ public final class Progress {
         let n = Int(jsRoundD(amount))
         if n > 0 && coins < n { return (nil, Words.t("金幣不足（需要 \(n)，現在有 \(coins)）", "Not enough coins (it costs \(n), you have \(coins))")) }
         bump(["coins"], by: Double(-n))
+        bump(["built"], by: Double(n))      // the running total: a room that gives way to another computer's is paid back (SyncMerge)
         commit()
         return (coins, nil)
     }

@@ -13,7 +13,7 @@ public final class Store {
     public private(set) var readOnly = false
     /// Something changed: "settings", "progress" or "room".
     public var onChange: (String) -> Void = { _ in }
-    /// Another computer's save was just taken in (the room on screen has to be read again).
+    /// Another computer's room was just taken in (the one on screen has to be read again).
     public var onAdopt: () -> Void = {}
     /// Something is about to be saved (Sync uploads a while after).
     public var onSave: () -> Void = {}
@@ -38,7 +38,7 @@ public final class Store {
                 "pomodoro": o(["focus": n(25), "break": n(5)]),
                 "reminders": o(["water": n(0), "stretch": n(0)]),
                 "ambient": .bool(true),
-                "sync": .null,      // { code, rev, hash, at } once this computer shares its save with others (Sync); never travels
+                "sync": .null,      // the link, once this computer shares its save with others (Sync); never travels
             ]),
             "progress": o([
                 "coins": n(20), "xp": n(0), "owned": .array(starterItems.map { .string($0) }), "achievements": o([:]),
@@ -163,28 +163,39 @@ public final class Store {
         onChange("settings")
     }
 
-    /// A save from another computer takes the place of this one's coins, room and characters (Sync).
-    /// `keys` are the settings that travel; the rest stay as this computer has them.
-    public func adopt(_ doc: JSON, keys: [String]) {
+    /// What Sync remembers about its link: saved, and nobody else's business.
+    func setSync(_ link: JSON) {
+        data["settings"]["sync"] = link
+        save()
+    }
+
+    /// A save from another computer as this one would hold it: what is missing filled in, items this version
+    /// doesn't know left out. `keys` are the settings that travel; the rest are as this computer has them.
+    func fit(_ doc: JSON, keys: [String]) -> JSON {
         let known = Set(Catalog.items.map(\.id))
         var p = JSON.merge(Store.defaults["progress"], doc["progress"])
         var owned = (p["owned"].array ?? []).compactMap(\.string).filter { known.contains($0) }
         for id in Store.starterItems where !owned.contains(id) { owned.append(id) }
         var seen = Set<String>()
         p["owned"] = .array(owned.filter { seen.insert($0).inserted }.map { .string($0) })
-        data["progress"] = p
-        data["room"] = doc["room"]
         var s = data["settings"].object ?? [:]
         if let theirs = doc["settings"].object { for k in keys { if let v = theirs[k], v != .null { s[k] = v } } }
-        data["settings"] = JSON.merge(Store.defaults["settings"], .object(s))
+        return .object(["progress": p, "room": doc["room"], "settings": JSON.merge(Store.defaults["settings"], .object(s))])
+    }
+
+    /// It takes the place of this one's coins, room and characters (Sync). Only what is different is told
+    /// about: with two computers on this happens every few minutes, and mostly it is just the counts.
+    func adopt(_ doc: JSON, keys: [String]) {
+        let was = data, now = fit(doc, keys: keys)
+        for part in ["progress", "room", "settings"] { data[part] = now[part] }
         save()
-        onChange("settings")
-        onChange("room")
-        onChange("progress")
-        onAdopt()
+        for part in ["settings", "room", "progress"] where was[part] != now[part] { onChange(part) }
+        if was["room"] != now["room"] { onAdopt() }
     }
 
     public func setRoom(_ room: JSON) {
+        // When it was last changed, for when another computer changed it too (SyncMerge).
+        if data["room"] != room { data["progress"]["roomAt"] = .number((Date().timeIntervalSince1970 * 1000).rounded()) }
         data["room"] = room
         save()
         onChange("room")

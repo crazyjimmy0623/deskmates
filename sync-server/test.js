@@ -1,7 +1,7 @@
 // The server by itself, then pretend computers running the real src/main/sync.js against it.
 //
 //   npx wrangler d1 execute deskmates-sync --local --file schema.sql
-//   npx wrangler dev --local --port 8799 --var MIN_GAP_MS:3000      (a short gap between writes, or this takes minutes)
+//   npx wrangler dev --local --port 8799 --var MIN_GAP_MS:300      (a short gap between writes, or this takes minutes)
 //   node test.js [server=http://127.0.0.1:8799]
 const Module = require('module');
 const fs = require('fs');
@@ -23,6 +23,7 @@ const Code = require(`${REPO}/src/main/sync-code.js`);
 
 let failed = 0;
 const check = (name, ok, extra = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? `  ${extra}` : ''}`); };
+const GAP = 400; // a little over MIN_GAP_MS
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const call = async (method, p, body, pass) => {
   const res = await fetch(URL_ + p, { method, headers: { ...(pass ? { authorization: `Bearer ${pass}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -38,7 +39,11 @@ const computer = (name) => {
 };
 const aside = (c, name = 'before-sync') => fs.readdirSync(c.dir).filter((f) => f.startsWith(`deskmates.${name}-`)).sort().map((f) => JSON.parse(fs.readFileSync(path.join(c.dir, f), 'utf8')));
 
+// The day's count of new saves: from the runs before this one, and from the first half of it.
+const clearCount = () => require('child_process').execFileSync('npx', ['--yes', 'wrangler@4', 'd1', 'execute', 'deskmates-sync', '--local', '--command', 'DELETE FROM starts'], { cwd: `${REPO}/sync-server`, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, stdio: 'ignore' });
+
 (async () => {
+  clearCount();
   // ---- the server by itself ----
   const idFor = (p) => crypto.createHash('sha256').update(`deskmates-sync-id-v1:${p}`).digest('hex').slice(0, 32);
   const pass = crypto.randomBytes(32).toString('hex');
@@ -60,7 +65,7 @@ const aside = (c, name = 'before-sync') => fs.readdirSync(c.dir).filter((f) => f
   r = await call('PUT', `/v1/save/${id}`, { base: 0, data: 'WFla' }, pass);
   check('second "first save": 409 with the first', r.status === 409 && r.data.rev === rev && r.data.data === 'QUJD');
   check('too soon: 429', (await call('PUT', `/v1/save/${id}`, { base: rev, data: 'WFla' }, pass)).status === 429);
-  await sleep(3100);
+  await sleep(GAP);
   r = await call('PUT', `/v1/save/${id}`, { base: rev, data: 'WFla' }, pass);
   check('update: rev + 1', r.status === 200 && r.data.rev === rev + 1);
   r = await call('PUT', `/v1/save/${id}`, { base: rev, data: 'QUJD' }, pass);
@@ -84,7 +89,7 @@ const aside = (c, name = 'before-sync') => fs.readdirSync(c.dir).filter((f) => f
   check('sender: written short, another home', sender('2001:db8:0:1::1') !== sender('2001:db8::1') && sender('::1') === '0:0:0:0');
   // The rest of the test needs to start saves too: yesterday's count is another row, so pretend it's another address.
   console.log('     (clearing the day\'s count for the rest)');
-  require('child_process').execFileSync('npx', ['--yes', 'wrangler@4', 'd1', 'execute', 'deskmates-sync', '--local', '--command', 'DELETE FROM starts'], { cwd: `${REPO}/sync-server`, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, stdio: 'ignore' });
+  clearCount();
 
   // ---- two computers ----
   const A = computer('A');
@@ -118,7 +123,7 @@ const aside = (c, name = 'before-sync') => fs.readdirSync(c.dir).filter((f) => f
   check('server copy is unreadable', r.status === 200 && !Buffer.from(r.data.data, 'base64').toString('latin1').includes('coins'));
 
   // A earns, B follows.
-  await sleep(3100);
+  await sleep(GAP);
   A.store.progress.coins = 800;
   A.store.touchProgress();
   check('A uploads the change', (await A.sync.run()) === 'ok' && A.store.settings.sync.rev === rev0 + 1);
@@ -127,48 +132,49 @@ const aside = (c, name = 'before-sync') => fs.readdirSync(c.dir).filter((f) => f
   await B.sync.run();
   check('nothing new: B stays', B.store.settings.sync.rev === rev0 + 1 && B.sync.status === 'ok');
 
-  // Both change; A gets there first; B takes A's and keeps its own aside.
-  await sleep(3100);
-  A.store.progress.coins = 900; A.store.touchProgress();
-  B.store.progress.coins = 111; B.store.touchProgress();
+  // Both earn; A gets there first; B has both and puts them up, and A has both the next time it asks.
+  await sleep(GAP);
+  A.store.progress.coins += 100; A.store.touchProgress();
+  B.store.progress.coins += 11; B.store.touchProgress();
   await A.sync.run();
+  await sleep(GAP);
   let took = null; B.sync.once('took', (t) => { took = t; });
-  await B.sync.run();
-  check('B loses the race and takes A\'s', B.store.progress.coins === 900 && took?.losing === true);
-  check('what B had is set aside', aside(B).at(-1)?.progress.coins === 111 && aside(B).length === 2);
+  check('B joins the two', (await B.sync.run()) === 'ok' && B.store.progress.coins === 911 && took && !took.room && !took.late, `coins ${B.store.progress.coins}`);
+  check('nothing had to be set aside', aside(B).length === 1);
+  await A.sync.run();
+  check('A has both', A.store.progress.coins === 911 && A.store.settings.sync.rev === rev0 + 3 && B.store.settings.sync.rev === rev0 + 3);
 
-  // An upload whose answer is lost: the next round knows the save up there as its own and carries on.
-  await sleep(3100);
-  A.store.progress.coins = 910; A.store.touchProgress();
+  // An upload whose answer is lost, and more earned since: nothing is lost, nothing counts twice.
+  await sleep(GAP);
+  A.store.progress.coins += 10; A.store.touchProgress();
   const realCall = A.sync.call.bind(A.sync);
   A.sync.call = async (...a) => { await realCall(...a); throw new Error('the answer got lost'); };
   check('A\'s upload seems to fail', (await A.sync.run()) === 'offline');
   A.sync.call = realCall;
-  A.store.progress.coins = 920; A.store.touchProgress();
-  await sleep(3100);
-  took = null; A.sync.once('took', (t) => { took = t; });
-  check('A carries on without rolling back', (await A.sync.run()) === 'ok' && A.store.progress.coins === 920 && took === null && A.store.settings.sync.rev === rev0 + 4, `coins ${A.store.progress.coins} rev +${A.store.settings.sync.rev - rev0}`);
+  A.store.progress.coins += 10; A.store.touchProgress();
+  await sleep(GAP);
+  check('A carries on', (await A.sync.run()) === 'ok' && A.store.progress.coins === 931 && A.store.settings.sync.rev === rev0 + 5, `coins ${A.store.progress.coins} rev +${A.store.settings.sync.rev - rev0}`);
 
   // Leaving while a round is under way: the late answer must not bring the link back.
-  await sleep(3100);
-  A.store.progress.coins = 930; A.store.touchProgress();
+  await sleep(GAP);
+  A.store.progress.coins += 10; A.store.touchProgress();
   const going = A.sync.run();
   const C = computer('C');
   check('C joins', (await C.sync.join(code)).ok === true);
   await going;
-  await sleep(3100);
-  C.store.progress.coins = 940; C.store.touchProgress();
+  await sleep(GAP);
+  C.store.progress.coins += 10; C.store.touchProgress();
   const late = C.sync.run();
   C.sync.leave();
   check('a round finishing after leaving is dropped', (await late) === 'dropped' && C.store.settings.sync === null);
 
   // A newer Deskmates on the other side: leave both alone. An older one: this one's goes up, theirs is kept.
-  await sleep(3100);
+  await sleep(GAP);
   await A.sync.run();
   await B.sync.run();
   const before = B.store.progress.coins;
   A.store.data.settings.layoutVersion += 1; A.store.progress.coins = 950; A.store.touchProgress();
-  await sleep(3100);
+  await sleep(GAP);
   await A.sync.run();
   check('B sees a newer Deskmates and keeps its own', (await B.sync.run()) === 'newer' && B.store.progress.coins === before);
   check('a computer on the old version cannot join', /比較新/.test((await computer('D').sync.join(code)).error || ''));
@@ -185,10 +191,10 @@ const aside = (c, name = 'before-sync') => fs.readdirSync(c.dir).filter((f) => f
   F.store.data.settings.layoutVersion -= 1;
   await F.sync.join(E.sync.code);
   F.store.data.settings.layoutVersion += 1; F.store.progress.coins = 32; F.store.touchProgress();
-  await sleep(3100);
+  await sleep(GAP);
   E.store.progress.coins = 33; E.store.touchProgress();
   await E.sync.run();
-  await sleep(3100);
+  await sleep(GAP);
   check('newer over older: its own goes up', (await F.sync.run()) === 'ok' && F.store.progress.coins === 32);
   check('and the older one\'s is kept in a file', aside(F, 'other-computer').at(-1)?.progress.coins === 33);
 

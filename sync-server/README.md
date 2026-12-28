@@ -30,7 +30,7 @@ npx wrangler deploy                          # 會印出網址，像 https://des
 ```sh
 cd sync-server
 npx wrangler d1 execute deskmates-sync --local --file schema.sql
-npx wrangler dev --local --port 8799 --var MIN_GAP_MS:3000   # 測試用：同一份存檔兩次寫入只隔 3 秒
+npx wrangler dev --local --port 8799 --var MIN_GAP_MS:200   # 測試用：同一份存檔兩次寫入只隔 0.2 秒
 ```
 
 另一個視窗：
@@ -44,6 +44,6 @@ DESKMATES_SYNC_URL=http://127.0.0.1:8799 npm start          # 實際開 Windows 
 ## 規則
 
 - 一個同步碼一列：`id`（通行碼的雜湊，所以只知道 `id` 什麼都做不了）、`rev`（每寫一次加一）、鎖好的存檔、最後寫入時間。
-- 寫入要說自己是從哪個 `rev` 開始改的；不是最新的那個，就拿回比較新的那份（409）。
+- 寫入要說自己是從哪個 `rev` 開始改的；不是最新的那個，就拿回現在那一份（409）。app 會把兩邊各自多做的加在一起再傳一次（`src/main/sync-merge.js`、`mac/Sources/DeskCore/SyncMerge.swift`）。
 - 同一份存檔兩次寫入至少隔 20 秒（app 自己是隔幾分鐘才傳一次）；一個位址一天最多開 10 份新存檔；一份最大約 400 KB。
 - 一年沒人碰的存檔每天清一次。

@@ -27,6 +27,9 @@ public final class DeskRoom {
     private var ownedNow: [String] = []
     private var landNow = (max: LAND_MAX, next: nil as (level: Int, size: Int)?)
     private var saveWork: DispatchWorkItem?
+    /// The room as last changed, until it is in the save (under the lock). Never what is only on screen: a house
+    /// still going up, a room without the piece in hand, the first room nobody has touched.
+    private var unsaved: String?
     /// Rooms handed over by reload() that the engine hasn't shown yet (main thread).
     private var loading = 0
     private var drawing = false
@@ -68,6 +71,7 @@ public final class DeskRoom {
         engine.nameOf = { Catalog.nameOf($0) }
         engine.saveRoom = { [weak self, unowned engine] json in
             let stations = engine.stations
+            self?.lock.withLock { self?.unsaved = json }
             DispatchQueue.main.async {
                 guard let self, self.loading == 0 else { return }     // from the room that reload() is replacing
                 self.stations = stations
@@ -104,6 +108,7 @@ public final class DeskRoom {
         loading += 1
         queue.async { [weak self, engine] in
             engine.setRoom(json: json)
+            self?.lock.withLock { self?.unsaved = nil }      // of the room this one replaced
             let stations = engine.stations
             DispatchQueue.main.async { self?.stations = stations; self?.loading -= 1 }
         }
@@ -114,6 +119,7 @@ public final class DeskRoom {
         saveWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self, let v = try? JSON.parse(Data(json.utf8)) else { return }
+            self.lock.withLock { if self.unsaved == json { self.unsaved = nil } }
             self.store.setRoom(v)
         }
         saveWork = w
@@ -310,15 +316,18 @@ public final class DeskRoom {
         build({ $0.leave() }, done: done)
     }
 
-    /// Writes the room as it is now (quitting): edits still queued on the engine are waited for, at most 1 s
-    /// (the engine may be waiting on main to spend coins, and main is the one waiting here).
+    /// Writes what was changed in the room and isn't in the save yet (quitting, or another computer's save coming in):
+    /// edits still queued on the engine are waited for, at most 1 s (the engine may be waiting on main to spend coins,
+    /// and main is the one waiting here).
     func flush() {
         saveWork?.cancel()
         saveWork = nil
-        var json: String?
         let sem = DispatchSemaphore(value: 0)
-        queue.async { [engine] in json = engine.roomJSON; sem.signal() }
-        guard sem.wait(timeout: .now() + 1) == .success, let json, let v = try? JSON.parse(Data(json.utf8)), v != store.room else { return }
+        queue.async { sem.signal() }
+        // Not caught up, with another room on its way in: what there is may still be of the old one.
+        guard sem.wait(timeout: .now() + 1) == .success || loading == 0 else { return }
+        let json = lock.withLock { () -> String? in defer { unsaved = nil }; return unsaved }
+        guard let json, let v = try? JSON.parse(Data(json.utf8)), v != store.room else { return }
         store.setRoom(v)
     }
 }

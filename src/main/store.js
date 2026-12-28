@@ -4,6 +4,7 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
 const { ITEMS } = require('../shared/catalog');
+const { same } = require('./sync-merge');
 
 const STARTER_ITEMS = ITEMS.filter((i) => i.rarity === 'starter').map((i) => i.id);
 
@@ -27,7 +28,7 @@ const DEFAULTS = {
       fits: {}, // 調整位置: skin -> { top|eyes|mouth|neck|hips|behind: [dx, dy] }, where the player moved its extras
     },
     pomodoro: { focus: 25, break: 5 },
-    sync: null, // { code, rev, hash, at } once this computer shares its save with others (sync.js); never travels
+    sync: null, // the link, once this computer shares its save with others (sync.js); never travels
     reminders: { water: 0, stretch: 0 }, // minutes between reminders, 0 = off
     ambient: true,
     language: 'system', // system | zh | en (the island's 語言)
@@ -258,24 +259,36 @@ class Store extends EventEmitter {
     this.emit('settings', this.data.settings);
   }
 
-  // A save from another computer takes the place of this one's coins, room and characters (sync.js).
-  // `keys` are the settings that travel; the rest stay as this computer has them.
-  adopt(doc, keys) {
-    const known = new Set(ITEMS.map((i) => i.id));
-    const p = mergeDefaults(DEFAULTS.progress, doc.progress);
-    p.owned = [...new Set([...p.owned.filter((id) => known.has(id)), ...STARTER_ITEMS])];
-    this.data.progress = p;
-    this.data.room = doc.room ?? null;
-    const patch = {};
-    for (const k of keys) if (doc.settings?.[k] != null && Object.hasOwn(doc.settings, k)) patch[k] = doc.settings[k];
-    this.data.settings = mergeDefaults(DEFAULTS.settings, { ...this.data.settings, ...patch });
+  // What sync.js remembers about its link: saved, and nobody else's business.
+  setSync(link) {
+    this.data.settings.sync = link;
     this.save();
-    this.emit('settings', this.data.settings);
-    this.emit('room', this.data.room);
-    this.emit('progress', this.data.progress);
   }
 
-  setRoom(room) {
+  // A save from another computer as this one would hold it: what is missing filled in, items this version
+  // doesn't know left out. `keys` are the settings that travel; the rest are as this computer has them.
+  fit(doc, keys) {
+    const known = new Set(ITEMS.map((i) => i.id));
+    const progress = mergeDefaults(DEFAULTS.progress, doc.progress);
+    progress.owned = [...new Set([...progress.owned.filter((id) => known.has(id)), ...STARTER_ITEMS])];
+    const patch = {};
+    for (const k of keys) if (doc.settings?.[k] != null && Object.hasOwn(doc.settings, k)) patch[k] = doc.settings[k];
+    return { progress, room: doc.room ?? null, settings: mergeDefaults(DEFAULTS.settings, { ...this.data.settings, ...patch }) };
+  }
+
+  // It takes the place of this one's coins, room and characters (sync.js). Only what is different is told
+  // about: with two computers on this happens every few minutes, and mostly it is just the counts.
+  adopt(doc, keys) {
+    const was = { ...this.data };
+    Object.assign(this.data, this.fit(doc, keys));
+    this.save();
+    for (const part of ['settings', 'room', 'progress']) if (!same(was[part], this.data[part])) this.emit(part, this.data[part]);
+  }
+
+  // `auto`: the page did it, not the player (the first room there is, an older one carried over).
+  setRoom(room, { auto = false } = {}) {
+    // When it was last changed, for when another computer changed it too (sync-merge.js).
+    if (!auto && !same(this.data.room, room)) this.data.progress.roomAt = Date.now();
     this.data.room = room;
     this.save();
     this.emit('room', room);

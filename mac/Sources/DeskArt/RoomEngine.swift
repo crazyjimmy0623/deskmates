@@ -241,9 +241,6 @@ public final class RoomEngine {
         return out
     }
 
-    /// The room as Deskmates saves it.
-    public var roomJSON: String { room.json.stringify() }
-
     /// A room from outside (the save file changed): taken unless it is the same room.
     public func setRoom(json: String?) {
         guard let r = RoomEngine.load(json) else { return }

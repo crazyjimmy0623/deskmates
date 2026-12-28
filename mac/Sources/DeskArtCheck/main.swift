@@ -68,10 +68,11 @@ if args.first == "look" {
 }
 if args.first == "sync" { exit(checkSync(Array(args.dropFirst()))) }
 if args.first == "bench" { exit(benchRoom(Array(args.dropFirst()))) }
-let mode = ["core", "iso", "room"].contains(args.first ?? "") ? args.removeFirst() : "sprites"
+let mode = ["core", "iso", "room", "merge"].contains(args.first ?? "") ? args.removeFirst() : "sprites"
 let dir = args.first ?? "/tmp/deskart"
 let url = URL(fileURLWithPath: dir)
 if mode == "core" { exit(checkCore(url)) }
+if mode == "merge" { exit(checkMerge(url)) }
 if mode == "iso" { exit(checkIso(url)) }
 // DESKART_GPU=1: the cached room pictures do their light on the graphics card (what the app does)
 if ProcessInfo.processInfo.environment["DESKART_GPU"] == "1" { FastFrame.useGPU = true }

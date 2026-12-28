@@ -33,7 +33,7 @@ compare() {
     cat "$D"/card-*.log "$D/main.log" >"$D/check.log"
     return $R
 }
-KINDS=(sprites core iso room); PIDS=()
+KINDS=(sprites core merge iso room); PIDS=()
 for kind in "${KINDS[@]}"; do mkdir -p "$OUT/$kind"; compare "$kind" & PIDS+=($!); done
 
 step "島的測試"

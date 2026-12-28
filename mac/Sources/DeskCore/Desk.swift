@@ -36,10 +36,14 @@ public final class Desk {
         cast = Cast(store: store, progress: progress, actors: actors)
         room = DeskRoom(store: store, progress: progress)
         sync = Sync(store: store)
-        sync.onTook = { [weak self] losing in
-            self?.onToast(losing ? Words.t("🔄 另一台電腦的進度比較新，換成那一份了", "🔄 The other computer was ahead: took its save")
-                                 : Words.t("🔄 已同步另一台電腦的進度", "🔄 Synced with your other computer"))
+        // With both computers on, saves are joined every few minutes: that is not news. What is: the first of it
+        // after a while apart, and a room changed on both, of which only one can stay.
+        sync.onTook = { [weak self] room, late in
+            guard room || late else { return }
+            self?.onToast(room ? Words.t("🔄 兩台電腦都改了房間，留下最後改的那一間", "🔄 The room was changed on both computers: kept the latest")
+                               : Words.t("🔄 已同步另一台電腦的進度", "🔄 Synced with your other computer"))
         }
+        sync.onJoined = { [weak self] level in self?.progress.joined(from: level) }
 
         // Coins and stats for real work only; a demo session just plays it out.
         actors.onTool = { [weak self] a, ev in if !a.demo { self?.progress.onTool(actorId: a.id, tool: ev["tool"], rawTool: ev["rawTool"]) } }

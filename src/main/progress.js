@@ -136,7 +136,7 @@ class Progress extends EventEmitter {
       return;
     }
     if (!Array.isArray(this.p.gifts)) this.p.gifts = [];
-    this.p.gifts.push(level);
+    if (!this.p.gifts.includes(level)) this.p.gifts.push(level);
     // Two short lines: the island says one at a time, in a few words.
     this.emit('toast', { text: this.t(`🎉 團隊升到 Lv.${level}！解鎖「${stage.name}」`, `🎉 The team reached Lv.${level}! Unlocked: ${this.name(stage.name)}`), actorId });
     this.emit('toast', {
@@ -145,6 +145,15 @@ class Progress extends EventEmitter {
         : this.t('🎁 招募送你一次免費抽', '🎁 A free pull waits at Recruit'),
       actorId,
     });
+  }
+
+  // This save was just joined with another computer's (sync.js), which had come to level `from` at most: the
+  // levels and achievements only the two together reach.
+  joined(from) {
+    const now = levelFor(this.p.xp);
+    for (let level = from + 1; level <= now; level++) this.levelUp(level, 'user');
+    this.catchUp();
+    this.commit();
   }
 
   commit() {
@@ -312,6 +321,7 @@ class Progress extends EventEmitter {
     const n = Math.round(Number(amount) || 0);
     if (n > 0 && p.coins < n) return { error: `金幣不足（需要 ${n}，現在有 ${p.coins}）` };
     p.coins -= n;
+    p.built = (p.built || 0) + n; // the running total: a room that gives way to another computer's is paid back (sync-merge.js)
     this.commit();
     return { coins: p.coins };
   }
@@ -398,4 +408,4 @@ class Progress extends EventEmitter {
   }
 }
 
-module.exports = { Progress, levelFor };
+module.exports = { Progress, levelFor, dayKey, KEEP_DAYS };

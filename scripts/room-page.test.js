@@ -89,3 +89,21 @@ test('the tile under the ladybug is taken away: it stays put instead of stopping
   c.bugStep(v, there, 0.016, 200);
   assert.deepEqual([there.swatUntil, there.path.length], [0, 2], 'swatted, it runs off');
 });
+
+test('a changed room is sent once, as it was when it was changed, by the timer or when asked for', () => {
+  const sent = [];
+  const c = vm.createContext({ state: {}, Iso: { resetCells() {} }, layout() {}, rebuildNav() {}, clone: (o) => JSON.parse(JSON.stringify(o)),
+    desk: { invoke: (...a) => { sent.push(a); return 'saved'; } }, setTimeout: (f) => { c.fire = f; return 1; }, clearTimeout: () => { c.fire = null; } });
+  vm.runInContext(`${fn('setRoom')}\n${fn('sendRoom')}`, c);
+  assert.equal(c.sendRoom(), null, 'nothing changed: nothing to send');
+  const r = { objects: [1, 2] };
+  c.setRoom(r, { save: true });
+  r.objects.pop(); // picked up right after
+  assert.equal(c.sendRoom(), 'saved');
+  assert.deepEqual([JSON.stringify(sent), c.fire], ['[["room:set",{"objects":[1,2]}]]', null]);
+  c.setRoom(r, { save: true });
+  c.fire();
+  assert.equal(sent.length, 2);
+  c.setRoom({ objects: [] });
+  assert.equal(c.sendRoom(), null, 'only shown: not sent');
+});

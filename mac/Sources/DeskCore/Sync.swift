@@ -10,10 +10,19 @@ import Foundation
 // watches. The save is locked with the code before it leaves (SyncCode); the server (sync-server/)
 // only ever holds something it cannot read.
 //
-// The server gives each save a number (rev) that goes up with every write, and a write names the rev
-// it started from. Start from an old one and the server hands back the newer save instead; this
-// computer then takes that one, and what it had is set aside in a file first
-// (deskmates.before-sync-<time>.json; no file, no taking).
+// The server gives each save a number (rev) that goes up with every write, and a write names the rev it
+// started from. Start from an old one and the server hands back the save it has instead: this computer
+// then joins that one with its own (SyncMerge: what each did since they last agreed) and puts the two
+// together up at once. So with two computers on, both keep what they earn, and neither says a word.
+//
+// Joining needs the save the two last agreed on, so that is remembered with the link (`base`). And it has
+// to know which of this computer's uploads the server's save already has in it, or what they brought would
+// be counted twice: each upload has a number, and `progress.seen` says how far each computer's have come.
+// An upload whose answer never arrived is remembered too (`out`), until the server's save tells.
+//
+// What cannot be joined, the same room changed on both, is set aside in a file first
+// (deskmates.before-sync-<time>.json this computer's, deskmates.other-computer-<time>.json the other's;
+// no file, no joining).
 //
 // Everything here runs on the main thread; only the network waits elsewhere.
 public final class Sync {
@@ -25,7 +34,8 @@ public final class Sync {
     static let look: TimeInterval = 10 * 60       // ask for news this often
     static let maxBlob = 400 * 1024               // what the server takes
     static let kept = 5                           // set-aside saves to keep
-    static let sentKept = 4                       // uploads whose answer may have been lost, remembered by fingerprint
+    static let late: TimeInterval = 60 * 60       // this long since the last trade: worth saying that the other computer's progress is here
+    static let tries = 3                          // joinings in one round, when others keep getting there first
 
     /// full = the save is too big to send; newer = the other computer's Deskmates is.
     public enum Status: String { case idle, ok, offline, newer, full }
@@ -46,10 +56,13 @@ public final class Sync {
     public private(set) var status = Status.idle
     /// The state changed (for the settings card).
     public var onState: () -> Void = {}
-    /// This computer took the other one's save; `true` when things changed here had to give way.
-    public var onTook: (_ losing: Bool) -> Void = { _ in }
-    /// About to replace the save: anything still on its way into it (a room edit not written yet) goes in now,
-    /// so it is counted as changed and is in the copy set aside.
+    /// The other computer's progress is in this save now. `room`: the room was changed on both, and one gave way;
+    /// `late`: the first of it after a while apart.
+    public var onTook: (_ room: Bool, _ late: Bool) -> Void = { _, _ in }
+    /// Two saves were just joined; each had come to this level at most.
+    public var onJoined: (_ level: Int) -> Void = { _ in }
+    /// About to take the other save in: anything still on its way into this one (a room edit not written yet)
+    /// goes in now, so it counts as changed here.
     public var beforeTake: () -> Void = {}
     private var busy = false
     private var waiting: [(Outcome) -> Void] = []
@@ -97,10 +110,23 @@ public final class Sync {
     }
 
     /// The part of the save that travels.
-    func doc() -> JSON {
+    func doc() -> JSON { doc(of: store.data) }
+    private func doc(of data: JSON) -> JSON {
         var settings: [String: JSON] = [:]
-        for k in Self.travels where store.settings[k] != .null { settings[k] = store.settings[k] }
-        return .object(["v": .number(1), "layoutVersion": store.settings["layoutVersion"], "progress": store.progress, "room": store.room, "settings": .object(settings)])
+        for k in Self.travels where data["settings"][k] != .null { settings[k] = data["settings"][k] }
+        return .object(["v": .number(1), "layoutVersion": store.settings["layoutVersion"], "progress": data["progress"], "room": data["room"], "settings": .object(settings)])
+    }
+    /// A save that travelled, as this version would hold it.
+    private func fit(_ doc: JSON) -> JSON { self.doc(of: store.fit(doc, keys: Self.travels)) }
+
+    /// The save as the link remembers it, on this computer only.
+    private static func pack(_ doc: JSON) -> JSON {
+        guard let bytes = try? doc.data(pretty: false), let small = try? (bytes as NSData).compressed(using: .zlib) else { return .null }
+        return .string((small as Data).base64EncodedString())
+    }
+    private static func unpack(_ text: JSON) -> JSON? {
+        guard let small = text.string.flatMap({ Data(base64Encoded: $0) }), let bytes = try? (small as NSData).decompressed(using: .zlib) else { return nil }
+        return try? JSON.parse(bytes as Data)
     }
 
     /// A fingerprint that is the same before a save leaves and after it comes back (both go through the same text).
@@ -126,13 +152,40 @@ public final class Sync {
         applying = false
     }
 
-    /// What this computer remembers about the link it has.
+    /// What this computer remembers about the link it has:
+    ///   code       the sync code
+    ///   me, n      this computer's name in `progress.seen`, and the number of its last upload
+    ///   rev, hash  the save it last agreed on with the server: its number there, and its fingerprint here
+    ///   base       { rev, data }: that save itself
+    ///   out        [{ n, data }]: uploads that got no answer (one, or two when the app closed on the first)
+    ///   at         when they last agreed
     private func remember(_ patch: [String: JSON]) {
         guard var l = link.object else { return }
         for (k, v) in patch { l[k] = v }
         applying = true
-        store.updateSettings(["sync": .object(l)])
+        store.setSync(.object(l))
         applying = false
+    }
+
+    /// The server's save and this computer's are the same up to here.
+    private func agree(_ rev: Int, _ doc: JSON) {
+        let l = link
+        applying = true
+        store.setSync(.object(["code": l["code"], "me": l["me"], "n": l["n"], "rev": .number(Double(rev)), "hash": .string(Self.digest(doc)),
+                               "base": .object(["rev": .number(Double(rev)), "data": Self.pack(doc)]), "out": .array([]), "at": Self.now]))
+        applying = false
+    }
+
+    private var out: [JSON] { link["out"].array ?? [] }
+    private func seen(_ doc: JSON) -> Int { link["me"].string.flatMap { doc["progress"]["seen"][$0].int } ?? 0 }
+
+    /// The save `theirs` and this computer's both come from, nil if that can't be told.
+    private func base(for theirs: JSON) -> JSON? {
+        let n = seen(theirs)
+        if let arrived = out.first(where: { $0["n"].int == n }) { return Self.unpack(arrived["data"]).map(fit) }     // that upload did arrive
+        guard let rev = link["rev"].int, link["base"]["rev"].int == rev, let doc = Self.unpack(link["base"]["data"]),
+              seen(doc) == n else { return nil }        // else: an upload this computer knows nothing of
+        return fit(doc)
     }
 
     @discardableResult private func set(_ s: Status) -> Outcome {
@@ -198,41 +251,70 @@ public final class Sync {
         if busy { waiting.append { _ in then() } } else { then() }
     }
 
-    private func round(_ gen: Int, _ depth: Int, _ done: @escaping (Outcome) -> Void) {
+    private func round(_ gen: Int, _ tries: Int, _ done: @escaping (Outcome) -> Void) {
         pushWork?.cancel()
         guard let code = link["code"].string else { done(.idle); return }
-        let rev = link["rev"].int ?? 0
-        let doc = self.doc(), mine = Self.digest(doc)
+        name()
+        let rev = link["rev"].int ?? 0, doc = self.doc(), same = Self.digest(doc) == link["hash"].string
+        // From before this version, and nothing changed since: this is the save they agreed on.
+        if same, link["base"]["rev"].int != rev { remember(["base": .object(["rev": .number(Double(rev)), "data": Self.pack(doc)])]) }
 
-        if mine == link["hash"].string {
-            call("GET", code, "?have=\(rev)") { [weak self] r in
-                guard let self, gen == self.gen else { done(.dropped); return }     // the link changed while the server was answering
-                guard let r else { done(.failed); return }
-                switch r.status {
-                case 304: done(self.set(.ok))
-                case 404: self.again(gen, depth, done)        // the server no longer has it: put this computer's up as a new one
-                case 200: if let d = r.data { self.take(gen, depth, d, done) } else { done(.failed) }
-                default: done(.failed)
-                }
+        // Nothing to put up: ask for news. Also when the last upload got no answer, to know whether it arrived.
+        guard same || !out.isEmpty else { upload(gen, tries, done); return }
+        call("GET", code, "?have=\(rev)") { [weak self] r in
+            guard let self, gen == self.gen else { done(.dropped); return }     // the link changed while the server was answering
+            guard let r else { done(.failed); return }
+            switch r.status {
+            case 304 where same: done(self.set(.ok))
+            case 404 where rev != 0: self.again(gen, tries, done)       // the server no longer has it: put this computer's up as a new one
+            case 304, 404: self.upload(gen, tries, done)
+            case 200: if let d = r.data { self.take(gen, tries, d, done) } else { done(.failed) }
+            default: done(.failed)
             }
-            return
         }
-        guard let blob = SyncCode.seal(code, doc) else { done(.failed); return }
-        if blob.utf8.count > Self.maxBlob { done(set(.full)); return }
+    }
+
+    /// This computer's name among those that share the save.
+    private func name() {
+        if link["me"].string == nil { remember(["me": .string(String(format: "%08x", UInt32.random(in: 0...UInt32.max))), "n": .number(0)]) }
+    }
+
+    /// The save as it goes up: numbered, locked, and on disk before it leaves, so that whatever happens to the
+    /// answer this computer knows what it sent. nil when it is too big (or can't be locked).
+    private func outgoing(_ code: String) -> (doc: JSON, n: Int, blob: String)? {
+        let n = max(link["n"].int ?? 0, seen(doc())) + 1
+        var doc = self.doc()
+        doc["progress"]["seen"][link["me"].string ?? ""] = .number(Double(n))
+        guard let blob = SyncCode.seal(code, doc), blob.utf8.count <= Self.maxBlob else { return nil }
+        store.editProgress { $0["seen"] = doc["progress"]["seen"] }
+        remember(["n": .number(Double(n)), "out": .array(out.suffix(1) + [.object(["n": .number(Double(n)), "data": Self.pack(doc)])])])
+        store.flush()
+        return (doc, n, blob)
+    }
+
+    /// Turned away: that upload is not up there.
+    private func refused(_ n: Int) { remember(["out": .array(out.filter { $0["n"].int != n })]) }
+
+    private func upload(_ gen: Int, _ tries: Int, _ done: @escaping (Outcome) -> Void) {
+        guard let code = link["code"].string else { done(.idle); return }
+        let rev = link["rev"].int ?? 0
+        remember(["out": .array([])])       // what got no answer before never arrived (asked just now)
+        guard let (doc, n, blob) = outgoing(code) else { done(set(.full)); return }
+        let before = lastPush
         lastPush = Date()
-        // If the answer gets lost, the save found up there next time is known as one of this computer's own.
-        let sent = (link["sent"].array ?? []).compactMap(\.string).filter { $0 != mine } + [mine]
-        remember(["sent": .array(sent.suffix(Self.sentKept).map { .string($0) })])
         call("PUT", code, "", .object(["base": .number(Double(rev)), "data": .string(blob)])) { [weak self] r in
             guard let self, gen == self.gen else { done(.dropped); return }
             guard let r else { done(.failed); return }
-            switch r.status {
-            case 200:
+            if r.status == 200 {
                 guard let now = r.data?["rev"].int else { done(.failed); return }
-                self.remember(["rev": .number(Double(now)), "hash": .string(mine), "sent": .array([]), "at": Self.now])
+                self.agree(now, doc)        // as it was sent: more may have been earned since
                 done(self.set(.ok))
-            case 409: if let d = r.data { self.take(gen, depth, d, done) } else { done(.failed) }
-            case 404 where rev != 0: self.again(gen, depth, done)
+                return
+            }
+            if r.status < 500 { self.refused(n); self.lastPush = before }
+            switch r.status {
+            case 409: if let d = r.data { self.take(gen, tries, d, done) } else { done(.failed) }
+            case 404 where rev != 0: self.again(gen, tries, done)
             case 413: done(self.set(.full))
             case 429: self.changed(); done(.later)      // too soon after the last one: again in a while
             default: done(.failed)
@@ -240,44 +322,58 @@ public final class Sync {
         }
     }
 
-    private func again(_ gen: Int, _ depth: Int, _ done: @escaping (Outcome) -> Void) {
-        guard depth == 0 else { done(.failed); return }
-        remember(["rev": .number(0), "hash": .string("")])
-        round(gen, depth + 1, done)
+    private func again(_ gen: Int, _ tries: Int, _ done: @escaping (Outcome) -> Void) {
+        remember(["rev": .number(0), "hash": .string(""), "base": .null, "out": .array([])])
+        round(gen, tries + 1, done)
     }
 
     /// The server holds a save this computer didn't start from.
-    private func take(_ gen: Int, _ depth: Int, _ remote: JSON, _ done: @escaping (Outcome) -> Void) {
-        guard let code = link["code"].string, let rev = remote["rev"].int, let blob = remote["data"].string,
-              let doc = SyncCode.open(code, blob), doc["v"].int == 1, let theirs = doc["layoutVersion"].int else { done(.failed); return }
-        let here = store.settings["layoutVersion"].int ?? 0
-        if theirs > here { done(set(.newer)); return }      // made by a newer Deskmates: leave both alone
-        guard Self.sound(doc) else { done(.failed); return }
-        // This computer's own upload, whose answer never arrived: nothing to take, carry on from it.
-        let print = Self.digest(doc)
-        if depth == 0, (link["sent"].array ?? []).contains(.string(print)) {
-            remember(["rev": .number(Double(rev)), "hash": .string(print), "sent": .array([])])
-            round(gen, depth + 1, done)
-            return
+    private func take(_ gen: Int, _ tries: Int, _ remote: JSON, _ done: @escaping (Outcome) -> Void) {
+        switch absorb(remote, more: tries < Self.tries) {
+        case .failed: done(.failed)
+        case .newer: done(set(.newer))
+        case .agreed: done(set(.ok))
+        // What was done here goes up at once: the other computer has it the next time it looks.
+        case .ahead where tries < Self.tries: round(gen, tries + 1, done)
+        case .ahead: changed(); done(.later)
         }
-        if theirs < here {
+    }
+
+    /// How the two stand after the server's save was taken in: the same, or this computer has more to put up.
+    private enum Stand { case agreed, ahead, newer, failed }
+
+    private func absorb(_ remote: JSON, more: Bool) -> Stand {
+        guard let code = link["code"].string, let rev = remote["rev"].int, let blob = remote["data"].string,
+              let doc = SyncCode.open(code, blob), doc["v"].int == 1, let version = doc["layoutVersion"].int else { return .failed }
+        let ours = store.settings["layoutVersion"].int ?? 0, at = link["at"].double ?? 0
+        if version > ours { return .newer }         // made by a newer Deskmates: leave both alone
+        guard Self.sound(doc) else { return .failed }
+        if version < ours {
             // Made by an older Deskmates, which this one cannot bring up to date in place: this computer's
             // save goes up instead (the older one is then told to update), and theirs is kept in a file.
-            guard depth == 0, keep("other-computer", doc) else { done(.failed); return }
-            remember(["rev": .number(Double(rev)), "hash": .string("")])
-            round(gen, depth + 1, done)
-            return
+            guard more, keep("other-computer", doc) else { return .failed }
+            remember(["rev": .number(Double(rev)), "hash": .string(""), "base": .null, "out": .array([])])
+            return .ahead
         }
-        // Whatever changed here since the last time the two agreed gives way; into a file first.
         beforeTake()
-        let losing = Self.digest(self.doc()) != link["hash"].string
-        if losing, !setAside() { done(.failed); return }
+        let theirs = fit(doc), here = self.doc()
+        var next = theirs, gave = SyncMerge.Gave()
+        let joining = Self.digest(here) != link["hash"].string
+        if joining {
+            let base = self.base(for: theirs)
+            (next, gave) = SyncMerge.merge(base: base, here: here, theirs: theirs, today: Progress.dayKey())
+            // What has to give way goes into a file first; everything here, when what the two agreed on isn't known.
+            if base == nil || !gave.here.isEmpty, !setAside() { return .failed }
+            if !gave.theirs.isEmpty, !keep("other-computer", doc) { return .failed }
+        }
+        let level = { (s: JSON) in Progress.level(s["progress"]["xp"].double ?? 0) }
         applying = true
-        store.adopt(doc, keys: Self.travels)
+        store.adopt(next, keys: Self.travels)
+        if joining { onJoined(max(level(here), level(theirs))) }
         applying = false
-        remember(["rev": .number(Double(rev)), "hash": .string(Self.digest(self.doc())), "sent": .array([]), "at": Self.now])
-        onTook(losing)
-        done(set(.ok))
+        agree(rev, theirs)
+        onTook((gave.here + gave.theirs).contains("room"), Date().timeIntervalSince1970 - at / 1000 > Self.late)
+        return Self.digest(self.doc()) == link["hash"].string ? .agreed : .ahead
     }
 
     /// A copy of something about to be replaced: deskmates.<name>-<time>.json next to the save. The last few are kept.
@@ -315,7 +411,7 @@ public final class Sync {
         settled { [weak self] in
             guard let self else { return }
             guard gen == self.gen else { then(Self.wait); return }      // stopped, or linked otherwise, while waiting
-            self.relink(.object(["code": .string(SyncCode.create()), "rev": .number(0), "hash": .string(""), "at": .number(0)]))
+            self.relink(.object(["code": .string(SyncCode.create()), "rev": .number(0), "hash": .string(""), "at": Self.now]))
             self.run { [weak self] how in
                 if how == .ok { then(nil); return }
                 self?.relink(.null)
@@ -349,11 +445,11 @@ public final class Sync {
                 guard Self.sound(doc) else { then(Self.unreadable); return }
                 self.beforeTake()
                 guard self.setAside() else { then(Words.t("這台的存檔備份不了，先不換", "Couldn't back up this Mac's save, so nothing was changed")); return }
-                self.relink(.object(["code": .string(code), "rev": .number(Double(rev)), "hash": .string(""), "at": .number(0)]))
+                self.relink(.object(["code": .string(code), "rev": .number(Double(rev)), "hash": .string(""), "at": Self.now]))
                 self.applying = true
                 self.store.adopt(doc, keys: Self.travels)
                 self.applying = false
-                self.remember(["hash": .string(Self.digest(self.doc())), "at": Self.now])
+                self.agree(rev, self.doc())
                 self.set(.ok)
                 then(nil)
             }
@@ -369,26 +465,30 @@ public final class Sync {
     /// On the way out: one last upload if something changed, waiting a few seconds at most. The app
     /// is closing (this can be inside the handler of a signal), so nothing is left to the main thread:
     /// the answer is waited for right here. Anything it leaves open is sorted out next time it opens
-    /// (an upload whose answer was lost is known again by its fingerprint).
+    /// (what was sent is remembered until the server's save tells whether it arrived).
     public func stop() {
         lookTimer?.invalidate()
         pushWork?.cancel()
         guard available, let code = link["code"].string else { return }
         gen += 1        // whatever is still on its way is dropped: this is the last word
-        let rev = link["rev"].int ?? 0, doc = self.doc(), mine = Self.digest(doc)
-        guard mine != link["hash"].string, let blob = SyncCode.seal(code, doc), blob.utf8.count <= Self.maxBlob,
-              let r = request("PUT", code, "", .object(["base": .number(Double(rev)), "data": .string(blob)])) else { return }
-        let sent = (link["sent"].array ?? []).compactMap(\.string).filter { $0 != mine } + [mine]
-        remember(["sent": .array(sent.suffix(Self.sentKept).map { .string($0) })])
-        store.flush()
-        let wait = DispatchSemaphore(value: 0)
-        var now: Int?
-        URLSession.shared.dataTask(with: r) { data, response, _ in
-            if (response as? HTTPURLResponse)?.statusCode == 200 { now = data.flatMap { try? JSON.parse($0) }?["rev"].int }
-            wait.signal()
-        }.resume()
-        guard wait.wait(timeout: .now() + 3) == .success, let now else { return }
-        remember(["rev": .number(Double(now)), "hash": .string(mine), "sent": .array([]), "at": Self.now])
-        store.flush()
+        name()
+        let until = DispatchTime.now() + 3
+        // Once; and once more, joined, when another computer got there first.
+        for more in [true, false] {
+            let rev = link["rev"].int ?? 0
+            guard Self.digest(doc()) != link["hash"].string, let (doc, n, blob) = outgoing(code),
+                  let r = request("PUT", code, "", .object(["base": .number(Double(rev)), "data": .string(blob)])) else { return }
+            let wait = DispatchSemaphore(value: 0)
+            var reply: Reply?
+            URLSession.shared.dataTask(with: r) { data, response, _ in
+                reply = (response as? HTTPURLResponse).map { Reply(status: $0.statusCode, data: data.flatMap { try? JSON.parse($0) }) }
+                wait.signal()
+            }.resume()
+            guard wait.wait(timeout: until) == .success, let reply else { return }
+            if reply.status == 200, let now = reply.data?["rev"].int { agree(now, doc); store.flush(); return }
+            guard reply.status < 500 else { return }
+            refused(n)
+            guard more, reply.status == 409, let d = reply.data, absorb(d, more: true) == .ahead else { store.flush(); return }
+        }
     }
 }

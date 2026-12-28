@@ -114,9 +114,20 @@ function setRoom(room, { save = false, relayout = true } = {}) {
   if (relayout) layout(); else rebuildNav();
   if (save) {
     clearTimeout(setRoom.timer);
-    // This room, not whatever is showing in 400 ms: a visit may have swapped in a friend's by then.
-    setRoom.timer = setTimeout(() => desk.invoke('room:set', room), 400);
+    // This room as it is now, not whatever is showing in 400 ms: a visit may have swapped in a friend's by
+    // then, or a piece of it be in hand.
+    setRoom.unsent = clone(room);
+    setRoom.timer = setTimeout(sendRoom, 400);
   }
+}
+
+// The room last changed goes into the save now, if it isn't there yet (also asked for by index.js, before
+// another computer's save comes in).
+function sendRoom() {
+  clearTimeout(setRoom.timer);
+  const room = setRoom.unsent;
+  setRoom.unsent = null;
+  return room ? desk.invoke('room:set', room) : null;
 }
 
 // ---- Navigation -------------------------------------------------------------------
@@ -1178,7 +1189,7 @@ desk.on('room', (room) => {
 
 Common.onDprChange((dpr) => { DPR = dpr; layout(); });
 
-window.RoomApp = { state, setRoom, replaceBill, missingText, putUpRoom, layout, finePoint, Z,
+window.RoomApp = { state, setRoom, sendRoom, replaceBill, missingText, putUpRoom, layout, finePoint, Z,
   canvas, viewport, setIgnore, grab, carry, dropAt, lift, paint, setBubble, fitCanvas, step: fitStep, halfStep, dpr: () => DPR };
 
 desk.invoke('init').then((init) => {
@@ -1188,7 +1199,7 @@ desk.invoke('init').then((init) => {
   // Older saved rooms are carried over to the grid, keeping their furniture.
   const saved = Iso.migrate(init.room && clone(init.room));
   if (saved) state.room = saved;
-  if (saved?.iso !== init.room?.iso || !saved) desk.invoke('room:set', state.room);
+  if (saved?.iso !== init.room?.iso || !saved) desk.invoke('room:set', state.room, 'auto');
   layout();
   syncActors(init.actors);
   window.RoomEditor?.refresh();
