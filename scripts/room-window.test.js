@@ -247,7 +247,7 @@ test('what counts as lying over it: ordinary windows of other programs in front'
 });
 
 test('the page: a click or the mouse under another window is not on the room', () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/room/window.js'), 'utf8');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/room/window.js'), 'utf8').replace(/\r\n/g, '\n');
   const code = src.match(/  const under = [\s\S]*?\n  const inFrame = [\s\S]*?\n  };\n/)[0];
   const inFrame = new Function('rect', 'over', 'margin', `${code} return inFrame;`)({ x: 100, y: 100, w: 400, h: 300 }, [{ x: 0, y: 0, w: 200, h: 200 }], 28);
   assert.deepEqual([inFrame(150, 150, 0), inFrame(98, 150, 5), inFrame(300, 150, 0), inFrame(98, 250, 5), inFrame(98, 250, 0)], [false, false, true, true, false]);
