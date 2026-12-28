@@ -1,7 +1,6 @@
-/* global Campfire */
-// The desktop wallpaper page (one window per display, behind the desktop icons). Three kinds, like
-// the Mac (VideoWallpaper.swift): a looping muted video, a web wallpaper (index.html, served by the
-// main process from its own folder), or the pixel campfire. There is no bridge: the main process
+// The desktop wallpaper page (one window per display, behind the desktop icons). Two kinds, like
+// the Mac (VideoWallpaper.swift): a looping muted video, or a web wallpaper (index.html, served by the
+// main process from its own folder). There is no bridge: the main process
 // drives it with executeJavaScript(`wall.show(...)`) and friends.
 (function () {
   const stage = document.getElementById('stage');
@@ -9,85 +8,12 @@
   let covered = false;
   const FADE = 260; // compositor-only dissolve, in ms
 
-  // ---- The pixel campfire ----------------------------------------------------------------------
-
   const loadImage = (url) => new Promise((ok, fail) => {
     const img = new Image();
     img.onload = () => ok(img);
     img.onerror = () => fail(new Error(`image: ${url}`));
     img.src = url;
   });
-
-  // The Mac's own art when it was copied over (spec.art = { png, layout }), else painted to fit
-  // the screen at 4 points a cell.
-  async function artFor(spec, sw, sh) {
-    if (spec.art?.png) {
-      try {
-        const img = await loadImage(spec.art.png);
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth;
-        c.height = img.naturalHeight;
-        const g = c.getContext('2d');
-        g.drawImage(img, 0, 0);
-        return { W: c.width, H: c.height, data: g.getImageData(0, 0, c.width, c.height).data, layout: spec.art.layout };
-      } catch { /* fall back to the painted one */ }
-    }
-    return Campfire.paint(Math.max(64, Math.ceil(sw / 4)), Math.max(48, Math.ceil(sh / 4)));
-  }
-
-  function pixelLayer(spec, el) {
-    const back = document.createElement('canvas');
-    const bun = document.createElement('canvas');
-    el.append(back, bun);
-    let anim = null;
-    let timer = null;
-    let bunFrame = -1;
-    let geo = null;
-    const place = () => {
-      if (!anim) return;
-      const sw = window.innerWidth;
-      const sh = window.innerHeight;
-      const dpr = window.devicePixelRatio || 1;
-      // Aspect fill: one background cell = s points.
-      const s = Math.max(sw / anim.W, sh / anim.H);
-      const ox = (sw - anim.W * s) / 2;
-      const oy = (sh - anim.H * s) / 2;
-      Object.assign(back.style, { left: `${ox}px`, top: `${oy}px`, width: `${anim.W * s}px`, height: `${anim.H * s}px` });
-      // 邦邦 at half a cell a pixel, feet on his spot.
-      const unit = Math.max(1, Math.round((s / 2) * dpr));
-      Campfire.drawBunbun(bun, unit, Date.now());
-      const bw = bun.width / dpr;
-      const bh = bun.height / dpr;
-      Object.assign(bun.style, { left: `${ox + anim.bunbunAt.x * s - bw / 2}px`, top: `${oy + anim.bunbunAt.y * s - bh}px`, width: `${bw}px`, height: `${bh}px` });
-      geo = { unit };
-    };
-    const tick = () => {
-      const t = Date.now() / 1000;
-      back.getContext('2d').putImageData(anim.tick(t), 0, 0);
-      const f = Math.floor(Date.now() / 160) % 8;
-      if (f !== bunFrame && geo) bunFrame = Campfire.drawBunbun(bun, geo.unit, Date.now());
-    };
-    const run = () => {
-      clearInterval(timer);
-      timer = covered || !anim ? null : setInterval(tick, 100);
-    };
-    const ready = artFor(spec, window.innerWidth, window.innerHeight).then((art) => {
-      if (!el.isConnected) return;
-      anim = new Campfire.Campfire(art);
-      back.width = anim.W;
-      back.height = anim.H;
-      place();
-      tick();
-      run();
-    });
-    window.addEventListener('resize', place);
-    return {
-      ready,
-      pause: run,
-      resume: run,
-      destroy() { clearInterval(timer); window.removeEventListener('resize', place); },
-    };
-  }
 
   // ---- Video and web ---------------------------------------------------------------------------
 
@@ -197,7 +123,7 @@
   function makeLayer(spec) {
     const el = document.createElement('div');
     el.className = 'layer';
-    const make = spec.kind === 'video' ? (spec.depth && window.Live ? liveOrVideo : videoLayer) : spec.kind === 'web' ? webLayer : pixelLayer;
+    const make = spec.kind === 'video' ? (spec.depth && window.Live ? liveOrVideo : videoLayer) : webLayer;
     stage.prepend(el);
     let layer;
     try { layer = make(spec, el); }
@@ -272,7 +198,7 @@
     return job.promise;
   }
 
-  // A window covers this whole display: stop the video, the campfire, the web page.
+  // A window covers this whole display: stop the video or the web page.
   function setCovered(on) {
     if (covered === !!on) return;
     covered = !!on;
@@ -284,8 +210,8 @@
   // ---- Stills: the system wallpaper and the island's thumbnails --------------------------------
 
   // A still of spec at w x h (JPEG data URL): a video at 3 s (WallpaperPicker: thumbnails and the
-  // system wallpaper both take the 3rd second), a web wallpaper's preview picture, or the campfire.
-  async function still(spec, w, h, screen) {
+  // system wallpaper both take the 3rd second), or a web wallpaper's preview picture.
+  async function still(spec, w, h) {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -313,30 +239,10 @@
       cover(v, v.videoWidth, v.videoHeight);
       v.removeAttribute('src');
       v.load();
-    } else if (spec.kind === 'web') {
+    } else {
       if (!spec.preview) throw new Error('no preview');
       const img = await loadImage(spec.preview);
       cover(img, img.naturalWidth, img.naturalHeight);
-    } else {
-      // Painted for the screen it is for (screen = its size in points), then scaled up whole.
-      const sw = screen?.width || w;
-      const sh = screen?.height || h;
-      const art = await artFor(spec, sw, sh);
-      const anim = new Campfire.Campfire(art);
-      let img = null;
-      for (let i = 0; i < 12; i++) img = anim.tick(i / 10); // a few frames in: flames, steam
-      const tmp = document.createElement('canvas');
-      tmp.width = anim.W;
-      tmp.height = anim.H;
-      tmp.getContext('2d').putImageData(img, 0, 0);
-      cover(tmp, anim.W, anim.H, false);
-      const s = Math.max(w / anim.W, h / anim.H);
-      const ox = (w - anim.W * s) / 2;
-      const oy = (h - anim.H * s) / 2;
-      const bun = document.createElement('canvas');
-      Campfire.drawBunbun(bun, Math.max(1, Math.round(s / 2)), 0);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(bun, ox + anim.bunbunAt.x * s - bun.width / 2, oy + anim.bunbunAt.y * s - bun.height);
     }
     return c.toDataURL('image/jpeg', 0.92);
   }

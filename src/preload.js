@@ -8,12 +8,12 @@ const INVOKE = new Set([
   'coins:spend', 'custom:save', 'homemade:remove',
   'creator:open', 'drawing:save', 'isle:cursor', 'isle:terminal', 'ai:focus', 'isle:menu', 'git:list', 'git:refresh', 'git:open', 'git:menu', 'media:get', 'media:cmd',
   'tray:get', 'tray:add', 'tray:open', 'tray:clear', 'tray:prune', 'clip:copy', 'clip:clear',
-  'wallpaper:state', 'wallpaper:select', 'wallpaper:step', 'wallpaper:enable', 'wallpaper:carousel', 'wallpaper:engine', 'wallpaper:add', 'wallpaper:thumb', 'wallpaper:import', 'wallpaper:remove', 'wallpaper:campfire', 'room:win', 'settings:reveal', 'secret:try',
+  'wallpaper:state', 'wallpaper:select', 'wallpaper:step', 'wallpaper:enable', 'wallpaper:carousel', 'wallpaper:engine', 'wallpaper:add', 'wallpaper:thumb', 'wallpaper:import', 'wallpaper:remove', 'room:win', 'settings:reveal', 'secret:try',
   'shot:take', 'shot:area', 'shot:rec', 'sync:state', 'sync:isle', 'carry:spot', 'carry:home',
   'shortcuts:get', 'shortcuts:check', 'shortcuts:open', 'shortcuts:save', 'shortcuts:drop', 'shortcuts:plus', 'shortcuts:menu',
 ]);
-const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:menu', 'isle:room', 'isle:undock', 'isle:undock-drop', 'isle:docked', 'orb:gesture', 'orb:alert', 'orb:height', 'orb:glass', 'orb:badge', 'orb:shape', 'tray:drag', 'tray:menu', 'shot:picked', 'carry']);
-const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'dock:open', 'island', 'isle', 'power', 'git', 'media', 'tray', 'clips', 'wallpaper', 'sync', 'shot', 'carry', 'shortcuts']);
+const SEND = new Set(['mouse:ignore', 'room:hide', 'room:drag', 'actor:menu', 'isle:room', 'isle:undock', 'isle:undock-drop', 'isle:docked', 'orb:gesture', 'orb:alert', 'orb:height', 'orb:glass', 'orb:badge', 'orb:shape', 'tray:drag', 'tray:menu', 'shot:picked', 'carry', 'update']);
+const LISTEN = new Set(['actors', 'progress', 'settings', 'room', 'fx', 'dock:open', 'island', 'isle', 'power', 'git', 'media', 'tray', 'clips', 'wallpaper', 'sync', 'shot', 'carry', 'shortcuts', 'update']);
 
 contextBridge.exposeInMainWorld('desk', {
   invoke: (channel, ...args) => (INVOKE.has(channel) ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error(`blocked: ${channel}`))),

@@ -154,7 +154,7 @@ extension IslandController {
         let p = CGPoint(x: m.x - panel.frame.minX, y: panel.frame.maxY - m.y)
         let g = state.geo
         if !expanded {
-            guard !orbOn, g.bar.contains(p), !sysPiece(p) else { return false }
+            guard !orbOn, g.bar.contains(p), !sysPiece(p), !onUpdateKeys(p) else { return false }
             undock = Undock(x: p.x, y: p.y, open: false)
             wake()
             return true
@@ -355,28 +355,34 @@ extension IslandController {
             time = f.string(from: Date()).replacingOccurrences(of: f.amSymbol, with: "").replacingOccurrences(of: f.pmSymbol, with: "").trimmingCharacters(in: .whitespaces)
         }
         let playing = state.music?.playing == true
-        let wait = state.sessions.contains { $0.state == .waiting } || state.desk.mates.contains { $0.ai && $0.state == "wait" }
+        let wait = state.sessions.contains { $0.state == .waiting } || state.desk.everyone.contains { $0.ai && $0.state == "wait" }
         let low = state.battery.map { !$0.charging && $0.percent <= 20 } ?? false
-        orb.update(time: time, playing: playing, art: playing ? state.artwork : nil, mate: orbMate(), wait: wait, low: low)
+        orb.update(time: time, playing: playing, art: playing ? state.artwork : nil, mate: orbMate(), wait: wait, low: low, say: UpdateSay.now(UpdateCheck.shared))
+        // 有新版本：時間旁邊一個小圖示，第一次看到時亮一下、出個聲（按鍵在卡片右上角）；剛更新好的打勾停 8 秒
+        let u = UpdateCheck.shared, say = UpdateSay.now(u)
+        guard orb.visible, let say else { return }
+        if case .done = say {
+            if orbDoneAt == 0 { orbDoneAt = CACurrentMediaTime() } else if CACurrentMediaTime() - orbDoneAt > 8 { u.shownUpdated() }
+        } else if u.fresh {
+            u.announced()
+            orb.flash()
+            NSSound(named: "Pop")?.play()
+        }
     }
 
-    /// 站在圓球上的：在等你的 AI，不然在做事的 AI，不然你（Deskmates 沒開：小騎士）
+    /// 站在圓球上的：在等你的 AI，不然在做事的 AI，不然你
     func orbMate() -> OrbMate? {
         guard Config.shared.matesOn else { return nil }     // 夥伴關掉：圓球上不站人
         let t = CACurrentMediaTime()
         let desk = state.desk
-        if desk.active {
-            let live = desk.mates.filter { $0.state != "leaving" && desk.sheets[$0.id] != nil }
-            let ai = live.filter(\.ai)
-            guard let a = ai.first(where: { $0.state == "wait" }) ?? ai.first(where: { $0.state == "work" }) ?? live.first(where: { $0.kind == "user" }) ?? live.first,
-                  let sheet = desk.sheets[a.id] else { return nil }
-            let pose = a.state == "wait" ? "wait" : a.state == "done" ? "done" : a.state == "sleep" ? "sleep" : "rest"
-            let img = sheet.frame(pose, at: t)
-            let key = "\(a.id)|\(pose)|\(ObjectIdentifier(img).hashValue)"
-            return OrbMate(image: img, size: sheet.size, feet: sheet.size.height - sheet.figure.maxY, key: key)
-        }
-        guard let anim = state.art.island(at: Date()) else { return nil }
-        let img = anim.frame(at: t)
-        return OrbMate(image: img, size: anim.size, feet: 0, key: "art|\(state.art.name)|\(ObjectIdentifier(img).hashValue)")
+        guard desk.active else { return nil }
+        let live = desk.mates.filter { $0.state != "leaving" && desk.sheets[$0.id] != nil }
+        let ai = live.filter(\.ai)
+        guard let a = ai.first(where: { $0.state == "wait" }) ?? ai.first(where: { $0.state == "work" }) ?? live.first(where: { $0.kind == "user" }) ?? live.first,
+              let sheet = desk.sheets[a.id] else { return nil }
+        let pose = a.state == "wait" ? "wait" : a.state == "done" ? "done" : a.state == "sleep" ? "sleep" : "rest"
+        let img = sheet.frame(pose, at: t)
+        let key = "\(a.id)|\(pose)|\(ObjectIdentifier(img).hashValue)"
+        return OrbMate(image: img, size: sheet.size, feet: sheet.size.height - sheet.figure.maxY, key: key)
     }
 }

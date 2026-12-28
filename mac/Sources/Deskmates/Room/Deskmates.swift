@@ -6,7 +6,7 @@ import SwiftUI
 // 島上的角色和房子（原本的 Deskmates 搬進來了：DeskCore 算、DeskArt 畫，存檔還是 Deskmates 那份）：
 // 你、居民、每個 Claude／GPT／Gemini 都在島兩邊走；卡片的「房間」「夥伴」分頁在卡片裡畫（RoomStage.swift、Mates.swift）。
 // 像素一律一格＝1 點（螢幕 2 個像素），跟島上那隻同一個格子。
-// 舊的 Deskmates 還開著時不搶存檔和 47321：先照舊顯示小騎士，它關了才接手。
+// 舊的 Deskmates 還開著時不搶存檔和 47321：島邊先沒有人，它關了才接手。
 
 // 一個角色的圖：一排一個動作（rest 呼吸、walk 走路、sleep 睡覺、done 開心、wait 等），每格 w×h 像素＝w×h 點
 struct MateSheet {
@@ -97,7 +97,8 @@ struct MateInfo: Equatable {
 
 final class DeskmatesLink: ObservableObject {
     @Published private(set) var active = false        // 引擎接手了（舊的 Deskmates 開著時是 false）
-    @Published private(set) var mates: [MateInfo] = []
+    @Published private(set) var mates: [MateInfo] = []         // 在島邊的
+    @Published private(set) var everyone: [MateInfo] = []      // 所有人，在房間的也算（時間旁邊的那位、誰在等你）
     @Published private(set) var build: BuildState?            // 蓋房子：在蓋嗎、手上拿什麼、有哪些零件
     @Published private(set) var roomSize: CGSize?             // 房子的畫面多大（點）
     private(set) var roomZoom = 2                              // 引擎照那個空間畫一格幾個螢幕像素（最多 4；RoomWindow 再整格放大）
@@ -284,6 +285,7 @@ final class DeskmatesLink: ObservableObject {
         retired = [:]
         if active { active = false }
         if !mates.isEmpty { mates = [] }
+        if !everyone.isEmpty { everyone = [] }
         if collection != nil { collection = nil }
         if growth != nil { growth = nil }
         if build != nil { build = nil }
@@ -316,12 +318,10 @@ final class DeskmatesLink: ObservableObject {
         // only the ones on the island (Desk.onIsland: not in the room, not in your hand)
         let list = d.cast.islandMates()
         var fresh: [String: MateSheet] = [:]
-        var mates: [MateInfo] = []
+        var everyone: [MateInfo] = []
         for a in list {
             let look = d.cast.lookKey(a)
-            if d.onIsland(a.id) {
-                mates.append(MateInfo(id: a.id, kind: a.kind, name: a.name, state: a.state, say: a.say ?? "", look: look, label: a.label, icon: a.icon))
-            }
+            everyone.append(MateInfo(id: a.id, kind: a.kind, name: a.name, state: a.state, say: a.say ?? "", look: look, label: a.label, icon: a.icon))
             if let s = sheets[a.id], s.look == look { fresh[a.id] = s; continue }
             if let cg = d.cast.sheet(a), let s = MateSheet(cg: cg, look: look, cell: Sprites.W * 2, Sprites.H * 2, poses: Cast.islandPoses, actor: a) { fresh[a.id] = s }
         }
@@ -333,6 +333,8 @@ final class DeskmatesLink: ObservableObject {
         retired = retired.filter { fresh[$0.key] != nil && !ids.contains($0.key) }
         sheets = fresh
         if !active { active = true }
+        if self.everyone != everyone { self.everyone = everyone }
+        let mates = everyone.filter { d.onIsland($0.id) }
         if self.mates != mates { self.mates = mates }
         // 夥伴分頁比引擎早開：補上，不會一直「讀取中」；來了新專案的 AI，換裝頁也多一個可以換的
         let projects = d.cast.projectNames()

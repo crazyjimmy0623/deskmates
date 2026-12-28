@@ -37,12 +37,13 @@ struct CardBody: View, Equatable {
                 .modifier(RowFrame(ui: s.layoutUI, row: "tabs", on: edit))
                 .offset(x: left.minX, y: left.minY)
             HStack(spacing: 14) {
-                if right.width >= 150 { unityChip.transition(Motion.pop) }     // 卡片窄、右邊擠不下就不放（島邊的泡泡也會說在編譯）
+                // 卡片窄、右邊擠不下就不放（島邊的泡泡也會說在編譯）
+                if right.width >= 150 { unityChip.transition(Motion.pop).allowsHitTesting(false) }
+                if right.width >= 150, s.tab != .settings { UpdateChip() }     // 有新版本（設定那頁自己有一列）
             }
             .animation(Motion.snap, value: s.unity.compiling ? 1 : s.unity.playing ? 2 : 0)
             .frame(width: right.width, height: right.height, alignment: .trailing)
             .offset(x: right.minX, y: right.minY)
-            .allowsHitTesting(false)
             Group {
                 switch s.tab {
                 case .settings:

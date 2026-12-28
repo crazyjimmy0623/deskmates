@@ -3,7 +3,7 @@ import AVFoundation
 import WebKit
 import UniformTypeIdentifiers
 
-// 桌布有三種：影片（mp4/mov 循環播放）、網頁（.html）、像素營火（Campfire.swift）；或不用我們的（OwnWallpaper.swift）
+// 桌布有兩種：影片（mp4/mov 循環播放）、網頁（.html）；或不用我們的（OwnWallpaper.swift）
 protocol DesktopWallpaper: AnyObject {
     func start()
     func buildWindows()
@@ -82,22 +82,15 @@ final class OcclusionGate {
     }
 }
 
-/// 現在用哪張桌布：影片、網頁桌布的路徑，"pixel"＝像素營火，"system"＝你自己的（存在 defaults 的 videoPath）
+/// 現在用哪張桌布：影片、網頁桌布的路徑，"system"＝你自己的（存在 defaults 的 videoPath）
 enum WallpaperChoice {
-    static let pixel = "pixel"
     static var path: String? {
         get { UserDefaults.standard.string(forKey: "videoPath") }
         set { UserDefaults.standard.set(newValue, forKey: "videoPath") }
     }
-    /// 沒選過：以前自己放了營火的圖的人本來就看得到它，照舊；其他人不動他的桌布（Windows 也是選了才有）
-    static func resolve(_ saved: String?, oldCampfire: Bool) -> String { saved ?? (oldCampfire ? pixel : OwnWallpaper.id) }
-    static var now: String { resolve(path, oldCampfire: oldCampfire) }
-    /// 以前那份營火（Wallpaper.swift）。`defaults write com.crazyjimmy0623.deskmates wallpaper -bool false`＝不要它自己出來
-    static var oldCampfire: Bool {
-        let dir = Art.dir.appendingPathComponent("wallpaper")
-        return UserDefaults.standard.object(forKey: "wallpaper") as? Bool ?? true
-            && ["static.png", "layout.json"].allSatisfy { FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path) }
-    }
+    /// 沒選過就不動他的桌布（Windows 也是選了才有）。0.1.17 以前選了內建的像素營火（"pixel"，拿掉了）：換回他自己的
+    static func resolve(_ saved: String?) -> String { saved == nil || saved == "pixel" ? OwnWallpaper.id : saved! }
+    static var now: String { resolve(path) }
 }
 
 // 影片桌布：選的影片存在 WallpaperChoice（卡片的桌布格換）。靜音循環，被視窗全部蓋住時暫停

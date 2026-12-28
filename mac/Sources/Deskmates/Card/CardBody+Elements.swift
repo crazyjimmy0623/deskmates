@@ -226,7 +226,7 @@ extension CardBody {
     func clock(compact: Bool, centered: Bool = false) -> some View {
         HStack(spacing: compact ? 12 : 18) {
             if centered { Spacer(minLength: 0) }
-            ClockMate(desk: s.desk, show: s.musicShow, compact: compact, fallback: s.art.pet ?? s.art.idle)
+            ClockMate(desk: s.desk, show: s.musicShow, compact: compact)
             ClockHit(show: s.musicShow) {
             if let m = s.message {
                 Glyphs.text(m)
@@ -345,7 +345,7 @@ extension CardBody {
     }
 
     // GPT／Gemini 複查在跑
-    func reviewerRow(_ k: Walker.Kind) -> some View {
+    func reviewerRow(_ k: Reviewer) -> some View {
         HStack(spacing: 10) {
             Image(systemName: k == .gpt ? "antenna.radiowaves.left.and.right" : "sparkles")
                 .foregroundStyle(k == .gpt ? Palette.green : Color(red: 0.45, green: 0.65, blue: 1))

@@ -1,0 +1,40 @@
+/* The island saying there is a newer version (update.js). The bar itself grows (--bar, isle.css); these
+   are the words and buttons on it, and the ring beside the clock. */
+/* Growing: past it by a little and back (the Mac's spring, response 0.46, damping 0.68). */
+.shell.speaking:not(.open) {
+  transition: width 0.7s linear(0, 0.091, 0.289, 0.509, 0.705, 0.856, 0.959, 1.019, 1.047, 1.054, 1.049, 1.038, 1.026, 1.016, 1.008, 1.002, 0.999, 0.997, 0.997, 0.997, 1),
+    height 0.34s var(--close), border-radius 0.34s var(--close), top 0.34s var(--close), background 0.2s;
+}
+@media (prefers-reduced-motion: reduce) { .shell.speaking:not(.open) { transition: width 0.3s ease-in-out; } }
+.say {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; visibility: hidden;
+  font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); white-space: nowrap;
+  opacity: 0; filter: blur(4px); pointer-events: none; transition: opacity 0.12s ease-out, filter 0.12s ease-out, visibility 0s 0.12s;
+}
+.speaking:not(.open) .say { visibility: visible; opacity: 1; filter: none; pointer-events: auto; transition: opacity 0.26s ease-out 0.1s, filter 0.26s ease-out 0.1s; }
+.open .say { transition: none; }
+.sl, .sr { display: flex; align-items: center; flex: none; transition: transform 0.12s ease-out; }
+/* Sliding out from behind the island, as the battery and the clock do. */
+.sl { padding: 0 14px 0 7px; gap: 7px; transform: translateX(14px); }
+.sr { padding: 0 5px 0 14px; gap: 6px; transform: translateX(-14px); }
+.speaking .sl, .speaking .sr { transform: none; transition: transform 0.45s var(--open) 0.1s; }
+.say .aside { padding-right: 13px; }
+.aside { color: var(--label-2); }
+.say button, .status button { font-family: inherit; border: 0; }
+.say .later {
+  width: 26px; height: 26px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--fill); color: var(--label-2);
+  transition: background 0.18s ease-in-out, transform 0.2s var(--press), opacity 0.2s;
+}
+.say .later svg.ic { width: 10px; height: 10px; }
+.say .later:hover { background: var(--fill-hi); }
+.say .act.pri:hover, .status .uchip.pri:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
+.say button:active, .status button:active { transform: scale(0.94); opacity: 0.8; }
+.say button:focus-visible, .status button:focus-visible { outline: 2px solid var(--label); outline-offset: 1px; }
+/* The battery and the clock make room at once, and come back when the bar is its own size again. */
+.speaking:not(.open) .lobes > span { opacity: 0; filter: blur(4px); transition: opacity 0.09s ease-out, filter 0.09s ease-out; }
+.lobes .uring { margin-left: 3px; animation: uchip-in 0.28s var(--open); }
+.uring { display: block; flex: none; }
+.uring .arc { transform-origin: 50% 50%; animation: uring 0.9s linear infinite; }
+@keyframes uring { to { transform: rotate(360deg); } }
+.status .uchip.pri { background: var(--accent); color: var(--on-text); }
+.status button.uchip { cursor: default; }

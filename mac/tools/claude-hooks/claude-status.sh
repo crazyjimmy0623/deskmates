@@ -1,6 +1,6 @@
 #!/bin/bash
-# Claude Code hook：記下這個 session 現在是 working／waiting／done、在做什麼，給 Deskmates 看（島兩邊走的小騎士、卡片裡的清單）
-# 做超過 30 秒才做完、或在等你按允許時，叫小騎士（Deskmates）從動態島下面跳出來說
+# Claude Code hook：記下這個 session 現在是 working／waiting／done、在做什麼，給 Deskmates 看（島兩邊走的角色、卡片裡的清單）
+# 做超過 30 秒才做完、或在等你按允許時，叫 Deskmates 從動態島下面跳出來說
 # 用法（settings.json 的 hooks）：claude-status.sh working|waiting|done|end   stdin＝hook 的 JSON
 # 寫的檔：~/.cache/claude-status/<session>＝「狀態<TAB>時間<TAB>資料夾<TAB>在做什麼<TAB>標題來源<TAB>tty<TAB>終端機 app<TAB>在問什麼」，
 #   來源 t＝transcript 裡的標題；tty、app 給 Deskmates 點清單時跳到那個視窗；在問什麼＝等你時 Notification hook 的那句（不知道寫 -）

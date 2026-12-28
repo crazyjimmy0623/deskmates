@@ -1,18 +1,16 @@
 import DeskArt
 import SwiftUI
 
-// 島邊的一群：小騎士，每個 Claude、在跑的 GPT／Gemini（codex exec、agy -p）也各一隻小騎士，頭上有記號。
+// 島邊的一群：你、居民，每個在跑的 AI 各一個，頭上有記號（名單在 Deskmates.swift）。
 // 大家腳踩在島的底邊那條線上，在島兩邊走來走去，走到中間就從島後面穿過去（系統的島畫在所有視窗上面）。
 // 走累了會停、躲在島邊探頭；島突然變大會嚇一跳被擠出去；滑鼠靠近時停著的會轉頭看。
 // Claude 做事中＝走走停停；等你回覆＝走到島外面跳、黃色驚嘆號；剛做完＝舉手跳、綠勾，坐在島邊休息一下再走回島裡
 
 // 走路的狀態，IslandController 每格算一次（滑鼠碰到也要知道牠在哪）
 struct Walker: Identifiable, Equatable {
-    enum Kind: Equatable { case knight, claude, gpt, gemini, mate }   // mate＝Deskmates 的角色（Deskmates.swift）
     enum Mode: Equatable { case walk, idle, hop, cheer, peek, startle, held, typing }   // held＝腳離地（抓著、在飛）；typing＝跟著你打字
 
     let id: String
-    let kind: Kind
     var state: ClaudeState
     var since: Date                     // 進到這個 state 的時間
     var x: CGFloat = 0                  // 腳底中心離島中線多遠（0＝躲在島後面）
@@ -25,7 +23,7 @@ struct Walker: Identifiable, Equatable {
     var rest: Double = 0                // 做完了坐在島邊休息幾秒
     var startle: Double = 0             // 嚇一跳還要跳幾秒
     var peekClock: Double = 0
-    var busy = false                    // 小騎士：Unity 在編譯，站著等
+    var busy = false                    // 你：Unity 在編譯，站著等
     var leaving = false                 // 結束了：走回島裡就拿掉
     var arriving = true                 // 剛從島裡走出來：整隻出來以前淡淡的（WalkingLayer.seen）
     var held = false                    // 被滑鼠抓著拖：腳離地、不自己走
@@ -43,25 +41,18 @@ struct Walker: Identifiable, Equatable {
     var whoaAt = -100.0, bumpAt = -100.0
 
     static let speed: CGFloat = 22      // 每秒走幾點
-    static let knightID = "knight"
 
-    var knight: Bool { kind == .knight }
-    var mate: Bool { kind == .mate }
     var mateID: String { String(id.dropFirst(5)) }   // "mate:<Deskmates 的 id>"
     var asleep = false                  // Deskmates 的角色：你離開電腦，他睡著
     var ai = false                      // Deskmates 的 AI 夥伴（Claude、GPT、Gemini）：等你／做完頭上有記號
     var fig = CGSize(width: 28, height: 38)   // Deskmates 的角色：身體多大（含 1 點描框），擋多寬、摸不摸得到照這個
-    private var agent: Bool { kind == .gpt || kind == .gemini }
 
-    init(id: String, kind: Kind, state: ClaudeState, since: Date) {
+    init(id: String, state: ClaudeState, since: Date) {
         self.id = id
-        self.kind = kind
         self.state = state
         self.since = since
         cheer = Self.cheers(state, since)
     }
-
-    static func makeKnight() -> Walker { Walker(id: knightID, kind: .knight, state: .working, since: Date()) }
 
     // 只比畫面用得到的：計時器每格都在變，全比的話站著不動也會每秒重畫 30 次
     static func == (a: Walker, b: Walker) -> Bool {
@@ -94,9 +85,9 @@ struct Walker: Identifiable, Equatable {
         fast = 2
     }
 
-    /// inner＝走到這裡整隻在島外面，outer＝最遠走到哪，w＝自己多寬，slot＝第幾隻在等你（停的位置錯開），
+    /// inner＝走到這裡整隻在島外面，outer＝最遠走到哪，w＝自己多寬，
     /// sleeping＝深夜，look＝滑鼠在附近時的 x（停著的會轉頭看）。回傳 false＝可以拿掉了
-    mutating func step(_ dt: Double, inner: CGFloat, outer: CGFloat, w: CGFloat, slot: Int = 0,
+    mutating func step(_ dt: Double, inner: CGFloat, outer: CGFloat, w: CGFloat,
                        sleeping: Bool = false, typing: Bool = false, look: CGFloat? = nil) -> Bool {
         if arriving, held || air || abs(x) >= inner - w { arriving = false }   // 整隻出來了（或被抓起來）：之後照常畫
         if held || air { mode = .held; goal = nil; return true }             // 被抓起來、放手還在飛：Carry.swift 在動它
@@ -133,21 +124,17 @@ struct Walker: Identifiable, Equatable {
         }
         switch state {
         case .waiting:
-            let spot = (slot % 2 == 0 ? -1 : 1) * (inner + 8 + CGFloat(slot / 2) * (w + 4))
-            if walk(to: spot, dt, fast: 1.6) { mode = .hop }
+            if walk(to: -(inner + 8), dt, fast: 1.6) { mode = .hop }
         case .done:
             if cheer > 0 {
                 if abs(x) < inner + 4 { _ = walk(to: side * (inner + 8), dt, fast: 1.6) } else {
                     mode = .cheer
                     cheer -= dt
-                    if cheer <= 0 { rest = agent ? 15 : 40 }
+                    if cheer <= 0 { rest = 40 }
                 }
             } else if rest > 0 {
                 rest -= dt
                 if abs(x) < inner + 4 { _ = walk(to: side * (inner + 8), dt) } else { mode = .idle; face(look) }
-                if rest <= 0, agent { leaving = true }
-            } else if agent {
-                leaving = true
             } else if walk(to: 0, dt) {
                 mode = .idle
             }

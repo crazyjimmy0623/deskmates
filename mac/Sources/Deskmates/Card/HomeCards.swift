@@ -52,7 +52,7 @@ struct WallpaperCard: View {
                 if let item, let t = lib.thumbs[item.id] {
                     Image(nsImage: t)
                         .resizable()
-                        .interpolation(item.kind == .pixel ? .none : .medium)
+                        .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
                         .id(item.id)
                         .transition(.opacity)

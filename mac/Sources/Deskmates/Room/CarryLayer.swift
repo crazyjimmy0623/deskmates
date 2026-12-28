@@ -5,8 +5,9 @@ import QuartzCore
 // 在島和房間視窗之間、在空中的角色（Windows 是 src/main/carry.js 和 src/renderer/room/carry.js）：每個螢幕一塊蓋滿、點不到的透明面板，飛到哪台就畫在哪台。
 // ・抓著的拖出原本那邊：掛在滑鼠下面晃，在房間視窗上面時是房間裡的大小，越靠近島越接近島上的大小（heldK）。
 //   放手在房間視窗裡＝從手上掉到下面最近的格子（DeskRoom.arrive）；其他地方＝飛回島邊站好。
-// ・打開房間：放進房間的人從島邊站的地方起飛，等房間長好就飛進去落地。關掉房間：從房間裡的位置飛回島邊，左右排開。
-// 誰在房間由 Desk.place 記下；在空中的兩邊都不算（Desk.carried）
+// ・打開房間：大家從島邊站的地方起飛，等房間長好就飛進去落地。關掉房間：從房間裡的位置飛回島邊，左右各半排開。
+//   卡片開著、浮球時島邊沒人站：從房間按鈕（球）裡長大飛出來，回去時越飛越小、鑽進去。
+// 誰在房間由 Desk.place 記下；在空中的兩邊都不算（Desk.carried）。換手時兩邊一起畫一下下，中間不會空一格（landed）
 
 final class CarryLayer {
     static let shared = CarryLayer()
@@ -33,6 +34,10 @@ final class CarryLayer {
         var held = false                       // 在滑鼠手上
         var waiting = false                    // 站在起飛的地方等房間長好
         var toRoom = false                     // 正飛進房間
+        var inside = false                     // 在島裡面，飛出來才看得到
+        var landed: Double?                    // 回到島邊的那一刻：等島畫出他才拿掉
+        var seen = 0                           // 島畫著他幾格了
+        var stand = "rest"                     // 站著的樣子（睡著的是 sleep，跟島上一樣）
         var flight: Flight?
         init(_ id: String, _ sheet: MateSheet, dir: CGFloat, k: CGFloat, hand: CGPoint) {
             self.id = id; self.sheet = sheet; self.dir = dir < 0 ? -1 : 1; self.k = k; self.hand = hand
@@ -41,6 +46,7 @@ final class CarryLayer {
 
     private struct Flight {
         let from: CGPoint, to: CGPoint, k0: CGFloat, k1: CGFloat, deg0: Double, t0: Double, time: Double, arc: CGFloat
+        let out: Bool, into: Bool               // 從島裡出來（淡進來）、鑽進島裡（淡出）
         let land: () -> Void
     }
 
@@ -72,29 +78,52 @@ final class CarryLayer {
             desk.engine?.room.arrive(f.id, x: p.x, y: p.y)
             return linger(f)
         }
-        guard let spot = island?.landing(near: f.hand, width: f.sheet.figure.width + 2) else {
+        toIsland(f, island?.landing(near: f.hand, width: f.sheet.figure.width + 2), delay: 0) { [weak self] in self?.desk?.place(f.id, inRoom: false) }
+    }
+
+    /// 飛回島邊站好；spot 是 nil（卡片開著、浮球）就鑽進島裡，later＝卡片收起來時站哪
+    private func toIsland(_ f: Flier, _ spot: (x: CGFloat, feet: CGPoint)?, later: CGFloat? = nil, delay: Double, _ done: @escaping () -> Void) {
+        if let spot {
+            let to = handOver(spot.feet, f.sheet, 1)
+            f.dir = to.x < f.hand.x ? -1 : 1
+            fly(f, to: to, k1: 1, delay: delay) { [weak self] in
+                self?.island?.land(f.id, x: spot.x, dir: f.dir)
+                done()
+                f.landed = self?.now
+            }
+        } else if Config.shared.matesOn, let p = island?.insideSpot {
+            fly(f, to: middleAt(p, f.sheet, Self.tiny), k1: Self.tiny, delay: delay, into: true) { [weak self] in
+                if let later { self?.island?.land(f.id, x: later) }
+                done()
+                self?.remove(f)
+            }
+        } else {
             remove(f)
-            return desk.place(f.id, inRoom: false)
-        }
-        fly(f, to: handOver(spot.feet, f.sheet, 1), k1: 1, delay: 0) { [weak self] in
-            self?.island?.land(f.id, x: spot.x)
-            self?.desk?.place(f.id, inRoom: false)
+            done()
         }
     }
+    private static let tiny: CGFloat = 0.3         // 在島裡面時多小
 
     // MARK: 開、關房間
 
-    /// 房間打開：放進房間的人從島上起飛（先抓起來，房間才不會在門口多一個），等房間長好就飛進去
+    /// 房間打開：大家從島上起飛（先抓起來，房間才不會在門口多一個），等房間長好就飛進去
     func roomOpening(_ desk: DeskmatesLink) {
         self.desk = desk
         guard let e = desk.engine else { return }
-        let here = Set(e.actors.list().map(\.id))
-        let ids = e.roomCast.filter { here.contains($0) && !e.carried.contains($0) }.sorted()
+        let asleep = Set(desk.mates.filter { $0.state == "sleep" }.map(\.id))
+        let ids = e.gather()
         e.lift(ids)
         e.roomOpen = true
         for id in ids {
-            guard let sheet = desk.sheet(for: id), let spot = island?.takeOff(id) else { e.land(id); continue }
-            let f = Flier(id, sheet, dir: spot.dir, k: 1, hand: handOver(spot.feet, sheet, 1))
+            guard let sheet = desk.sheet(for: id), let island else { e.land(id); continue }
+            let f: Flier
+            if let spot = island.takeOff(id) {
+                f = Flier(id, sheet, dir: spot.dir, k: 1, hand: handOver(spot.feet, sheet, 1))
+            } else if let p = island.insideSpot {
+                f = Flier(id, sheet, dir: 1, k: Self.tiny, hand: middleAt(p, sheet, Self.tiny))
+                f.inside = true
+            } else { e.land(id); continue }
+            if asleep.contains(id) { f.stand = "sleep" }
             f.waiting = true
             add(f)
         }
@@ -102,18 +131,26 @@ final class CarryLayer {
     }
 
     private func launch() {
-        let waiting = fliers.filter(\.waiting)
+        // 照站的左右順序飛，路線不會交叉；人多時七個一排
+        let waiting = fliers.filter(\.waiting).sorted { $0.hand.x < $1.hand.x }
+        let late = min(0.07, 0.5 / Double(max(1, waiting.count)))
         for (i, f) in waiting.enumerated() {
             f.waiting = false
-            let fx = 0.5 + (Double(i) - Double(waiting.count - 1) / 2) * 0.09, fy = 0.62
+            let (fx, fy) = Self.roomSpot(i, of: waiting.count)
             guard let pic = desk?.roomCamera.picture, pic.width > 0,
                   let to = RoomWindow.shared.screenPoint(fx * pic.width, fy * pic.height) else { remove(f); desk?.engine?.land(f.id); continue }
             f.toRoom = true
-            fly(f, to: to, k1: roomK, delay: Double(i) * 0.07) { [weak self] in
+            fly(f, to: to, k1: roomK, delay: Double(i) * late, out: f.inside) { [weak self] in
                 self?.desk?.engine?.land(f.id)
                 self?.desk?.engine?.room.arrive(f.id, x: fx, y: fy)
+                self?.linger(f)
             }
         }
+    }
+    /// n 個人飛進房間，第 i 個（由左到右）從畫面的哪裡放下來（0…1）
+    static func roomSpot(_ i: Int, of n: Int) -> (Double, Double) {
+        let rows = (n + 6) / 7, row = i % rows, inRow = (n - row + rows - 1) / rows
+        return (0.5 + (Double(i / rows) - Double(inRow - 1) / 2) * 0.09, 0.62 - Double(row) * 0.1)
     }
 
     /// 房間關掉（畫面拆掉前叫）：房子裡的人從站的地方飛回島邊；還在飛進去的掉頭
@@ -129,28 +166,33 @@ final class CarryLayer {
         e.lift(ids)
         e.roomOpen = false
         opening = nil
-        var i = 0
-        for f in fliers where f.waiting || f.toRoom { f.waiting = false; f.toRoom = false; home(f, index: i, delay: 0); i += 1 }
+        var back: [Flier] = []
+        for f in fliers where f.waiting || f.toRoom {
+            if f.waiting, f.inside { remove(f); e.land(f.id); continue }      // 還沒從島裡出來：不用出來了
+            f.waiting = false; f.toRoom = false; f.flight = nil
+            back.append(f)
+        }
         for id in ids {
             guard let sheet = desk.sheet(for: id), let feet = starts[id] ?? middle else { e.land(id); continue }
             let f = Flier(id, sheet, dir: 1, k: k0, hand: handOver(feet, sheet, k0))
             add(f)
-            home(f, index: i, delay: Double(i) * 0.06)
-            i += 1
+            back.append(f)
         }
+        // 左邊一半的人站島的左邊，右邊一半站右邊，越旁邊的站越外面
+        back.sort { $0.hand.x < $1.hand.x }
+        let late = min(0.05, 0.35 / Double(max(1, back.count)))
+        for (n, f) in back.enumerated() { home(f, index: Self.side(n, of: back.count), delay: Double(n) * late) }
+    }
+    /// n 個人由左到右的第 i 個，回到島邊是第幾個位子（IslandController.landingX：偶數在右、奇數在左，越大越外面）
+    static func side(_ i: Int, of n: Int) -> Int {
+        let left = n / 2
+        return i < left ? 2 * (left - 1 - i) + 1 : 2 * (i - left)
     }
 
-    /// 飛回島邊排開：左右輪流，越後面越外面
     private func home(_ f: Flier, index i: Int, delay: Double) {
-        let land = { [weak self] in self?.desk?.engine?.land(f.id); return }
-        guard let foot = island?.islandFoot else { remove(f); return land() }
-        let side: CGFloat = i % 2 == 0 ? 1 : -1
-        let near = CGPoint(x: foot.x + side * CGFloat(60 + 34 * (i / 2)), y: foot.y)
-        guard let spot = island?.landing(near: near, width: f.sheet.figure.width + 2) else { remove(f); return land() }
-        fly(f, to: handOver(spot.feet, f.sheet, 1), k1: 1, delay: delay) { [weak self] in
-            self?.island?.land(f.id, x: spot.x)
-            land()
-        }
+        if desk?.engine?.actors.list().first(where: { $0.id == f.id })?.state == "sleep" { f.stand = "sleep" }
+        let spot = island?.landing(index: i, width: f.sheet.figure.width + 2), open = island?.expanded == true
+        toIsland(f, open ? nil : spot, later: spot?.x, delay: delay) { [weak self] in self?.desk?.engine?.land(f.id) }
     }
 
     // MARK: 飛、畫
@@ -169,10 +211,15 @@ final class CarryLayer {
         CGPoint(x: feet.x, y: feet.y + (sheet.figure.height - Walker.hold) * k)
     }
 
-    private func fly(_ f: Flier, to: CGPoint, k1: CGFloat, delay: Double, land: @escaping () -> Void) {
+    /// 身體中間在 p 時手在哪
+    private func middleAt(_ p: CGPoint, _ sheet: MateSheet, _ k: CGFloat) -> CGPoint {
+        CGPoint(x: p.x, y: p.y + (sheet.figure.height / 2 - Walker.hold) * k)
+    }
+
+    private func fly(_ f: Flier, to: CGPoint, k1: CGFloat, delay: Double, out: Bool = false, into: Bool = false, land: @escaping () -> Void) {
         let d = hypot(to.x - f.hand.x, to.y - f.hand.y)
         f.flight = Flight(from: f.hand, to: to, k0: f.k, k1: k1, deg0: f.deg, t0: now + delay,
-                          time: 0.42 + min(0.3, Double(d) / 2400), arc: min(56, d * 0.14), land: land)
+                          time: 0.42 + min(0.3, Double(d) / 2400), arc: min(56, d * 0.14), out: out, into: into, land: land)
     }
 
     private func tick() {
@@ -191,10 +238,14 @@ final class CarryLayer {
                 f.hand = CGPoint(x: fl.from.x + (fl.to.x - fl.from.x) * e, y: fl.from.y + (fl.to.y - fl.from.y) * e + fl.arc * sin(.pi * e))
                 f.k = fl.k0 + (fl.k1 - fl.k0) * e
                 f.deg = fl.deg0 * Double(1 - e)
-                draw(f, "dangle", t)
-                if u >= 1 { f.flight = nil; fl.land(); linger(f) }
+                draw(f, "dangle", t, alpha: min(fl.out ? u / 0.18 : 1, fl.into ? (1 - u) / 0.3 : 1))
+                if u >= 1 { f.flight = nil; fl.land() }
             } else if f.waiting {
-                draw(f, "rest", t)
+                if !f.inside { draw(f, f.stand, t) }
+            } else if let l = f.landed {
+                draw(f, f.stand, t)
+                if island?.stands(f.id) == true { f.seen += 1 }
+                if f.seen > 3 || t - l > 0.6 { remove(f) }
             }
         }
         if fliers.isEmpty { stop() }
@@ -215,7 +266,7 @@ final class CarryLayer {
         tick()
     }
 
-    /// 落地了：再留幾格，等島（每拍）或房子（下一張圖）畫出他才拿掉，中間不會空一下
+    /// 落在房間：再留幾格，等房子的下一張圖畫出他才拿掉，中間不會空一下
     private func linger(_ f: Flier) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in self?.remove(f) }
     }
@@ -256,7 +307,7 @@ final class CarryLayer {
     }
 
     /// 掛在手下面：頭頂在手上面 Walker.hold 點（跟島上抓著一樣），繞手轉 deg 度（順時針為正），k 倍大
-    private func draw(_ f: Flier, _ pose: String, _ t: Double) {
+    private func draw(_ f: Flier, _ pose: String, _ t: Double, alpha: Double = 1) {
         // 動作從哪一格開始是跟島上同一張圖一起記的（MateSheet.playback），所以時間也要用同一種
         guard let p = panel(at: f.hand), let pic = outline(f.sheet.frame(pose, at: Date().timeIntervalSinceReferenceDate), scale: p.backingScaleFactor) else { return }
         let w = f.sheet.size.width + 2, h = f.sheet.size.height + 2
@@ -270,6 +321,7 @@ final class CarryLayer {
         s.anchorPoint = CGPoint(x: hx / w, y: 1 - hy / h)
         s.position = CGPoint(x: f.hand.x - p.frame.minX, y: f.hand.y - p.frame.minY)
         s.transform = CATransform3DConcat(CATransform3DMakeScale(f.dir * f.k, f.k, 1), CATransform3DMakeRotation(-CGFloat(f.deg) * .pi / 180, 0, 0, 1))
+        s.opacity = Float(max(0, alpha))
         s.isHidden = false
         CATransaction.commit()
     }

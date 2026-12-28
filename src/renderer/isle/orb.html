@@ -106,6 +106,14 @@
     .bars i:nth-child(4) { animation-duration: 560ms; animation-delay: -90ms; }
     .lobe:not(.on) .bars i { animation: none; } /* not showing: no frames for it */
     @keyframes lvl { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+    /* A newer version (update.js ring): beside the clock, or after the song's bars. */
+    .up { display: none; }
+    .up.on { display: block; animation: upin 280ms cubic-bezier(.32,1.32,.5,1); }
+    .uring { display: block; }
+    .uring .arc { transform-origin: 50% 50%; animation: uring 900ms linear infinite; }
+    .lobe:not(.on) .arc { animation: none; }
+    @keyframes upin { from { opacity: 0; transform: scale(.6); } }
+    @keyframes uring { to { transform: rotate(360deg); } }
     /* The mate, standing on the ball. It rides the drop: hops when picked up, leans as it is carried. */
     .mate { position: absolute; left: 156px; top: 0; transform-origin: 50% 100%; cursor: grab; touch-action: none;
       transition: opacity 220ms ease, margin-top 320ms cubic-bezier(.3,1.3,.5,1); will-change: transform; }
@@ -124,10 +132,11 @@
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="goo" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
     <feGaussianBlur stdDeviation="3.6"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10"/></filter></svg>
   <div class="goo" aria-hidden="true"><i class="g-drop"><i class="g-ball"></i></i><i class="g-lobe g-time"></i><i class="g-lobe g-song"></i></div>
-  <div class="lobe time" role="button"><span class="in"><span class="clock"></span></span></div>
-  <div class="lobe song" role="button"><span class="in"><img class="art" alt=""><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span></span></div>
+  <div class="lobe time" role="button"><span class="in"><span class="clock"></span><span class="up"></span></span></div>
+  <div class="lobe song" role="button"><span class="in"><img class="art" alt=""><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="up"></span></span></div>
   <div class="mate"><img alt=""></div>
   <button type="button" aria-label="Deskmates" title="滑入即展開，按住拖曳可移動"><span class="drop" aria-hidden="true"><span class="ball"><svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20.6"/></svg><span class="low-dot"></span></span></span></button>
+  <script src="update.js"></script>
   <script src="orb.js"></script>
 </body>
 </html>

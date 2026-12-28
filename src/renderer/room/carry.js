@@ -4,9 +4,12 @@
 // - carried out of either: hanging under the pointer, swinging, at the room's size over the room window and
 //   the island's elsewhere. Let go on the room window: down from the hand onto the nearest tile below
 //   (room.js arrive); anywhere else: they fly to the island's edge and stand there.
-// - the room opening: the ones who live in it take off from where they stand by the island and, once the
-//   window has grown, fly in and land. Closing: they fly back from where they stand in it to the island's
-//   edge, sides taken in turn; the ones still on the way in turn back.
+// - the room opening: everyone takes off from where they stand by the island and, once the window has grown,
+//   flies in and lands. Closing: they fly back from where they stand in it to the island's edge, half to each
+//   side; the ones still on the way in turn back. With the card open, or as the ball, they come out of the
+//   island growing and go into it shrinking.
+// Whoever changes hands is drawn on both sides for a frame or two, alike, never on neither: the island's or
+// the room's own picture goes only once ours is there ('drawn'), ours once theirs is ('stood', painted()).
 // Drawn on this page, a see-through sheet over the room window's whole screen (windows.js carryTop lifts it
 // over every window meanwhile), in a canvas of its own outside <body>, so the window fading as it closes
 // doesn't take them along. Points are the sheet's own (CSS pixels from its corner).
@@ -14,7 +17,9 @@
   const { state } = RoomApp;
   const geo = () => RoomWin.carry;
   const HAND = 3.5; // the hand holds them this many mini pixels down from the top of their box (isle.js HOLD)
-  const LINGER = 80; // ms a landed one stays drawn, till the island or the room draws them (no gap between)
+  const LINGER_MAX = 600; // ms a landed one stays drawn at most, waiting to hear that the island or the room draws them
+  const FRAME = 20; // ms: gone with the next frame
+  const INSIDE = 0.3; // coming out of the island or going into it: this much of their size there
   const ARRIVE_MAX = 700; // ms the room has to take one in before the one in the air goes anyway
   const WAIT_MAX = 3000; // the window not grown by then: they fly in anyway
   const RIM = '#1C1C1C'; // the one-pixel dark rim, as the island draws its mates
@@ -26,6 +31,7 @@
   const ctx = cv.getContext('2d');
   const tmp = document.createElement('canvas');
   const sil = document.createElement('canvas');
+  const pic = document.createElement('canvas');
   const fliers = new Map();
   let raf = 0;
   let last = 0;
@@ -44,6 +50,7 @@
     return {
       id, actor: actorOf(id), dir: o.dir < 0 ? -1 : 1, k: o.k > 0 ? o.k : isleK(), hand: { x: o.x, y: o.y }, deg: 0, sw: null,
       held: false, fromIsle: false, waiting: false, toRoom: false, intoRoom: false, flight: null, until: 0,
+      a: 1, pose: 'dangle', inside: false, frames: -1,
     };
   }
   // Swinging on from where it was (the island's or the room's pendulum, Common.swing), the hand here.
@@ -104,11 +111,26 @@
       desk.send('carry', { op: 'place', id: f.id, room: true });
       return;
     }
-    const s = await desk.invoke('carry:spot', { x: f.hand.x, y: f.hand.y }).catch(() => null);
+    const s = await desk.invoke('carry:spot', { id: f.id, x: f.hand.x, y: f.hand.y }).catch(() => null);
     if (!alive(f)) return;
     if (!s) { remove(f); desk.send('carry', { op: 'place', id: f.id, room: false }); return; }
-    fly(f, { x: s.hx, y: s.hy }, s.k, 0, () => desk.send('carry', { op: 'place', id: f.id, room: false, isleX: s.x }));
+    toIsle(f, s, 0, { op: 'place', id: f.id, room: false });
   }
+  // Down by the island (or into it): then `word` tells main.
+  function toIsle(f, s, delay, word) {
+    const k = s.in ? s.k * INSIDE : s.k;
+    const to = s.in ? middleAt(s.hx, s.hy, k) : { x: s.hx, y: s.hy };
+    const dir = !s.in && Number.isFinite(s.x) ? (to.x < f.hand.x ? -1 : 1) : f.dir;
+    fly(f, to, k, delay, () => {
+      desk.send('carry', { ...word, isleX: s.x, dir });
+      if (s.in) remove(f);
+      else f.pose = 'rest'; // standing, as the island is about to draw them
+    });
+    f.dir = dir;
+    f.flight.into = !!s.in;
+  }
+  // The hand of one whose middle is at x, y, k points a mini pixel.
+  const middleAt = (x, y, k) => ({ x, y: y - (Sprites.MINI.H / 2 - HAND) * k });
 
   // Coming down in the room at c (canvas device pixels): the room takes them in once main says they're in
   // it (room.js syncActors -> arrive), and this one goes a moment after (arrived).
@@ -120,17 +142,30 @@
   }
   function arrived(id) {
     const f = fliers.get(id);
-    if (f?.intoRoom) f.until = Math.min(f.until, Date.now() + LINGER);
+    if (f?.intoRoom) f.inRoom = true;
+  }
+  // The room has drawn itself (room.js tick): whoever is in it now is on its picture.
+  function painted() {
+    for (const f of fliers.values()) if (f.intoRoom && f.inRoom) f.until = Math.min(f.until, Date.now() + FRAME);
+  }
+  // The island has drawn the one who landed there.
+  function stood(id) {
+    const f = fliers.get(id);
+    if (f && !f.held && !f.flight && f.until) f.until = Math.min(f.until, Date.now() + FRAME);
   }
 
   // ---- The room opening and closing ----
 
-  // Taken off the island where they stood: they wait there, standing, till the window has grown.
+  // Taken off the island where they stood: they wait there, standing, till the window has grown. (Out of the
+  // island: not to be seen till they fly.)
   function wait(spots) {
     for (const s of spots || []) {
       if (!s?.id || !Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
       const f = flier(s.id, s);
       f.waiting = true;
+      f.pose = 'rest';
+      f.inside = !!s.in;
+      if (f.inside) { f.k *= INSIDE; f.hand = middleAt(s.x, s.y, f.k); } else f.frames = 0;
       add(f);
     }
     opening = Date.now();
@@ -138,18 +173,23 @@
 
   function launch() {
     const g = geo();
-    const list = [...fliers.values()].filter((f) => f.waiting);
+    // Left to right as they stand, so their ways don't cross; in rows of seven with many.
+    const list = [...fliers.values()].filter((f) => f.waiting).sort((a, b) => a.hand.x - b.hand.x);
+    const rows = Math.ceil(list.length / 7), late = Math.min(0.07, 0.5 / list.length);
     const W = RoomApp.canvas.width, H = RoomApp.canvas.height;
     list.forEach((f, i) => {
       f.waiting = false;
       if (!g.open() || !(W > 0 && H > 0)) { remove(f); desk.send('carry', { op: 'land', id: f.id }); return; }
-      const fx = 0.5 + (i - (list.length - 1) / 2) * 0.09, fy = 0.62;
+      f.pose = 'dangle';
+      const row = i % rows, inRow = Math.ceil((list.length - row) / rows);
+      const fx = 0.5 + (Math.floor(i / rows) - (inRow - 1) / 2) * 0.09, fy = 0.62 - row * 0.1;
       const c = { x: fx * W, y: fy * H };
       f.toRoom = true;
-      fly(f, g.fromCanvas(c.x, c.y), g.charK(), i * 0.07, () => {
+      fly(f, g.fromCanvas(c.x, c.y), g.charK(), i * late, () => {
         intoRoom(f, c);
         desk.send('carry', { op: 'land', id: f.id });
       });
+      f.flight.out = f.inside;
     });
   }
 
@@ -160,15 +200,19 @@
     opening = 0;
     const k0 = g.charK();
     const middle = g.fromCanvas(RoomApp.canvas.width / 2, RoomApp.canvas.height * 0.6);
-    let i = 0;
+    const back = [];
     // Still waiting, on the way in, or just down in it: they turn back.
     for (const f of [...fliers.values()]) {
       if (!(f.waiting || f.toRoom || (f.intoRoom && want.has(f.id)))) continue;
-      f.waiting = f.toRoom = f.intoRoom = false;
+      // (Not out of the island yet: they just stay in it.)
+      if (f.waiting && f.inside) { remove(f); desk.send('carry', { op: 'land', id: f.id }); continue; }
+      f.waiting = f.toRoom = f.intoRoom = f.inRoom = false;
       f.until = 0;
+      f.flight = null;
+      f.pose = 'dangle';
       state.arrivals.delete(f.id);
       RoomApp.lift(f.id);
-      home(f, i++, 0);
+      back.push(f);
     }
     for (const id of want) {
       if (fliers.has(id)) continue;
@@ -178,18 +222,20 @@
       const f = flier(id, { ...handOver(feet, k0), dir: v?.facing ?? 1, k: k0 });
       if (v) f.actor = v.actor;
       add(f);
-      home(f, i, i * 0.06);
-      i += 1;
+      back.push(f);
     }
+    // The left half of them to the island's left, the others to its right, the ones farthest out farthest off.
+    back.sort((a, b) => a.hand.x - b.hand.x);
+    const left = Math.floor(back.length / 2), late = Math.min(0.05, 0.35 / back.length);
+    back.forEach((f, n) => home(f, n < left ? 2 * (left - 1 - n) + 1 : 2 * (n - left), n * late));
   }
 
   // Back to the island's edge, the i-th: sides in turn, the later ones farther out (isle.js landingSpot).
   async function home(f, i, delay) {
-    f.flight = null;
-    const s = await desk.invoke('carry:spot', { i }).catch(() => null);
+    const s = await desk.invoke('carry:spot', { id: f.id, i }).catch(() => null);
     if (!alive(f)) return;
     if (!s) { remove(f); desk.send('carry', { op: 'land', id: f.id }); return; }
-    fly(f, { x: s.hx, y: s.hy }, s.k, delay, () => desk.send('carry', { op: 'land', id: f.id, isleX: s.x }));
+    toIsle(f, s, delay, { op: 'land', id: f.id });
   }
 
   // ---- Flying and drawing ----
@@ -224,6 +270,7 @@
     const W = Math.round(window.innerWidth * dpr()), H = Math.round(window.innerHeight * dpr());
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     ctx.clearRect(0, 0, cv.width, cv.height);
+    const up1 = []; // taken off the island, on the screen here now
     for (const f of [...fliers.values()]) {
       if (f.held) {
         f.k += (heldK(f.hand, g) - f.k) * Math.min(1, dt * 14);
@@ -235,38 +282,52 @@
         f.hand = { x: fl.from.x + (fl.to.x - fl.from.x) * e, y: fl.from.y + (fl.to.y - fl.from.y) * e - fl.arc * Math.sin(Math.PI * e) };
         f.k = fl.k0 + (fl.k1 - fl.k0) * e;
         f.deg = fl.deg0 * (1 - e);
+        f.a = Math.min(fl.out ? u / 0.18 : 1, fl.into ? (1 - u) / 0.3 : 1);
         if (u >= 1) {
           f.flight = null;
-          f.until = now + LINGER;
+          f.a = 1;
+          f.until = now + LINGER_MAX;
           fl.land();
+          if (!alive(f)) continue;
         }
       } else if (f.until && now > f.until) {
         remove(f);
         continue;
       }
-      draw(f, f.waiting ? 'rest' : 'dangle', now);
+      if (f.waiting && f.inside) continue;
+      draw(f, f.pose, now);
+      // Third frame: the first has been on the screen for sure.
+      if (f.frames >= 0 && ++f.frames === 3) { f.frames = -1; up1.push(f.id); }
     }
+    if (up1.length) desk.send('carry', { op: 'drawn', ids: up1 });
     if (fliers.size) { raf = requestAnimationFrame(tick); return; }
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (topped) { topped = false; desk.send('carry', { op: 'top', on: false }); }
   }
 
   // Hanging from the hand: the top of the head HAND mini pixels over it (as the island holds them), turned
-  // `deg` about it (clockwise), k points a mini pixel, with the island's dark rim.
+  // `deg` about it (clockwise), k points a mini pixel, with the island's dark rim. Drawn a whole number of
+  // device pixels a mini pixel and, between two sizes, shrunk smoothly from the bigger: standing they are
+  // crisp, and growing on the way they don't jump from size to size.
   function draw(f, pose, now) {
     const a = (f.actor ||= actorOf(f.id));
     if (!a) return;
     const D = dpr();
-    const u = Math.max(1, Math.round(f.k * D)); // whole device pixels a mini pixel: crisp
+    const want = Math.max(0.2, f.k * D);
+    const u = Math.max(1, Math.ceil(want - 0.02));
+    const q = Math.abs(want / u - 1) < 0.02 ? 1 : want / u;
     const bw = Sprites.MINI.W * u, bh = Sprites.MINI.H * u;
     const R = Math.ceil(Math.hypot(bw, bh)) + 6 * u; // room all round for any turn (and a hat)
     const S = 2 * R;
-    if (tmp.width !== S || tmp.height !== S) { tmp.width = S; tmp.height = S; sil.width = S; sil.height = S; }
+    if (tmp.width !== S) for (const c of [tmp, sil, pic]) { c.width = S; c.height = S; }
     const t = tmp.getContext('2d');
     t.clearRect(0, 0, S, S);
     t.imageSmoothingEnabled = false;
     const bx = Math.round(R - bw / 2), by = Math.round(R - HAND * u);
-    const frame = Common.poseFor({ ...a, state: 'idle' }, { moving: false, dragging: pose === 'dangle', now, atStation: false }).frame;
+    // (Standing, as the island draws them: asleep when they are.)
+    const as = Common.poseFor({ ...a, state: a.state === 'sleep' ? 'sleep' : 'idle' }, { moving: false, dragging: pose === 'dangle', now, atStation: false });
+    const frame = as.frame;
+    pose = as.pose;
     if (Math.abs(f.deg) >= 3) Common.drawMiniTilted(t, u, bx, by, a, pose, frame, f.dir, now, f.deg, Sprites.MINI.W, HAND * 2);
     else Common.drawMiniAt(t, u, bx, by, a, pose, frame, f.dir, now);
     const s = sil.getContext('2d');
@@ -276,10 +337,19 @@
     s.globalCompositeOperation = 'source-in';
     s.fillStyle = RIM;
     s.fillRect(0, 0, S, S);
-    const o = Math.max(1, Math.round(D));
-    const X = Math.round(f.hand.x * D - R), Y = Math.round(f.hand.y * D - R);
-    for (const [dx, dy] of [[o, 0], [-o, 0], [0, o], [0, -o]]) ctx.drawImage(sil, X + dx, Y + dy);
-    ctx.drawImage(tmp, X, Y);
+    const o = Math.max(1, Math.round(D / q));
+    const p = pic.getContext('2d');
+    p.clearRect(0, 0, S, S);
+    for (const [dx, dy] of [[o, 0], [-o, 0], [0, o], [0, -o]]) p.drawImage(sil, dx, dy);
+    p.drawImage(tmp, 0, 0);
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.a));
+    if (q === 1) ctx.drawImage(pic, Math.round(f.hand.x * D - bw / 2) - bx, Math.round(f.hand.y * D - HAND * u) - by); // their box on whole pixels
+    else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(pic, f.hand.x * D - R * q, f.hand.y * D - R * q, S * q, S * q);
+    }
+    ctx.globalAlpha = 1;
   }
 
   desk.on('carry', (m) => {
@@ -290,9 +360,10 @@
     else if (m.op === 'up') { const f = held(); if (f) up(f.id, m); }
     else if (m.op === 'wait') wait(m.spots);
     else if (m.op === 'closing') closing(m.ids);
+    else if (m.op === 'stood') stood(m.id);
     else if (m.op === 'isle') isle = Number.isFinite(m.x) && Number.isFinite(m.y) ? { x: m.x, y: m.y, r: Math.max(0, +m.r || 0) } : null;
   });
 
   // holds: one in the air here (room.js syncActors leaves them out); not the ones coming down into the room.
-  window.RoomCarry = { lift, move, up, arrived, holds: (id) => { const f = fliers.get(id); return !!f && !f.intoRoom; } };
+  window.RoomCarry = { lift, move, up, arrived, painted, holds: (id) => { const f = fliers.get(id); return !!f && !f.intoRoom; } };
 })();

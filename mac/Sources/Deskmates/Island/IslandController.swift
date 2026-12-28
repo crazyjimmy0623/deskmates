@@ -33,22 +33,20 @@ final class IslandController: NSObject {
     var hover = Spring(0, response: 0.14, damping: 0.9)  // 滑鼠在系統的島上：黑條跟著島長大（快長、慢縮）
     var cardHalf = Spring(CardLayout.width / 2, response: 0.34, damping: 0.86, eps: 0.05)   // 卡片半寬：平常不變，島旁冒出泡泡時才撐開一點
     var cardBelow = Spring(0, response: 0.34, damping: 0.86)                               // 分頁那排搬到島下面
+    var lobe = Spring(Crowd.rest, response: 0.46, damping: 0.68, eps: 0.05)                  // 島兩邊各多寬（有新版本要說時拉長，IslandUpdate.swift）
     var hoverUntil: CFTimeInterval = 0                    // 滑鼠離開島後系統的島還大一下下，黑條留到這時候
     var lastCard = CGRect.zero         // 上一拍的卡片
     var shrinkMouse: CGPoint?          // 卡片從游標底下縮走那時游標在哪：游標沒動就不收（換到窄的那頁不會一點就收掉）
     static let hoverLift: CGFloat = 3.5
-    var walkers: [Walker] = []  // 每個 Claude、GPT／Gemini 各一隻小騎士，最多 maxWalkers 隻
-    var knight = Walker.makeKnight()
     var aiLines: [String: String] = [:]   // 每隻 AI 上次說的那句（變了才冒泡泡）
     var talkUntil = Date.distantPast
-    var mates: [Walker] = []    // Deskmates 動態島模式：你的角色、居民、AI 夥伴，取代小騎士
+    var mates: [Walker] = []    // 島邊的一群：你、居民、AI 夥伴
     var lastRoomBody: CGFloat = 0
     var lastPoll: CFTimeInterval = 0
-    static let maxWalkers = 6
     let watchQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.watch", qos: .utility)
     let unityWatch = UnityWatch()   // 只在 watchQueue 上用
     var readingWatch = false
-    var agents = Set<Walker.Kind>()   // 現在在跑的 GPT／Gemini
+    var agents = Set<Reviewer>()   // 現在在跑的 GPT／Gemini
     var mic = false
     var watchReads = 0      // readWatchers 讀了幾次：正在播放的每 6 次（約 12 秒）、你沒在動時才讀一次
     var compileStart: Date?
@@ -57,7 +55,7 @@ final class IslandController: NSObject {
     var dragTabbed = false       // 這次拖檔案已經切到托盤了
     var lastRawHalf: CGFloat = 0
     var dragID: String?         // 正被滑鼠抓著拖的那隻（島邊的角色）
-    var landings: [String: CGFloat] = [:]   // 從房間帶回來的角色（id）要站在島邊哪裡（CarryLayer 放手時給）
+    var landings: [String: (x: CGFloat, dir: CGFloat)] = [:]   // 從房間帶回來的角色（id）要站在島邊哪裡（CarryLayer 放手時給）
     var dragMonitor: Any?
     var editMonitors: [Any] = []
     let mediaQueue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.media", qos: .utility)
@@ -106,6 +104,7 @@ final class IslandController: NSObject {
     var carryFrom: CGPoint?        // 拖曳模式：從開著的卡片拖走圓球時，圓球原本在哪（螢幕座標）：縮回去的卡片跟著它挪
     var undockAt: CFTimeInterval = 0   // 上次看「按著島在拉嗎」是什麼時候（平常跟著螢幕更新；那個鐘沒在跑就由 poll 補）
     var orbMateKey = ""
+    var orbDoneAt: CFTimeInterval = 0   // 剛更新好的打勾什麼時候出來的
     var lastBar = CGRect.zero     // 島平常那條黑的（螢幕座標）：拖回頂部時槽畫成它、吸到那裡
 
     static let size = CGSize(width: 1080, height: 480)
@@ -119,8 +118,10 @@ final class IslandController: NSObject {
 
     func start() {
         setUpOrb()
+        setUpUpdate()
         layout()
-        SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) }, show: { [weak self] e in self?.state.show(e) })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
+        SelfTest.run({ [weak self] in self?.panel }, expand: { [weak self] on in self?.setExpanded(on) }, show: { [weak self] e in self?.state.show(e) },
+                     room: { [weak self] in if let s = self?.state { RoomWindow.shared.toggle(desk: s.desk, ui: s.roomUI) } })     // 除錯：DESKMATES_TEST 送一串假的滑鼠動作
         readStatus(battery: true)
         watchPower()
         readWatchers()
@@ -443,7 +444,6 @@ final class IslandController: NSObject {
         lastCard = .zero
         Hover.shared.clear()       // 開、收的那一下不算指著誰（收起來時畫面不一定會說滑鼠離開了）
         if v {
-            state.rescan()
             state.tray.prune()
             // 收起來沒多久又打開：停在上次的分頁；不然回第一頁
             let keep = Date().timeIntervalSince(closedAt) < (Config.shared.rememberTabMinutes ?? 3) * 60
@@ -532,8 +532,10 @@ final class IslandController: NSObject {
         if dragID != nil && NSEvent.pressedMouseButtons & 1 == 0 { dragID = nil }    // 在別的地方放開了
         let (lobe, under) = stepWalkers(dt, mouse: p)
         carryOut(p)
-        underMouse = under
-        parcelUnder = expanded ? nil : state.crowd.screen?.parcel(at: p)
+        stepUpdate(p, now: now, dt: dt)
+        let talking = state.update.speaking, onTalk = talking && state.geo.bar.contains(p)      // 有新版本，島拉長了在說：島上的點擊給它，不給後面的小人
+        underMouse = onTalk ? nil : under
+        parcelUnder = expanded || onTalk ? nil : state.crowd.screen?.parcel(at: p)
         let onSystem = pieces.contains { $0.contains(p) }
         let drawn = CardLayout.current(state.geo).rect
 
@@ -606,7 +608,7 @@ final class IslandController: NSObject {
             }
         } else if dragging && approach {
             setExpanded(true)    // 拖檔案到島上：打開托盤
-        } else if lobe && !onSystem && dragID == nil && !state.shot.picking && undock == nil {      // 正在拉截圖的框：不打開（不然會被拍進去）
+        } else if lobe && !talking && !onSystem && dragID == nil && !state.shot.picking && undock == nil {      // 正在拉截圖的框：不打開（不然會被拍進去）
             setExpanded(true)    // 摸到島兩邊的電量、時間（摸到角色不打開，角色可以拖）
         }
         if expanded && dragging && approach && !dragTabbed {   // 拖檔案靠近島：切到托盤（卡片本來就開著也一樣）
@@ -623,7 +625,7 @@ final class IslandController: NSObject {
         // 系統的島裡有東西（現在播放、麥克風…）時那幾塊是系統的，點擊留給它；只剩相機孔、或拖曳模式（島是我們自己的）就不用讓
         let sysClick = onSystem && !orbOn && pieces.count > 1
         let onBar = !expanded && !orbOn && !dragging && state.geo.bar.contains(p) && !sysClick
-        panel.ignoresMouseEvents = touchMode ? false : !((expanded && drawn.contains(p) && !sysClick) || (!expanded && !dragging && (under != nil || dragID != nil || parcelUnder != nil)) || onBar || undock != nil)
+        panel.ignoresMouseEvents = touchMode ? false : !((expanded && drawn.contains(p) && !sysClick) || (!expanded && !dragging && (underMouse != nil || dragID != nil || parcelUnder != nil)) || onBar || undock != nil)
         wake()
     }
 
@@ -751,6 +753,8 @@ final class IslandController: NSObject {
         hover.step(CGFloat(dt))
         cardHalf.step(CGFloat(dt))
         cardBelow.step(CGFloat(dt))
+        lobe.step(CGFloat(dt))
+        Crowd.lobe = lobe.value
         if pulling, let panel {
             let m = NSEvent.mouseLocation
             stepUndock(CGPoint(x: m.x - panel.frame.minX, y: panel.frame.maxY - m.y))

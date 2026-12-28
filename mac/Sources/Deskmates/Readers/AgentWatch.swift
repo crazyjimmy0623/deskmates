@@ -3,16 +3,19 @@ import CoreAudio
 import Darwin
 import SwiftUI
 
+/// 在跑、但沒有回報的 AI（codex exec、agy -p）
+enum Reviewer { case gpt, gemini }
+
 // 正在跑的 codex exec（GPT 複查）、agy -p（Gemini 複查，執行檔叫 antigravity）；同一種跑幾個都只算一隻。
 // 讀不到程序清單回傳 nil（不要當成都跑完了）
 enum AgentWatch {
-    static func read() -> Set<Walker.Kind>? {
+    static func read() -> Set<Reviewer>? {
         let n = proc_listallpids(nil, 0)
         guard n > 0 else { return nil }
         var pids = [pid_t](repeating: 0, count: Int(n) + 64)
         let got = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))   // 回傳的是幾個 pid
         guard got > 0 else { return nil }
-        var out = Set<Walker.Kind>()
+        var out = Set<Reviewer>()
         var name = [CChar](repeating: 0, count: 256)
         for pid in pids.prefix(Int(got)) where pid > 0 {
             guard proc_name(pid, &name, UInt32(name.count)) > 0 else { continue }

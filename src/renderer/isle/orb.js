@@ -24,6 +24,10 @@ function badge(b) {
   if (b.time && timeEl.textContent !== b.time) timeEl.textContent = b.time;
   timeLobe.classList.toggle('timing', !!b.timing);
   if (b.timing && b.color) timeLobe.style.setProperty('--pomo', b.color);
+  if (`${b.up}|${b.upColor}` !== up) {
+    up = `${b.up}|${b.upColor}`;
+    for (const el of ups) el.innerHTML = b.up ? window.IsleUpdate.ring(b.up, 14, b.upColor) : '';
+  }
   // The card is open: it shows all of this itself, and may reach over the mate.
   // Back under a pointer that never left this spot: that is not the pointer arriving (no card again).
   if (document.body.classList.contains('away') && !b.open) quietUntil = performance.now() + 600;
@@ -36,6 +40,8 @@ function badge(b) {
 // ball's middle out past what it says, and the words on top of it.
 const timeLobe = document.querySelector('.lobe.time');
 const songLobe = document.querySelector('.lobe.song');
+const ups = [...document.querySelectorAll('.lobe .up')]; // a newer version: a small ring, with the clock or the song
+let up = '';
 const timeEl = timeLobe.querySelector('.clock');
 const artEl = songLobe.querySelector('.art');
 const gTime = document.querySelector('.g-time');
@@ -71,6 +77,7 @@ function lobes() {
   const carried = body.contains('dragging') || body.contains('docking');
   const words = !carried && !body.contains('away');
   const playing = !!media?.playing;
+  ups.forEach((el, i) => el.classList.toggle('on', !!el.firstChild && playing === (i === 1)));
   const tw = timeLobe.querySelector('.in').offsetWidth, sw = songLobe.querySelector('.in').offsetWidth;
   const half = playing ? MID + Math.max(tw, sw) + PAD : Math.max(30, tw / 2 + PAD + 2);
   for (const [g, dir] of [[gTime, -1], [gSong, 1]]) {

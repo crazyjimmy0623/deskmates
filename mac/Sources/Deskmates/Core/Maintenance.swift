@@ -54,7 +54,7 @@ struct MaintenancePlan {
         if !keepWallpaper {
             list += ["wallpaper", "wallpaper-backup", "system-wallpaper", "models", "weassets"].map { ".deskmates/\($0)" }
         }
-        // The original campfire wallpaper and the mascot share this animation.
+        // Left by older versions: the stand-in character, also used by the old campfire wallpaper.
         if !keepSave && !keepWallpaper { list.append(".deskmates/frames") }
         if mode == .uninstall && removeAgent { list.append(Self.agent) }
         return list

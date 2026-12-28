@@ -346,6 +346,7 @@ function boot() {
     platform: process.platform, power: { hasBattery, peripherals }, systemLang: systemLang(),
     // Settings › Data shows it in Explorer, as the Mac's shows config.json.
     settingsFile: path.basename(store.file),
+    update: updater?.says() || null,
   }));
   // A character that only a secret name brings (catalog.secretSkin): into the collection, with a word about it.
   const unlockSecret = (skin) => {
@@ -543,6 +544,8 @@ function boot() {
     // that it is never left taking clicks with the mouse off the window (startRoomBeat).
     if (w && w === windows.room) windows.rw.taking = !ignore;
   });
+  // Pressed on the island (or its card) about a newer version: updater.js teller().
+  ipcMain.on('update', (e, what) => { if (e.sender === windows.isle?.webContents) updater?.act(what); });
   // The room window's close button, like the island's 房間 button.
   ipcMain.on('room:hide', () => windows.toggleIslandRoom(false));
   ipcMain.on('room:drag', (_e, on) => windows.dragRoom(!!on));
@@ -602,8 +605,9 @@ function boot() {
   if (process.platform === 'win32') {
     try { require('./unseen').watchDisplay(windows.isle, (off) => screenWatch.set('off', off)); } catch (e) { note(`screen off: ${e.message}`); }
     trayIcon(windows, store);
-    updater = require('./updater').setupUpdater({ note, onReady: updateReady });
   }
+  updater = require('./updater').setupUpdater({ note, onReady: updateReady, onChange: () => windows.isle?.webContents.send('update', updater?.says() || null), open: (url) => shell.openExternal(url) });
+  if (updater.says()) windows.isle?.webContents.send('update', updater.says()); // (opened before this: its init had none)
   screen.on('display-metrics-changed', () => windows.placeAll());
   screen.on('display-added', () => windows.placeAll());
   screen.on('display-removed', () => windows.placeAll());
@@ -633,17 +637,18 @@ function trayIcon(windows, store) {
     { label: L('設定', 'Settings'), click: () => windows.openCard('settings') },
     { label: L('夥伴', 'Mates'), click: () => windows.openCard('mates') },
     { type: 'separator' },
-    ...(updater?.ready() ? [{ label: L(`重新啟動，更新到 ${updater.ready()}`, `Restart to update to ${updater.ready()}`), click: () => updater.install() }] : []),
+    ...(updater?.ready() ? [{ label: L(`重新啟動，更新到 ${updater.ready()}`, `Restart to update to ${updater.ready()}`), click: () => updater.act('go') }] : []),
     { label: L('結束 Deskmates', 'Quit Deskmates'), click: () => app.quit() },
   ]);
   tray.on('right-click', () => tray.popUpContextMenu(menu()));
 }
 
-// A newer version is downloaded: the tray's icon says so once; it goes in when Deskmates quits or
-// next starts, or now from the tray menu.
+// A newer version is downloaded: it goes in when Deskmates quits or next starts, or now from the island
+// (updater.js teller) or the tray menu. With no island to say so, the tray's icon does.
 function updateReady(version) {
   if (!tray) return;
   tray.setToolTip(`Deskmates · ${trayLang(`${version} 已下載，結束或下次打開時更新`, `${version} downloaded, updates on quit or next start`)}`);
+  if (ctx?.windows.isle && !ctx.windows.isle.isDestroyed()) return;
   try {
     tray.displayBalloon({
       title: trayLang(`Deskmates ${version} 已經下載好`, `Deskmates ${version} is ready`),

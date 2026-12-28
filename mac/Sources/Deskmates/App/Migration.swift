@@ -9,7 +9,7 @@ enum Migration {
     /// 握住舊名字那隻的鎖。握不到＝它還開著（回 nil）：兩隻會搶同一個埠、同一份存檔，資料夾也不能從它腳下搬走。
     /// 握著不放，之後舊的那隻想開也開不起來。
     static func holdOldLock() -> Int32? {
-        let fd = open(NSTemporaryDirectory() + oldDomain + ".lock", O_CREAT | O_RDWR, 0o600)
+        let fd = open(lockDir + oldDomain + ".lock", O_CREAT | O_RDWR, 0o600)
         guard fd >= 0 else { return -1 }          // 開不了鎖檔不是「它還開著」，照常往下
         if flock(fd, LOCK_EX | LOCK_NB) != 0 { close(fd); return nil }
         return fd

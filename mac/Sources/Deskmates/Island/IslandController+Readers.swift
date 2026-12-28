@@ -36,15 +36,14 @@ extension IslandController {
                     self.wake()
                 }
                 if let a {          // 讀不到程序清單就先不動
-                    let covered = Set(self.state.sessions.compactMap { session -> Walker.Kind? in
+                    let covered = Set(self.state.sessions.compactMap { session -> Reviewer? in
                         if session.id.hasPrefix("hook-codex-") { return .gpt }
                         if session.id.hasPrefix("hook-agy-") { return .gemini }
                         return nil
                     })
                     let visible = a.subtracting(covered)
                     self.agents = visible
-                    self.state.reviewers = SelfTest.demo ? [] : [Walker.Kind.gpt, .gemini].filter { visible.contains($0) }
-                    self.syncWalkers()
+                    self.state.reviewers = SelfTest.demo ? [] : [Reviewer.gpt, .gemini].filter { visible.contains($0) }
                 }
                 self.state.desk.forward(agents: Set(self.agents.map { $0 == .gpt ? "gpt" : "gemini" }))
                 self.applyUnity(u, builds)
@@ -52,7 +51,7 @@ extension IslandController {
         }
     }
 
-    // Unity：編譯中小騎士站著等、旁邊說「編譯中…」，好了、沒過都說一聲（編很久才跳卡片）；進 Play 說一聲；Build 做完跳卡片
+    // Unity：編譯中你站著等、旁邊說「編譯中…」，好了、沒過都說一聲（編很久才跳卡片）；進 Play 說一聲；Build 做完跳卡片
     func applyUnity(_ u: UnityStatus, _ builds: [(ok: Bool, seconds: Int)]) {
         let prev = state.unity
         if u != prev { state.unity = u }
@@ -76,7 +75,7 @@ extension IslandController {
         }
     }
 
-    // 小騎士旁邊的話：編譯中一直說「編譯中…」；不然說一下下的那句（3 秒）
+    // 你旁邊的話：編譯中一直說「編譯中…」；不然說一下下的那句（3 秒）
     func flash(_ text: String) {
         tempBubble = text
         bubbleWork?.cancel()
@@ -176,7 +175,6 @@ extension IslandController {
                 self.readingStatus = false
                 if list != self.state.sessions {
                     self.state.sessions = list
-                    self.syncWalkers()
                 }
                 self.state.desk.forward(sessions: list)
                 if self.batteryPending { self.batteryPending = false; self.readBattery() }
@@ -217,6 +215,6 @@ extension IslandController {
 
     var settled: Bool {
         edges.allSatisfy(\.settled) && groupEdges.allSatisfy(\.settled) && seenEdges.allSatisfy(\.settled) && open.settled && reveal.settled && hover.settled
-            && cardHalf.settled && cardBelow.settled
+            && cardHalf.settled && cardBelow.settled && lobe.settled
     }
 }

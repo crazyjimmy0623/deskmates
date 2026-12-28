@@ -7,14 +7,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // 卡片裡的換桌布：一排小圖，點一下就換；兩邊的箭頭換上一張／下一張，觸控板兩指左右滑也能捲。
-// 第一張是你自己的桌布（OwnWallpaper.swift），第二張是內建的像素營火（Campfire.swift），
+// 第一張是你自己的桌布（OwnWallpaper.swift），
 // 其他掃 ~/.deskmates/wallpaper：mp4/mov 是影片、有 index.html 的資料夾是網頁桌布。
-// 縮圖：影片抓第 3 秒、網頁用資料夾裡的 preview.*、營火和你的那張自己畫；只在記憶體留著。
+// 縮圖：影片抓第 3 秒、網頁用資料夾裡的 preview.*、你的那張自己畫；只在記憶體留著。
 // 卡片的底色（CardBackdrop）用目前那張的縮圖，先模糊好存成小圖，卡片開關動畫時只是放大貼上去。
 
 struct WallpaperItem: Identifiable, Equatable {
-    enum Kind { case own, pixel, video, web }
-    let id: String          // 檔案路徑；你自己的是 "system"，像素營火是 "pixel"
+    enum Kind { case own, video, web }
+    let id: String          // 檔案路徑；你自己的是 "system"
     let name: String
     let kind: Kind
     var workshop = false
@@ -44,7 +44,6 @@ final class WallpaperLibrary: ObservableObject {
     private let dir = ProcessInfo.processInfo.environment["DESKMATES_WALLPAPER_DIR"].map { URL(fileURLWithPath: $0) } ?? Art.dir.appendingPathComponent("wallpaper")
     private let queue = DispatchQueue(label: "com.crazyjimmy0623.deskmates.thumbs", qos: .utility)
 
-    @Published private(set) var hidePixel = UserDefaults.standard.bool(forKey: "hidePixel")
     @Published private(set) var showWorkshop = UserDefaults.standard.bool(forKey: "showWorkshop")
     @Published var hovered: String?                   // 滑鼠在哪張小圖上：右上角出現 ✕（不能用 @State，放這裡）
     @Published private(set) var workshop: [WallpaperItem] = []
@@ -58,13 +57,6 @@ final class WallpaperLibrary: ObservableObject {
         if !showWorkshop, workshop.contains(where: { $0.id == current }), let next = ours.first ?? items.first { select(next) }
     }
 
-    func setPixelHidden(_ hidden: Bool) {
-        hidePixel = hidden
-        UserDefaults.standard.set(hidden, forKey: "hidePixel")
-        rebuild()
-        if hidden, current == WallpaperChoice.pixel, let next = ours.first ?? items.first { select(next) }
-    }
-
     /// Deskmates 的桌布（輪播、移除之後接哪一張只看這些）
     private var ours: [WallpaperItem] { items.filter { $0.kind != .own } }
     /// 左右箭頭會停的：換不回去時不停在你自己的那格（那一格要打開系統設定）
@@ -72,7 +64,7 @@ final class WallpaperLibrary: ObservableObject {
 
     private func rebuild() {
         let own = WallpaperItem(id: OwnWallpaper.id, name: ownReady ? L("你的桌布", "Your wallpaper") : L("在系統設定選", "Pick in Settings"), kind: .own)
-        items = [own] + local.filter { !hidePixel || $0.kind != .pixel } + (showWorkshop ? workshop : [])
+        items = [own] + local + (showWorkshop ? workshop : [])
         for item in items where !item.workshop && thumbs[item.id] == nil { makeThumb(item) }
     }
 
@@ -86,7 +78,7 @@ final class WallpaperLibrary: ObservableObject {
         let mine = OwnWallpaper.tile      // 你換過了：小圖重做
         if mine?.path != ownTile?.path { thumbs[OwnWallpaper.id] = nil }
         ownTile = mine
-        var found = [WallpaperItem(id: WallpaperChoice.pixel, name: L("像素營火", "Pixel campfire"), kind: .pixel)]
+        var found: [WallpaperItem] = []
         let fm = FileManager.default
         if let e = fm.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey],
                                  options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
@@ -104,9 +96,7 @@ final class WallpaperLibrary: ObservableObject {
                 }
             }
         }
-        let pixel = found.filter { $0.kind == .pixel }
-        let rest = found.filter { $0.kind != .pixel }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        local = pixel + rest
+        local = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         rebuild()
         guard !scanning, ProcessInfo.processInfo.environment["DESKMATES_WALLPAPER_DIR"] == nil else { return }
         scanning = true
@@ -146,14 +136,6 @@ final class WallpaperLibrary: ObservableObject {
         }
         guard !path.lowercased().hasSuffix(".html") else { return }  // Never reuse cached web thumbnails as system wallpaper.
         let dir = Art.dir.appendingPathComponent("system-wallpaper")
-        if path == WallpaperChoice.pixel {      // 營火照螢幕的大小畫，一種大小一張
-            for scr in NSScreen.screens {
-                let size = scr.frame.size, pixels = CGSize(width: size.width * scr.backingScaleFactor, height: size.height * scr.backingScaleFactor)
-                let url = Self.campfireStill(pixels, scale: scr.backingScaleFactor, in: dir)
-                sync(url, on: [scr], in: dir) { [queue] done in queue.async { done(Campfire.picture(screen: size, pixels: pixels)) } }
-            }
-            return
-        }
         guard let url = Self.still(for: path, in: dir) else { return }   // 桌布檔不見了
         sync(url, on: NSScreen.screens, in: dir) { done in
             let gen = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
@@ -202,13 +184,6 @@ final class WallpaperLibrary: ObservableObject {
         return dir.appendingPathComponent(digest.prefix(10).map { String(format: "%02x", $0) }.joined() + ".jpg")
     }
 
-    /// 營火的靜態圖：有以前那份照那份的檔案，內建的照 App 的版本（圖可能改過）；大小不同就是另一張
-    static func campfireStill(_ pixels: CGSize, scale: CGFloat, in dir: URL, version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) -> URL {
-        let old = still(for: Art.dir.appendingPathComponent("wallpaper/static.png").path, in: dir)?.lastPathComponent
-        let digest = SHA256.hash(data: Data("campfire|\(old ?? version ?? "-")|\(Int(pixels.width))x\(Int(pixels.height))@\(scale)".utf8))
-        return dir.appendingPathComponent(digest.prefix(10).map { String(format: "%02x", $0) }.joined() + ".jpg")
-    }
-
     /// 別的 Space 可能還記著任何一張（看不到是哪張），所以不照清單刪：超過 60 張才刪最舊的（一張約 1–2MB）
     private func pruneStills(in dir: URL, keep: URL) {
         let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? [])
@@ -253,9 +228,9 @@ final class WallpaperLibrary: ObservableObject {
 
     /// 換上一張（-1）／下一張（+1），到頭繞回來
     /// 小圖按右鍵「移除」：自己加的影片（連同旁邊的 .depth.png / .live.json）或網頁桌布的資料夾丟到垃圾桶。
-    /// 像素營火不能移除。正在用的那張被移除，就換成前一張。
+    /// 正在用的那張被移除，就換成前一張。
     func remove(_ item: WallpaperItem) {
-        guard !item.workshop, item.kind != .pixel, item.kind != .own else { return }
+        guard !item.workshop, item.kind != .own else { return }
         let fm = FileManager.default
         let url = URL(fileURLWithPath: item.id)
         guard url.standardizedFileURL.path.hasPrefix(dir.standardizedFileURL.path + "/") else { return }
@@ -285,9 +260,6 @@ final class WallpaperLibrary: ObservableObject {
         case .own:
             guard let own = ownTile else { return }
             queue.async { self.publish(item.id, OwnWallpaper.thumb(own.path, kept: own.kept)) }
-        case .pixel:
-            let size = NSScreen.screens.first?.frame.size ?? CGSize(width: 1440, height: 900)
-            queue.async { self.publish(item.id, Campfire.thumb(screen: size)) }
         case .web:
             let folder = URL(fileURLWithPath: item.id).deletingLastPathComponent()
             queue.async {
@@ -330,11 +302,6 @@ struct WallpaperPickerView: View {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 8 * k) {
-                        if lib.hidePixel {
-                            Button { lib.setPixelHidden(false) } label: {
-                                Label(L("顯示營火", "Show campfire"), systemImage: "flame").pill()
-                            }.buttonStyle(.plain)
-                        }
                         ForEach(lib.items) { item in
                             Button { lib.select(item) } label: { tile(item) }
                                 .buttonStyle(.plain)
@@ -343,9 +310,7 @@ struct WallpaperPickerView: View {
                                     if inside { lib.hovered = item.id } else if lib.hovered == item.id { lib.hovered = nil }
                                 }
                                 .contextMenu {
-                                    if item.kind == .pixel {
-                                        Button(L("從清單隱藏", "Hide from list")) { lib.setPixelHidden(true) }
-                                    } else if !item.workshop, item.kind != .own {
+                                    if !item.workshop, item.kind != .own {
                                         Button(L("移除（丟到垃圾桶）", "Remove (to the Trash)")) { lib.remove(item) }
                                     }
                                 }
@@ -378,13 +343,13 @@ struct WallpaperPickerView: View {
         }
     }
 
-    /// 滑過小圖時右上角的 ✕，按一下就拿掉（跟右鍵選單一樣）：自己加的丟到垃圾桶，像素營火從清單隱藏；
+    /// 滑過小圖時右上角的 ✕，按一下就拿掉（跟右鍵選單一樣）：自己加的丟到垃圾桶；
     /// 訂閱的桌布不是我們的檔案，沒有 ✕
     @ViewBuilder private func cross(_ item: WallpaperItem) -> some View {
-        if item.kind != .own, item.kind == .pixel || !item.workshop {
+        if item.kind != .own, !item.workshop {
             Button {
                 lib.hovered = nil
-                if item.kind == .pixel { lib.setPixelHidden(true) } else { lib.remove(item) }
+                lib.remove(item)
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 7.5 * k, weight: .bold))
@@ -396,7 +361,7 @@ struct WallpaperPickerView: View {
             }
             .buttonStyle(.plain)
             .padding(4 * k)
-            .help(item.kind == .pixel ? L("從清單隱藏", "Hide from list") : L("移除（丟到垃圾桶）", "Remove (to the Trash)"))
+            .help(L("移除（丟到垃圾桶）", "Remove (to the Trash)"))
             .transition(.opacity)
         }
     }
@@ -422,7 +387,7 @@ struct WallpaperPickerView: View {
                 if let t = lib.thumbs[item.id] {
                     Image(nsImage: t)
                         .resizable()
-                        .interpolation(item.kind == .pixel ? .none : .medium)
+                        .interpolation(.medium)
                         .aspectRatio(contentMode: .fill)
                 } else if item.kind == .own {      // 拿不到圖（會動的桌布）、或換不回去
                     Image(systemName: lib.ownReady ? "photo" : "gearshape").font(.system(size: 14 * k)).foregroundColor(.white.opacity(0.6))

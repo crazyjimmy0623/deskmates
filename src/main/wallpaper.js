@@ -1,6 +1,6 @@
 // Desktop wallpapers on Windows, a copy of the Mac's (mac/Sources/Deskmates/Wallpaper: Wallpaper.swift,
 // VideoWallpaper.swift, WallpaperPicker.swift). One borderless window per display sits behind the
-// desktop icons (the WorkerW trick, done by wallpaper-host.ps1) and shows the pixel campfire, a
+// desktop icons (the WorkerW trick, done by wallpaper-host.ps1) and shows a
 // looping muted video, or a web wallpaper (a folder with index.html); changing crossfades one into the
 // other. The island's 桌布 page picks, rotates and adds them. Off until the user turns it on.
 // A video with <name>.depth.png beside it is a live wallpaper (LiveWallpaper.swift): parallax with the
@@ -295,9 +295,6 @@ function setup(ctx) {
   const LIB = path.join(DATA, 'wallpapers'); // videos added from the card, web wallpaper folders
   const THUMBS = path.join(DATA, 'wallpaper-thumbs');
   const STILLS = path.join(DATA, 'system-wallpaper'); // stills set as the Windows wallpaper
-  // static.png + layout.json from a Mac: ~/.deskmates now; ~/.knightnotch is where the app kept it before the rename
-  const MAC_ART = ['.deskmates', '.knightnotch'].map((d) => path.join(os.homedir(), d, 'wallpaper'))
-    .find((p) => fs.existsSync(path.join(p, 'static.png'))) || path.join(os.homedir(), '.deskmates', 'wallpaper');
 
   const lang = () => {
     const l = ctx.store?.settings?.language || 'system';
@@ -308,10 +305,14 @@ function setup(ctx) {
   // ---- Saved state ----
   // live: videos with a depth map answer the mouse (no switch on the island; the Mac's hidden `live`
   // default).
-  const DEFAULTS = { enabled: false, hidePixel: false, current: 'pixel', carousel: false, carouselSeconds: 600, engine: false, original: null, live: true };
+  const DEFAULTS = { enabled: false, current: 'system', carousel: false, carouselSeconds: 600, engine: false, original: null, live: true };
   let state = { ...DEFAULTS };
   try { state = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) }; } catch { /* first run */ }
   delete state.steamUser; // from the versions that logged in to Steam
+  // Up to 0.1.17 there was a built-in pixel campfire. Whoever still has it up gets their own back (below).
+  const hadCampfire = state.enabled && state.current === 'pixel';
+  if (state.current === 'pixel') state.current = 'system';
+  delete state.hidePixel;
   state.carouselSeconds = Math.min(Math.max(Number(state.carouselSeconds) || 600, 10), 86400);
   const save = () => {
     try {
@@ -367,7 +368,6 @@ function setup(ctx) {
     // until another is picked; picking it again turns ours off and puts theirs back.
     items = [
       ...(win32 ? [{ id: 'system', name: null, kind: 'system' }] : []),
-      ...(state.hidePixel ? [] : [{ id: 'pixel', name: null, kind: 'pixel' }]),
       ...found, ...(state.engine ? engine : []),
     ];
   }
@@ -380,18 +380,9 @@ function setup(ctx) {
   const depthOf = (file) => { const f = `${baseOf(file)}.depth.png`; return fs.existsSync(f) ? f : null; };
 
   // What the page needs to show an item.
-  const macArt = () => {
-    try {
-      const layout = JSON.parse(fs.readFileSync(path.join(MAC_ART, 'layout.json'), 'utf8'));
-      const png = path.join(MAC_ART, 'static.png');
-      if (!fs.existsSync(png)) return null;
-      return { png: pathToFileURL(png).href, layout };
-    } catch { return null; }
-  };
   async function specOf(item) {
     if (!item) item = firstWallpaper();
     if (!item) throw new Error('No wallpaper selected');
-    if (item.kind === 'pixel') return { key: 'pixel', kind: 'pixel', art: macArt() };
     const spec = { key: item.id, kind: item.kind, preview: item.preview ? pathToFileURL(item.preview).href : null };
     spec.url = item.kind === 'web' ? await folders.url(item.id) : pathToFileURL(item.id).href;
     const depth = item.kind === 'video' && state.live !== false ? depthOf(item.id) : null;
@@ -407,7 +398,7 @@ function setup(ctx) {
 
   const publicState = () => ({
     enabled: state.enabled, current: state.enabled || !win32 ? state.current : 'system', carousel: state.carousel, carouselSeconds: state.carouselSeconds,
-    engine: state.engine, hasEngine, hidePixel: state.hidePixel, supported: win32, status, error, weBusy,
+    engine: state.engine, hasEngine, supported: win32, status, error, weBusy,
     items: items.map(({ id, name, kind, engine }) => ({ id, name, kind, engine: !!engine })),
   });
   const tell = () => broadcast('wallpaper', publicState());
@@ -746,9 +737,9 @@ function setup(ctx) {
       const prim = screen.getPrimaryDisplay();
       const phys = screen.dipToScreenRect(null, prim.bounds);
       // Named by what it shows (path + modified time + size): the same name never changes content.
-      const file = path.join(STILLS, `${sha(`${item.id}|${item.kind === 'pixel' ? 0 : mtimeOf(item.id)}|${phys.width}x${phys.height}`)}.jpg`);
+      const file = path.join(STILLS, `${sha(`${item.id}|${mtimeOf(item.id)}|${phys.width}x${phys.height}`)}.jpg`);
       if (!fs.existsSync(file)) {
-        const data = await renderStill(item, phys.width, phys.height, prim.bounds);
+        const data = await renderStill(item, phys.width, phys.height);
         if (!data) return;
         fs.mkdirSync(STILLS, { recursive: true });
         const tmp = `${file}.${process.pid}.tmp`;
@@ -840,11 +831,11 @@ function setup(ctx) {
     return worker;
   }
   // One at a time; the hidden page closes after half a minute with nothing to do.
-  function renderStill(item, w, h, screenSize) {
+  function renderStill(item, w, h) {
     const job = queue.then(async () => {
       const win = await workerWin();
       const spec = await specOf(item);
-      const url = await js(win, `wall.still(${JSON.stringify(spec)}, ${w}, ${h}, ${JSON.stringify({ width: screenSize.width, height: screenSize.height })})`);
+      const url = await js(win, `wall.still(${JSON.stringify(spec)}, ${w}, ${h})`);
       return url ? Buffer.from(String(url).split(',')[1], 'base64') : null;
     }).catch((e) => { note(`wallpaper still ${path.basename(item.id)}: ${e.message}`); return null; }).finally(() => {
       clearTimeout(workerIdle);
@@ -855,7 +846,7 @@ function setup(ctx) {
   }
 
   // The island's tile picture: a file URL. Web and workshop items have their own preview; videos are
-  // taken at 3 s and the campfire painted, both kept in THUMBS.
+  // taken at 3 s, kept in THUMBS.
   const thumbJobs = new Map();
   async function thumb(id) {
     const item = itemOf(id);
@@ -880,11 +871,10 @@ function setup(ctx) {
     }
     if (item.preview) return pathToFileURL(item.preview).href;
     if (item.kind === 'web') return null;
-    const prim = screen.getPrimaryDisplay().bounds;
-    const file = path.join(THUMBS, `${sha(`${id}|${item.kind === 'pixel' ? `${prim.width}x${prim.height}` : mtimeOf(id)}`)}.jpg`);
+    const file = path.join(THUMBS, `${sha(`${id}|${mtimeOf(id)}`)}.jpg`);
     if (fs.existsSync(file)) return pathToFileURL(file).href;
     if (!thumbJobs.has(file)) {
-      thumbJobs.set(file, renderStill(item, 320, 180, prim).then((data) => {
+      thumbJobs.set(file, renderStill(item, 320, 180).then((data) => {
         if (!data) return null;
         fs.mkdirSync(THUMBS, { recursive: true });
         fs.writeFileSync(file, data);
@@ -996,26 +986,15 @@ function setup(ctx) {
     return publicState();
   }
 
-  // The built-in campfire off the strip, or back on it with 顯示營火 (the Mac's setPixelHidden).
-  function hidePixel(on) {
-    state.hidePixel = on;
-    save();
-    refresh();
-    tell();
-    restartCarousel();
-    return publicState();
-  }
-
   // A tile's right-click 移除: one we added (a video, or a web wallpaper's folder) goes to the Recycle
-  // Bin with its depth map. The campfire is only hidden. Leave Workshop downloads untouched.
+  // Bin with its depth map. Leave Workshop downloads untouched.
   // If it was the one up, the next one takes its place.
   async function remove(id) {
     if (!items.length) refresh();
     const item = itemOf(id);
     const inLib = (p) => path.resolve(p).toLowerCase().startsWith(path.resolve(LIB).toLowerCase() + path.sep);
     if (!item || item.engine) return publicState();
-    const builtIn = item.kind === 'pixel';
-    if (!builtIn && (!['video', 'web'].includes(item.kind) || !inLib(item.id))) return publicState();
+    if (!['video', 'web'].includes(item.kind) || !inLib(item.id)) return publicState();
     const wasUp = state.current === id;
     if (wasUp) {
       const list = items.filter((x) => x.kind !== 'system');
@@ -1028,7 +1007,6 @@ function setup(ctx) {
       // Off the screen first: a playing video is locked on Windows.
       if (state.enabled) { await apply(); await new Promise((r) => setTimeout(r, 600)); }
     }
-    if (builtIn) return hidePixel(true);
     const gone = item.kind === 'web' ? [path.dirname(item.id)] : [item.id, `${baseOf(item.id)}.depth.png`, `${baseOf(item.id)}.live.json`];
     for (const f of gone) {
       if (!fs.existsSync(f)) continue;
@@ -1095,7 +1073,6 @@ function setup(ctx) {
   handle('wallpaper:add', (paths) => add(paths));
   handle('wallpaper:thumb', (id) => thumb(String(id)));
   handle('wallpaper:remove', (id) => remove(String(id)));
-  handle('wallpaper:campfire', () => hidePixel(false));
   // The Wallpaper Engine pill: a Workshop link from the clipboard; 'cancel' stops the one running.
   handle('wallpaper:import', (arg) => {
     if (arg === 'cancel') { steam.cancel(); return publicState(); }
@@ -1103,7 +1080,7 @@ function setup(ctx) {
   });
 
   refresh();
-  if (state.hidePixel && !firstWallpaper() && state.enabled) {
+  if (hadCampfire) {
     setEnabled(false).catch((e) => note(`wallpaper restore: ${e.message}`));
   }
   if (state.enabled && win32) {

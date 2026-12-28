@@ -102,7 +102,6 @@ public final class Desk {
         if store.settings["sources"]["activity"].bool != false { activity.start() }
         actors.updateUser()
         actors.syncResidents()
-        settleRoomCast()
         syncRoom()
         // Opening counts as checking in for the day, and so does being back at the keyboard on a later day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.progress.checkIn() }
@@ -115,10 +114,9 @@ public final class Desk {
     public func syncRoom() { room.sync(actors.list().filter { inRoom($0.id) }) }
 
     // ---- Who is where: the island or the room ---------------------------------------------------
-    // Everyone stands on the island but the ones the player carried into the room (settings.roomCast),
-    // and those only while the room window is open: closing it, they walk back to the island; opening it
-    // again, they come back in. The one in the player's hand between the two is in neither.
-    // Same rule as src/main/carry.js placeOf.
+    // Opening the room window, everyone flies in, and closing it they all fly back to the island. While it is
+    // open the player can carry any of them out or in; those who turn up meanwhile start on the island.
+    // The ones in the air between the two are in neither. Same rule as src/main/carry.js placeOf.
 
     /// The room window is open.
     public var roomOpen = false {
@@ -126,8 +124,14 @@ public final class Desk {
     }
     /// In the air: in the player's hand, or flying between the island and the room (opening or closing it).
     public private(set) var carried: Set<String> = []
-    /// The ones the player put in the room.
-    public var roomCast: Set<String> { Set(store.settings["roomCast"].array?.compactMap(\.string) ?? []) }
+    /// The ones in the room while it is open.
+    public private(set) var roomCast: Set<String> = []
+    /// The room opens: everyone about goes in. Who they are.
+    public func gather() -> [String] {
+        let ids = actors.list().filter { $0.state != "leaving" && !carried.contains($0.id) }.map(\.id)
+        roomCast = Set(ids)
+        return ids
+    }
     public func inRoom(_ id: String) -> Bool { roomOpen && !carried.contains(id) && roomCast.contains(id) }
     public func onIsland(_ id: String) -> Bool { !carried.contains(id) && !(roomOpen && roomCast.contains(id)) }
 
@@ -145,23 +149,12 @@ public final class Desk {
         onChange()
     }
 
-    /// Let go: in the room, or back on the island. Ones no longer about are dropped from the list.
+    /// Let go: in the room, or back on the island.
     public func place(_ id: String, inRoom: Bool) {
         carried.remove(id)
-        let here = Set(actors.list().map(\.id))
-        var set = roomCast.filter { here.contains($0) }
-        if inRoom { set.insert(id) } else { set.remove(id) }
-        if set != roomCast { store.updateSettings(["roomCast": .array(set.sorted().map { .string($0) })]) }
+        if inRoom { roomCast.insert(id) } else { roomCast.remove(id) }
         syncRoom()
         onChange()
-    }
-
-    /// The first time: you and the residents live in the room (as everyone did before there was a choice);
-    /// those who turn up later start on the island.
-    private func settleRoomCast() {
-        guard store.settings["roomCast"].array == nil else { return }
-        let home = actors.list().filter { $0.kind == "user" || $0.kind == "resident" }.map(\.id)
-        store.updateSettings(["roomCast": .array(home.sorted().map { .string($0) })])
     }
 
     public func stop() {

@@ -351,6 +351,7 @@ function createView(actor) {
   if (!start) return null;
   const plate = document.createElement('div');
   plate.className = 'tag nameplate';
+  plate.style.visibility = 'hidden'; // till it has been put under their feet (placeTags), not in the corner for a frame
   const bubble = document.createElement('div');
   bubble.className = 'tag bubble hidden';
   overlay.append(plate, bubble);
@@ -744,6 +745,7 @@ function placeTags(v, pos, now) {
   if (v.plate.style.opacity !== op) v.plate.style.opacity = op;
   v.pos = pos;
   state.placeTag?.(v, pos, b, now);
+  if (v.plate.style.visibility) v.plate.style.visibility = '';
 }
 
 // ---- Effects -----------------------------------------------------------------------
@@ -1291,7 +1293,7 @@ function tick(t) {
   try {
     state.onFrame?.(dt, now); // the room window's camera, before the name tags are placed
     updateViews(dt, now);
-    if (!unseen) draw(now);
+    if (!unseen) { draw(now); window.RoomCarry?.painted(); }
   } catch (err) {
     // Said once, not sixty times a second.
     if (String(err) !== tickError) console.error(err);

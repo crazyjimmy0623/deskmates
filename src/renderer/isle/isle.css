@@ -2,7 +2,7 @@
    one (mac/Sources/Deskmates/Card): sizes from CardLayout and Element, colours from Palette and Plate,
    timings from Motion and the open/hover/reveal springs. Keep the numbers in step with the Swift.
    Type, colours, corners and curves: tokens.css. */
-:root { --card-w: 1076px; --h: 245px; --body: 176px; --tabs-w: 403px; }
+:root { --card-w: 1076px; --h: 245px; --body: 176px; --tabs-w: 403px; --bar: 338px; --lobe: 76px; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* clip, not hidden: a mate drawn past the window's edge (flying, knocked over) must not make the page
    scrollable, or bringing a tile into view (scrollIntoView) scrolls the whole island up. */
@@ -18,13 +18,14 @@ canvas { image-rendering: pixelated; display: block; }
 
 /* ---- Bar -> card ----
    Collapsed: the 186 x 32 island plus a 76-wide lobe each side, 2.5 above and 1.5 below = 338 x 36 at 3.5.
+   (--bar: the bar, --lobe: the battery's and the clock's part. isle.js: wider with a newer version to tell of, update.js.)
    Pointer over the island: it swells 3.5 every way (hoverLift). Open: the card (CardLayout.card). */
 .shell {
-  position: absolute; left: 50%; top: 3.5px; width: 338px; height: 36px; border-radius: 999px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 3.5px; width: var(--bar); height: 36px; border-radius: 999px; transform: translateX(-50%);
   overflow: hidden; z-index: 50; background: #000;
   transition: width 0.34s var(--close), height 0.34s var(--close), border-radius 0.34s var(--close), top 0.34s var(--close), background 0.2s;
 }
-.shell.lift { top: 0; width: 345px; height: 43px; border-radius: 999px; transition-duration: 0.14s; }
+.shell.lift { top: 0; width: calc(var(--bar) + 7px); height: 43px; border-radius: 999px; transition-duration: 0.14s; }
 .shell.open {
   width: var(--card-w); height: var(--h); top: 1px; border-radius: var(--r-card); background: transparent;
   transition: width 0.5s var(--open), height 0.5s var(--open), border-radius 0.42s var(--open), top 0.3s var(--open), background 0.2s 0.12s;
@@ -37,13 +38,13 @@ canvas { image-rendering: pixelated; display: block; }
 .open .glass { opacity: 1; transition: opacity 0.16s 0.06s; }
 
 .lobes {
-  position: absolute; left: 50%; top: 0; width: 338px; height: 36px; margin-left: -169px; display: flex; justify-content: space-between;
-  font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); transition: top 0.34s var(--close);
+  position: absolute; left: 50%; top: 0; width: calc(186px + 2 * var(--lobe)); height: 36px; margin-left: calc(-93px - var(--lobe)); display: flex; justify-content: space-between;
+  font-size: var(--fs-body); font-weight: var(--fw-strong); color: var(--label); transition: top 0.34s var(--close), width 0.34s var(--close), margin-left 0.34s var(--close);
 }
 .lift .lobes { top: 3.5px; transition-duration: 0.14s; }
 .lobes > span {
-  width: 76px; display: flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap;
-  transition: opacity 0.5s 0.2s, filter 0.5s 0.2s, transform 0.5s 0.2s var(--close);
+  width: var(--lobe); display: flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap;
+  transition: opacity 0.5s 0.2s, filter 0.5s 0.2s, transform 0.5s 0.2s var(--close), width 0.34s var(--close);
 }
 .lobes svg.ic { width: 20px; height: 20px; }
 /* Opening: gone at once. Closing: they come out from behind the island once the card is back. */
@@ -317,7 +318,7 @@ body.compact #lifted, body.orb-mode #lifted { visibility: hidden; }
 .hpad b { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 2px rgba(0, 0, 0, 0.5), 0 0 4px rgba(0, 0, 0, 0.3); pointer-events: none; }
 /* "Screens without a notch: 瀏海": the bar sits flush with the top, its lower corners rounded. */
 .shell.notch:not(.open) { top: 0; height: 39.5px; border-radius: 0 0 14px 14px; }
-.shell.notch.lift:not(.open) { height: 43px; width: 345px; }
+.shell.notch.lift:not(.open) { height: 43px; width: calc(var(--bar) + 7px); }
 .shell.notch:not(.open) .lobes { top: 2px; }
 
 /* ---- Editing the layout (Layout.swift) ---- */

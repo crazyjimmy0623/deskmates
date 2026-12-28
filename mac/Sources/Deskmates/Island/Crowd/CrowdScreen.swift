@@ -25,7 +25,6 @@ final class CrowdScreen: NSView {
     private var outlined: [ObjectIdentifier: (NSImage, CGImage)] = [:]   // 留著 NSImage：編號才不會被別張重用
     private var bubbles: [String: CGImage] = [:]
     private var badges: [MateBadge.Mark: CGImage] = [:]
-    private var buns: [Bool: CGImage] = [:]
     private var pull: (m: CGFloat, to: CGPoint)?   // 這一次 update 裡：大家被吸往哪、吸了多少
     private var tilts: [TiltKey: (src: NSImage, img: NSImage, at: CGPoint)] = [:]   // 歪著畫的每格圖（倒下、掛著晃）
     private var tints: [ObjectIdentifier: (NSImage, CGImage)] = [:]                 // 殘影：整張塗成角色的主色
@@ -75,7 +74,7 @@ final class CrowdScreen: NSView {
         guard let k = window?.backingScaleFactor else { return }
         guard k != scale else { return }
         scale = k
-        outlined = [:]; captions = [:]; bubbles = [:]; badges = [:]; buns = [:]; tilts = [:]; gainImages = [:]
+        outlined = [:]; captions = [:]; bubbles = [:]; badges = [:]; tilts = [:]; gainImages = [:]
         update()
     }
 
@@ -99,8 +98,7 @@ final class CrowdScreen: NSView {
         defer { CATransaction.commit() }
         if root.opacity != alpha { root.opacity = alpha }
         guard alpha > 0 else { return }
-        let crowd = s.crowd, art = s.art, now = Date(), t = now.timeIntervalSinceReferenceDate
-        let bun = s.bunSize, resting = art.resting(at: now), clock = CACurrentMediaTime()
+        let crowd = s.crowd, t = Date().timeIntervalSinceReferenceDate, clock = CACurrentMediaTime()
         let half = max(crowd.half, g.seen.width / 2) + Crowd.cover(g.seen)
         var seen = Set<String>()
         var list = crowd.walkers.filter { seen.insert($0.id).inserted }
@@ -132,56 +130,42 @@ final class CrowdScreen: NSView {
         for c in list {
             guard let p = parts[c.id] else { continue }
             // 畫在島前面：碰到島照常畫，整隻走進島裡才越走越淡，出來時淡進來，不是被島切掉
-            inside = WalkingLayer.seen(c, half: half, bun: bun)
+            inside = WalkingLayer.seen(c, half: half, hush: s.update.hush)
             guard inside > 0 else { p.all.forEach(hide); continue }
             let z: CGFloat = c.up ? 10 : 0          // 抓著、在飛的畫在大家前面
             if p.sprite.zPosition != z { p.sprite.zPosition = z }
-            let f = WalkingLayer.frame(c, island: g.seen, bun: bun)
+            let f = WalkingLayer.frame(c, island: g.seen)
             let o = CGPoint(x: px(f.minX), y: px(f.minY)), dy: CGFloat = c.mode == .startle ? -5 : 0
             var badge: MateBadge.Mark?
             var badgeAt: (CGFloat, CGFloat) -> CGPoint = { _, _ in .zero }    // 記號圖多大 → 左上角在哪
-            if c.mate {
-                if let sheet = s.desk.sheets[c.mateID] {
-                    // 身體（sheet.figure）對進 f 的底部中間，轉身照身體翻
-                    let fig = sheet.figure, sz = sheet.size
-                    let left = c.dir < 0 ? sz.width - fig.maxX : fig.minX
-                    var pose = WalkingLayer.matePose(c)
-                    let special = c.air ? "throw" : c.knockUntil != 0 ? (clock < c.knockUntil ? "fall" : "rise") : c.mode == .hop ? "jump" : ""
-                    if sheet.has(special) { pose = special }
-                    else if special.isEmpty, pose == "rest", sheet.has("dance"), s.music?.playing == true { pose = "dance" }
-                    // 跟著你打字：按一下換一顆鍵亮（InputPulse），不照時間跑
-                    let img = pose == "keys" ? sheet.frame(pose, index: InputPulse.shared.count) : sheet.frame(pose, at: t)
-                    let cell = CGPoint(x: o.x - left, y: o.y + f.height - fig.maxY - 1 + dy)      // 那一格（四邊多 1 點框）的左上角
-                    var pic = img, at = CGRect(x: cell.x, y: cell.y, width: sz.width + 2, height: sz.height + 2), flip = c.dir
-                    // 倒下、掛在手下面晃：整格像素轉好的圖（不旋轉圖層）。身體那格在這張圖的 (15, 8) 起，朝左時是 (21, 8)
-                    if !sheet.has(pose), let tl = c.tilt, let turned = tilted(img, flip: c.dir < 0, step: tl.step, px: (c.dir < 0 ? 21 : 15) + tl.px, py: 8 + tl.py) {
-                        pic = turned.img
-                        at = CGRect(x: cell.x + turned.at.x, y: cell.y + turned.at.y, width: pic.size.width + 2, height: pic.size.height + 2)
-                        flip = 1
-                    }
-                    put(p.sprite, outline(pic), at, flip: flip)
-                    leaveTrail(c, pic, at, flip, clock)
-                    // AI：等你＝「!」、做完＝勾；你自己：升級禮物還沒領＝禮物，每三秒跳一下
-                    badge = c.ai ? (c.state == .waiting ? .bang : c.mode == .cheer ? .check : nil)
-                        : c.id == "mate:user" && (s.desk.growth?.gifts ?? 0) > 0 ? .gift : nil
-                    let beat = CGFloat(t.truncatingRemainder(dividingBy: 3))
-                    let hop: CGFloat = badge == .gift && beat < 0.3 ? -3 * sin(beat / 0.3 * .pi) : 0
-                    badgeAt = { _, _ in CGPoint(x: o.x + (f.width - MateBadge.size.width) / 2, y: o.y + f.height - fig.height - MateBadge.size.height - 2 + dy + hop) }
-                } else {
-                    hide(p.sprite)
+            if let sheet = s.desk.sheets[c.mateID] {
+                // 身體（sheet.figure）對進 f 的底部中間，轉身照身體翻
+                let fig = sheet.figure, sz = sheet.size
+                let left = c.dir < 0 ? sz.width - fig.maxX : fig.minX
+                var pose = WalkingLayer.matePose(c)
+                let special = c.air ? "throw" : c.knockUntil != 0 ? (clock < c.knockUntil ? "fall" : "rise") : c.mode == .hop ? "jump" : ""
+                if sheet.has(special) { pose = special }
+                else if special.isEmpty, pose == "rest", sheet.has("dance"), s.music?.playing == true { pose = "dance" }
+                // 跟著你打字：按一下換一顆鍵亮（InputPulse），不照時間跑
+                let img = pose == "keys" ? sheet.frame(pose, index: InputPulse.shared.count) : sheet.frame(pose, at: t)
+                let cell = CGPoint(x: o.x - left, y: o.y + f.height - fig.maxY - 1 + dy)      // 那一格（四邊多 1 點框）的左上角
+                var pic = img, at = CGRect(x: cell.x, y: cell.y, width: sz.width + 2, height: sz.height + 2), flip = c.dir
+                // 倒下、掛在手下面晃：整格像素轉好的圖（不旋轉圖層）。身體那格在這張圖的 (15, 8) 起，朝左時是 (21, 8)
+                if !sheet.has(pose), let tl = c.tilt, let turned = tilted(img, flip: c.dir < 0, step: tl.step, px: (c.dir < 0 ? 21 : 15) + tl.px, py: 8 + tl.py) {
+                    pic = turned.img
+                    at = CGRect(x: cell.x + turned.at.x, y: cell.y + turned.at.y, width: pic.size.width + 2, height: pic.size.height + 2)
+                    flip = 1
                 }
+                put(p.sprite, outline(pic), at, flip: flip)
+                leaveTrail(c, pic, at, flip, clock)
+                // AI：等你＝「!」、做完＝勾；你自己：升級禮物還沒領＝禮物，每三秒跳一下
+                badge = c.ai ? (c.state == .waiting ? .bang : c.mode == .cheer ? .check : nil)
+                    : c.id == "mate:user" && (s.desk.growth?.gifts ?? 0) > 0 ? .gift : nil
+                let beat = CGFloat(t.truncatingRemainder(dividingBy: 3))
+                let hop: CGFloat = badge == .gift && beat < 0.3 ? -3 * sin(beat / 0.3 * .pi) : 0
+                badgeAt = { _, _ in CGPoint(x: o.x + (f.width - MateBadge.size.width) / 2, y: o.y + f.height - fig.height - MateBadge.size.height - 2 + dy + hop) }
             } else {
-                // 小騎士（沒有角色圖就畫邦邦）：圖對齊 bun 那格的底部中間；Claude／GPT／Gemini 的頭上留記號
-                if let idle = art.idle {
-                    let walking = c.mode == .walk && !resting
-                    let img = ((walking ? art.walk : nil) ?? art.island(at: now) ?? idle).frame(at: t), sz = img.size
-                    put(p.sprite, outline(img), CGRect(x: o.x + (bun.width - sz.width) / 2 - 1, y: o.y + f.height - sz.height - 1 + dy, width: sz.width + 2, height: sz.height + 2), flip: c.dir)
-                } else {
-                    let bob = sin(t * 6) * 30 * 0.04, blink = t.truncatingRemainder(dividingBy: 3.2) < 0.14
-                    put(p.sprite, bunImage(blink), CGRect(x: o.x + (bun.width - 30) / 2, y: o.y + f.height - 30 + bob + dy, width: 30, height: 30), flip: c.dir)
-                }
-                badge = c.knight ? nil : c.state == .waiting ? .bang : c.mode == .cheer ? .check : nil
-                badgeAt = { w, h in CGPoint(x: o.x + (bun.width - w) / 2, y: o.y + f.height - h - bun.height - 2 + dy) }
+                hide(p.sprite)
             }
             if let b = badge, let img = badgeImage(b) {
                 let w = CGFloat(img.width) / scale, h = CGFloat(img.height) / scale, at = badgeAt(w, h)
@@ -189,9 +173,9 @@ final class CrowdScreen: NSView {
             } else {
                 hide(p.badge)
             }
-            let me = c.knight || c.id == "mate:user", here = WalkingLayer.shown(c, half: half, bun: bun)
+            let me = c.id == "mate:user", here = WalkingLayer.shown(c, half: half)
             if pull == nil, me, let b = Crowd.yours(quip: here && quip?.id == c.id ? quip?.text : nil, note: crowd.bubble,
-                                                   say: here && !c.knight ? s.desk.yourLine : nil, compiling: crowd.compiling) {
+                                                   say: here ? s.desk.yourLine : nil, compiling: crowd.compiling) {
                 mine = bubble(p.bubble, b, f, g)
             } else {
                 hide(p.bubble)
@@ -211,14 +195,14 @@ final class CrowdScreen: NSView {
                 hide(p.bar)
             }
         }
-        gains(list, half: half, bun: bun, g: g, clock: clock)
+        gains(list, half: half, g: g, clock: clock)
         stepWallet(g, clock: clock)
-        critters(list, half: half, bun: bun, g: g)
+        critters(list, half: half, g: g)
         inside = 1
         drawTrails(clock, alive: Set(ids))
-        let me = list.first { $0.knight || $0.id == "mate:user" }?.id
-        if pull == nil, let say = Crowd.theirs(quip: quip, talk: crowd.talk, me: me), let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half, bun: bun) {
-            bubble(talk, say.text, WalkingLayer.frame(c, island: g.seen, bun: bun), g, clear: mine)
+        let me = list.first { $0.id == "mate:user" }?.id
+        if pull == nil, let say = Crowd.theirs(quip: quip, talk: crowd.talk, me: me), let c = list.first(where: { $0.id == say.id }), WalkingLayer.shown(c, half: half) {
+            bubble(talk, say.text, WalkingLayer.frame(c, island: g.seen), g, clear: mine)
         } else {
             hide(talk)
         }
@@ -260,7 +244,7 @@ final class CrowdScreen: NSView {
         order = ids
     }
 
-    // 小騎士旁邊的對話框，放在離島遠的那一邊；走到螢幕邊邊時換到另一邊
+    // 角色旁邊的對話框，放在離島遠的那一邊；走到螢幕邊邊時換到另一邊
     private struct Caption {
         let text: String
         let maxWidth, width, height: CGFloat
@@ -330,7 +314,7 @@ final class CrowdScreen: NSView {
 
     /// 賺到的（Gains.pops）：那一隻頭旁邊、離島遠的那一邊冒出來，往上飄、淡掉（GainLabel.motion）。同一隻一次兩個，後面那個低一行
     /// （上面是螢幕頂端）。看不到那一隻（走進島裡了）就不冒
-    private func gains(_ list: [Walker], half: CGFloat, bun: CGSize, g: IslandGeo, clock: CFTimeInterval) {
+    private func gains(_ list: [Walker], half: CGFloat, g: IslandGeo, clock: CFTimeInterval) {
         let pops = s.desk.gains.pops
         for (id, l) in gainLayers where !pops.contains(where: { $0.id == id }) {
             l.removeFromSuperlayer()
@@ -339,9 +323,9 @@ final class CrowdScreen: NSView {
         for p in pops where gainLayers[p.id] == nil {
             let l = CALayer()
             gainLayers[p.id] = l
-            guard clock - p.at < 0.3, pull == nil, let c = list.first(where: { $0.mate && $0.mateID == p.actor }),
-                  WalkingLayer.shown(c, half: half, bun: bun), let img = gainImage(p) else { continue }
-            let f = WalkingLayer.frame(c, island: g.seen, bun: bun)
+            guard clock - p.at < 0.3, pull == nil, let c = list.first(where: { $0.mateID == p.actor }),
+                  WalkingLayer.shown(c, half: half), let img = gainImage(p) else { continue }
+            let f = WalkingLayer.frame(c, island: g.seen)
             let w = CGFloat(img.width) / scale, h = CGFloat(img.height) / scale
             let left = f.midX < g.seen.midX
             let k = CGFloat(pops.filter { $0.actor == p.actor && $0.id < p.id && p.at - $0.at < 0.7 }.count)
@@ -453,7 +437,7 @@ final class CrowdScreen: NSView {
 
     /// 小人打的 bug、掉下來的包裹（Critters）：bug 跟在那隻面朝的那一邊（島邊的角色沒有打的動作，看起來是在追它），腳在動；
     /// 包裹落在你旁邊的地上、離島遠的那一邊，第一次畫的地方就不動了。大小照那隻身高的六成
-    private func critters(_ list: [Walker], half: CGFloat, bun: CGSize, g: IslandGeo) {
+    private func critters(_ list: [Walker], half: CGFloat, g: IslandGeo) {
         let c = s.desk.critters, now = Date()
         var live = Set<String>(), rects: [String: CGRect] = [:]
         let unit = max(1, Int((scale * 2).rounded()))
@@ -468,8 +452,8 @@ final class CrowdScreen: NSView {
         }
         let me = list.first { $0.id == "mate:user" }
         for b in c.bugs where b.until > now && pull == nil {
-            guard let w = list.first(where: { $0.mate && $0.mateID == b.actor }), WalkingLayer.shown(w, half: half, bun: bun), !w.up, !w.air else { continue }
-            let f = WalkingLayer.frame(w, island: g.seen, bun: bun), side: CGFloat = w.dir < 0 ? -1 : 1
+            guard let w = list.first(where: { $0.mateID == b.actor }), WalkingLayer.shown(w, half: half), !w.up, !w.air else { continue }
+            let f = WalkingLayer.frame(w, island: g.seen), side: CGFloat = w.dir < 0 ? -1 : 1
             let size = (f.height * 0.62).rounded()
             let frame = Int(now.timeIntervalSinceReferenceDate * 5) % 2
             guard let img = Critters.image("bug", frame: frame, facing: side > 0 ? -1 : 1, unit: unit) else { continue }
@@ -480,13 +464,13 @@ final class CrowdScreen: NSView {
             live.insert(b.id)
         }
         for p in c.parcels where pull == nil {
-            guard let w = list.first(where: { $0.mate && $0.mateID == p.actor }) ?? me, let img = Critters.image("chest", frame: 0, facing: 1, unit: unit) else { continue }
-            let f = WalkingLayer.frame(w, island: g.seen, bun: bun)
+            guard let w = list.first(where: { $0.mateID == p.actor }) ?? me, let img = Critters.image("chest", frame: 0, facing: 1, unit: unit) else { continue }
+            let f = WalkingLayer.frame(w, island: g.seen)
             let bw = (f.height * 0.62).rounded(), bh = (bw * 0.75).rounded()
             let at: CGFloat
             if let x = p.island { at = x } else {
                 let side: CGFloat = f.midX < g.seen.midX ? -1 : 1
-                at = WalkingLayer.shown(w, half: half, bun: bun) ? f.midX - g.seen.midX + side * (f.width / 2 + bw * 1.6) : side * (half + bw)
+                at = WalkingLayer.shown(w, half: half) ? f.midX - g.seen.midX + side * (f.width / 2 + bw * 1.6) : side * (half + bw)
                 DispatchQueue.main.async { c.pin(p.id, island: at) }
             }
             let r = CGRect(x: px(g.seen.midX + at - bw / 2), y: px(f.maxY - bh), width: bw, height: bh)
@@ -708,13 +692,6 @@ final class CrowdScreen: NSView {
         if let hit = badges[mark] { return hit }
         let img = render(MateBadge(mark: mark))
         badges[mark] = img
-        return img
-    }
-
-    private func bunImage(_ blink: Bool) -> CGImage? {
-        if let hit = buns[blink] { return hit }
-        let img = render(Bunbun(awake: true, size: 30).drawn(blink: blink).frame(width: 30, height: 30))
-        buns[blink] = img
         return img
     }
 

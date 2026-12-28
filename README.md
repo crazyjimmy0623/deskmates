@@ -118,7 +118,7 @@ Deskmates doesn't record what you type or look inside windows. This is everythin
 - **Sync** (only if you turn it on): your save is encrypted with your sync code and uploaded to our server, `deskmates-sync.sunscargames.workers.dev`, which can't read it. Both computers can be on at once: what each earns is added together. It holds coins, the room, characters, your name and game settings, not which apps you use.
 - **Depth model**: the first time a video wallpaper gets a depth map, Depth Anything V2 Small (about 50 MB) is downloaded from Hugging Face (hf-mirror.com if that can't be reached).
 - **Wallpaper Engine**: only wallpapers you already subscribed to and that are on your computer are read; it never logs in to Steam.
-- **Updates**: every 6 hours it asks GitHub whether a newer Deskmates is out, and sends nothing about you. On Windows the new version downloads and goes in when you quit, or the next time Deskmates opens; on a Mac you get a notice with a download button.
+- **Updates**: every 6 hours it asks GitHub whether a newer Deskmates is out, and sends nothing about you. A new version downloads in the background, then the island grows to tell you: press **Update & Restart** and it’s in. On Windows it also goes in by itself when you quit or next open Deskmates.
 
 Apart from sync, everything stays on your own computer. No ads, no usage tracking.
 

@@ -44,6 +44,7 @@ final class OrbLook: ObservableObject {
     @Published var wait = false        // 有 AI 在等你：黑條描一圈琥珀色
     @Published var low = false         // 電量低：右邊一個小紅點
     @Published var alert = false
+    @Published var update: UpdateSay?  // 有新版本：時間旁邊的小圖示（IslandUpdate.swift）
 }
 
 enum OrbGeo {
@@ -55,6 +56,7 @@ enum OrbGeo {
     static let cy: CGFloat = 62                        // 球心（放著時＝黑條的中線）
     static let mid: CGFloat = 8, pad: CGFloat = 12     // 黑條：中線到字、字到兩端
     static let songW: CGFloat = 18 + 6 + 16            // 封面＋跳動的小條
+    static let ringW: CGFloat = 14 + 6                 // 有新版本的小圖示
     static let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
 }
 
@@ -137,11 +139,12 @@ struct OrbView: View {
                             .frame(width: 18, height: 18).clipShape(Circle())
                     }
                     LevelBars()
+                    ring
                 }
                 .frame(width: half - OrbGeo.mid, height: OrbGeo.barH)
                 .offset(x: OrbGeo.cx + OrbGeo.mid, y: OrbGeo.barY)
             } else {
-                BarClock(p: pomodoro)
+                HStack(spacing: 6) { BarClock(p: pomodoro); ring }
                     .frame(width: half * 2, height: OrbGeo.barH)
                     .offset(x: OrbGeo.cx - half, y: OrbGeo.barY)
             }
@@ -152,6 +155,10 @@ struct OrbView: View {
         .opacity(s.words ? 1 : 0)
         .animation(s.words ? .easeOut(duration: 0.22).delay(0.3) : .easeOut(duration: 0.09), value: s.words)
         .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private var ring: some View {
+        if let say = look.update { UpdateRing(say: say, size: 14).transition(.scale.combined(with: .opacity)) }
     }
 
     /// 站在球上（放著時站在黑條上）的夥伴：拿起來跳一下，拖著往後仰
@@ -416,17 +423,20 @@ final class OrbController {
 
     // ---- 島給的東西：時間的寬、歌、夥伴、等你、電量 ----
 
-    func update(time: String, playing: Bool, art: NSImage?, mate: OrbMate?, wait: Bool, low: Bool) {
+    func update(time: String, playing: Bool, art: NSImage?, mate: OrbMate?, wait: Bool, low: Bool, say: UpdateSay?) {
+        let ring = say != nil, rings = ring != (look.update != nil)
+        if look.update != say { withAnimation(Motion.glide) { look.update = say } }
         if look.playing != playing { look.playing = playing }
         if look.art !== art { look.art = art }
         if look.mate != mate { look.mate = mate }
         if look.wait != wait { look.wait = wait }
         if look.low != low { look.low = low }
-        if time != timeText || playing != lastPlaying {
+        if time != timeText || playing != lastPlaying || rings {
             timeText = time
             lastPlaying = playing
             let tw = ceil((time as NSString).size(withAttributes: [.font: OrbGeo.font]).width) + 4
-            let h = playing ? OrbGeo.mid + max(tw, OrbGeo.songW) + OrbGeo.pad : max(30, tw / 2 + OrbGeo.pad + 2)
+            let more = ring ? OrbGeo.ringW : 0
+            let h = playing ? OrbGeo.mid + max(tw, OrbGeo.songW + more) + OrbGeo.pad : max(30, (tw + more) / 2 + OrbGeo.pad + 2)
             if abs(h - half) > 0.5 {
                 half = h
                 if visible, !carrying, docking == nil {       // 黑條變寬：整條還是要在螢幕裡

@@ -83,12 +83,17 @@
   function drawStatus() {
     const room = half() - ISLAND.w / 2 - 12 - CARD.barPad;
     const want = room < 150 ? '' : unityNow.compiling ? 'compiling' : unityNow.playing ? 'playing' : '';
-    if (statusEl.dataset.k === want) return;
-    statusEl.dataset.k = want;
-    statusEl.innerHTML = !want ? ''
+    const chip = room < 150 || page === 'settings' ? '' : told.chip(); // a newer version (the settings have a row of their own)
+    if (statusEl.dataset.k === want + chip) return;
+    statusEl.dataset.k = want + chip;
+    statusEl.innerHTML = (!want ? ''
       : want === 'compiling' ? `<div class="uchip">${ic('gear', 'color:var(--yellow)')}${esc(L('Unity 編譯中', 'Unity compiling'))}</div>`
-        : `<div class="uchip">${ic('play', 'color:var(--green)')}${esc(L('Unity Play 中', 'Unity playing'))}</div>`;
+        : `<div class="uchip">${ic('play', 'color:var(--green)')}${esc(L('Unity Play 中', 'Unity playing'))}</div>`) + chip;
   }
+  statusEl.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-up]')?.dataset.up;
+    if (act) desk.send('update', act);
+  });
   const orbGlass = shell.querySelector('.orb-glass');
   const backdrop = orbGlass.querySelector('.orb-backdrop');
   let glassAt = null; // the snapshot's rectangle on the screen
@@ -282,14 +287,50 @@
 
   const rand = (a, b) => a + Math.random() * (b - a);
   // The island's half and its lobes: a mate is seen once some of it is outside this.
-  const HALF = BAR.half;
+  let HALF = BAR.half; // wider while there is a newer version to tell of
+  // The island saying that there is one (update.js): it grows to both sides, and the mates it reaches jump aside.
+  const told = window.IsleUpdate.create({
+    shell, esc, L: (zh, en) => L(zh, en), icon: (n) => ic(n), rest: LOBE,
+    send: (act) => desk.send('update', act),
+    open: () => { entered = true; setOpen(true); },
+    clear: () => !open && !orbMode && !compact && !peel && !undock?.sent && !dragId && !handing && !unseen && !settling && !shell.matches('.swap-out, .swap-in') && !window.IsleShot?.picking(),
+    over: () => !!pointerAt && onBar(pointerAt.x, pointerAt.y),
+    orb: () => orbMode,
+    alert: () => desk.send('orb:alert'),
+    sound: () => pop(),
+    resize(lobe, was, words) {
+      const old = ISLAND.w / 2 + was;
+      HALF = ISLAND.w / 2 + lobe;
+      document.documentElement.style.setProperty('--lobe', `${words}px`);
+      document.documentElement.style.setProperty('--bar', `${2 * HALF}px`);
+      const w = mateSize().w;
+      for (const v of HALF > old && !open ? views.values() : []) {
+        if (v.leaving || v.up || v.air || v.id === dragId || Math.abs(v.x) + w / 2 <= old - 1 || Math.abs(v.x) - w / 2 >= HALF) continue;
+        v.startle = 0.45;
+        v.goal = sideOf(v) * (HALF + w / 2 + 6);
+        v.fast = 2;
+      }
+      wake();
+    },
+  });
+  const onBar = (x, y) => told.speaking && Math.abs(x - mid()) <= HALF + 4 && y >= 0 && y <= BAR.top + BAR.h + 4;
   const shownAt = (v, w) => Math.abs(v.x) + w / 2 > HALF - 2;
   let pointerAt = null; // { x, y } in the window, for mates to look at
+  let settling = true; // just started: the island says nothing yet
+  let updateSaid = false; // main has told of a newer version since (init's word is older)
   let dragId = null; // the mate held by the mouse (picked up from beside the island)
   let handing = null; // the one dragged off onto the room window (main carry.js): in the air on its sheet now
-  const landings = new Map(); // id -> x: back from the air (the room), standing there when next on the list
+  const landings = new Map(); // id -> { x, dir }: back from the air (the room), standing there when next on the list
 
+  // Taken up by the room's sheet: the picture stays where it was till the sheet draws them there (no gap between).
+  const standIns = new Map(); // id -> its element
+  function dropStandIn(id, el = standIns.get(id)) {
+    el?.remove();
+    if (standIns.get(id) === el) standIns.delete(id);
+  }
+  const sinks = new Map(); // id -> how much lower one with a tall hat stands (drawWalker), for where it lands
   function createView(actor) {
+    dropStandIn(actor.id);
     const el = document.createElement('div');
     el.className = 'walker';
     const pic = document.createElement('canvas');
@@ -330,8 +371,8 @@
         v = createView(a);
         // Back from the air: standing where they came down, not walking out of the island.
         if (landings.has(a.id)) {
-          v.x = landings.get(a.id);
-          v.arriving = false;
+          const at = landings.get(a.id);
+          Object.assign(v, { x: at.x, dir: at.dir || v.dir, arriving: false, mode: 'idle', timer: rand(0.8, 2.6), tell: true });
         }
       }
       landings.delete(a.id);
@@ -785,8 +826,12 @@
     // in for good (leaving) or just come out (arriving) fades: once all of it is in, the further in the
     // fainter (WalkingLayer.seen).
     const DEEP = size.w * 0.8;
-    const fade = v.up || !(v.leaving || v.arriving) ? 1 : Math.max(0, Math.min(1, (Math.abs(v.x) + size.w / 2 - (HALF - 2) + DEEP) / DEEP));
-    if (v.arriving && fade >= 1 && !v.leaving) v.arriving = false;
+    const out = Math.abs(v.x) + size.w / 2 - (HALF - 2);
+    const clamp = (k) => Math.max(0, Math.min(1, k));
+    const deep = v.up || !(v.leaving || v.arriving) ? 1 : clamp((out + DEEP) / DEEP);
+    if (v.arriving && deep >= 1 && !v.leaving) v.arriving = false;
+    // The island is saying something: whoever crosses it is gone by the time it reaches the words.
+    const fade = v.up ? 1 : Math.min(deep, 1 - (1 - clamp((out - size.w * 0.35) / (size.w * 0.5))) * told.hush);
     v.el.classList.toggle('hidden', fade <= 0);
     if (fade <= 0) return;
     // Asleep, walking, happy (done, waiting), else breathing (Helpers.swift matePose); hanging while up.
@@ -816,6 +861,7 @@
         // (Under 3 off it, the top of a head: left as it is.)
         const over = -(restTop(size) + v.ink);
         v.sink = over > 3 ? Math.ceil(over + 1) : 0;
+        sinks.set(v.id, v.sink);
       }
     }
     const top = restOf(v, size) + (v.dy || 0) + (v.mode === 'startle' ? -5 : 0);
@@ -823,6 +869,8 @@
     if (at !== v.at) { v.at = at; v.el.style.transform = at; stirred = true; }
     const op = fade >= 1 ? '' : fade.toFixed(2);
     if (op !== v.fade) { v.fade = op; v.el.style.opacity = op; v.el.classList.toggle('faded', fade < 0.5); }
+    // Back from the air and drawn here: the sheet's can go once this is on the screen.
+    if (v.tell) { v.tell = false; requestAnimationFrame(() => requestAnimationFrame(() => desk.send('carry', { op: 'stood', id: v.id }))); }
     if (a.kind === 'user') drawEarnBar(v, size, top);
     trailOf(v, mid() + v.x - size.w / 2 + size.rim, top + size.rim, pose, frame, now);
     // AI partners: "!" while waiting, a tick while cheering. Above the head is off the top of the
@@ -1621,6 +1669,7 @@
       data(s) {
         // Developer test (settings.devTools in the settings file): a bug or a parcel right now.
         return (s.devTools === true ? row('sparkle', '開發者測試', 'Developer test', act(L('來一隻蟲', 'Send a bug'), 'data-fxtest="bug"') + act(L('送個包裹', 'Send a parcel'), 'data-fxtest="chest"')) + SEP : '')
+          + ((r) => (r ? r + SEP : ''))(told.row(row, act, pill))
           + row('folder', '在檔案總管顯示', 'Show in File Explorer', act(esc(settingsFile), 'data-reveal="1"'))
           + (windowsPlatform ? SEP + row('restart', '恢復初始設定', 'Reset Deskmates', act(L('選擇保留項目', 'Choose what to keep'), 'data-reset="ask"'))
             + note(L('下一步可選擇保留存檔和桌布。雲端存檔不受影響。', 'Choose what to keep before confirming. Cloud saves are unaffected.'))
@@ -1705,7 +1754,7 @@
       pad.addEventListener('pointercancel', up);
     });
     el.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-sec],[data-quit],[data-trigger],[data-launcher],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-auto],[data-done],[data-edit],[data-reveal],[data-fxtest],[data-uninstall],[data-sync],[data-mates],[data-back],[data-fps],[data-reset],[data-keep]');
+      const t = e.target.closest('[data-sec],[data-quit],[data-trigger],[data-launcher],[data-hook],[data-agent],[data-theme],[data-lang],[data-style],[data-screen],[data-rec],[data-keyoff],[data-auto],[data-done],[data-edit],[data-reveal],[data-fxtest],[data-uninstall],[data-sync],[data-mates],[data-back],[data-fps],[data-reset],[data-keep],[data-up]');
       if (!t || t.dataset.off) return;
       const d = t.dataset;
       if (d.rec) { recording = !recording; key = ''; return; }
@@ -1729,6 +1778,7 @@
       else if (d.keyoff) { setIsland({ hotkey: '' }); readHotkey(); }
       else if (d.auto) autostart = await desk.invoke('autostart:set', d.auto === '1').then(() => desk.invoke('autostart:get')).catch(() => autostart);
       else if (d.reveal) desk.invoke('settings:reveal');
+      else if (d.up) desk.send('update', d.up);
       else if (d.fxtest) desk.invoke('fx:test', d.fxtest);
       else if (d.uninstall) { desk.invoke('app:uninstall'); sticky = false; setOpen(false); }
       else if (d.reset) stepReset(d.reset);
@@ -1746,7 +1796,7 @@
       el,
       update() {
         if (themePreview) return; // dragging on the pad: don't rebuild under the pointer
-        const k = [section, JSON.stringify(settings.island), orbMode, settings.language, recording, hotkeyTaken, autostart, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy, JSON.stringify(resetPlan)].join('|');
+        const k = [section, told.state(), JSON.stringify(settings.island), orbMode, settings.language, recording, hotkeyTaken, autostart, hookOn, hookError, JSON.stringify(agentsOn), agentNote, settingsFile, lang(), JSON.stringify(syncState), syncNote, syncBusy, JSON.stringify(resetPlan)].join('|');
         if (k === key) return;
         key = k;
         shown = true;
@@ -2944,7 +2994,7 @@
   // The lobes either side of the island (not the island itself) open it, and so do the mates.
   const onLobes = (x, y) => {
     const dx = Math.abs(x - mid());
-    return dx > ISLAND.w / 2 && dx <= BAR.half && y >= ISLAND.top && y <= ISLAND.top + Math.min(ISLAND.h, 40);
+    return !told.speaking && dx > ISLAND.w / 2 && dx <= HALF && y >= ISLAND.top && y <= ISLAND.top + Math.min(ISLAND.h, 40);
   };
   const onMate = (x, y) => [...views.values()].some((v) => {
     if (v.el.classList.contains('hidden') || v.el.classList.contains('faded')) return false;
@@ -2959,7 +3009,8 @@
     pointerAt = { x, y };
     if (orbMode && !open) { setIgnore(true); return; }
     if (compact && !open) document.body.classList.toggle('edge-near', y >= 0 && y <= 48 && Math.abs(x - mid()) <= 160);
-    const edge = onEdge(x, y);
+    const telling = !open && onBar(x, y); // on the words of a newer version: the card waits for a press
+    const edge = !telling && onEdge(x, y);
     if (!edge) { dwell = null; leaveEdgeFirst = false; }
     if (!open && edge && !dragId && !handing) {
       if (sampled && down) { dwell = null; leaveEdgeFirst = true; }
@@ -2981,7 +3032,7 @@
       return;
     }
     if (onIsland(x, y)) liftUntil = now + 600;
-    shell.classList.toggle('lift', !open && now < liftUntil);
+    shell.classList.toggle('lift', !open && now < liftUntil && !told.speaking);
     if (open) {
       const inside = inCard(x, y) || edge;
       if (inside) { entered = true; rested = { x, y }; }
@@ -3006,7 +3057,7 @@
         setOpen(true);
       }
       // (Handed to the room's sheet with the button still down: the pointer stays this window's.)
-      setIgnore(!(open && inCard(x, y)) && !dragId && !handing && !onMate(x, y) && !onParcel(x, y) && !(canUndock() && onIsland(x, y)) && !undock && !held);
+      setIgnore(!(open && inCard(x, y)) && !dragId && !handing && !onMate(x, y) && !onParcel(x, y) && !(canUndock() && onIsland(x, y)) && !undock && !held && !telling);
     }
   }
   // Files dragged up from another window (IslandController's `approach`). Windows tells only a window that
@@ -3139,7 +3190,7 @@
     const cx = peelCx;
     const e = peelEase(k);
     // Pulled, the whole bar gathers in toward the drop: by the snap it is hardly wider than it.
-    const w = (2 * BAR.half - (2 * BAR.half - 64) * e) * barScale;
+    const w = (2 * HALF - (2 * HALF - 64) * e) * barScale;
     const mx = peel.mid + (peel.px - peel.mid) * 0.3 * e;
     cx.globalAlpha = alpha;
     cx.fillStyle = '#000';
@@ -3300,7 +3351,7 @@
   async function poll() {
     if (polling) return;
     polling = true;
-    while ((!orbMode && compact) || dwell || open || Date.now() < liftUntil || heldFrom || Date.now() < nearUntil) {
+    while ((!orbMode && compact) || dwell || open || told.speaking || Date.now() < liftUntil || heldFrom || Date.now() < nearUntil) {
       const p = await desk.invoke('isle:cursor').catch(() => null);
       if (p) pointer(p.x, p.y, true, p.down);
       await new Promise((r) => setTimeout(r, compact && !open && !dwell ? 100 : 50));
@@ -3356,9 +3407,10 @@
     if (calm) calmTimer = setTimeout(() => frame(performance.now()), 66);
     else requestAnimationFrame(frame);
     stirred = false;
+    told.step(dt);
     stepWalkers(dt, now);
     stepWallet(now);
-    if (open || dragId || airborne() || bubbling() || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
+    if (open || dragId || told.speaking || (told.hush > 0 && !orbMode) || airborne() || bubbling() || editing || (stirred && !orbMode) || (orbMode && orbMotion.value > 0.002)) busyAt = now;
     calm = now - busyAt > 400;
     if (open) for (const p of parts) if (p.page === page) p.update(now);
     // Music starting or stopping changes what the home page holds.
@@ -3376,13 +3428,14 @@
     const f = user()?.focus;
     const b = power();
     const right = f ? `${mss(pomoLeft(f, now))}|${f.phase}` : barTime(new Date(now));
-    const key = `${b?.pct}|${b?.charging}|${right}`;
+    const key = `${b?.pct}|${b?.charging}|${right}|${told.kind}`;
     if (key !== lobeKey) {
       lobeKey = key;
       const tint = b?.charging ? 'color:var(--green)' : b && b.pct <= 20 ? 'color:var(--red)' : 'color:var(--label)';
       $('lobe-left').innerHTML = b ? `${ic(batterySym(b.pct, b.charging), tint)}<span class="num">${b.pct}%</span>` : '';
       const color = f ? `color:${pomoColor(f)}` : '';
       $('lobe-right').innerHTML = f ? `<span style="display:flex;gap:3px;align-items:center;${color}">${ic(f.phase === 'break' ? 'cup' : 'timer')}${right.split('|')[0]}</span>` : right;
+      $('lobe-right').innerHTML += told.ring(); // a newer version
     }
     if (orbMode) orbBadge(f, b, now);
   }
@@ -3406,11 +3459,12 @@
     const time = f ? mss(pomoLeft(f, now)) : barTime(new Date(now));
     // The card is over the bar it grew out of: until it is nearly back in, the bar stays out of sight.
     const out = open || orbMotion.value > 0.03;
-    const key = `${ring === null ? '' : Math.round(ring * 400)}|${f?.phase}|${mood}|${low}|${tip}|${time}|${out}|${Math.floor(now / (out ? 1000 : 30000))}`; // and again now and then: a reloaded orb starts blank
+    const key = `${ring === null ? '' : Math.round(ring * 400)}|${f?.phase}|${mood}|${low}|${tip}|${time}|${out}|${told.kind}|${Math.floor(now / (out ? 1000 : 30000))}`; // and again now and then: a reloaded orb starts blank
     if (key !== badgeKey) {
       badgeKey = key;
       const color = f ? getComputedStyle(document.body).getPropertyValue(f.phase === 'break' ? '--green' : '--accent-deep').trim() : '';
-      desk.send('orb:badge', { ring, color, mood, low, tip, time, timing: f ? f.phase : '', open: out });
+      desk.send('orb:badge', { ring, color, mood, low, tip, time, timing: f ? f.phase : '', open: out,
+        up: told.kind, upColor: told.kind ? getComputedStyle(document.body).getPropertyValue({ done: '--green', failed: '--yellow' }[told.kind] || '--accent').trim() : '' });
     }
     orbMate(now);
   }
@@ -3422,7 +3476,7 @@
   let orbMateAt = 0;
   function orbMate(now) {
     if (now - orbMateAt < 120) return;
-    const live = matesOn() ? actors.filter((a) => a.state !== 'leaving') : [];
+    const live = matesOn() ? actors.filter((a) => a.state !== 'leaving' && (a.place ?? 'isle') === 'isle') : []; // (not the ones in the room)
     const ai = live.filter((a) => a.kind === 'ai');
     const a = ai.find((x) => x.state === 'wait') || ai.find((x) => x.state === 'work') || live.find((x) => x.kind === 'user') || live[0];
     const state = !a ? '' : a.state === 'wait' ? 'wait' : a.state === 'done' ? 'done' : a.state === 'sleep' ? 'sleep' : 'idle';
@@ -3450,43 +3504,61 @@
   // Points are this window's own; main turns them into the sheet's.
   const k1 = () => unit(1) / (window.devicePixelRatio || 1); // points a mini pixel of a mate here
   const upInAir = (ids) => { actors = actors.map((a) => (ids.includes(a.id) ? { ...a, place: 'air' } : a)); };
-  // The room opening: the ones who live in it go up from where they stand (the island's middle if they
-  // can't be seen), at once gone from here. Where their hands are, and which way they face.
+  // Where the hand is over one drawn here with its middle at x and its picture's top at `top`, as the sheet
+  // reckons (3.5 mini pixels down the head): the same pixels on both.
+  const handAt = (x, top, size) => ({ x: Math.round(x - size.w / 2) + size.w / 2, y: Math.round(top) + size.rim + 3.5 * k1() });
+  // Out of sight here (the card is open, or it is the ball): they come out of the island and go into it, by its
+  // 房間 button with the card open. The middle of that; the ball's own place main knows.
+  function inside() {
+    const b = homeBoxes();
+    if (b?.orb) return { orb: true, in: true };
+    const r = b?.button || b?.island;
+    return { in: true, x: r ? r.x + r.w / 2 : mid(), y: r ? r.y + r.h / 2 : FEET / 2 };
+  }
+  // The room opening: they all go up from where they stand (or out of the island, if they can't be seen).
+  // Where their hands are, and which way they face.
   function takeOff(ids) {
     const size = mateSize();
     const seen = matesOn() && !orbMode && !open;
     const out = [];
     for (const id of ids) {
       const v = views.get(id);
-      let x = mid(), y = restTop(size) + HOLD, dir = 1;
+      let at = null;
       if (v) {
         if (seen && !v.leaving && !v.el.classList.contains('hidden') && !v.el.classList.contains('faded')) {
-          x = mid() + v.x;
-          y = restOf(v, size) + (v.dy || 0) + HOLD;
-          dir = v.dir;
-        }
+          at = { ...handAt(mid() + v.x, restOf(v, size) + (v.dy || 0), size), dir: v.dir };
+          standIns.set(id, v.el);
+          v.el.classList.add('faded'); // (it takes no clicks)
+          setTimeout(dropStandIn, 700, id, v.el);
+        } else v.el.remove();
         if (dragId === id) { dragId = null; walkersEl.classList.remove('grab'); }
-        v.el.remove();
         views.delete(id);
       }
-      out.push({ id, x, y, dir, k: k1() });
+      out.push({ id, dir: 1, k: k1(), ...(at || inside()) });
     }
     upInAir(ids);
     return out;
   }
   // Where one coming back from the room stands: near x (this window's), or the i-th of the ones flying back
-  // as it closes, sides in turn, the later ones farther out; out past the island, on the screen (the Mac's
-  // IslandController landing). Nowhere while the mates are off, the card is open or the island is a ball.
-  function landingSpot(x, i) {
-    if (!matesOn() || orbMode || open) return null;
+  // as it closes, sides in turn, side by side, the later ones farther out; out past the island, on the screen
+  // (the Mac's IslandController landing). The card open, they go into it and stand there once it closes; the
+  // ball, and the seventh AI on (only six stand here), just into it. Nowhere with the mates off.
+  function landingSpot(id, x, i) {
+    if (!matesOn()) return null;
+    if (orbMode && !open) return { orb: true, k: k1() };
+    const ai = actors.filter((a) => a.kind === 'ai').findIndex((a) => a.id === id);
     const size = mateSize();
     const w = size.w;
     const inner = HALF + w / 2 + 2;
     const outer = Math.max(inner + 40, Math.min(mid(), window.innerWidth - mid()) - w / 2 - 6);
-    let at = i >= 0 ? (i % 2 === 0 ? 1 : -1) * (60 + 34 * Math.floor(i / 2)) : x - mid();
+    const step = w + 4;
+    const rank = Math.floor(i / 2) % (Math.floor((outer - inner) / step) + 1);
+    let at = i >= 0 ? (i % 2 === 0 ? 1 : -1) * (inner + 6 + step * rank) : x - mid();
     at = Math.max(-outer, Math.min(outer, at));
     if (Math.abs(at) < inner) at = (at < 0 ? -1 : 1) * inner;
-    return { x: at, hx: mid() + at, hy: restTop(size) + HOLD, k: k1() };
+    if (open || orbMode || ai >= 6) { const p = inside(); return { x: at, hx: p.x, hy: p.y, k: k1(), in: true }; }
+    const h = handAt(mid() + at, restTop(size) + (sinks.get(id) || 0), size);
+    return { x: at, hx: h.x, hy: h.y, k: k1() };
   }
   // Where a closing window shrinks into (main carry.js home): the island as it is on the screen, and its
   // 房間 button with the card open; as a ball (the card away), the ball's window has it.
@@ -3509,9 +3581,10 @@
       upInAir([m.id]);
       if (dragId === m.id) { dragId = null; handing = m.id; } else desk.send('carry', { op: 'up' });
     } else if (m.op === 'takeoff') reply(takeOff(Array.isArray(m.ids) ? m.ids : []));
-    else if (m.op === 'spot') reply(landingSpot(+m.x || 0, Number.isInteger(m.i) ? m.i : -1));
+    else if (m.op === 'spot') reply(landingSpot(String(m.id || ''), +m.x || 0, Number.isInteger(m.i) ? m.i : -1));
+    else if (m.op === 'gone' && Array.isArray(m.ids)) m.ids.forEach((id) => dropStandIn(id));
     else if (m.op === 'home') reply(homeBoxes());
-    else if (m.op === 'land' && m.id && Number.isFinite(m.x)) landings.set(m.id, m.x);
+    else if (m.op === 'land' && m.id && Number.isFinite(m.x)) { landings.set(m.id, { x: m.x, dir: m.dir < 0 ? -1 : m.dir > 0 ? 1 : 0 }); wake(); }
   });
   const useLooks = (s) => {
     Sprites.useCustoms(s.characters?.customs);
@@ -3527,6 +3600,7 @@
     updateEdgeGuide();
     useLooks(s);
     applyLook();
+    told.redraw(); // another language
     if (loadLayout() || relang || matesWere !== matesOn()) { tabsKey = ''; build(); }
     if (matesWere !== matesOn()) { matesWere = matesOn(); syncActors(); }
   });
@@ -3590,6 +3664,7 @@
     }
   });
   desk.on('power', (p) => { hasBattery = p.hasBattery; peripherals = p.peripherals || []; });
+  desk.on('update', (say) => { updateSaid = true; told.set(say); drawStatus(); wake(); poll(); });
   desk.on('isle', (s) => {
     if (s.glass) { showGlass(s.glass); return; }
     if (s.unityState) { unityNow = s.unityState; drawStatus(); return; }
@@ -3769,6 +3844,8 @@
     updateEdgeGuide();
     if (init.settingsFile) settingsFile = init.settingsFile;
     version = init.version || '';
+    if (!updateSaid) told.set(init.update);
+    setTimeout(() => { settling = false; told.measure(); wake(); }, 1500); // once the island is up and its font loaded
     if (windowsPlatform) readAutostart();
     readHotkey();
     useLooks(settings);

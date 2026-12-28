@@ -11,12 +11,11 @@ struct ClockMate: View {
     @ObservedObject var store = ConfigStore.shared
     @ObservedObject var show: MusicShow         // 按了播放：跳舞、跟著節拍跳（時間那一行說 HIT IT）
     let compact: Bool
-    let fallback: Anim?
 
     static func pick(_ desk: DeskmatesLink, _ want: String?) -> MateInfo? {
-        let me = desk.mates.first { $0.kind == "user" }
+        let me = desk.everyone.first { $0.kind == "user" }
         guard let want, want != "user" else { return me }
-        return desk.mates.first { $0.id == want && $0.kind == "resident" } ?? me   // 那位居民搬走了：換回你
+        return desk.everyone.first { $0.id == want && $0.kind == "resident" } ?? me   // 那位居民搬走了：換回你
     }
 
     var body: some View {
@@ -34,13 +33,7 @@ struct ClockMate: View {
                 .offset(x: (sz.width / 2 - fig.midX) * k, y: (sz.height / 2 - fig.midY) * k)
                 .frame(width: fig.width * k + 2 * k, height: fig.height * k + 2 * k)
                 .modifier(BeatHop(since: show.hit, height: fig.height * k))
-        } else if let pet = fallback {
-            // 高、寬都塞得進（右邊要留給時間），整數倍不糊
-            let k = min(4, ((CardLayout.body - 32) * 0.95 / pet.size.height).rounded(.down), ((compact ? 64 : 130) / pet.size.width).rounded(.down))
-            Sprite(pick: { _ in pet }, scale: max(1, k))
-        } else {
-            Bunbun(awake: true, size: compact ? 72 : 110)      // 旁邊有音樂時小一點，時間才放得下
-        }
+        }      // 剛打開、名單還沒來：先只有時間
     }
 }
 
@@ -56,12 +49,12 @@ struct ClockMateMenu: View {
 
     @ViewBuilder private func menu(_ now: String?) -> some View {
         Section(L("時間旁邊放", "Next to the clock")) {
-            let me = desk.mates.first { $0.kind == "user" }
+            let me = desk.everyone.first { $0.kind == "user" }
             Button { store.update { $0.clockMate = nil } } label: {
                 let name = me?.name ?? L("你", "You")
                 if now != "none" && (now == nil || now == me?.id) { Label(name, systemImage: "checkmark") } else { Text(name) }
             }
-            ForEach(desk.mates.filter { $0.kind == "resident" }, id: \.id) { m in
+            ForEach(desk.everyone.filter { $0.kind == "resident" }, id: \.id) { m in
                 Button { store.update { $0.clockMate = m.id } } label: {
                     if now == m.id { Label(m.name, systemImage: "checkmark") } else { Text(m.name) }
                 }

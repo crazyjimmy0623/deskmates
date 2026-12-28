@@ -39,7 +39,7 @@ import DeskCore
 
     @Test func hopFromEitherEdge() {
         for side in [CGFloat(-1), 1] {
-            var w = Walker(id: "mate:user", kind: .mate, state: .working, since: Date())
+            var w = Walker(id: "mate:user", state: .working, since: Date())
             w.hopFromEdge(side, distance: 121)
             #expect(w.x == side * 121 && w.vx == side * 140)
             #expect(w.air && w.vy == -420)

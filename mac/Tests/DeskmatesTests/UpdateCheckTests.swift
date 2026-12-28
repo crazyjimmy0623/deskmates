@@ -19,6 +19,19 @@ import Testing
         #expect(r.page.absoluteString.hasSuffix("/releases/tag/v0.1.14"))
     }
 
+    @Test func readsWhatItCanPutInItself() throws {
+        func one(_ tag: String, _ digest: Any) throws -> UpdateCheck.Release {
+            let url = "https://github.com/crazyjimmy0623/deskmates/releases/download/x/"
+            return try #require(UpdateCheck.parse(JSONSerialization.data(withJSONObject: ["tag_name": tag, "html_url": url, "assets": [
+                ["name": "D-mac.dmg", "browser_download_url": url + "D-mac.dmg"], ["name": "D-mac.zip", "browser_download_url": url + "D-mac.zip", "digest": digest]]])))
+        }
+        let r = try one("v0.1.18", "sha256:ab12")
+        #expect(r.zip?.lastPathComponent == "D-mac.zip" && r.sha256 == "ab12")
+        #expect(try one("v0.1.18", NSNull()).sha256 == nil)
+        #expect(try one("v../../x", "sha256:ab12").zip == nil)      // 版本會變成資料夾的名字
+        #expect(try one("v0..1", "sha256:ab12").zip == nil)
+    }
+
     @Test func windowsOnlyReleaseIsNoUpdate() {
         #expect(UpdateCheck.parse(release("v0.1.14", assets: ["Deskmates-Setup-0.1.14.exe", "latest.yml"])) == nil)
         #expect(UpdateCheck.parse(Data("{\"message\":\"Not Found\"}".utf8)) == nil)

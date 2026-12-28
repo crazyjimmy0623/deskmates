@@ -10,7 +10,7 @@ extension Notification.Name {
     static let deskOpenGift = Notification.Name("deskOpenGift")    // 房子視窗的解鎖路線上按了升級禮物：島打開卡片、停在招募
 }
 
-// `Deskmates notify 訊息`：叫已經開著的邦邦跳出來說話，然後結束
+// `Deskmates notify 訊息`：叫已經開著的 Deskmates 跳出來說話，然後結束
 if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "notify" {
     let msg = CommandLine.arguments[2...].joined(separator: " ")
     DistributedNotificationCenter.default().postNotificationName(
@@ -75,10 +75,13 @@ LaunchEnv.clean()      // 上面那些指令要用到原本的環境，所以等
 // 開機時啟動已經關掉，launchd 還照舊的那份把 App 叫起來（當掉之後）：不開（Core/LoginItem.swift）
 if LoginItem.stray { exit(0) }
 
+/// 鎖放哪。除錯：給了自己的家目錄（CFFIXED_USER_HOME，存檔、設定都在那裡）的測試版放那裡，不用先關掉正在用的這隻
+let lockDir = ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"].map { $0 + "/" } ?? NSTemporaryDirectory()
+
 // 已經有一隻開著就結束，叫它把島打開（開機自動啟動之後又手動點開；LaunchAgent 自己開的不叫）。
 // 用檔案鎖：同時開兩隻也只會留一隻。exit(0) 讓 launchd 不會再重開；鎖跟著程式結束自動放掉
 let instanceLock: Int32 = {
-    let fd = open(NSTemporaryDirectory() + "com.crazyjimmy0623.deskmates.lock", O_CREAT | O_RDWR, 0o600)
+    let fd = open(lockDir + "com.crazyjimmy0623.deskmates.lock", O_CREAT | O_RDWR, 0o600)
     if fd < 0 { exit(0) }
     if flock(fd, LOCK_EX | LOCK_NB) != 0 {
         if !LoginItem.isJob {
@@ -104,84 +107,6 @@ Migration.fromKnightNotch()
 
 enum Art {
     static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".deskmates")
-    static let bunbun = Mascot(Mascot.standard)   // 桌布營火旁那隻固定是邦邦
-    static var idle: Anim? { bunbun.idle }
-}
-
-// 角色：每個一個資料夾，裡面 idle＝平常、walk＝走路（沒有就用 idle）、pet＝被摸、rest＝深夜休息（tools/import_frames.py 產）。
-// 邦邦在 ~/.deskmates/frames/，其他角色在 ~/.deskmates/characters/<名字>/。沒有圖就畫一團代替
-struct Mascot {
-    static let standard = "邦邦"
-    /// 選單上的名字
-    static func title(_ name: String) -> String { name == standard ? L("邦邦", "Bunbun") : name }
-    let name: String
-    let idle: Anim?
-    let walk: Anim?
-    let pet: Anim?
-    let rest: Anim?
-
-    init(_ name: String) {
-        self.name = name
-        let base = name == Self.standard ? Art.dir.appendingPathComponent("frames")
-                                         : Art.dir.appendingPathComponent("characters").appendingPathComponent(name)
-        idle = Anim(dir: base.appendingPathComponent("idle"))
-        walk = Anim(dir: base.appendingPathComponent("walk"))
-        pet = Anim(dir: base.appendingPathComponent("pet"))
-        rest = Anim(dir: base.appendingPathComponent("rest"))
-    }
-
-    // 邦邦＋characters/ 裡有 idle 的資料夾
-    static var all: [String] {
-        let dir = Art.dir.appendingPathComponent("characters")
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
-            .filter { $0 != standard && FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).appendingPathComponent("idle").path) }
-            .sorted()
-        return [standard] + names
-    }
-
-    func island(at d: Date) -> Anim? {
-        resting(at: d) ? rest : idle
-    }
-
-    // 深夜（23 點到 6 點）有休息動畫就休息：小騎士停下來不走
-    func resting(at d: Date) -> Bool {
-        let h = Calendar.current.component(.hour, from: d)
-        return rest != nil && (h >= 23 || h < 6)
-    }
-}
-
-// 格子動畫：資料夾裡的 NN_<毫秒>ms.png
-struct Anim {
-    let frames: [NSImage]
-    let durs: [Double]
-    let total: Double
-    var size: CGSize { frames[0].size }
-
-    init?(dir: URL) {
-        let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
-            .filter { $0.pathExtension == "png" }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        var fs: [NSImage] = [], ds: [Double] = []
-        for f in files {
-            guard let img = NSImage(contentsOf: f) else { continue }
-            let tail = f.deletingPathExtension().lastPathComponent.split(separator: "_").last ?? ""
-            fs.append(img)
-            ds.append((Double(tail.replacingOccurrences(of: "ms", with: "")) ?? 100) / 1000)
-        }
-        guard !fs.isEmpty else { return nil }
-        frames = fs
-        durs = ds
-        total = ds.reduce(0, +)
-    }
-
-    func frame(at t: Double) -> NSImage {
-        var r = t.truncatingRemainder(dividingBy: total)
-        for (i, d) in durs.enumerated() {
-            if r < d { return frames[i] }
-            r -= d
-        }
-        return frames[frames.count - 1]
-    }
 }
 
 /// 像素圖不模糊地放大到 size；outline＝四邊描 1 點框（白色角色在亮的底上才看得到）
@@ -209,67 +134,10 @@ struct PixelImage: View {
     }
 }
 
-// 像素圖照整數倍放大、不模糊
-struct Sprite: View {
-    var pick: (Date) -> Anim
-    var scale: CGFloat
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 20)) { ctx in
-            let img = pick(ctx.date).frame(at: ctx.date.timeIntervalSinceReferenceDate)
-            let w = img.size.width * scale, h = img.size.height * scale
-            Image(nsImage: img).resizable().interpolation(.none).frame(width: w, height: h)
-        }
-    }
-}
-
-// MARK: - 邦邦
-
-// 只裝命令列工具時 @State 巨集不能用，動作照時間算
-struct Bunbun: View {
-    var awake: Bool
-    var size: CGFloat
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 30)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            let bob = sin(t * (awake ? 6 : 1.8)) * size * 0.04
-            let blink = awake && t.truncatingRemainder(dividingBy: 3.2) < 0.14
-            drawn(blink: blink)
-                .frame(width: size, height: size)
-            .offset(y: bob)
-        }
-    }
-
-    // 沒有自訂圖時畫一團代替
-    func drawn(blink: Bool) -> some View {
-        let cream = Color(red: 0.97, green: 0.90, blue: 0.78)
-        let eyeH = (awake && !blink) ? size * 0.12 : size * 0.03
-        return ZStack {
-            HStack(spacing: size * 0.28) {
-                Capsule().fill(cream).frame(width: size * 0.16, height: size * 0.34)
-                Capsule().fill(cream).frame(width: size * 0.16, height: size * 0.34)
-            }
-            .offset(y: -size * 0.3)
-            Ellipse().fill(cream).frame(width: size * 0.9, height: size * 0.72).offset(y: size * 0.08)
-            HStack(spacing: size * 0.22) {
-                Capsule().fill(.black).frame(width: size * 0.09, height: eyeH)
-                Capsule().fill(.black).frame(width: size * 0.09, height: eyeH)
-            }
-            .offset(y: size * 0.04)
-            HStack(spacing: size * 0.42) {
-                Circle().fill(Color.pink.opacity(0.5)).frame(width: size * 0.12)
-                Circle().fill(Color.pink.opacity(0.5)).frame(width: size * 0.12)
-            }
-            .offset(y: size * 0.16)
-        }
-    }
-}
-
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    lazy var island = IslandController()   // 動態島那隻邦邦（Island/IslandController.swift）
+    lazy var island = IslandController()   // 動態島（Island/IslandController.swift）
     var wallpaper: DesktopWallpaper?
     private let openedAt = ProcessInfo.processInfo.systemUptime
     private var started = false      // 島出來了（第一次用要先走完權限設定）
@@ -284,8 +152,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             PermissionGuide.shared.launch { [weak self] in self?.startFeatures() }
             let guide = NSApp.windows.first { $0 is PermissionPanel && $0.isVisible }
-            LaunchNotice.show(on: guide?.screen ?? IslandController.pickScreen() ?? NSScreen.main,
-                              avoiding: guide?.frame)
+            // 剛更新完的：島自己會說，不用再說一次「已重新啟動」
+            if UpdateCheck.shared.updated == nil || guide != nil { LaunchNotice.show(on: guide?.screen ?? IslandController.pickScreen() ?? NSScreen.main,
+                              avoiding: guide?.frame) }
         }
     }
 
@@ -334,12 +203,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: .deskToast, object: nil, queue: .main) { [weak self] note in
             if let t = note.object as? String, !t.isEmpty, Config.shared.matesOn { self?.island.say(t) }   // 夥伴關掉：升級、成就不說
         }
-        // 有新版本：島上說一次（夥伴關掉也說），設定 › 資料管理 有下載鍵（App/UpdateCheck.swift）
-        if !(SelfTest.testing || SelfTest.demo || SelfTest.flight) {
-            UpdateCheck.shared.start { [weak self] version in
-                self?.island.say(L("Deskmates \(version) 出來了！到設定 › 資料管理 下載", "Deskmates \(version) is out! Get it in Settings › Data"))
-            }
-        }
+        // 有新版本：島拉長了說一聲，按了就換（夥伴關掉也有；App/UpdateCheck.swift、Island/IslandUpdate.swift）
+        if let what = UpdateCheck.pretend { UpdateCheck.shared.startPretending(what) }
+        else if UpdateCheck.testing || !(SelfTest.testing || SelfTest.demo || SelfTest.flight) { UpdateCheck.shared.start() }
     }
 
     // 系統說「螢幕變了」：等它說完（0.4 秒內沒有再說；一直說個不停最多等 2 秒），桌布的視窗真的跟螢幕對不上才重蓋。
@@ -361,13 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + (now - since > 1.6 ? 0 : 0.4), execute: check)
     }
 
-    // 選影片就用影片（旁邊有深度圖就用會跟滑鼠互動的）、選 html 就用網頁、選營火就用營火（有以前那份用以前那份），選自己的就什麼都不蓋
+    // 選影片就用影片（旁邊有深度圖就用會跟滑鼠互動的）、選 html 就用網頁，選自己的就什麼都不蓋
     func startWallpaper() {
         let old = wallpaper
         switch WallpaperChoice.now {
         case OwnWallpaper.id: wallpaper = nil
-        case WallpaperChoice.pixel: wallpaper = Wallpaper() ?? Campfire()
-        default: wallpaper = LiveWallpaper() ?? VideoWallpaper() ?? WebWallpaper() ?? (WallpaperChoice.oldCampfire ? Wallpaper() : nil)
+        default: wallpaper = LiveWallpaper() ?? VideoWallpaper() ?? WebWallpaper()
         }
         wallpaper?.start()
         if let old { WallpaperTransition.run(old: old, new: wallpaper) }   // 新桌布準備好再淡出舊桌布

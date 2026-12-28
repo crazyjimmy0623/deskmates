@@ -48,7 +48,8 @@ final class NotchState: ObservableObject {
     @Published var message: String?
     @Published var sessions: [ClaudeSession] = []   // 每個 Claude 在幹嘛：卡片裡列清單
     let musicShow = MusicShow()
-    let crowd = Crowd()                             // 島兩邊走來走去的小騎士（Crowd/Crowd.swift）
+    let update = IslandUpdate()                     // 有新版本：島拉長說一聲（IslandUpdate.swift）
+    let crowd = Crowd()                             // 島兩邊走來走去的角色（Crowd/Crowd.swift）
     @Published var battery: Battery?
     @Published var touchMode = false                // 用手點開的：點卡片外面才收（觸控沒有「滑鼠離開」）
     @Published var orbMode = false                  // 拖曳模式：島是一顆圓球（設定卡多一列「圓球開啟方式」）
@@ -81,7 +82,7 @@ final class NotchState: ObservableObject {
     let settingsUI = SettingsUI()                   // 設定卡（Settings.swift）
     let layoutUI = LayoutUI()                       // 編輯版面：哪幾頁、每頁放哪些元素（Layout.swift）
     let clips = ClipHistory()                       // 托盤右邊：剛剛複製的文字
-    @Published var reviewers: [Walker.Kind] = []    // 在跑的 GPT／Gemini 複查：Claude 清單也列出來
+    @Published var reviewers: [Reviewer] = []    // 在跑的 GPT／Gemini 複查：Claude 清單也列出來
     var openPlayer: (NowPlaying) -> Void = { _ in }   // 點音樂小卡的封面、歌名：跳到在播的 app（瀏覽器就切到那個分頁）
     var overMusic = false                           // 滑鼠在音樂小卡上：兩指滑動調音量、切歌
     let desk = DeskmatesLink()                      // Deskmates 動態島模式：角色、房子（Deskmates.swift）
@@ -96,13 +97,8 @@ final class NotchState: ObservableObject {
     private var configLink: AnyCancellable?
     private var layoutLink: AnyCancellable?
     var pomodoro: Pomodoro { crowd.pomodoro }
-    @Published var art: Mascot
-    @Published var mascots: [String]    // 右鍵「換角色」的清單，卡片打開時重掃
 
     init() {
-        let all = Mascot.all, saved = UserDefaults.standard.string(forKey: "character") ?? Mascot.standard
-        mascots = all
-        art = Mascot(all.contains(saved) ? saved : Mascot.standard)
         trayLink = tray.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }   // 分頁上的數字跟著變
         // 房間分頁、夥伴跟著出現、消失。只看接手了沒：角色名單（AI 每換一件事就變）由用到的畫面自己看（ClockMate、MatesView），整張卡片不跟著重算
         deskLink = desk.$active.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
@@ -112,20 +108,6 @@ final class NotchState: ObservableObject {
         let lift = layoutUI.lift      // 進出編輯版面；拿著一塊時的版面
         layoutLink = layoutUI.$editing.map { _ in }.merge(with: lift.$now.map { _ in }, lift.$draft.map { _ in })
             .sink { [weak self] _ in self?.objectWillChange.send() }
-    }
-
-    // 掛著那隻現在的大小（深夜換休息動畫，大小可能不一樣）
-    var bunSize: CGSize { art.island(at: Date())?.size ?? CGSize(width: 42, height: 45) }
-
-    func use(_ name: String) {
-        guard name != art.name else { return }
-        art = Mascot(name)
-        UserDefaults.standard.set(name, forKey: "character")
-    }
-
-    func rescan() {
-        let all = Mascot.all
-        if all != mascots { mascots = all }
     }
 
     // ---- 版面（Layout.swift）：哪幾頁、現在在哪一頁 ----

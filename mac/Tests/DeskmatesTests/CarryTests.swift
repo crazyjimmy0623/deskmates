@@ -6,7 +6,7 @@ import Testing
 // 抓著小人晃、甩出去、倒下（Carry.swift）。數字跟 Windows 的 common.js、isle.js 同一份
 @Suite struct CarryTests {
     private let box = CarryBox(left: -500, right: 500, low: 400, high: 0, outer: 480)
-    private func mate() -> Walker { Walker(id: "mate:a", kind: .mate, state: .working, since: .distantPast) }
+    private func mate() -> Walker { Walker(id: "mate:a", state: .working, since: .distantPast) }
 
     @Test func swingHangsStillUnderAStillHand() {
         var s = Swing()
@@ -92,7 +92,7 @@ import Testing
     }
 
     @Test func hitHardKnocksTheOtherOver() {
-        var a = mate(), b = Walker(id: "mate:b", kind: .mate, state: .working, since: .distantPast)
+        var a = mate(), b = Walker(id: "mate:b", state: .working, since: .distantPast)
         a.x = 200; a.slide = 900
         b.x = 215
         var all = [a, b]

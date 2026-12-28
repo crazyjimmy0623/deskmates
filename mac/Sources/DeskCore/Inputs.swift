@@ -89,7 +89,8 @@ public final class InputPulse {
 /// Deskmates used, so installed hooks keep working). Always answers an empty 204, so a hook's
 /// response can never steer Claude; anything from a browser (Origin / Sec-Fetch-Site) is refused.
 public final class EventServer {
-    public static let port: UInt16 = 47321
+    /// (DESKMATES_PORT, as on Windows: a test build with a home of its own runs beside the one in use.)
+    public static let port: UInt16 = ProcessInfo.processInfo.environment["DESKMATES_PORT"].flatMap(UInt16.init) ?? 47321
     static let maxBody = 20 * 1024 * 1024
     /// POST path -> handler with the parsed JSON body (on the main queue).
     public internal(set) var routes: [String: (Any) -> Void] = [:]   // Desk 的 init 設一次，之後只在背景讀

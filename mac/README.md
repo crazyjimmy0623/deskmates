@@ -37,7 +37,7 @@ Needs macOS 14+; Apple silicon and Intel Macs both work.
 2. If macOS cannot verify the developer and you trust the download source, go to System Settings → Privacy & Security and choose Open Anyway for Deskmates. The included `INSTALL.txt` has the installation and permission steps.
 3. To start it at login: the island's gear → General → Open at login. If you turned Deskmates off under System Settings → Login Items before, macOS wants it turned on there once.
 
-After updating a downloaded build, macOS may ask for permission again. The gear → Permissions shows what the running copy has been allowed.
+**Update & Restart** on the island keeps your permissions. If you replace the app from a dmg yourself, macOS may ask for them again. The gear → Permissions shows what the running copy has been allowed.
 
 ### Build it yourself
 
@@ -97,20 +97,9 @@ Everything the settings card changes lives in `~/.deskmates/config.json`. Edit i
 | `clockMate` | your character | Who stands next to the clock: a resident's id, or `"none"` for nobody; right-click the clock to choose |
 | `name` | "You" | Your name (the tag over your character in the room), up to 12 characters |
 
-### Your own character
-
-Right-click the card → Character. Characters live in `~/.deskmates/characters/<name>/`, one folder of PNG frames per animation: `idle`, `walk`, `pet` (on hover) and `rest` (11 pm–6 am). Only `idle` is required. One pixel = one screen point.
-
-Import from Aseprite or a horizontal sprite strip (no Aseprite install needed). For example, 16 px frames scaled 3×:
-
-```bash
-uv run --with pillow tools/import_frames.py Player_Idle.png idle --frame 16 --scale 3 --character Hero
-uv run --with pillow tools/import_frames.py Player_Move.png walk --frame 16 --scale 3 --character Hero
-```
-
 ### Wallpapers
 
-The first tile is your own wallpaper: pick it to turn Deskmates wallpapers off and get yours back (Deskmates remembers it before changing the desktop; a moving or rotating macOS wallpaper is left alone underneath). The second is a pixel campfire.
+The first tile is your own wallpaper: pick it to turn Deskmates wallpapers off and get yours back (Deskmates remembers it before changing the desktop; a moving or rotating macOS wallpaper is left alone underneath).
 
 Press "+ Add video" in the Wallpaper tab, or drag a video onto that tab. It's copied in, switched to, and gets a depth map for mouse parallax automatically (the first time downloads a ~50 MB model). Everything lives in `~/.deskmates/wallpaper/` (hidden; press ⌘⇧. in Finder); click one to switch:
 

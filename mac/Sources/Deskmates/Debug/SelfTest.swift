@@ -8,17 +8,19 @@ import AppKit
 //   u            放開
 //   c:300,60     點一下
 //   o、x         打開、收起卡片
+//   r            打開、關掉房間的視窗（卡片不動）
 //   n            點名字那一格（DESKMATES_PIN=name 開在創角）
 //   k:abc        往正在打字的地方打這幾個字
 //   e            Esc
 //   t:mates      換到放著那個元素的那一頁（收著的時候也可以，下次打開就在那一頁）
-//   w:名字       換成那張桌布（清單上的名字；像素營火是 w:pixel）
+//   w:名字       換成那張桌布（清單上的名字）
 //   h:key        假裝滑鼠指著那個東西（Hover 的 key，例：h:mate.own.mix:abc；假事件不會讓「指到」發生）
 //   s            把現在的樣子寫進暫存資料夾的 deskmates-selftest.log（面板收著鍵盤嗎、誰在收字、名字那一格寫著什麼）
 // 例：DESKMATES_PIN=1 DESKMATES_TEST="4;d:300,150;0.7;m:600,150;2;u"
 enum SelfTest {
     static let frames = ProcessInfo.processInfo.environment["DESKMATES_FRAMES"] != nil     // 除錯：開合動畫每一格隔多久印出來（找掉格）
     static let bubble = ProcessInfo.processInfo.environment["DESKMATES_BUBBLE"] != nil     // 除錯：假裝系統的島右邊多一顆小泡泡（放音樂時那顆），看電量、時間有沒有讓開
+    static let speaking = ProcessInfo.processInfo.environment["DESKMATES_UPDATE_SAY"] != nil     // 除錯：有新版本時島一直拉長著說（配 DESKMATES_UPDATE）
     static let testing = ProcessInfo.processInfo.environment["DESKMATES_TEST"] != nil
     /// 除錯：DESKMATES_GEO＝系統的島讀到多大、分頁那排排在哪，有變就寫一行進暫存資料夾的 deskmates-geo.log（找分頁被島蓋住）
     static let geo = ProcessInfo.processInfo.environment["DESKMATES_GEO"] != nil
@@ -64,7 +66,7 @@ enum SelfTest {
         note("deskmates-selftest.log", line())
     }
     static var down: Bool?      // 測試在跑時：假的滑鼠現在按著嗎（真的按鍵狀態不會跟著假事件變）
-    static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }, show: @escaping (String) -> Void = { _ in }) {
+    static func run(_ window: @escaping () -> NSWindow?, expand: @escaping (Bool) -> Void = { _ in }, show: @escaping (String) -> Void = { _ in }, room: @escaping () -> Void = {}) {
         guard let script = ProcessInfo.processInfo.environment["DESKMATES_TEST"] else { return }
         var at = 0.0
         var last = CGPoint.zero
@@ -136,6 +138,7 @@ enum SelfTest {
                 }
             case "o": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(true) }
             case "x": DispatchQueue.main.asyncAfter(deadline: .now() + at) { expand(false) }
+            case "r": DispatchQueue.main.asyncAfter(deadline: .now() + at) { room() }
             default: break
             }
             at += 0.02

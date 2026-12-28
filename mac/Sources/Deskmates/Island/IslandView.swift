@@ -37,7 +37,7 @@ struct IslandView: View {
             if s.touchMode {          // 用手點開時：點卡片外面（面板裡透明的地方）收起來
                 TapCatcher { s.dismissTap() }
             }
-            CrowdLobes(crowd: s.crowd, g: g, size: size)     // 黑條不跟角色淡掉：卡片從它長出來、縮回它，上面的字自己淡進來
+            CrowdLobes(crowd: s.crowd, update: s.update, g: g, size: size)     // 黑條不跟角色淡掉：卡片從它長出來、縮回它，上面的字自己淡進來
                 .opacity(g.orb || g.peeling ? 0 : 1)
             if let d = g.drawn, p <= 0.002, !g.peeling {   // 沒有瀏海：自己畫的島（角色畫在它前面，走進去時淡掉）
                 drawnIsland(d, g.island)
@@ -46,6 +46,8 @@ struct IslandView: View {
             CrowdScreenView(s: s, g: g).frame(width: size.width, height: size.height)
                 .opacity(g.orb ? 0 : 1)
                 .animation(.easeOut(duration: 0.25), value: g.orb)
+            // 有新版本：島拉長了說話（字和按鍵畫在小人前面）
+            if !g.orb && !g.peeling { IslandUpdateView(u: s.update, bar: g.bar, hole: g.seen.width) }
             if g.peeling { PeelLayer(box: s.peelBox, mid: g.bar.midX) }      // 正在拉下來：拉長的那團
             if p > 0.002 {
                 RoundedRectangle(cornerRadius: r, style: .continuous)
@@ -99,11 +101,6 @@ struct IslandView: View {
     }
 
     @ViewBuilder private var menu: some View {
-        Menu(L("換角色", "Character")) {
-            ForEach(s.mascots, id: \.self) { n in
-                Toggle(Mascot.title(n), isOn: Binding(get: { s.art.name == n }, set: { _ in s.use(n) }))
-            }
-        }
         Button(L("編輯版面", "Edit Layout")) { s.layoutUI.begin() }
         Divider()
         Button(L("結束 Deskmates", "Quit Deskmates")) { NSApp.terminate(nil) }

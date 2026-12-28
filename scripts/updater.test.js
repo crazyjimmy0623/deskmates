@@ -103,3 +103,77 @@ test('a real program is started', { skip }, async (t) => {
     try { fs.rmSync(s.file); break; } catch { await new Promise((r) => setTimeout(r, 50)); }
   }
 });
+
+// ---- What the island says about it (teller, isle/update.js) ----
+const { teller } = require('../src/main/updater');
+function telling(t, over = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskmates-tell-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const log = { changed: 0, installed: 0, opened: [], timers: [] };
+  const make = (more = {}) => teller({
+    file: path.join(dir, 'island.json'), version: '0.1.17', now: () => log.at, changed: () => { log.changed += 1; },
+    install: () => { log.installed += 1; }, open: (u) => log.opened.push(u), later: (fn, ms) => { log.timers.push({ fn, ms }); }, ...over, ...more,
+  });
+  log.at = 1e12;
+  return { log, make };
+}
+
+test('a downloaded version is told of once, also over a restart', (t) => {
+  const { make } = telling(t);
+  const a = make();
+  assert.equal(a.says(), null);
+  a.ready('0.1.18');
+  assert.deepEqual(a.says(), { kind: 'offer', version: '0.1.18', fresh: true, hushed: false });
+  a.act('told');
+  assert.equal(a.says().fresh, false);
+  const b = make();
+  b.ready('0.1.18');
+  assert.equal(b.says().fresh, false);
+  b.ready('0.1.19');
+  assert.equal(b.says().fresh, true);
+});
+
+test('later: quiet for a day, for that version only', (t) => {
+  const { log, make } = telling(t);
+  const a = make();
+  a.ready('0.1.18');
+  a.act('later');
+  assert.equal(a.says().hushed, true);
+  assert.equal(log.timers.at(-1).ms, 24 * 3600e3 + 1000);
+  const b = make();
+  b.ready('0.1.18');
+  assert.equal(b.says().hushed, true);
+  b.ready('0.1.19');
+  assert.equal(b.says().hushed, false);
+  log.at += 24 * 3600e3 + 1;
+  assert.equal(a.says().hushed, false);
+  log.at = 1e12 - 5000; // the clock was set back: not quiet for longer than a day
+  assert.equal(a.says().hushed, false);
+});
+
+test('update and restart: said first, then installed once; failing offers the download', (t) => {
+  const { log, make } = telling(t);
+  const a = make();
+  a.act('go');
+  assert.equal(log.timers.length, 0, 'nothing to install');
+  a.ready('0.1.18');
+  a.act('go'); a.act('go'); a.act('later');
+  assert.deepEqual([a.says().kind, a.says().hushed, log.installed], ['busy', false, 0]);
+  assert.equal(log.timers.length, 2);
+  log.timers[0].fn();
+  assert.equal(log.installed, 1);
+  a.failed();
+  assert.equal(a.says().kind, 'failed');
+  a.act('get');
+  assert.match(log.opened[0], /\/releases\/latest$/);
+});
+
+test('opened by the installer: says so until it has been seen', (t) => {
+  const { log, make } = telling(t);
+  const a = make({ version: '0.1.18', updated: true });
+  assert.deepEqual(a.says(), { kind: 'done', version: '0.1.18', fresh: false, hushed: false });
+  a.act('notes');
+  assert.match(log.opened[0], /\/tag\/v0\.1\.18$/);
+  a.act('shown');
+  assert.equal(a.says(), null);
+});

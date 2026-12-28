@@ -63,6 +63,7 @@ final class RoomWindow: NSObject, NSWindowDelegate {
     private weak var edges: RoomEdges?
     /// 視窗現在看得到（玻璃、紅綠燈都在）：邊線外面那幾點這時才給縮放游標（RoomEdges）
     var chromeShown: Bool { ui?.chrome == true }
+    var buttonFrame: CGRect? { ui?.buttonFrame }      // 卡片上的房間按鈕在螢幕的哪（卡片收著時 nil）
     /// 正從島下面長出來（房子這時不做換一級的銜接，RoomStage）
     var isGrowing: Bool { growing }
 

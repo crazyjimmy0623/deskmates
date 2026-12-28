@@ -1,52 +1,16 @@
 import AppKit
-import DeskArt
 import Testing
 @testable import Deskmates
 
-// 桌布：內建的營火（Wallpaper/Campfire.swift）、你自己的那張（Wallpaper/OwnWallpaper.swift）。不換桌面、不開視窗
-
-@Suite struct CampfireTests {
-    @Test func paintedToTheScreen() throws {
-        let art = try #require(CampfireArt.paint(for: CGSize(width: 1512, height: 982)))
-        #expect(art.w == 378 && art.h == 246 && art.pixels.count == 378 * 246 * 4)
-        #expect(stride(from: 3, to: art.pixels.count, by: 4).allSatisfy { art.pixels[$0] == 255 })      // 每一格都有畫到
-        #expect(art.layout["fire"] as? [Int] == [302, 212])
-        #expect((art.layout["stars"] as? [[Any]] ?? []).count > 50)
-        #expect((art.layout["fireflies"] as? [String: Int])?["count"] == 15)
-        // 帳篷、木頭、鍋子（camp.png）也在：左上角那一格的顏色照圖
-        let camp = try #require(DeskArt.Art.ui("camp"))
-        let at = try #require((0..<camp.w * camp.h).first { camp.data[$0 * 4 + 3] == 255 })
-        let x = 302 + camp.dx + at % camp.w, y = 212 + camp.dy + at / camp.w, i = (y * art.w + x) * 4
-        #expect(Array(art.pixels[i..<i + 3]) == Array(camp.data[at * 4..<at * 4 + 3]))
-    }
-
-    @Test func fillsAnyPicture() throws {
-        let art = try #require(CampfireArt.paint(for: CGSize(width: 1512, height: 982)))
-        #expect(Campfire.bunbun.count == 8)
-        for size in [CGSize(width: 320, height: 180), CGSize(width: 3024, height: 1964), CGSize(width: 600, height: 900)] {
-            let img = try #require(Wallpaper(art).picture(size))
-            #expect(img.width == Int(size.width) && img.height == Int(size.height))
-        }
-    }
-
-    @Test func aStillPerScreenSize() {
-        let dir = URL(fileURLWithPath: "/x")
-        let a = WallpaperLibrary.campfireStill(CGSize(width: 3024, height: 1964), scale: 2, in: dir, version: "0.1.15")
-        #expect(a == WallpaperLibrary.campfireStill(CGSize(width: 3024, height: 1964), scale: 2, in: dir, version: "0.1.15"))
-        #expect(a != WallpaperLibrary.campfireStill(CGSize(width: 1920, height: 1080), scale: 1, in: dir, version: "0.1.15"))
-        #expect(a != WallpaperLibrary.campfireStill(CGSize(width: 3024, height: 1964), scale: 2, in: dir, version: "0.1.16"))
-        #expect(a.pathExtension == "jpg")
-    }
-}
+// 桌布：你自己的那張（Wallpaper/OwnWallpaper.swift）。不換桌面、不開視窗
 
 @Suite struct OwnWallpaperTests {
-    /// 更新之後桌面不會自己變：有以前那份營火的照舊，沒選過的還是他自己的
-    @Test func nobodysChoiceChanges() {
-        #expect(WallpaperChoice.resolve(nil, oldCampfire: true) == "pixel")
-        #expect(WallpaperChoice.resolve(nil, oldCampfire: false) == "system")
-        #expect(WallpaperChoice.resolve("/a/b.mp4", oldCampfire: true) == "/a/b.mp4")
-        #expect(WallpaperChoice.resolve("pixel", oldCampfire: false) == "pixel")
-        #expect(WallpaperChoice.resolve("system", oldCampfire: true) == "system")
+    /// 更新之後桌面不會自己變：沒選過的還是他自己的。以前選了內建營火的（拿掉了）換回他自己的
+    @Test func whatIsUp() {
+        #expect(WallpaperChoice.resolve(nil) == "system")
+        #expect(WallpaperChoice.resolve("pixel") == "system")
+        #expect(WallpaperChoice.resolve("/a/b.mp4") == "/a/b.mp4")
+        #expect(WallpaperChoice.resolve("system") == "system")
     }
 
     @Test func whoseAndWhetherItCanComeBack() throws {

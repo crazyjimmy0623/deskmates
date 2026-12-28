@@ -23,7 +23,7 @@ extension IslandController {
     func placeTapPanel() {
         guard let panel, let tap = tapPanel else { return }
         let gi = state.geo.seen
-        guard !expanded, !orbOn, Crowd.cover(gi) > 0, gi.width > 0 else {
+        guard !expanded, !orbOn, !state.update.speaking, Crowd.cover(gi) > 0, gi.width > 0 else {
             if tap.isVisible { tap.orderOut(nil) }
             return
         }

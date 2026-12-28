@@ -434,11 +434,15 @@ struct SettingsPage: View {
     @ViewBuilder private var data: some View {
         if let r = updates.newer {
             row("arrow.down.circle", L("有新版本 \(r.version)", "Version \(r.version) is out")) {
-                pill(L("下載", "Download"), true) { NSWorkspace.shared.open(r.dmg) }
-                pill(L("更新內容", "What's new"), false) { NSWorkspace.shared.open(r.page) }
+                if case .working = updates.stage {
+                    Text(UpdateSay.now(updates)?.text ?? "").monospacedDigit().foregroundStyle(Palette.label2)
+                } else {
+                    pill(updates.byHand ? L("下載", "Download") : L("更新並重新啟動", "Update & Restart"), true) { updates.go() }
+                }
+                pill(L("更新內容", "What’s New"), false) { NSWorkspace.shared.open(r.page) }
             }
-            note(L("打開下載好的 dmg，先結束 Deskmates，再把新的拖進「應用程式」取代舊的。新版第一次打開時，可能要再允許一次權限。",
-                   "Open the downloaded dmg, quit Deskmates, then drag the new one into Applications to replace the old one. The first time it opens, it may ask for its permissions again."))
+            if updates.byHand { note(L("打開下載好的 dmg，先結束 Deskmates，再把新的拖進「應用程式」取代舊的。新版第一次打開時，可能要再允許一次權限。",
+                   "Open the downloaded dmg, quit Deskmates, then drag the new one into Applications to replace the old one. The first time it opens, it may ask for its permissions again.")) }
             Divider()
         }
         // 開發者測試：`defaults write com.crazyjimmy0623.deskmates devTools -bool true` 才出現（Windows：設定檔的 devTools）
