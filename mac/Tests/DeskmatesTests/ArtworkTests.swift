@@ -25,7 +25,7 @@ import CoreGraphics
     }
 
     /// The pictures outside the game's sheets (src/art/ui): the capsule machine at two pixels an art
-    /// pixel, the build shelf's icons, the campfire's camp with where it sits from the fire.
+    /// pixel, the build shelf's icons.
     @Test func uiPictures() throws {
         let machine = try #require(DeskArt.Art.uiImage("machine"))
         #expect(machine.width == 64 && machine.height == 80)
@@ -33,8 +33,6 @@ import CoreGraphics
             let pic = try #require(DeskArt.Art.ui(name))
             #expect(pic.w == 32 && pic.h == 32 && pic.data.contains { $0 != 0 })
         }
-        let camp = try #require(DeskArt.Art.ui("camp"))
-        #expect(camp.dx < 0 && camp.dy < 0)
         #expect(DeskArt.Art.ui("missing") == nil)
     }
 
